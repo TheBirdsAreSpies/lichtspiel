@@ -15,10 +15,16 @@ const hubs = ref<Hub[] | null>(null);
 const error = ref('');
 const coming = ref<Coming[]>([]);
 
-onMounted(async () => {
-  loadComing(30).then(r => { coming.value = r.entries; }).catch(() => {});
+async function loadHubs() {
   try { hubs.value = list<Hub>(await get('/hubs'), 'Hub'); } catch (e) { error.value = (e as Error).message; }
+}
+onMounted(() => {
+  loadComing(30).then(r => { coming.value = r.entries; }).catch(() => {});
+  loadHubs();
 });
+// A poster's menu changed a title (watched, unwatched …): the rows again, in place, as the classic app draws
+// home again; so a title marked unwatched leaves Continue Watching at once.
+const changed = () => { loadHubs(); };
 // The page as each person wants it ("Customize home", kept with the account as in the classic app,
 // "homeLayout"): which rows in which order, and the banner or not. Rows not known yet come at the end.
 interface Layout { order: string[], hidden: string[], banner: boolean }
@@ -93,7 +99,7 @@ const spots = computed<Spot[]>(() => {
       <h1 v-if="!spots.length && session.sections.length">{{ t('Home') }}</h1>
       <template v-for="x in rows" :key="x.id">
         <ComingRow v-if="!x.hub" :entries="coming" />
-        <PosterRow v-else :title="x.title" :items="x.hub.Metadata || []" :cont="x.id === 'continueWatching'">
+        <PosterRow v-else :title="x.title" :items="x.hub.Metadata || []" :cont="x.id === 'continueWatching'" @changed="changed">
           <template v-if="x.id === shortOn" #head><button class="small h2btn" @click="short = true">{{ t('⏱ Something short') }}</button></template>
         </PosterRow>
       </template>

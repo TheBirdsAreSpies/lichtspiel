@@ -8,6 +8,8 @@ import PosterCard from './PosterCard.vue';
 
 // cont: the Continue Watching row (a title can be taken off it, from its menu).
 const props = defineProps<{ title: string, items: Item[], wide?: boolean, cont?: boolean }>();
+// changed: a poster's menu changed its title (watched, unwatched …); the page may read its rows again.
+const emit = defineEmits<{ changed: [id: number] }>();
 const gone = ref(new Set<number>());
 const shown = computed(() => props.items.filter(i => !gone.value.has(i.id)));
 const strip = ref<HTMLElement | null>(null);
@@ -24,7 +26,7 @@ const page = (dir: number) => { const el = strip.value; if (el) el.scrollBy({ le
       </span>
     </div>
     <div ref="strip" class="strip">
-      <PosterCard v-for="it in shown" :key="it.id" :item="it" :wide="wide" :cont="cont" @removed="gone = new Set([...gone, $event])" />
+      <PosterCard v-for="it in shown" :key="it.id" :item="it" :wide="wide" :cont="cont" @removed="gone = new Set([...gone, $event])" @changed="emit('changed', $event)" />
     </div>
   </section>
 </template>
