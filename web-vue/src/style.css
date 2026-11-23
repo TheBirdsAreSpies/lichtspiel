@@ -545,7 +545,8 @@ input.color { width: 60px; height: 38px; padding: 2px; }
   .ep-thumb { width: 130px; }
   .ep .ep-plot { display: none; }
   .row-arrows, .vol { display: none; }
-  .grid { gap: 16px 10px; grid-template-columns: repeat(auto-fill, minmax(var(--card), 1fr)); }
+  /* three posters side by side whatever size the slider on a big screen chose, as in the classic app */
+  .grid { gap: 16px 10px; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
   .size { display: none; }
   .grid.has-letters { padding-right: 16px; }
   .letters { right: 0; top: var(--lt, calc(var(--top) + 8px)); bottom: calc(66px + env(safe-area-inset-bottom)); height: auto; max-height: none; transform: none; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
