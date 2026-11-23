@@ -122,6 +122,7 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
      middle of the still wide menu first and then slid back while it folded. */
   .nav-small .side { width: 64px; overflow-x: hidden; }
   .nav-small .main { margin-left: 64px; }
+  .nav-small .pickbar { left: calc(50% + 32px); max-width: calc(100vw - 112px); }
   .nav-small .nav { gap: 0; }
   .nav-small .nav span, .nav-small .nav small { display: none; }
   .nav-small .nav-head { font-size: 0; padding: 0; margin: 10px 6px; border-top: 1px solid var(--line); }
@@ -756,7 +757,8 @@ code.m-delete { color: #e5534b; }
 .card.picked .pick { background: var(--accent); border-color: var(--accent); }
 .card.picked .pick::after { content: "\2713"; }
 .card.picked .poster { outline: 3px solid var(--accent); }
-.pickbar { position: fixed; bottom: 22px; left: calc(50% + var(--side, 120px)); transform: translateX(-50%); z-index: 35; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; box-shadow: 0 6px 24px rgba(0,0,0,.5); max-width: calc(100vw - 300px); }
+/* centred over the page beside the menu, as wide as its buttons need (in rows only when the window is too narrow) */
+.pickbar { position: fixed; bottom: 22px; left: calc(50% + var(--side) / 2); transform: translateX(-50%); width: max-content; z-index: 35; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; box-shadow: 0 6px 24px rgba(0,0,0,.5); max-width: calc(100vw - var(--side) - 48px); }
 .pickbar b { margin-right: 4px; white-space: nowrap; }
 .pickbar select.small { padding: 5px 8px; }
 .pick-menu { top: auto; bottom: 40px; right: 0; z-index: 40; }
