@@ -22,6 +22,31 @@ ARM), or as a single program on Windows or Linux.
 
 Every feature in detail: [docs/features.md](docs/features.md).
 
+## Why Lichtspiel
+
+- **Nothing behind a paywall.** Hardware conversion, Skip intro / recap / credits, downloads and
+  watching from outside your home are all included. There is no paid tier to unlock them.
+- **Your server, nobody else's.** No sign-in with an outside service: accounts, invites,
+  two-step sign-in and password mails all stay on your own server. It keeps working when the
+  internet or a company's service is down.
+- **Moving over without losing anything.** **Import from your old server** brings over libraries,
+  watched state, play history, resume points, ratings, intro and credits markers and edited details.
+  **Sync with Plex** keeps both in step, so you can switch over at your own pace.
+- **Skips more than the intro.** Intros, recaps ("Previously on") and end credits are found by
+  themselves, from the sound and the picture. Back to a show after a break, **What happened so far**
+  is on the next episode's page.
+- **Light on a NAS.** The server is one program written in Rust. A **transcode helper** lets a PC
+  with a strong graphics chip do the conversions, so a small NAS can still play everything.
+- **Filters and playlists for every detail.** Every library can be filtered and sorted by any field
+  (codec, resolution, HDR, audio language, rating, folder …). Smart playlists use the same rules.
+- **Made to be extended.** Plugins in any language, a full API with a page to try every address,
+  and an **MCP server** so AI assistants such as Claude can search
+  your libraries, mark things watched, keep the watchlist and build playlists.
+- **More built in.** Trakt, Watch together, a wish list with a release calendar (TMDB alone, without
+  Radarr), Chromecast, statistics and a yearly review (Lichtspiel Wrapped) come with it.
+
+Where the others are ahead, the table below says so as well.
+
 ## Compared with other media servers
 
 | | Lichtspiel | Plex | Jellyfin | Emby |
