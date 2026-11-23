@@ -4,6 +4,7 @@
   --panel: #191b20;
   --panel2: #22252c;
   --line: #2c3038;
+  --hover: #2c3039;
   --text: #eceef2;
   --dim: #9aa0ab;
   --accent: #e8577e;
@@ -15,7 +16,7 @@
   color-scheme: dark;
 }
 /* The look (look.ts): light, dark (above) or pure black, and the accent colour; rose is the default above. */
-[data-theme=light] { color-scheme: light; --bg: #f4f5f7; --panel: #ffffff; --panel2: #eceef2; --line: #d9dde3; --text: #1b1f24; --dim: #5b646f; --accent: #d12c55; }
+[data-theme=light] { color-scheme: light; --bg: #f4f5f7; --panel: #ffffff; --panel2: #eceef2; --line: #d9dde3; --hover: #e2e5ea; --text: #1b1f24; --dim: #5b646f; --accent: #d12c55; }
 [data-theme=oled] { --bg: #000; --panel: #0b0c0d; --panel2: #17191b; --line: #25282c; }
 [data-accent=amber] { --accent: #f2a516; --accent-text: #16120a; }
 [data-theme=light][data-accent=amber] { --accent: #d98e04; }
@@ -46,7 +47,7 @@ button, .btn, select, input, textarea {
   font: inherit; color: inherit; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2);
 }
 button, .btn { padding: 8px 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
-button:hover, .btn:hover { background: #2c3039; }
+button:hover, .btn:hover { background: var(--hover); }
 button:disabled { opacity: .5; cursor: default; }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
 button.primary:hover { filter: brightness(1.08); }
@@ -55,7 +56,7 @@ button.wide { width: 100%; justify-content: center; margin-top: 10px; }
 input, select { padding: 8px 10px; }
 input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .iconbtn { background: none; border: 0; padding: 6px; border-radius: 50%; }
-.iconbtn:hover { background: rgba(255,255,255,.1); }
+.iconbtn:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
 .iconbtn.round { border: 1px solid var(--line); background: var(--panel2); width: 44px; height: 44px; justify-content: center; }
 .iconbtn.on { color: var(--accent); }
 .iconbtn.label { border-radius: 8px; padding: 6px 10px; font-size: 14px; }
