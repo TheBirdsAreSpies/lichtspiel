@@ -1497,6 +1497,7 @@ I18N.add('de', 'Deutsch', {
     'Hide watched': 'Gesehene ausblenden',
     '{n} of {total} not seen': '{n} von {total} nicht gesehen',
     '{n} not seen': '{n} nicht gesehen',
+    '{n} of {total} seen': '{n} von {total} gesehen',
     'All seen': 'Alle gesehen',
     '+ Add entry': '+ Eintrag hinzufügen',
     'New collection…': 'Neue Sammlung …',

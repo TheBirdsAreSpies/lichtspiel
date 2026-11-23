@@ -16,6 +16,7 @@ import { poke } from '../activity';
 import { toast } from '../toast';
 import AdvancedFilters from '../components/AdvancedFilters.vue';
 import FilterButton from '../components/FilterButton.vue';
+import Icon from '../components/Icon.vue';
 import PosterCard from '../components/PosterCard.vue';
 import RandomPick from '../components/RandomPick.vue';
 import PickBar from '../components/PickBar.vue';
@@ -449,6 +450,7 @@ async function loadTab(v: string) {
 const catImg = (c: Cat) => picture(c.art || c.thumb, 480);
 const openCat = (c: Cat) => router.push({ query: { 'f.genre': c.title } });
 const openGroup = (g: Group) => router.push({ query: { collection: g.title } });
+const seenOf = (g: Group) => (left(g) > 0 ? t('{n} of {total} seen', { n: g.viewedLeafCount || 0, total: g.childCount }) : t('All seen'));
 const unseen = (g: Group) => (left(g) > 0 ? t('{n} of {total} not seen', { n: left(g), total: g.childCount }) : t('All seen'));
 </script>
 
@@ -541,10 +543,13 @@ const unseen = (g: Group) => (left(g) > 0 ? t('{n} of {total} not seen', { n: le
           <a v-for="g in shownGroups" :key="g.title" href="#" class="card" :class="{ done: hideSeen && left(g) <= 0 }" @click.prevent="openGroup(g)">
             <div class="poster">
               <img v-if="g.thumb" :src="picture(g.thumb, 360)" loading="lazy" alt="" @load="($event.target as HTMLElement).classList.add('in')">
-              <span class="badge">{{ hideSeen ? left(g) : g.childCount }}</span>
+              <!-- Watched: all of it a tick (as a watched title), some of it a bar with how much. -->
+              <span v-if="left(g) <= 0" class="seen" :title="t('Watched')"><Icon name="check" /></span>
+              <span v-else class="badge">{{ hideSeen ? left(g) : g.childCount }}</span>
+              <div v-if="left(g) > 0 && g.viewedLeafCount" class="bar"><i :style="{ width: (g.viewedLeafCount / g.childCount) * 100 + '%' }"></i></div>
             </div>
             <div class="t" :title="g.title">{{ g.title }}</div>
-            <div class="s">{{ hideSeen ? unseen(g) : t('{n} items', { n: g.childCount }) }}</div>
+            <div class="s">{{ hideSeen ? unseen(g) : g.viewedLeafCount ? seenOf(g) : t('{n} items', { n: g.childCount }) }}</div>
           </a>
         </div>
         <p v-else class="empty">{{ t('No collections yet. Film series are added when details are downloaded; add your own under Edit details → Collections.') }}</p>
