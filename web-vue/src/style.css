@@ -544,7 +544,7 @@ input.color { width: 60px; height: 38px; padding: 2px; }
   .grid { gap: 16px 10px; grid-template-columns: repeat(auto-fill, minmax(var(--card), 1fr)); }
   .size { display: none; }
   .grid.has-letters { padding-right: 16px; }
-  .letters { right: 0; top: calc(var(--top) + 8px); bottom: calc(66px + env(safe-area-inset-bottom)); height: auto; max-height: none; transform: none; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .letters { right: 0; top: var(--lt, calc(var(--top) + 8px)); bottom: calc(66px + env(safe-area-inset-bottom)); height: auto; max-height: none; transform: none; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   .letters button { padding: 0 6px; font-size: 10px; touch-action: pan-y; }
   .form { grid-template-columns: 1fr; gap: 4px; }
   .form > label { padding-top: 10px; }
@@ -778,7 +778,21 @@ code.m-delete { color: #e5534b; }
 .libhead { position: sticky; top: var(--top); z-index: 6; background: var(--bg); margin: -22px -32px 18px; padding: 22px 32px 0; }
 .libhead .bar-tools { margin-bottom: 12px; }
 .libhead .chips { margin: 0 0 12px; }
-@media (max-width: 760px) { .libhead { margin: -16px -14px 12px; padding: 16px 14px 0; } }
+/* on a phone the bar is kept small, as the classic app's: the name smaller, the count beside it, the chips in one row */
+@media (max-width: 760px) {
+  .libhead { margin: -16px -14px 10px; padding: 10px 14px 0; }
+  .libhead .lib-head { margin-bottom: 6px; padding-right: 96px; }
+  .libhead h1 { font-size: 22px; }
+  .libhead .tabs.flat { margin-bottom: 8px; }
+  .libhead .bar-tools { position: static; padding: 6px; gap: 6px; margin-bottom: 8px; }
+  .libhead .bar-tools > * { flex: 0 0 auto; }
+  .libhead .bar-tools > select { flex: 1 1 0; min-width: 0; }
+  .libhead .bar-tools select, .libhead .bar-tools button { padding-top: 6px; padding-bottom: 6px; }
+  .libhead .bar-tools .count { position: absolute; right: 14px; top: 16px; font-size: 13px; }
+  .libhead .bar-tools .grow { display: none; }
+  .libhead .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-bottom: 8px; }
+  .libhead .chips > * { flex: 0 0 auto; }
+}
 .bar-tools .year { width: 95px; }
 .bar-tools .title-q { width: 150px; }
 .bar-tools .count { color: var(--dim); font-size: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; }

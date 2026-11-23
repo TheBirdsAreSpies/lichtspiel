@@ -321,6 +321,11 @@ const headBottom = () => {
   const h = document.querySelector('.libhead');
   return h ? h.getBoundingClientRect().bottom : parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--top')) || 60;
 };
+// On a phone the letters run from just under the library's bar (which stays on top and is as tall as its
+// rows of controls and filters) to the bar at the bottom, as in the classic app.
+function placeLetters() { if (letterBox.value) letterBox.value.style.setProperty('--lt', Math.round(headBottom() + 6) + 'px'); }
+const headSized = new ResizeObserver(placeLetters);
+watch(letterBox, () => { headSized.disconnect(); const h = document.querySelector('.libhead'); if (h) headSized.observe(h); placeLetters(); });
 // A click on a letter glides there; running a finger down the letters jumps at once.
 async function jump(m: Mark, smooth = false) {
   const i = Math.min(firstOf(m), (total.value || 1) - 1);
@@ -353,6 +358,7 @@ function onScroll() {
   raf = requestAnimationFrame(() => {
     raf = 0;
     syncWindow();
+    placeLetters();
     if (forced && Date.now() - forcedAt < 800) return;
     forced = '';
     const g = gridEl.value; if (!g) return;
@@ -406,7 +412,7 @@ onMounted(() => {
   window.addEventListener('scroll', onScroll, { passive: true }); window.addEventListener('keydown', onKey);
   if (tab.value) loadTab(tab.value); else if (!restoring) loadPage(0);
 });
-onBeforeUnmount(() => { io.disconnect(); resized.disconnect(); window.removeEventListener('scroll', onScroll); window.removeEventListener('keydown', onKey); cancelAnimationFrame(raf); scrubEnd(); });
+onBeforeUnmount(() => { io.disconnect(); resized.disconnect(); headSized.disconnect(); window.removeEventListener('scroll', onScroll); window.removeEventListener('keydown', onKey); cancelAnimationFrame(raf); scrubEnd(); });
 
 // ---- collections
 const groups = ref<Group[] | null>(null);
@@ -472,8 +478,8 @@ const unseen = (g: Group) => (left(g) > 0 ? t('{n} of {total} not seen', { n: le
           <option v-for="[v, l] in sortFields" :key="v" :value="v">{{ t(l) }}</option>
         </select>
         <button v-if="sortField !== 'random'" class="dirbtn" :title="sortDesc ? t('Descending') : t('Ascending')" :aria-label="sortDesc ? t('Descending') : t('Ascending')" @click="turnSort">{{ sortDesc ? '↓' : '↑' }}</button>
-        <button v-if="(total || 0) > 1" class="dirbtn" :title="t('Pick one at random')" :aria-label="t('Pick one at random')" @click="randomPick">🎲</button>
-        <button v-if="section.type === 'movie' || section.type === 'show'" class="dirbtn" :title="t('Something short')" :aria-label="t('Something short')" @click="short = true">⏱</button>
+        <button v-if="(total || 0) > 1" class="dirbtn opt" :title="t('Pick one at random')" :aria-label="t('Pick one at random')" @click="randomPick">🎲</button>
+        <button v-if="section.type === 'movie' || section.type === 'show'" class="dirbtn opt" :title="t('Something short')" :aria-label="t('Something short')" @click="short = true">⏱</button>
         <button class="toolsmore" :class="{ on: extra.from || extra.to || extra.container || q }" :aria-expanded="moreOpen" @click="moreOpen = !moreOpen">{{ t('More') }} {{ moreOpen ? '▴' : '▾' }}</button>
         <input :value="extra.from || ''" type="number" min="1800" max="2200" class="year opt" :placeholder="t('Year from')" :aria-label="t('Year from')" @change="setExtra('from', ($event.target as HTMLInputElement).value.trim())">
         <input :value="extra.to || ''" type="number" min="1800" max="2200" class="year opt" :placeholder="t('Year to')" :aria-label="t('Year to')" @change="setExtra('to', ($event.target as HTMLInputElement).value.trim())">
