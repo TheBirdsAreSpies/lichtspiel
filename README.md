@@ -35,10 +35,11 @@ Every feature in detail: [docs/features.md](docs/features.md).
 - **Skips more than the intro.** Intros, recaps ("Previously on") and end credits are found by
   themselves, from the sound and the picture. Back to a show after a break, **What happened so far**
   is on the next episode's page.
-- **Made for a household.** Each person sees only the libraries chosen for them and has their own
-  watched state, ratings and playlists. Each can be allowed or refused downloading, conversion and
-  deleting, and can get an age limit. **Home profiles** sign in with a tap and a PIN on the home network,
-  and a TV signs in with a code confirmed on a phone.
+- **Letterboxd included.** With the bundled plugins (switched on under Settings), each person uploads
+  their Letterboxd export and brings in what they watched (with the diary's dates), their ratings,
+  their watchlist and their lists as playlists. Any public Letterboxd list can become a collection
+  that keeps up with the list, with the films you don't have yet listed. Every movie's page links
+  to its Letterboxd page.
 - **Filters and playlists for every detail.** Every library can be filtered and sorted by any field
   (codec, resolution, HDR, audio language, rating, folder …). Smart playlists use the same rules.
 - **Made to be extended.** Plugins in any language, a full API with a page to try every address,
