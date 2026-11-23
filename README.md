@@ -54,9 +54,10 @@ phone, tablet, smart-TV browser). There you browse Movies and TV Shows, play vid
 playlists and smart playlists, invite people, switch plugins on and off and change settings.
 Nothing needs installing on the devices you watch on.
 
-The web app is built with **Vue** and lives at `http://<server>:8484/vue/`; the plain address leads
-there. The older, classic web app is still there: the user menu's **Classic web app** switches to it
-(kept in that browser), and **New web app** in its menu switches back. Both share the sign-in.
+The web app is built with **Vue**. The older, classic web app is still there at
+`http://<server>:8484/classic/`: the user menu's **Classic web app** switches to it (kept in that
+browser, so the plain address leads there), and **New web app** in its menu switches back. Both share
+the sign-in.
 
 There is also an **app** for Windows, Android, macOS, iPhone and iPad (Flutter, English
 and German): see [clients/lichtspiel/README.md](clients/lichtspiel/README.md).
@@ -116,7 +117,7 @@ the status window is in `shots/now.png`.
 |---|---|
 | `src/` | the server (Rust) |
 | `web/` | the web app (one page, plain HTML + JavaScript, built into the server) |
-| `web-vue/` | the Vue web app at `/vue/` (Vue 3 + TypeScript, built with Vite; the build goes into the server) |
+| `web-vue/` | the Vue web app at `/` (Vue 3 + TypeScript, built with Vite; the build goes into the server) |
 | `clients/lichtspiel/` | the app for Windows, Android, macOS and iOS (Flutter) |
 | `plugins/` | the bundled plugins (each copied into the data folder once; one deleted there stays deleted) |
 | `vendor/tiny_http/` | the HTTP library, copied in and patched |

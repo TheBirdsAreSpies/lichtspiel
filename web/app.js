@@ -355,7 +355,7 @@ async function codeLoginPage() {
   const code = h('div', { style: 'font-size:56px;font-weight:700;letter-spacing:12px;margin:8px 0 4px' }, '…');
   const qr = h('div', { style: 'width:220px;height:220px;margin:12px auto;border-radius:8px;overflow:hidden;background:#fff' });
   const msg = h('div', { class: 'dim', style: 'margin-top:10px' });
-  const addr = location.origin + location.pathname + '#/link';
+  const addr = location.origin + '/' + '#/link';
   const page = h('div', { class: 'center', style: 'text-align:center' }, h('h1', {}, t('Sign in with your phone')),
     h('p', { class: 'dim' }, t('Scan the picture with a phone that is signed in already, and confirm there.')), qr,
     h('p', { class: 'dim' }, t('Or open {address} there and type this code:', { address: addr })), code, msg,
@@ -364,7 +364,7 @@ async function codeLoginPage() {
   page.querySelector('button').focus();
   let req = null;
   const fresh = async () => {
-    try { req = await api('POST', '/api/link', { device: deviceName(), link: location.origin + location.pathname }); }
+    try { req = await api('POST', '/api/link', { device: deviceName(), link: location.origin + '/' }); }
     catch (e) { req = null; msg.className = 'err'; msg.textContent = e.message; return; }
     code.textContent = req.code; qr.innerHTML = req.qr || ''; // (an SVG made by the server from the address)
     qr.style.display = req.qr ? '' : 'none';
@@ -516,8 +516,8 @@ function drawChrome() {
     '-',
     { label: t('Switch user'), run: switchUser },
     { label: t('Sign in a device'), run: () => linkDialog() },
-    // Back to the Vue web app, the usual one (see the script at the top of index.html).
-    { label: t('New web app'), run: () => { try { localStorage.removeItem('webApp'); } catch (e) { /* storage blocked */ } location.href = '/vue/' + location.hash; } },
+    // Back to the Vue web app at the plain address, the usual one (web-vue/public/look.js).
+    { label: t('New web app'), run: () => { try { localStorage.removeItem('webApp'); } catch (e) { /* storage blocked */ } location.href = '/' + location.hash; } },
     { label: t('Sign out'), run: async () => { if (await sure(t('Sign out on this device?'), { ok: t('Sign out') })) switchUser(); } },
   ]);
   who.append(name, gear);

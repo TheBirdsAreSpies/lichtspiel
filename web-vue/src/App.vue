@@ -69,8 +69,8 @@ async function out() {
 }
 // The classic web app, kept as the choice in this browser (until "New web app" there); this page goes along.
 function toClassic() {
-  try { localStorage.setItem('webApp', 'classic'); } catch { /* storage blocked: the classic app sends one back here */ }
-  window.location.href = '/' + window.location.hash;
+  try { localStorage.setItem('webApp', 'classic'); } catch { /* storage blocked: opened once, the plain address stays this one */ }
+  window.location.href = '/classic/' + window.location.hash;
 }
 // Signing out asks first; switching user goes straight to the sign-in (with the home profiles).
 const askOut = ref(false);

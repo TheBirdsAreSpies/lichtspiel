@@ -62,9 +62,9 @@ fn main() {
     }
 }
 
-/// The Vue web app (web-vue/, served at /vue/): every file `npm run build` put in web-vue/dist goes into
+/// The Vue web app (web-vue/, served at /): every file `npm run build` put in web-vue/dist goes into
 /// the program, as VUE_FILES in $OUT_DIR/vue_files.rs ([(path, bytes)], paths with "/"). Without a build the
-/// list is empty and /vue/ says how to make one, so `cargo build` needs no Node. The folder is made when it
+/// list is empty and / says how to make one, so `cargo build` needs no Node. The folder is made when it
 /// is missing, so cargo has something to watch and notices the first build.
 fn vue_files() {
     let root = Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("web-vue").join("dist");

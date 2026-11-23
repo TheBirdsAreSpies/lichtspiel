@@ -19,9 +19,17 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, m: &str, segs: &[&str]) -> Optio
                 None => fail(404, "Not found"),
             };
         }
-        // The Vue web app (web-vue/), next to the usual one.
-        ("GET", ["vue", rest @ ..]) => return crate::server::vue_file(rest),
-        ("GET", []) | ("GET", ["web", ..]) | ("GET", ["index.html"]) => {
+        // The web app (web-vue/) at the plain address, its scripts under /assets/.
+        ("GET", []) | ("GET", ["index.html"]) => return crate::server::vue_file(&[]),
+        ("GET", ["assets", ..]) | ("GET", ["look.js"]) => return crate::server::vue_file(segs),
+        // Its old address (/vue/, until 2026-11): on to the plain one; the browser keeps the #address.
+        ("GET", ["vue", ..]) => {
+            let mut r = bytes(302, "text/plain; charset=utf-8", Vec::new());
+            r.add_header(crate::server::header("Location", "/"));
+            return r;
+        }
+        // The classic web app (web/) at /classic/.
+        ("GET", ["classic", ..]) | ("GET", ["web", ..]) => {
             // The server's own name goes in right away, so a reload does not show
             // "Lichtspiel" first and swap it for the name a moment later.
             let name = crate::server::display_name(&app.db.lock().unwrap().settings);

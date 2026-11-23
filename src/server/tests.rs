@@ -98,15 +98,20 @@ pub(crate) fn test_app(name: &str) -> (Arc<App>, PathBuf) {
 #[test]
 fn the_web_app_page_cannot_be_framed_and_runs_only_its_own_scripts() {
     let (app, root) = test_app("headers");
-    let got = ask(&app, "GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
-    let head = got.split("\r\n\r\n").next().unwrap().to_ascii_lowercase();
-    for want in ["x-frame-options: deny", "x-content-type-options: nosniff", "referrer-policy: no-referrer", "frame-ancestors 'none'", "object-src 'none'"] {
-        assert!(head.contains(want), "missing {want}: {head}");
+    // The Vue web app at the plain address, the classic one at /classic/ (checked last: its hash below).
+    let mut script = String::new();
+    for page in ["/", "/classic/"] {
+        let got = ask(&app, &format!("GET {page} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"));
+        let head = got.split("\r\n\r\n").next().unwrap().to_ascii_lowercase();
+        assert!(head.starts_with("http/1.1 200"), "{page}: {head}");
+        for want in ["x-frame-options: deny", "x-content-type-options: nosniff", "referrer-policy: no-referrer", "frame-ancestors 'none'", "object-src 'none'"] {
+            assert!(head.contains(want), "{page}: missing {want}: {head}");
+        }
+        let csp = head.lines().find(|l| l.starts_with("content-security-policy:")).unwrap();
+        script = csp.split(';').find(|d| d.trim().starts_with("script-src")).unwrap().to_string();
+        assert!(!script.contains("unsafe-inline"), "{page}: any inline script may run: {script}");
     }
-    let csp = head.lines().find(|l| l.starts_with("content-security-policy:")).unwrap();
-    let script = csp.split(';').find(|d| d.trim().starts_with("script-src")).unwrap();
-    assert!(!script.contains("unsafe-inline"), "any inline script may run: {script}");
-    // The page's own inline script is allowed by its hash.
+    // The classic page's own inline script is allowed by its hash.
     let inline = WEB_APP.split("<script>").nth(1).unwrap().split("</script>").next().unwrap();
     assert!(script.contains(&inline_script_hash(inline).to_ascii_lowercase()), "{script}");
     let _ = std::fs::remove_dir_all(&root);

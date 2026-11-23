@@ -68,7 +68,7 @@ pub fn web_script(body: &str, params: &[(String, String)]) -> Resp {
 }
 
 
-/// A file of the Vue web app (/vue/…, see VUE_FILES). Its page for the address itself and index.html: checked with
+/// A file of the Vue web app (/, /assets/…, see VUE_FILES). Its page (the plain address) and index.html: checked with
 /// the server each time, as it names the current scripts. Those (assets/, with a fingerprint in the name)
 /// are kept for good. Without a build, the page says how to make one.
 pub fn vue_file(rest: &[&str]) -> Resp {
@@ -78,7 +78,7 @@ pub fn vue_file(rest: &[&str]) -> Resp {
         if !page { return bytes(404, "text/plain; charset=utf-8", b"Not found".to_vec()); }
         let note = "<!doctype html><meta charset=utf-8><title>Lichtspiel</title><body style=\"font-family:sans-serif;padding:2em\">\
             <h1>The Vue web app is not built</h1><p>Run <code>npm ci</code> and <code>npm run build</code> in <code>web-vue/</code>, then build the server again. \
-            The usual web app is at <a href=\"/\">/</a>.</p>";
+            The classic web app is at <a href=\"/classic/\">/classic/</a>.</p>";
         return bytes(200, "text/html; charset=utf-8", note.as_bytes().to_vec());
     };
     let ext = path.rsplit('.').next().unwrap_or("");

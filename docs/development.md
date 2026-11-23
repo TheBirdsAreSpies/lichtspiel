@@ -9,7 +9,7 @@ For developers: where things are, how to build and test, and the conventions. Wh
 | `src/` | The Rust server (one binary, `lichtspiel-server`), including the built-in Trakt sync (`src/connect/trakt.rs`) |
 | `vendor/tiny_http/` | The HTTP library, copied in and patched (header limits and a 30 s header deadline; look for `lichtspiel:` comments) |
 | `web/` | The web app, plain JS with no build step, compiled into the binary |
-| `web-vue/` | The Vue web app at `/vue/` (Vue 3, TypeScript, Vite); its build (`web-vue/dist`) is compiled into the binary |
+| `web-vue/` | The Vue web app at `/` (Vue 3, TypeScript, Vite); its build (`web-vue/dist`) is compiled into the binary |
 | `clients/lichtspiel/` | The Flutter app (Windows, Android, macOS, iOS/iPadOS) |
 | `plugins/` | Bundled Python plugins (`nfo-reader`, `webhook-notify`, `subtitles`, `wishlist`, `library-doctor`, `cleanup`, `smart-collections`, `letterboxd-import`, `anime-details`, `smart-home`, `new-digest`, `push-notify`, `scrobble-more`, `wrapped`) |
 | `Dockerfile`, `docker-compose.yml`, `.gitea/workflows/deploy.yml` | The image, the Synology setup, and the automatic deploy |
@@ -33,10 +33,11 @@ Some server tests need ffmpeg on the PATH and skip themselves without it.
 
 ### The Vue web app
 
-`web-vue/` is a second web app next to `web/`, served at `/vue/` (hash addresses: `/vue/#/item/12`).
-It is the usual one: the inline script at the top of `web/index.html` sends `/` on to `/vue/` with the same
-`#…` address (so links to titles, invites and resets made for `/#/…` open there), unless `webApp` is
-`classic` in localStorage (set by the Vue app's "Classic web app", removed by "New web app" in the classic menu).
+`web-vue/` is the usual web app, served at `/` (hash addresses: `/#/item/12`; its scripts under `/assets/`).
+The classic one (`web/`) is at `/classic/` (`/classic/#/item/12`; its scripts stay under `/web/`).
+`web-vue/public/look.js` sends `/` on to `/classic/` with the same `#…` address where `webApp` is `classic`
+in localStorage (set by the Vue app's "Classic web app", removed by "New web app" in the classic menu).
+The old address `/vue/` leads to `/`.
 It talks to the same JSON API and keeps the sign-in under the same keys as `web/`, so both share it.
 So far it has signing in (password, two-step code, home profiles, first setup, with the phone by a code,
 a forgotten password, invites; and signing in another device, `#/link/CODE`), home, libraries with
@@ -53,7 +54,7 @@ the charts are `web-vue/src/components/LineChart.vue` and `BarChart.vue`), the p
 "Coming soon" row on home: `web-vue/src/coming.ts`) and the API for the owner (a tab of the server settings, `#/server/api`): every page of `web/`. Unlike `web/`, the server settings have no "Extras" tab (trailers are under "Movie and show details", pre-roll under "Library settings"). The ☰ folds the left menu to its icons. For the owner, the top bar shows what the server is doing in the background (scans, jobs, details: `web-vue/src/activity.ts`).
 
 - `build.rs` puts every file of `web-vue/dist` into the program (`VUE_FILES`, served by `vue_file` in
-  `src/server/http.rs`). Build the Vue app first, then the server. Without a build `/vue/` says how
+  `src/server/http.rs`). Build the Vue app first, then the server. Without a build `/` says how
   to make one, so `cargo build` needs no Node. The Docker build has a Node stage that builds it.
 - Text works as in `web/`: the English string is the key (`t('Sign in')`, `web-vue/src/i18n.ts`), and
   the German text goes into the **same** `web/lang/de.js`; Vite reads it at build time

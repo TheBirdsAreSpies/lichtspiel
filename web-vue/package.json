@@ -1,7 +1,7 @@
 {
   "name": "lichtspiel-web-vue",
   "private": true,
-  "description": "The Vue web app, served by the server at /vue/ (the build in dist/ is compiled into the binary).",
+  "description": "The Vue web app, served by the server at / (the build in dist/ is compiled into the binary).",
   "type": "module",
   "scripts": {
     "dev": "vite",

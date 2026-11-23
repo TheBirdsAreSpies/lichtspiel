@@ -1741,7 +1741,7 @@ async function addToDialog(it, changed) {
 
 // A link to the item's page, for someone with an account here.
 async function shareItem(it) {
-  const url = location.origin + location.pathname + '#/item/' + it.id;
+  const url = location.origin + '/' + '#/item/' + it.id;
   const name = it.type === 'episode' && it.grandparentTitle ? `${it.grandparentTitle} · ${it.title}` : it.title;
   if (navigator.share && matchMedia('(pointer:coarse)').matches) { try { await navigator.share({ title: name, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   copyBox(t('Share “{title}”', { title: name }), url, t('Anyone with an account on this server who may see this library can open it.'));
@@ -1941,7 +1941,7 @@ async function watchTogether(it) {
   const target = list.find(x => !x.viewCount) || list[0];
   if (!target) return toast(t('Nothing to play'));
   const r = await api('POST', '/api/together', { item: target.id, position: target.viewOffset || 0 });
-  const url = location.origin + location.pathname + '#/together/' + r.code;
+  const url = location.origin + '/' + '#/together/' + r.code;
   const inp = h('input', { value: url, readonly: true, style: 'width:100%', onclick: e => e.target.select() });
   const people = h('div', {}, h('p', { class: 'dim' }, t('Loading…')));
   const box = modal(t('Watch together'), [

@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import vue from '@vitejs/plugin-vue';
 
-// The server serves the build at /vue/ (src/server/http.rs, vue_file). `npm run dev` runs Vite on its own
+// The server serves the build at / (src/server/http.rs, vue_file); the classic web app is at /classic/. `npm run dev` runs Vite on its own
 // port and passes the API on to a Lichtspiel server (LICHTSPIEL_URL, default http://localhost:8484).
 const server = process.env.LICHTSPIEL_URL || 'http://localhost:8484';
 const proxy = Object.fromEntries(['/api', '/library', '/hubs', '/video', '/:/', '/identity', '/status', '/playlists', '/favicon.ico']
@@ -36,7 +36,7 @@ function langPacks(): Plugin {
 }
 
 export default defineConfig({
-  base: '/vue/',
+  base: '/',
   plugins: [vue(), langPacks()],
   server: { proxy },
   build: { outDir: 'dist', emptyOutDir: true, sourcemap: false },

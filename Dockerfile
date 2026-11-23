@@ -1,7 +1,7 @@
 # Lichtspiel for Synology (Container Manager) or any Docker host.
 # Builds for the machine it runs on (Intel/AMD x86_64 or ARM64 Synology models).
 
-# The Vue web app (web-vue/, served at /vue/): built here, its dist/ goes into the program below.
+# The Vue web app (web-vue/, served at /): built here, its dist/ goes into the program below.
 # It reads the language packs of web/lang at build time.
 FROM node:22-slim AS web
 WORKDIR /src/web-vue

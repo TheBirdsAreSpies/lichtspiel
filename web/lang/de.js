@@ -1940,7 +1940,7 @@ I18N.add('de', 'Deutsch', {
     'Videos': 'Videos',
     'Other': 'Sonstiges',
     'Menu': 'Menü',
-    // ---------- the Vue web app (web-vue/, at /vue/)
+    // ---------- the Vue web app (web-vue/, at /)
     'Classic web app': 'Klassische Web-App',
     'New web app': 'Neue Web-App',
     'Position': 'Position',
