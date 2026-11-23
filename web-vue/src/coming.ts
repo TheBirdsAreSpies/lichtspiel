@@ -6,6 +6,8 @@ import { lang, t } from './i18n';
 export interface Coming {
   kind: 'episode' | 'movie' | string, show_id?: number, title: string, year?: number, season?: number, episode?: number,
   name?: string, date: string, poster?: string, thumb?: string, note?: string, source?: string,
+  // To be wished for right here (the wish list plugin, `source`): its action "wish" with these args; wished: by you.
+  wish?: { kind: string, id: number | string }, wished?: boolean,
 }
 export const loadComing = (days: number) => get<{ today: string, entries: Coming[] }>('/api/upcoming?days=' + days);
 

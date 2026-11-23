@@ -24,7 +24,8 @@ HEAT = {"title": "Heat", "year": 1995, "tmdbId": 949, "id": 5, "hasFile": True}
 DARK = {"title": "Dark", "year": 2017, "tvdbId": 334824, "images": [{"coverType": "poster", "remoteUrl": "http://insecure/x.jpg"}]}
 
 TMDB_DUNE = {"id": 438631, "title": "Dune: Part Three", "release_date": "2026-12-18", "overview": "Paul again.", "poster_path": "/dune.jpg"}
-TMDB_SEVERANCE = {"id": 95396, "name": "Severance", "first_air_date": "2022-02-17", "overview": "Work.", "poster_path": None}
+TMDB_ZOO = {"id": 1084242, "title": "Zoomania 2", "release_date": "2026-11-26", "overview": "", "poster_path": "/zoo.jpg"}
+TMDB_SEVERANCE ={"id": 95396, "name": "Severance", "first_air_date": "2022-02-17", "overview": "Work.", "poster_path": None}
 
 
 class Fake(BaseHTTPRequestHandler):
@@ -102,6 +103,12 @@ class Fake(BaseHTTPRequestHandler):
                                                        {"type": 2, "release_date": "2026-11-25T00:00:00.000Z"},
                                                        {"type": 4, "release_date": "2027-01-15T00:00:00.000Z"},
                                                        {"type": 5, "release_date": "2027-06-01T00:00:00.000Z"}]}]})
+        if path == "/discover/movie":
+            return self.reply(200, {"total_pages": 1, "results": [TMDB_DUNE, TMDB_ZOO]})
+        if path == "/movie/1084242/release_dates":
+            return self.reply(200, {"results": [
+                {"iso_3166_1": "DE", "release_dates": [{"type": 3, "release_date": "2026-11-27T00:00:00.000Z"},
+                                                       {"type": 5, "release_date": "2027-02-01T00:00:00.000Z"}]}]})
         if path == "/tv/95396/season/3":
             return self.reply(200, {"episodes": [{"episode_number": 1, "name": "Neu", "air_date": "2026-12-05"},
                                                  {"episode_number": 2, "name": "Später", "air_date": "2027-05-01"}]})
@@ -312,13 +319,31 @@ class WishTest(unittest.TestCase):
         self.call("wish", args={"kind": "show", "id": "tmdb:95396"}, settings=only)
         out = self.run_plugin("calendar", {"start": "2026-11-21", "end": "2027-02-19"}, only)
         poster = "https://image.tmdb.org/t/p/w342/dune.jpg"
-        self.assertEqual(out["entries"], [
-            {"type": "movie", "title": "Dune: Part Three", "year": 2026, "date": "2026-11-25", "poster": poster, "note": "in cinemas"},
-            {"type": "movie", "title": "Dune: Part Three", "year": 2026, "date": "2027-01-15", "poster": poster, "note": "digital release"},
+        wish = {"wish": {"kind": "movie", "id": 438631}, "wished_by": ["anna"]}
+        self.assertEqual(out["entries"][:3], [
+            dict({"type": "movie", "title": "Dune: Part Three", "year": 2026, "date": "2026-11-25", "poster": poster, "note": "in cinemas"}, **wish),
+            dict({"type": "movie", "title": "Dune: Part Three", "year": 2026, "date": "2027-01-15", "poster": poster, "note": "digital release"}, **wish),
             {"type": "episode", "title": "Severance", "year": 2022, "season": 3, "episode": 1, "name": "Neu", "date": "2026-12-05", "poster": ""}])
-        # Once here, it is not coming any more.
+        # Once here, it is not coming any more (nor among the coming movies of the country).
         self.run_plugin("library.item.added", {"item": {"type": "movie", "title": "Dune: Part Three", "year": 2026, "ids": {"tmdb": 438631}}}, only)
-        self.assertEqual([e["type"] for e in self.run_plugin("calendar", {"start": "2026-11-21", "end": "2027-02-19"}, only)["entries"]], ["episode"])
+        self.assertEqual([e["title"] for e in self.run_plugin("calendar", {"start": "2026-11-21", "end": "2027-02-19"}, only)["entries"]], ["Severance", "Zoomania 2"])
+
+    def test_the_calendar_has_the_coming_movies_of_the_country_to_wish_for(self):
+        only = {"tmdb_api_key": "tk", "release_country": "de", "upcoming_movies": 40}
+        out = self.run_plugin("calendar", {"start": "2026-11-21", "end": "2027-02-19"}, only)
+        found = [e for e in out["entries"] if e["title"] == "Zoomania 2"]
+        self.assertEqual(found, [{"type": "movie", "title": "Zoomania 2", "year": 2026, "date": "2026-11-27", "poster": "https://image.tmdb.org/t/p/w342/zoo.jpg",
+                                  "note": "in cinemas", "wish": {"kind": "movie", "id": 1084242}, "wished_by": []}])
+        discover = [s for s in SEEN if s[2] == "/discover/movie"][0][3]
+        self.assertEqual((discover["region"], discover["language"], discover["release_date.gte"], discover["release_date.lte"]), ("DE", "de-DE", "2026-11-21", "2027-02-19"))
+        # Wished from the calendar: the entry says who, and the server is told to ask again.
+        r = self.call("wish", args={"kind": "movie", "id": 438631}, settings=only)
+        self.assertTrue(r["calendar_changed"])
+        out = self.run_plugin("calendar", {"start": "2026-11-21", "end": "2027-02-19"}, only)
+        self.assertEqual({e["title"]: e["wished_by"] for e in out["entries"]}, {"Dune: Part Three": ["anna"], "Zoomania 2": []})
+        # 0: only the wished ones.
+        out = self.run_plugin("calendar", {"start": "2026-11-21", "end": "2027-02-19"}, dict(only, upcoming_movies=0))
+        self.assertEqual({e["title"] for e in out["entries"]}, {"Dune: Part Three"})
 
     def test_radarr_for_movies_and_tmdb_for_shows(self):
         mixed = {"radarr_url": self.base + "/radarr", "radarr_api_key": "rk", "tmdb_api_key": "eyJtoken"}

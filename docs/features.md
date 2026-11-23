@@ -231,7 +231,10 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   is set, else at TVmaze (no key needed); it keeps what it found in `upcoming.json`. With the
   **Wish list** plugin on, what Radarr expects (cinema, digital and disc releases) and Sonarr's
   coming episodes join in, every three hours — without Radarr / Sonarr the release dates of the
-  wished movies and the coming episodes of the wished shows, from TMDB. Everyone sees the shows of their own libraries;
+  wished movies and the coming episodes of the wished shows, from TMDB. With a TMDB key in the plugin the
+  coming movies of its `release_country` join in as well (cinema and digital releases, the best known
+  `upcoming_movies` first, 40 unless changed; 0 = only the wished ones), and the calendar has a
+  **Wish for it** button on each of them; a movie that is in the library already is left out. Everyone sees the shows of their own libraries;
   titles from Radarr and Sonarr are not shown to people with an age limit. `GET /api/upcoming`.
 - **Users and invites** — create an invite link (valid 7 days by default, single use),
   choose which libraries the person may see and whether the server may convert video for
@@ -427,7 +430,8 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   the admins, who get the title some other way. When the title arrives in the library the wish is
   marked as here, and leaves the list 30 days later. Admins see every wish and who made it and
   can remove one. Settings: `tmdb_api_key` (for searching without Radarr / Sonarr) with
-  `release_country` (whose release dates, e.g. `DE`; default `US`), and/or `radarr_url` and
+  `release_country` (whose release dates and coming movies, e.g. `DE`; default `US`), `upcoming_movies`
+  (how many coming movies of that country the calendar shows to wish for, 40; 0 = none), and/or `radarr_url` and
   `radarr_api_key` and/or `sonarr_url` and `sonarr_api_key` (Settings → General in Radarr / Sonarr), optionally the quality profile and root
   folder by name (`radarr_quality_profile`, `radarr_root_folder`, … — empty takes the first), at
   most `max_open_wishes` open wishes per person (default 10, 0 = no limit), and `only_admins`.

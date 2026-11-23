@@ -48,6 +48,13 @@ pub struct Entry {
     /// "tmdb", "tvmaze" or the plugin's id.
     #[serde(default)]
     pub source: String,
+    /// It can be wished for from the calendar: the args of the plugin's (`source`) api.call action
+    /// "wish", `{"kind": "movie", "id": …}`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wish: Option<Value>,
+    /// Who wished for it already (user names; the answer only says whether the caller did).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub wished_by: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Default, Debug)]
@@ -164,7 +171,14 @@ pub fn refresh(app: &Arc<App>) {
     if changed { app.upcoming.lock().unwrap().save(); }
 }
 
-/// A plugin's answer `{"entries": [{type, title, year, season, episode, name, date, poster, note}]}`.
+/// After a plugin said its calendar changed (a wish): asked again now, not in up to three hours.
+pub fn recheck_plugins(app: &Arc<App>) {
+    app.upcoming.lock().unwrap().plugins_checked = 0;
+    let a = app.clone();
+    std::thread::spawn(move || refresh(&a));
+}
+
+/// A plugin's answer `{"entries": [{type, title, year, season, episode, name, date, poster, note, wish, wished_by}]}`.
 fn from_plugin(v: &Value, pid: &str, out: &mut Vec<Entry>) -> usize {
     let mut n = 0;
     for e in v["entries"].as_array().map(|a| a.as_slice()).unwrap_or(&[]).iter().take(1000) {
@@ -174,10 +188,14 @@ fn from_plugin(v: &Value, pid: &str, out: &mut Vec<Entry>) -> usize {
         if title.is_empty() || date.len() != 10 || !matches!(kind, "movie" | "episode") { continue; }
         let num = |k: &str| e[k].as_u64().map(|x| x as u32);
         let poster = e["poster"].as_str().filter(|p| p.starts_with("https://")).map(String::from);
+        // Only a kind and an id, nothing else goes along to the page.
+        let wish = e["wish"].as_object().filter(|w| w.get("kind").is_some_and(|k| k.is_string()) && w.get("id").is_some_and(|i| i.is_string() || i.is_u64()))
+            .map(|w| json!({"kind": w["kind"], "id": w["id"]}));
+        let wished_by = e["wished_by"].as_array().map(|a| a.iter().filter_map(|u| u.as_str()).take(500).map(String::from).collect()).unwrap_or_default();
         out.push(Entry {
             kind: kind.into(), show_id: None, title: title.into(), year: num("year"), season: num("season"), episode: num("episode"),
             name: e["name"].as_str().unwrap_or("").into(), date, poster, note: e["note"].as_str().unwrap_or("").chars().take(60).collect(),
-            source: pid.into(),
+            source: pid.into(), wish, wished_by,
         });
         n += 1;
     }
@@ -186,7 +204,8 @@ fn from_plugin(v: &Value, pid: &str, out: &mut Vec<Entry>) -> usize {
 
 /// What `user` may see from `from` to `to` (YYYY-MM-DD), in date order. A plugin's episode of a
 /// show in the library is linked to it, and left out when the library's lookup has it already.
-/// Titles from plugins are not in the library, so people with an age limit don't get them.
+/// Titles from plugins are not in the library, so people with an age limit don't get them; a plugin's
+/// movie that is in the library already is left out.
 pub fn list(db: &Db, store: &Store, user: &User, from: &str, to: &str) -> Vec<Entry> {
     let visible = |id: u64| db.items.get(&id).is_some_and(|i| db.can_see_item(user, i));
     let mut out: Vec<Entry> = store.shows.iter().filter(|(id, _)| visible(**id)).flat_map(|(_, s)| s.entries.iter().cloned()).collect();
@@ -194,7 +213,13 @@ pub fn list(db: &Db, store: &Store, user: &User, from: &str, to: &str) -> Vec<En
     if !limited {
         let by_title: BTreeMap<String, u64> = db.items.values().filter(|i| i.kind == ItemKind::Show && !i.extra.contains_key(crate::library::scanner::MISSING))
             .map(|i| (crate::library::metadata::normalize(&i.title), i.id)).collect();
+        let movies: Vec<(String, Option<u32>)> = db.items.values().filter(|i| i.kind == ItemKind::Movie && !i.extra.contains_key(crate::library::scanner::MISSING))
+            .map(|i| (crate::library::metadata::normalize(&i.title), i.year)).collect();
         for e in &store.plugins {
+            if e.kind == "movie" {
+                let t = crate::library::metadata::normalize(&e.title);
+                if movies.iter().any(|(m, y)| *m == t && (e.year.is_none() || y.is_none() || e.year.unwrap().abs_diff(y.unwrap()) <= 1)) { continue; }
+            }
             let mut e = e.clone();
             if e.kind == "episode" {
                 if let Some(&sid) = by_title.get(&crate::library::metadata::normalize(&e.title)) {
@@ -216,6 +241,10 @@ pub fn answer(db: &Db, store: &Store, user: &User, days: i64) -> Value {
     let (from, to) = (day(0), day(days.clamp(1, DAYS_AHEAD)));
     let entries: Vec<Value> = list(db, store, user, &from, &to).into_iter().map(|e| {
         let mut v = serde_json::to_value(&e).unwrap_or(Value::Null);
+        if let Some(o) = v.as_object_mut() {
+            o.remove("wished_by");
+            if e.wish.is_some() { o.insert("wished".into(), json!(e.wished_by.contains(&user.username))); }
+        }
         if let Some(show) = e.show_id.and_then(|id| db.items.get(&id)) {
             v["thumb"] = json!(format!("/library/metadata/{}/thumb?v={}", show.id, show.updated_at));
             v["title"] = json!(show.title);
@@ -283,6 +312,29 @@ mod tests {
         let kid = db.users[1].clone();
         let got = list(&db, &store, &kid, "2026-11-21", "2027-02-19");
         assert_eq!(got.iter().map(|e| e.title.as_str()).collect::<Vec<_>>(), ["Dark", "Dark"]);
+    }
+
+    #[test]
+    fn a_coming_movie_can_be_wished_for_and_one_in_the_library_is_left_out() {
+        let mut db = db_with_shows();
+        db.items.insert(20, serde_json::from_value(json!({"id": 20, "section_id": 1, "kind": "movie", "title": "Avatar: Fire and Ash", "sort_title": "Avatar", "year": 2025, "added_at": 0, "updated_at": 0})).unwrap());
+        let mut store = Store::default();
+        let mut found = vec![];
+        from_plugin(&json!({"entries": [
+            {"type": "movie", "title": "Dune: Part Three", "year": 2026, "date": "2026-12-18", "note": "in cinemas", "wish": {"kind": "movie", "id": 1170608, "more": "x"}, "wished_by": ["admin"]},
+            {"type": "movie", "title": "Zoomania 2", "year": 2026, "date": "2026-12-19", "wish": {"kind": "movie", "id": 1084242}},
+            {"type": "movie", "title": "Avatar: Fire and Ash", "year": 2026, "date": "2026-12-20", "note": "digital release"},
+            {"type": "movie", "title": "No wish", "date": "2026-12-21", "wish": {"kind": "movie"}}]}), "wishlist", &mut found);
+        store.plugins = found;
+        let admin = db.users[0].clone();
+        let v = answer(&db, &store, &admin, 90);
+        let got: Vec<&Value> = v["entries"].as_array().unwrap().iter().filter(|e| e["kind"] == "movie").collect();
+        // (The dates are fixed, "today" is not: only the ones still to come are in the answer.)
+        if day(0).as_str() > "2026-12-18" { return; }
+        assert_eq!(got.iter().map(|e| e["title"].as_str().unwrap()).collect::<Vec<_>>(), ["Dune: Part Three", "Zoomania 2", "No wish"]);
+        assert_eq!(got[0]["wish"], json!({"kind": "movie", "id": 1170608}));
+        assert_eq!((got[0]["wished"].clone(), got[1]["wished"].clone(), got[2].get("wished")), (json!(true), json!(false), None));
+        assert!(got.iter().all(|e| e.get("wished_by").is_none()));
     }
 
     #[test]

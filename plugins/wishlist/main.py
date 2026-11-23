@@ -4,7 +4,9 @@ Everyone gets a panel under Settings: search for a movie or a show, wish for it,
 the wishes stand (wished, downloading, downloaded, here). With Radarr / Sonarr set up a wish goes
 straight there, and they look for it; without them the titles are searched at TMDB and the wish
 only lands on the list, which the admins see. The release dates of such wishes (cinema, digital,
-disc; the coming episodes of a show) come from TMDB for "Coming soon". When the title arrives in the library (library.item.added) the
+disc; the coming episodes of a show) come from TMDB for "Coming soon", and with a TMDB key the coming
+movies of release_country too (upcoming_movies, the best known first), each to be wished for right
+there in the calendar. When the title arrives in the library (library.item.added) the
 wish is marked as here; wishes that are here leave the list after 30 days (schedule.daily).
 
 The wishes are kept in wishes.json in the plugin's folder.
@@ -207,7 +209,7 @@ def calendar(settings, start, end):
                 date = str(m.get(field) or "")[:10]
                 if start <= date <= end:
                     entries.append({"type": "movie", "title": m.get("title") or "", "year": m.get("year"), "date": date,
-                                    "poster": poster(m), "note": note})
+                                    "poster": poster(m), "note": note, "tmdb": m.get("tmdbId")})
     if configured(settings, "show"):
         for e in arr(settings, "show", "GET", "/calendar", {"start": start, "end": end, "includeSeries": "true"}) or []:
             date = str(e.get("airDate") or e.get("airDateUtc") or "")[:10]
@@ -287,31 +289,46 @@ def tmdb_lang(lang):
 TMDB_RELEASES = ((2, "in cinemas"), (3, "in cinemas"), (4, "digital release"), (5, "on disc"))
 
 
+def country_of(settings):
+    return str(settings.get("release_country") or "US").strip().upper()
+
+
+def release_dates(settings, tmdb_id, country):
+    """{note: first date} of a movie's releases in `country` (in cinemas, digital release, on disc)."""
+    dates = {}
+    for r in tmdb(settings, "/movie/%s/release_dates" % tmdb_id).get("results") or []:
+        if str(r.get("iso_3166_1") or "").upper() != country:
+            continue
+        for d in r.get("release_dates") or []:
+            note = dict(TMDB_RELEASES).get(d.get("type"))
+            date = str(d.get("release_date") or "")[:10]
+            if note and date and (note not in dates or date < dates[note]):
+                dates[note] = date
+    return dates
+
+
+def wish_of(tmdb_id, by=None):
+    """What a calendar entry carries to be wished for there: the args of the action "wish", and who did."""
+    return {"wish": {"kind": "movie", "id": tmdb_id}, "wished_by": list(by or [])}
+
+
 def tmdb_calendar(settings, start, end):
     """The release dates of the wished movies and the coming episodes of the wished shows that
     neither Radarr nor Sonarr look after, from TMDB."""
     if not tmdb_key(settings):
         return []
-    country = str(settings.get("release_country") or "US").strip().upper()
+    country = country_of(settings)
     entries = []
     for w in load():
         if w.get("arr_id") or w.get("status") == "here" or not w.get("tmdb"):
             continue
         try:
             if w["kind"] == "movie":
-                dates = {}
-                for r in tmdb(settings, "/movie/%s/release_dates" % w["tmdb"]).get("results") or []:
-                    if str(r.get("iso_3166_1") or "").upper() != country:
-                        continue
-                    for d in r.get("release_dates") or []:
-                        note = dict(TMDB_RELEASES).get(d.get("type"))
-                        date = str(d.get("release_date") or "")[:10]
-                        if note and date and (note not in dates or date < dates[note]):
-                            dates[note] = date
+                dates = release_dates(settings, w["tmdb"], country)
                 for note in ("in cinemas", "digital release", "on disc"):
                     if start <= dates.get(note, "") <= end:
-                        entries.append({"type": "movie", "title": w["title"], "year": w.get("year"), "date": dates[note],
-                                        "poster": w.get("image") or "", "note": note})
+                        entries.append(dict({"type": "movie", "title": w["title"], "year": w.get("year"), "date": dates[note],
+                                             "poster": w.get("image") or "", "note": note}, **wish_of(w["tmdb"], w.get("by"))))
             else:
                 show = tmdb(settings, "/tv/%s" % w["tmdb"])
                 season = (show.get("next_episode_to_air") or {}).get("season_number")
@@ -325,6 +342,55 @@ def tmdb_calendar(settings, start, end):
                                         "poster": w.get("image") or ""})
         except ArrError as e:
             log("%s: %s" % (w["title"], e))
+    return entries
+
+
+# The language of the titles in the calendar: the country's, where TMDB has it.
+COUNTRY_LANG = {"DE": "de-DE", "AT": "de-AT", "CH": "de-CH", "FR": "fr-FR", "BE": "fr-BE", "IT": "it-IT", "ES": "es-ES",
+                "NL": "nl-NL", "PL": "pl-PL", "SE": "sv-SE", "DK": "da-DK", "NO": "no-NO", "FI": "fi-FI", "PT": "pt-PT",
+                "BR": "pt-BR", "GB": "en-GB", "JP": "ja-JP"}
+
+
+def tmdb_upcoming(settings, start, end, skip):
+    """The coming movies of release_country from TMDB, the best known first (at most upcoming_movies):
+    their cinema and digital release dates from `start` to `end`, each to be wished for. Movies in
+    `skip` (TMDB ids: wished already, or Radarr's) are left out."""
+    try:
+        most = int(settings.get("upcoming_movies", 40) or 0)
+    except (TypeError, ValueError):
+        most = 40
+    if most <= 0 or not tmdb_key(settings):
+        return []
+    country = country_of(settings)
+    entries, seen, page = [], set(), 1
+    while len(seen) < most and page <= 10:
+        try:
+            v = tmdb(settings, "/discover/movie", {"region": country, "with_release_type": "2|3|4", "release_date.gte": start,
+                                                   "release_date.lte": end, "sort_by": "popularity.desc", "include_adult": "false",
+                                                   "language": COUNTRY_LANG.get(country, "en-US"), "page": page})
+        except ArrError as e:
+            log("TMDB: %s" % e)
+            break
+        for r in v.get("results") or []:
+            tid = r.get("id")
+            if len(seen) >= most:
+                break
+            if not tid or tid in skip or tid in seen:
+                continue
+            seen.add(tid)
+            try:
+                dates = release_dates(settings, tid, country)
+            except ArrError as e:
+                log("%s: %s" % (r.get("title"), e))
+                continue
+            found = tmdb_found("movie", r)
+            for note in ("in cinemas", "digital release"):
+                if start <= dates.get(note, "") <= end:
+                    entries.append(dict({"type": "movie", "title": found["title"], "year": found["year"], "date": dates[note],
+                                         "poster": found["remotePoster"], "note": note}, **wish_of(tid)))
+        if page >= int(v.get("total_pages") or 1):
+            break
+        page += 1
     return entries
 
 
@@ -564,7 +630,8 @@ def wish(lang, settings, user, admin, args):
         w["by"] = (w.get("by") or []) + [user]
         save(wishes)
     msg = tr(lang, "Wished. {app} is looking for it.", app=APPS[kind][1]) if w.get("arr_id") else tr(lang, "Wished. The admins see it on the list.")
-    return {"message": msg, "panel": panel(lang, settings, user, admin)}
+    # (The calendar shows who wished for what: asked again now.)
+    return {"message": msg, "panel": panel(lang, settings, user, admin), "calendar_changed": True}
 
 
 def withdraw(lang, settings, user, admin, args, everyone):
@@ -582,7 +649,7 @@ def withdraw(lang, settings, user, admin, args, everyone):
                 wishes.remove(w)
         save(wishes)
     # Only the list here: what Radarr / Sonarr already have stays there.
-    return {"message": tr(lang, "Removed." if everyone else "Withdrawn."), "panel": panel(lang, settings, user, admin)}
+    return {"message": tr(lang, "Removed." if everyone else "Withdrawn."), "panel": panel(lang, settings, user, admin), "calendar_changed": True}
 
 
 # ---------- a title arrived
@@ -634,12 +701,15 @@ def main():
     if event == "calendar":
         start, end = str(data.get("start") or ""), str(data.get("end") or "")
         entries = tmdb_calendar(settings, start, end)
+        error = None
         try:
-            out = {"entries": calendar(settings, start, end) + entries}
+            arr_entries = calendar(settings, start, end)
         except ArrError as e:
-            out = {"entries": entries} if entries else {"error": str(e)}
-            log(str(e))
-        print(json.dumps(out))
+            arr_entries, error = [], str(e)
+            log(error)
+        skip = {w.get("tmdb") for w in load() if w["kind"] == "movie"} | {e.pop("tmdb", None) for e in arr_entries}
+        entries = arr_entries + entries + tmdb_upcoming(settings, start, end, skip)
+        print(json.dumps({"entries": entries} if entries or not error else {"error": error}))
         return
     if event != "api.call":
         print(json.dumps({"skipped": event}))

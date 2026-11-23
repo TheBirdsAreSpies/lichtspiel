@@ -308,6 +308,11 @@ pub fn plugin_call(app: &Arc<App>, ctx: &Ctx, user: &User, pid: &str, action: &s
                 }
                 detail = format!("{action}: {deleted} of {} deleted", list.len());
             }
+            // {"calendar_changed": true}: what it gives "Coming soon" changed (a wish), so it is asked again now.
+            if v.get("calendar_changed").and_then(|c| c.as_bool()) == Some(true) {
+                if let Some(o) = v.as_object_mut() { o.remove("calendar_changed"); }
+                if pl.manifest.hooks.iter().any(|h| h == "calendar") { crate::connect::upcoming::recheck_plugins(app); }
+            }
             app.plugins.lock().unwrap().note(pid, "api.call", true, detail);
             ok(v)
         }

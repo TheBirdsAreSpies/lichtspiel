@@ -89,9 +89,13 @@ folder is read-only.
 
 `calendar` asks for what is coming (for **Coming soon**, every three hours) with `{"start", "end"}`
 (YYYY-MM-DD); the answer `{"entries": [{"type": "movie" | "episode", "title", "year", "season",
-"episode", "name", "date", "poster", "note"}]}` lists them (`title` is the show's for an episode;
+"episode", "name", "date", "poster", "note", "wish", "wished_by"}]}` lists them (`title` is the show's for an episode;
 `poster` only as an `https://` address; `note` e.g. `"in cinemas"`, `"digital release"`, `"on disc"`).
-An episode of a show in the library is linked to it.
+An episode of a show in the library is linked to it; a movie in the library is left out. With
+`"wish": {"kind", "id"}` the calendar has a **Wish for it** button that calls the plugin's `api.call`
+action `wish` with these as `args`; `wished_by` (user names) marks it as wished for whoever is among
+them. An `api.call` answer with `"calendar_changed": true` (after a wish) has the server ask for the
+calendar again right away instead of after up to three hours.
 
 `disk.low` is sent when a disk that holds a library or the data folder has less free space than
 **Warn when a disk is nearly full** (Settings → Library, 5 % unless changed): `{"holds": ["Movies",
