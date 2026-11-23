@@ -1,0 +1,4904 @@
+{
+ "GET /api/status": {
+  "auth": "none",
+  "returns": {
+   "build": "247f82ed+",
+   "built_at": 1795448166,
+   "lan_url": null,
+   "machine_id": "968dde7e5fe946589bef6e698cbc58eb",
+   "mail": false,
+   "name": "Lichtspiel",
+   "setup_needed": false,
+   "signed_in": null,
+   "started_at": 1795450653,
+   "version": "0.1.0"
+  },
+  "example": "/api/status",
+  "try": true
+ },
+ "POST /api/setup": {
+  "auth": "none",
+  "body": {
+   "username": "owner",
+   "password": "a long password"
+  },
+  "returns": {
+   "token": "0f3c9a…(40 hex characters)",
+   "user": {
+    "id": 1,
+    "username": "owner",
+    "admin": true,
+    "display_name": "owner"
+   }
+  },
+  "example": "/api/setup"
+ },
+ "POST /api/login": {
+  "auth": "none",
+  "body": {
+   "username": "owner",
+   "password": "secret-pass-1"
+  },
+  "returns": {
+   "token": "<token>",
+   "user": {
+    "admin": true,
+    "allow_delete": false,
+    "allow_download": true,
+    "allow_transcode": true,
+    "allowed_sections": null,
+    "block_unrated": false,
+    "created_at": 1795450654,
+    "display_name": "owner",
+    "email": "",
+    "full_name": "",
+    "has_pin": false,
+    "home": false,
+    "id": 7,
+    "invited_by": null,
+    "max_age": null,
+    "two_factor": false,
+    "username": "owner"
+   }
+  },
+  "example": "/api/login"
+ },
+ "POST /api/logout": {
+  "auth": "user",
+  "returns": {
+   "ok": true
+  },
+  "example": "/api/logout"
+ },
+ "POST /api/link": {
+  "auth": "none",
+  "body": {
+   "device": "Living room TV",
+   "link": "http://192.168.1.20:8484/"
+  },
+  "returns": {
+   "code": "XSXL",
+   "expires_in": 600,
+   "id": "767664d5c8618575381eff5ce15bab2f",
+   "qr": "<?xml version=\"1.0\" standalone=\"yes\"?><svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" width=\"222\" height=\"222\" viewBox=\"0 0 222 222\" s…"
+  },
+  "example": "/api/link"
+ },
+ "GET /api/link/{id}": {
+  "auth": "none",
+  "returns": {
+   "status": "pending"
+  },
+  "example": "/api/link/K7Q2-9F"
+ },
+ "POST /api/link/confirm": {
+  "auth": "user",
+  "body": {
+   "code": "K7Q2-9F"
+  },
+  "returns": {
+   "device": "Living room TV",
+   "ok": true
+  },
+  "example": "/api/link/confirm"
+ },
+ "GET /api/home": {
+  "auth": "none",
+  "returns": {
+   "local": true,
+   "profiles": [
+    {
+     "display_name": "kids",
+     "has_pin": true,
+     "id": 16,
+     "username": "kids"
+    }
+   ]
+  },
+  "example": "/api/home"
+ },
+ "POST /api/home/{id}/login": {
+  "auth": "none",
+  "body": {
+   "pin": "1234"
+  },
+  "returns": {
+   "token": "<token>",
+   "user": {
+    "admin": false,
+    "allow_delete": false,
+    "allow_download": true,
+    "allow_transcode": true,
+    "allowed_sections": [
+     8
+    ],
+    "block_unrated": false,
+    "created_at": 1795450657,
+    "display_name": "kids",
+    "email": "",
+    "full_name": "",
+    "has_pin": true,
+    "home": true,
+    "id": 16,
+    "invited_by": 7,
+    "max_age": null,
+    "two_factor": false,
+    "username": "kids"
+   }
+  },
+  "example": "/api/home/2/login"
+ },
+ "GET /api/tokens": {
+  "auth": "user",
+  "returns": {
+   "tokens": [
+    {
+     "created_at": 1795450654,
+     "current": true,
+     "device": "setup",
+     "id": "947770e0707e",
+     "last_device": "Python-urllib/3.11",
+     "last_ip": "127.0.0.1",
+     "last_used": 1795450654
+    }
+   ]
+  },
+  "example": "/api/tokens",
+  "try": true
+ },
+ "POST /api/tokens": {
+  "auth": "user",
+  "body": {
+   "device": "backup script"
+  },
+  "returns": {
+   "device": "backup script",
+   "id": "ffc129d91045",
+   "ok": true,
+   "token": "<token>"
+  },
+  "example": "/api/tokens"
+ },
+ "POST /api/tokens/rotate": {
+  "auth": "user",
+  "body": {
+   "all": false
+  },
+  "returns": {
+   "id": "25324261e113",
+   "ok": true,
+   "revoked": 1,
+   "token": "<token>"
+  },
+  "example": "/api/tokens/rotate"
+ },
+ "DELETE /api/tokens/{id}": {
+  "auth": "user",
+  "returns": {
+   "ok": true
+  },
+  "example": "/api/tokens/a1b2c3d4"
+ },
+ "GET /api/ticket": {
+  "auth": "user",
+  "params": {
+   "item": "An item id: a ticket for its video, subtitles, stills and theme (5–6 hours)",
+   "path": "One file to save (a download, the log, the report, the library file)"
+  },
+  "returns": {
+   "expires": 1795471200,
+   "ticket": "7.1795471200.947770e0707e.10.1dfbbfcc612e1f1654f31ad636632fb7"
+  },
+  "example": "/api/ticket?item=10",
+  "try": true
+ },
+ "GET /api/me": {
+  "auth": "user",
+  "returns": {
+   "admin": true,
+   "allow_delete": false,
+   "allow_download": true,
+   "allow_transcode": true,
+   "allowed_sections": null,
+   "block_unrated": false,
+   "can_delete": true,
+   "can_download": true,
+   "created_at": 1795450654,
+   "display_name": "owner",
+   "email": "",
+   "full_name": "",
+   "has_pin": false,
+   "home": false,
+   "id": 7,
+   "invited_by": null,
+   "max_age": null,
+   "prefs": {},
+   "sidebar": null,
+   "two_factor": false,
+   "username": "owner"
+  },
+  "example": "/api/me",
+  "try": true
+ },
+ "POST /api/me/password": {
+  "auth": "user",
+  "body": {
+   "old": "secret-pass-1",
+   "new": "secret-pass-2"
+  },
+  "returns": {
+   "ok": true
+  },
+  "example": "/api/me/password"
+ },
+ "PUT /api/me/sidebar": {
+  "auth": "user",
+  "body": {
+   "order": [
+    "s8",
+    "s9",
+    "playlists"
+   ],
+   "hidden": []
+  },
+  "returns": {
+   "ok": true,
+   "sidebar": {
+    "hidden": [],
+    "order": [
+     "s8",
+     "s9",
+     "playlists"
+    ]
+   }
+  },
+  "example": "/api/me/sidebar"
+ },
+ "GET /api/docs": {
+  "auth": "user",
+  "returns": {
+   "auth": "Send the token as X-Token: <token> or Authorization: Bearer <token>",
+   "groups": [
+    {
+     "name": "Server and sign-in",
+     "routes": [
+      {
+       "method": "GET",
+       "path": "/api/status",
+       "description": "…",
+       "auth": "none",
+       "params": {},
+       "body": null,
+       "returns": {}
+      }
+     ]
+    }
+   ]
+  },
+  "example": "/api/docs",
+  "try": true
+ },
+ "GET /api/filters": {
+  "auth": "user",
+  "returns": {
+   "fields": [
+    {
+     "field": "title",
+     "label": "Title",
+     "type": "text"
+    }
+   ],
+   "operators": [
+    {
+     "label": "equals",
+     "op": "is"
+    }
+   ],
+   "playlist_filters": [
+    "kind=default|smart|manual",
+    "smart=0|1",
+    "owner=me|others|server|<id>",
+    "title=<text>"
+   ],
+   "playlist_sorts": [
+    "title",
+    "created_at",
+    "updated_at",
+    "item_count"
+   ],
+   "plugin_events": [
+    "metadata.lookup",
+    "library.item.added",
+    "library.item.removed",
+    "library.scan.finished"
+   ],
+   "qualities": [
+    "original",
+    "1080p-20",
+    "1080p-12",
+    "1080p-8"
+   ],
+   "url_shortcuts": {
+    "a,b": "one of",
+    "field!=value": "is not",
+    "field.op=value": "any operator",
+    "field<=value": "at most",
+    "field=value": "is",
+    "field>=value": "at least",
+    "field~=text": "contains"
+   }
+  },
+  "example": "/api/filters",
+  "try": true
+ },
+ "POST /mcp": {
+  "auth": "user",
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "tools/list"
+  },
+  "returns": {
+   "id": 1,
+   "jsonrpc": "2.0",
+   "result": {
+    "tools": [
+     {
+      "annotations": {
+       "destructiveHint": false,
+       "openWorldHint": false,
+       "readOnlyHint": true,
+       "title": "Libraries"
+      },
+      "description": "The libraries this person may see, with their id, kind (movie or show) and size.",
+      "inputSchema": {
+       "properties": {},
+       "required": [],
+       "type": "object"
+      },
+      "name": "list_libraries",
+      "title": "Libraries"
+     }
+    ]
+   }
+  },
+  "example": "/mcp"
+ },
+ "GET /identity": {
+  "auth": "none",
+  "returns": {
+   "MediaContainer": {
+    "friendlyName": "Lichtspiel",
+    "machineIdentifier": "968dde7e5fe946589bef6e698cbc58eb",
+    "version": "0.1.0"
+   }
+  },
+  "example": "/identity",
+  "try": true
+ },
+ "GET /helper/source/{token}": {
+  "auth": "none",
+  "returns": "The video file (application/octet-stream), with Range requests",
+  "example": "/helper/source/{token}"
+ },
+ "GET /library/sections": {
+  "auth": "user",
+  "returns": {
+   "MediaContainer": {
+    "Directory": [
+     {
+      "Location": [
+       {
+        "path": "/media/Movies"
+       }
+      ],
+      "count": 2,
+      "createdAt": 1795450654,
+      "creditsDetection": true,
+      "id": 8,
+      "introDetection": true,
+      "key": "8",
+      "language": "",
+      "paths": [
+       "/media/Movies"
+      ],
+      "scanIntervalMinutes": null,
+      "scannedAt": 1795450655,
+      "scanning": false,
+      "title": "Movies",
+      "trash": 0,
+      "type": "movie",
+      "videoCount": 2
+     }
+    ],
+    "size": 2
+   }
+  },
+  "example": "/library/sections",
+  "try": true
+ },
+ "POST /library/sections": {
+  "auth": "admin",
+  "body": {
+   "name": "Concerts",
+   "type": "other",
+   "paths": [
+    "/media/Movies"
+   ],
+   "language": "de"
+  },
+  "returns": {
+   "Location": [
+    {
+     "path": "/media/Movies"
+    }
+   ],
+   "count": 0,
+   "createdAt": 1795450657,
+   "creditsDetection": true,
+   "id": 19,
+   "introDetection": true,
+   "key": "19",
+   "language": "de",
+   "paths": [
+    "/media/Movies"
+   ],
+   "scanIntervalMinutes": null,
+   "scannedAt": 0,
+   "title": "Concerts",
+   "trash": 0,
+   "type": "other",
+   "videoCount": 0
+  },
+  "example": "/library/sections"
+ },
+ "GET /library/sections/{id}": {
+  "auth": "user",
+  "returns": {
+   "Location": [
+    {
+     "path": "/media/Movies"
+    }
+   ],
+   "count": 2,
+   "createdAt": 1795450654,
+   "creditsDetection": true,
+   "id": 8,
+   "introDetection": true,
+   "key": "8",
+   "language": "",
+   "paths": [
+    "/media/Movies"
+   ],
+   "scanIntervalMinutes": null,
+   "scannedAt": 1795450655,
+   "scanning": false,
+   "title": "Movies",
+   "trash": 0,
+   "type": "movie",
+   "videoCount": 2
+  },
+  "example": "/library/sections/8",
+  "try": true
+ },
+ "PUT /library/sections/{id}": {
+  "auth": "admin",
+  "body": {
+   "name": "Concerts",
+   "intro_detection": false,
+   "scan_interval_minutes": null,
+   "language": ""
+  },
+  "returns": {
+   "id": 19,
+   "ok": true,
+   "refetching": 0
+  },
+  "also": [
+   "PATCH /library/sections/{id}"
+  ],
+  "example": "/library/sections/12"
+ },
+ "DELETE /library/sections/{id}": {
+  "auth": "admin",
+  "returns": {
+   "ok": true
+  },
+  "example": "/library/sections/12"
+ },
+ "POST /library/sections/{id}/refresh": {
+  "auth": "admin",
+  "params": {
+   "wait": "1: answer when the scan is done, with its result",
+   "path": "Scan only this folder of the library"
+  },
+  "returns": {
+   "added": 0,
+   "files": 2,
+   "removed": 0,
+   "updated": 0
+  },
+  "also": [
+   "GET /library/sections/{id}/refresh"
+  ],
+  "example": "/library/sections/8/refresh?wait=1"
+ },
+ "POST /library/sections/{id}/analyze": {
+  "auth": "admin",
+  "returns": {
+   "ok": true,
+   "videos": 2
+  },
+  "example": "/library/sections/8/analyze"
+ },
+ "POST /library/sections/{id}/deepanalyze": {
+  "auth": "admin",
+  "returns": {
+   "ok": true,
+   "videos": 2
+  },
+  "example": "/library/sections/8/deepanalyze"
+ },
+ "POST /library/sections/{id}/emptyTrash": {
+  "auth": "admin",
+  "returns": {
+   "ok": true,
+   "removed": 0
+  },
+  "example": "/library/sections/8/emptyTrash"
+ },
+ "GET /library/sections/{id}/all": {
+  "auth": "user",
+  "params": {
+   "type": "movie, show, season or episode (a show library lists shows unless asked)",
+   "sort": "Field and direction, e.g. title, year:desc, added_at:desc, critic_rating:desc, random (GET /api/filters lists them)",
+   "start": "Where the page starts (0 = first)",
+   "size": "How many on the page",
+   "q": "Words in the title",
+   "<field>": "A filter: genre=Drama, year>=2000, unwatched=1, title~=star … (GET …/filters lists them; several values: a,b)",
+   "rules": "Advanced filters as JSON [{field, op, value}]",
+   "rmatch": "any: one rule is enough (default all)",
+   "collection": "Only this collection"
+  },
+  "returns": {
+   "MediaContainer": {
+    "Metadata": [
+     {
+      "Media": [
+       {
+        "Part": [
+         {
+          "container": "mkv",
+          "duration": 6023,
+          "key": "/library/parts/10/file",
+          "part": 0,
+          "size": 77478
+         }
+        ],
+        "audioChannels": 1,
+        "audioCodec": "aac",
+        "bitDepth": 8,
+        "bitrate": 102,
+        "container": "mkv",
+        "deepAnalysisVersion": 0,
+        "edition": "",
+        "formatName": "matroska,webm",
+        "height": 180,
+        "id": 10,
+        "probed": true,
+        "requiredBandwidths": "",
+        "size": 77478,
+        "videoCodec": "h264",
+        "width": 320
+       }
+      ],
+      "addedAt": 1795450654,
+      "duration": 6023,
+      "favorite": false,
+      "genres": [],
+      "id": 10,
+      "key": "/library/metadata/10",
+      "librarySectionID": 8,
+      "metadataType": 1,
+      "ratingKey": "10",
+      "summary": "",
+      "tagline": "",
+      "thumb": "/library/metadata/10/thumb?v=1795450654",
+      "title": "Night Train",
+      "titleSort": "night train",
+      "type": "movie",
+      "updatedAt": 1795450654,
+      "viewCount": 0,
+      "viewOffset": 0,
+      "watchlist": false,
+      "year": 2019
+     }
+    ],
+    "librarySectionID": 8,
+    "librarySectionTitle": "Movies",
+    "offset": 0,
+    "size": 2,
+    "totalSize": 2,
+    "viewGroup": "movie"
+   }
+  },
+  "example": "/library/sections/8/all?sort=title&size=2",
+  "try": true
+ },
+ "GET /library/sections/{id}/genres": {
+  "auth": "user",
+  "returns": {
+   "MediaContainer": {
+    "Directory": [
+     {
+      "count": 1,
+      "title": "Comedy"
+     }
+    ],
+    "years": [
+     2019,
+     2021
+    ]
+   }
+  },
+  "example": "/library/sections/8/genres",
+  "try": true
+ },
+ "GET /library/sections/{id}/collections": {
+  "auth": "user",
+  "returns": {
+   "MediaContainer": {
+    "Metadata": [],
+    "librarySectionID": 8,
+    "offset": 0,
+    "size": 0,
+    "totalSize": 0,
+    "viewGroup": "collection"
+   }
+  },
+  "example": "/library/sections/8/collections",
+  "try": true
+ },
+ "GET /library/sections/{id}/categories": {
+  "auth": "user",
+  "returns": {
+   "MediaContainer": {
+    "Metadata": [
+     {
+      "art": "/library/metadata/14/art?v=1795450657",
+      "childCount": 1,
+      "filter": "genre",
+      "key": "/library/sections/8/all?genre=Comedy",
+      "ratingKeys": [
+       14
+      ],
+      "thumb": "/library/metadata/14/thumb?v=1795450657",
+      "title": "Comedy",
+      "type": "genre"
+     }
+    ],
+    "librarySectionID": 8,
+    "offset": 0,
+    "size": 2,
+    "totalSize": 2,
+    "viewGroup": "category"
+   }
+  },
+  "example": "/library/sections/8/categories",
+  "try": true
+ },
+ "GET /library/metadata/{id}/related": {
+  "auth": "user",
+  "params": {
+   "count": "Titles per row (6)"
+  },
+  "returns": {
+   "MediaContainer": {
+    "Hub": [],
+    "size": 0
+   }
+  },
+  "example": "/library/metadata/10/related",
+  "try": true
+ },
+ "GET /library/sections/{id}/filters": {
+  "auth": "user",
+  "params": {
+   "type": "show, season or episode: that kind's filters",
+   "includeAdvanced": "1: also duplicates and the owner's fields"
+  },
+  "returns": {
+   "MediaContainer": {
+    "Filter": [
+     {
+      "advanced": false,
+      "count": null,
+      "filter": "genre",
+      "title": "Genre",
+      "type": "string",
+      "values": []
+     }
+    ],
+    "size": 14,
+    "type": "show"
+   }
+  },
+  "example": "/library/sections/9/filters",
+  "try": true
+ },
+ "GET /library/metadata/{id}": {
+  "auth": "user",
+  "returns": {
+   "MediaContainer": {
+    "Metadata": [
+     {
+      "Media": [
+       {
+        "Part": [
+         {
+          "container": "mkv",
+          "duration": 6023,
+          "key": "/library/parts/10/file",
+          "part": 0,
+          "size": 77478
+         }
+        ],
+        "audioChannels": 1,
+        "audioCodec": "aac",
+        "bitDepth": 8,
+        "bitrate": 98,
+        "container": "mkv",
+        "deepAnalysisVersion": 6,
+        "edition": "",
+        "file": "/media/Movies/Night Train (2019)/Night Train (2019).mkv",
+        "formatName": "matroska,webm",
+        "height": 180,
+        "id": 10,
+        "probed": true,
+        "requiredBandwidths": "54,54,54,54,54,54,54,54",
+        "size": 77478,
+        "streams": [
+         {
+          "bit_depth": 8,
+          "channel_layout": "",
+          "channels": 0,
+          "codec": "h264",
+          "color_transfer": "",
+          "default": false,
+          "dovi": false,
+          "forced": false,
+          "hdr10plus": false,
+          "height": 180,
+          "index": 0,
+          "kind": "video",
+          "language": "",
+          "profile": "High",
+          "sdh": false,
+          "title": "",
+          "width": 320
+         }
+        ],
+        "subtitles": [
+         {
+          "embedded": false,
+          "file": "Night Train (2019).de.srt",
+          "forced": false,
+          "key": "/library/parts/10/subtitles/x0",
+          "language": "de",
+          "offsetMs": null,
+          "sdh": false
+         }
+        ],
+        "videoCodec": "h264",
+        "width": 320
+       }
+      ],
+      "addedAt": 1795450654,
+      "duration": 6023,
+      "favorite": false,
+      "genres": [],
+      "id": 10,
+      "key": "/library/metadata/10",
+      "librarySectionID": 8,
+      "metadataType": 1,
+      "ratingKey": "10",
+      "summary": "",
+      "tagline": "",
+      "thumb": "/library/metadata/10/thumb?v=1795450658",
+      "title": "Night Train",
+      "titleSort": "night train",
+      "type": "movie",
+      "updatedAt": 1795450658,
+      "viewCount": 0,
+      "viewOffset": 0,
+      "watchlist": false,
+      "year": 2019
+     }
+    ],
+    "offset": 0,
+    "size": 1,
+    "totalSize": 1
+   }
+  },
+  "example": "/library/metadata/10",
+  "try": true
+ },
+ "PUT /library/metadata/{id}": {
+  "auth": "admin",
+  "body": {
+   "title": "Paper Moon Harbor",
+   "year": 2021,
+   "summary": "Two sisters run a lighthouse café.",
+   "genres": [
+    "Drama",
+    "Comedy"
+   ],
+   "content_rating": "12",
+   "directors": [
+    "Ana Ruiz"
+   ],
+   "labels": [
+    "Favourites"
+   ],
+   "collections": [
+    "Harbor films"
+   ],
+   "edition": ""
+  },
+  "returns": {
+   "Media": [
+    {
+     "Part": [
+      {
+       "container": "mp4",
+       "duration": 6000,
+       "key": "/library/parts/14/file",
+       "part": 0,
+       "size": 79961
+      }
+     ],
+     "audioChannels": 1,
+     "audioCodec": "aac",
+     "bitDepth": 8,
+     "bitrate": 106,
+     "container": "mp4",
+     "deepAnalysisVersion": 0,
+     "edition": "",
+     "file": "/media/Movies/Paper Moon Harbor (2021)/Paper Moon Harbor (2021).mp4",
+     "formatName": "mov,mp4,m4a,3gp,3g2,mj2",
+     "height": 180,
+     "id": 14,
+     "probed": true,
+     "requiredBandwidths": "",
+     "size": 79961,
+     "streams": [
+      {
+       "bit_depth": 8,
+       "channel_layout": "",
+       "channels": 0,
+       "codec": "h264",
+       "color_transfer": "",
+       "default": true,
+       "dovi": false,
+       "forced": false,
+       "hdr10plus": false,
+       "height": 180,
+       "index": 0,
+       "kind": "video",
+       "language": "und",
+       "profile": "High",
+       "sdh": false,
+       "title": "",
+       "width": 320
+      }
+     ],
+     "subtitles": [],
+     "videoCodec": "h264",
+     "width": 320
+    }
+   ],
+   "addedAt": 1795450655,
+   "contentRating": "FSK 12",
+   "duration": 6000,
+   "extra": {
+    "collections": [
+     "Harbor films"
+    ],
+    "directors": [
+     "Ana Ruiz"
+    ],
+    "edition": "",
+    "labels": [
+     "Favourites"
+    ]
+   },
+   "favorite": false,
+   "genres": [
+    "Drama",
+    "Comedy"
+   ],
+   "id": 14,
+   "key": "/library/metadata/14",
+   "librarySectionID": 8,
+   "metadataType": 1,
+   "ratingKey": "14",
+   "summary": "Two sisters run a lighthouse café.",
+   "tagline": "",
+   "thumb": "/library/metadata/14/thumb?v=1795450657",
+   "title": "Paper Moon Harbor",
+   "titleSort": "paper moon harbor",
+   "type": "movie",
+   "updatedAt": 1795450657,
+   "viewCount": 0,
+   "viewOffset": 0,
+   "watchlist": false,
+   "year": 2021
+  },
+  "also": [
+   "PATCH /library/metadata/{id}"
+  ],
+  "example": "/library/metadata/14"
+ },
+ "GET /library/metadata/{id}/children": {
+  "auth": "user",
+  "returns": {
+   "MediaContainer": {
+    "Metadata": [
+     {
+      "addedAt": 1795450654,
+      "childCount": 2,
+      "duration": 10046,
+      "favorite": false,
+      "genres": [],
+      "id": 12,
+      "index": 1,
+      "key": "/library/metadata/12",
+      "leafCount": 2,
+      "librarySectionID": 9,
+      "metadataType": 3,
+      "parentRatingKey": "11",
+      "parentTitle": "Glass Valley",
+      "ratingKey": "12",
+      "summary": "",
+      "tagline": "",
+      "thumb": "/library/metadata/12/thumb?v=1795450655",
+      "title": "Season 1",
+      "titleSort": "season 1",
+      "type": "season",
+      "updatedAt": 1795450655,
+      "viewedLeafCount": 0,
+      "watchlist": false
+     }
+    ],
+    "offset": 0,
+    "parentRatingKey": "11",
+    "parentTitle": "Glass Valley",
+    "size": 1,
+    "totalSize": 1
+   }
+  },
+  "example": "/library/metadata/11/children",
+  "try": true
+ },
+ "GET /library/metadata/{id}/allLeaves": {
+  "auth": "user",
+  "params": {
+   "sort": "Like browsing (default: season and episode order)"
+  },
+  "returns": {
+   "MediaContainer": {
+    "Metadata": [
+     {
+      "Media": [
+       {
+        "Part": [
+         {
+          "container": "mkv",
+          "duration": 5023,
+          "key": "/library/parts/13/file",
+          "part": 0,
+          "size": 65193
+         }
+        ],
+        "audioChannels": 1,
+        "audioCodec": "aac",
+        "bitDepth": 8,
+        "bitrate": 103,
+        "container": "mkv",
+        "deepAnalysisVersion": 0,
+        "edition": "",
+        "formatName": "matroska,webm",
+        "height": 180,
+        "id": 13,
+        "probed": true,
+        "requiredBandwidths": "",
+        "size": 65193,
+        "videoCodec": "h264",
+        "width": 320
+       }
+      ],
+      "addedAt": 1795450654,
+      "duration": 5023,
+      "favorite": false,
+      "genres": [],
+      "grandparentRatingKey": "11",
+      "grandparentThumb": "/library/metadata/11/thumb?v=1795450655",
+      "grandparentTitle": "Glass Valley",
+      "id": 13,
+      "index": 1,
+      "key": "/library/metadata/13",
+      "librarySectionID": 9,
+      "metadataType": 4,
+      "parentIndex": 1,
+      "parentRatingKey": "12",
+      "parentTitle": "Season 1",
+      "ratingKey": "13",
+      "summary": "",
+      "tagline": "",
+      "thumb": "/library/metadata/13/thumb?v=1795450654",
+      "title": "Episode 1",
+      "titleSort": "episode 1",
+      "type": "episode",
+      "updatedAt": 1795450654,
+      "viewCount": 0,
+      "viewOffset": 0,
+      "watchlist": false
+     }
+    ],
+    "offset": 0,
+    "size": 2,
+    "totalSize": 2
+   }
+  },
+  "example": "/library/metadata/11/allLeaves",
+  "try": true
+ },
+ "GET /library/metadata/{id}/thumb": {
+  "auth": "user",
+  "params": {
+   "w": "Scaled down to this width in pixels (at most 4000)",
+   "v": "Anything (a version, so the browser may keep it)"
+  },
+  "returns": "image/jpeg",
+  "also": [
+   "GET /library/metadata/{id}/thumb/{anything}"
+  ],
+  "example": "/library/metadata/10/thumb",
+  "try": true
+ },
+ "GET /library/metadata/{id}/art": {
+  "auth": "user",
+  "returns": "image/jpeg",
+  "also": [
+   "GET /library/metadata/{id}/art/{anything}"
+  ],
+  "example": "/library/metadata/10/art",
+  "try": true
+ },
+ "GET /library/metadata/{id}/logo": {
+  "auth": "user",
+  "returns": "The logo picture (image/png …); 404 without one",
+  "example": "/library/metadata/10/logo",
+  "try": true
+ },
+ "GET /library/metadata/{id}/square": {
+  "auth": "user",
+  "returns": "The square picture (image/jpeg …); 404 without one",
+  "example": "/library/metadata/10/square",
+  "try": true
+ },
+ "PUT /library/metadata/{id}/image/{slot}": {
+  "auth": "admin",
+  "body": {
+   "url": "https://example.com/logo.png"
+  },
+  "returns": {
+   "ok": true
+  },
+  "example": "/library/metadata/10/image/logo"
+ },
+ "DELETE /library/metadata/{id}/image/{slot}": {
+  "auth": "admin",
+  "returns": {
+   "ok": true
+  },
+  "example": "/library/metadata/10/image/logo"
+ },
+ "GET /library/metadata/{id}/matches": {
+  "auth": "admin",
+  "params": {
+   "title": "Search for this title (default: the item's)",
+   "year": "and this year"
+  },
+  "returns": {
+   "matches": [
+    {
+     "id": "Q22970530",
+     "score": 0.29,
+     "source": "wikidata",
+     "summary": "2019 animated film directed by Dean DeBlois",
+     "thumb": null,
+     "title": "",
+     "year": 2019
+    }
+   ],
+   "title": "Night Train",
+   "year": 2019
+  },
+  "example": "/library/metadata/10/matches?title=Night%20Train&year=2019",
+  "try": true
+ },
+ "PUT /library/metadata/{id}/match": {
+  "auth": "admin",
+  "body": {
+   "source": "tmdb",
+   "id": "550"
+  },
+  "returns": {
+   "ok": true,
+   "title": "Fight Club"
+  },
+  "also": [
+   "POST /library/metadata/{id}/match"
+  ],
+  "example": "/library/metadata/{id}/match"
+ },
+ "DELETE /library/metadata/{id}/match": {
+  "auth": "admin",
+  "returns": {
+   "item": {
+    "Media": [
+     {
+      "Part": [
+       {
+        "container": "mkv",
+        "duration": 6023,
+        "key": "/library/parts/10/file",
+        "part": 0,
+        "size": 77478
+       }
+      ],
+      "audioChannels": 1,
+      "audioCodec": "aac",
+      "bitDepth": 8,
+      "bitrate": 98,
+      "container": "mkv",
+      "deepAnalysisVersion": 6,
+      "edition": "",
+      "file": "/media/Movies/Night Train (2019)/Night Train (2019).mkv",
+      "formatName": "matroska,webm",
+      "height": 180,
+      "id": 10,
+      "probed": true,
+      "requiredBandwidths": "54,54,54,54,54,54,54,54",
+      "size": 77478,
+      "streams": [
+       {
+        "bit_depth": 8,
+        "channel_layout": "",
+        "channels": 0,
+        "codec": "h264",
+        "color_transfer": "",
+        "default": false,
+        "dovi": false,
+        "forced": false,
+        "hdr10plus": false,
+        "height": 180,
+        "index": 0,
+        "kind": "video",
+        "language": "",
+        "profile": "High",
+        "sdh": false,
+        "title": "",
+        "width": 320
+       }
+      ],
+      "subtitles": [
+       {
+        "embedded": false,
+        "file": "Night Train (2019).de.srt",
+        "forced": false,
+        "key": "/library/parts/10/subtitles/x0",
+        "language": "de",
+        "offsetMs": null,
+        "sdh": false
+       }
+      ],
+      "videoCodec": "h264",
+      "width": 320
+     }
+    ],
+    "addedAt": 1795450654,
+    "duration": 6023,
+    "extra": {
+     "metadata_status": "unmatched",
+     "unmatched_by_hand": true
+    },
+    "favorite": false,
+    "genres": [],
+    "id": 10,
+    "key": "/library/metadata/10",
+    "librarySectionID": 8,
+    "metadataType": 1,
+    "ratingKey": "10",
+    "summary": "",
+    "tagline": "",
+    "thumb": "/library/metadata/10/thumb?v=1795450664",
+    "title": "Night Train",
+    "titleSort": "night train",
+    "type": "movie",
+    "updatedAt": 1795450664,
+    "viewCount": 0,
+    "viewOffset": 0,
+    "watchlist": false,
+    "year": 2019
+   },
+   "message": "Night Train: match removed",
+   "ok": true
+  },
+  "also": [
+   "POST /library/metadata/{id}/unmatch",
+   "PUT /library/metadata/{id}/unmatch"
+  ],
+  "example": "/library/metadata/10/match"
+ },
+ "POST /library/metadata/{id}/refresh": {
+  "auth": "admin",
+  "returns": {
+   "ok": true,
+   "message": "Details downloaded"
+  },
+  "also": [
+   "PUT /library/metadata/{id}/refresh"
+  ],
+  "example": "/library/metadata/10/refresh"
+ },
+ "GET /library/metadata/{id}/cast/{n}": {
+  "auth": "user",
+  "returns": "The photo (image/jpeg); 404 without one",
+  "example": "/library/metadata/10/cast/0",
+  "try": true
+ },
+ "GET /library/people/{key}": {
+  "auth": "user",
+  "params": {
+   "name": "The person's name, when the key is not known yet"
+  },
+  "returns": {
+   "Metadata": [],
+   "key": "ana-ruiz",
+   "media": "/library/people/ana-ruiz/media",
+   "name": "Ana Ruiz",
+   "photo": null,
+   "size": 0,
+   "thumb": null,
+   "type": "person"
+  },
+  "example": "/library/people/ana-ruiz?name=Ana%20Ruiz",
+  "try": true
+ },
+ "GET /library/people/{key}/details": {
+  "auth": "user",
+  "params": {
+   "name": "The person's name",
+   "refresh": "1: ask TMDB again"
+  },
+  "returns": {
+   "name": "Ana Ruiz",
+   "biography": "…",
+   "birthday": "1980-04-02",
+   "place_of_birth": "Madrid",
+   "photos": [
+    "https://image.tmdb.org/t/p/w342/x.jpg"
+   ],
+   "credits": [
+    {
+     "title": "Paper Moon Harbor",
+     "year": 2021,
+     "role": "Director",
+     "item": 14
+    }
+   ]
+  },
+  "example": "/library/people/ana-ruiz/details?name=Ana%20Ruiz",
+  "try": true
+ },
+ "GET /library/people/{key}/media": {
+  "auth": "user",
+  "params": {
+   "name": "The person's name"
+  },
+  "returns": {
+   "Metadata": [],
+   "key": "ana-ruiz",
+   "media": "/library/people/ana-ruiz/media",
+   "name": "Ana Ruiz",
+   "photo": null,
+   "size": 0,
+   "thumb": null,
+   "type": "person"
+  },
+  "example": "/library/people/ana-ruiz/media?name=Ana%20Ruiz",
+  "try": true
+ },
+ "GET /library/people/{key}/thumb": {
+  "auth": "user",
+  "returns": "The photo (image/jpeg); 404 without one",
+  "example": "/library/people/ana-ruiz/thumb",
+  "try": true
+ },
+ "GET /library/metadata/{id}/markers": {
+  "auth": "user",
+  "returns": {
+   "credits": [],
+   "duration": 6023,
+   "errors": 0,
+   "intro": null,
+   "introDetection": false,
+   "introSource": "pending",
+   "source": "none",
+   "watchedAt": 5420
+  },
+  "example": "/library/metadata/10/markers",
+  "try": true
+ },
+ "GET /library/metadata/{id}/chapters": {
+  "auth": "user",
+  "returns": {
+   "MediaContainer": {
+    "Chapter": [],
+    "size": 0
+   }
+  },
+  "example": "/library/metadata/10/chapters",
+  "try": true
+ },
+ "GET /library/metadata/{id}/lyrics": {
+  "auth": "user",
+  "returns": {
+   "synced": true,
+   "lines": [
+    {
+     "t": 12500,
+     "text": "First line"
+    }
+   ]
+  },
+  "example": "/library/metadata/10/lyrics",
+  "try": true
+ },
+ "PUT /library/metadata/{id}/markers": {
+  "auth": "admin",
+  "body": {
+   "credits": [
+    5000
+   ]
+  },
+  "returns": {
+   "credits": [
+    5000
+   ],
+   "intro": null,
+   "ok": true
+  },
+  "example": "/library/metadata/10/markers"
+ },
+ "POST /library/sections/{id}/credits": {
+  "auth": "admin",
+  "returns": {
+   "ok": true,
+   "videos": 2
+  },
+  "example": "/library/sections/8/credits"
+ },
+ "POST /library/metadata/{id}/credits": {
+  "auth": "admin",
+  "returns": {
+   "ok": true,
+   "videos": 1
+  },
+  "example": "/library/metadata/10/credits"
+ },
+ "POST /library/sections/{id}/intros": {
+  "auth": "admin",
+  "returns": {
+   "episodes": 2,
+   "ok": true
+  },
+  "example": "/library/sections/9/intros"
+ },
+ "POST /library/metadata/{id}/intros": {
+  "auth": "admin",
+  "returns": {
+   "episodes": 2,
+   "ok": true
+  },
+  "example": "/library/metadata/12/intros"
+ },
+ "POST /library/sections/{id}/refreshMetadata": {
+  "auth": "admin",
+  "returns": {
+   "ok": true,
+   "queued": 2
+  },
+  "example": "/library/sections/8/refreshMetadata"
+ },
+ "GET /api/activity": {
+  "auth": "admin",
+  "returns": {
+   "details": {
+    "enabled": false,
+    "more": 0,
+    "queued": [],
+    "total": 0,
+    "working": []
+   },
+   "job": {
+    "done": 0,
+    "items": [
+     "Glass Valley · S1E1 Episode 1",
+     "Glass Valley · S1E2 Episode 2"
+    ],
+    "label": "Detecting intros",
+    "more": 0,
+    "step": 0,
+    "steps": 2,
+    "total": 2
+   },
+   "last": {
+    "at": 1795450683,
+    "id": null,
+    "message": "Credits detection finished: credits found in 0 of 1 videos",
+    "ok": true,
+    "title": "Credits detection"
+   },
+   "next": {
+    "credits": {
+     "examples": [
+      "Glass Valley · S1E1 Episode 1",
+      "Glass Valley · S1E2 Episode 2",
+      "Night Train (2019)",
+      "Paper Moon Harbor (2021)"
+     ],
+     "mode": "asap",
+     "n": 4
+    },
+    "intros": {
+     "examples": [],
+     "mode": "asap",
+     "n": 0
+    }
+   },
+   "scanning": []
+  },
+  "example": "/api/activity",
+  "try": true
+ },
+ "POST /api/job/cancel": {
+  "auth": "admin",
+  "returns": {
+   "ok": true
+  },
+  "example": "/api/job/cancel"
+ },
+ "GET /api/metadata/status": {
+  "auth": "user",
+  "returns": {
+   "done": 8,
+   "failed": 2,
+   "job": null,
+   "last": {
+    "at": 1795450684,
+    "id": null,
+    "message": "Intro detection finished: intros found in 0 of 2 episodes",
+    "ok": true,
+    "title": "Intro detection"
+   },
+   "playing": 0,
+   "queued": 0,
+   "scan_progress": [],
+   "scanning": [],
+   "working_ids": [],
+   "working_on": null,
+   "working_title": null
+  },
+  "example": "/api/metadata/status",
+  "try": true
+ },
+ "GET /library/metadata/{id}/history": {
+  "auth": "user",
+  "returns": {
+   "history": [],
+   "size": 0
+  },
+  "example": "/library/metadata/10/history",
+  "try": true
+ },
+ "POST /library/metadata/{id}/report": {
+  "auth": "user",
+  "body": {
+   "kind": "audio",
+   "note": "The sound is out of sync after an hour"
+  },
+  "returns": {
+   "id": 1,
+   "ok": true
+  },
+  "example": "/library/metadata/10/report"
+ },
+ "DELETE /library/metadata/{id}": {
+  "auth": "user",
+  "returns": {
+   "deleted": 1,
+   "ok": true,
+   "removed": 1
+  },
+  "example": "/library/metadata/15"
+ },
+ "POST /library/metadata/{id}/theme": {
+  "auth": "admin",
+  "returns": {
+   "ok": true,
+   "folder_theme": null
+  },
+  "example": "/library/metadata/11/theme"
+ },
+ "POST /library/metadata/{id}/analyze": {
+  "auth": "admin",
+  "returns": {
+   "ok": true,
+   "videos": 1
+  },
+  "example": "/library/metadata/10/analyze"
+ },
+ "POST /library/metadata/{id}/deepanalyze": {
+  "auth": "admin",
+  "returns": {
+   "ok": true,
+   "videos": 1
+  },
+  "example": "/library/metadata/10/deepanalyze"
+ },
+ "POST /library/metadata/{id}/optimize": {
+  "auth": "admin",
+  "body": {
+   "quality": "tv"
+  },
+  "returns": {
+   "ok": true,
+   "videos": 1
+  },
+  "example": "/library/metadata/10/optimize"
+ },
+ "POST /api/merge": {
+  "auth": "admin",
+  "body": {
+   "ids": [
+    10,
+    14
+   ]
+  },
+  "returns": {
+   "id": 10,
+   "merged": 1
+  },
+  "example": "/api/merge"
+ },
+ "POST /library/metadata/{id}/split": {
+  "auth": "admin",
+  "params": {
+   "version": "Only this version's id"
+  },
+  "returns": {
+   "split": 1
+  },
+  "example": "/library/metadata/10/split"
+ },
+ "DELETE /library/metadata/{id}/optimize": {
+  "auth": "admin",
+  "returns": {
+   "ok": true,
+   "removed": 0
+  },
+  "example": "/library/metadata/10/optimize"
+ },
+ "GET /api/log": {
+  "auth": "admin",
+  "returns": {
+   "lines": [
+    {
+     "msg": "Lichtspiel 0.1.0 started",
+     "t": 1795450653
+    }
+   ]
+  },
+  "example": "/api/log",
+  "try": true
+ },
+ "GET /api/optimized": {
+  "auth": "admin",
+  "returns": {
+   "items": []
+  },
+  "example": "/api/optimized",
+  "try": true
+ },
+ "DELETE /api/optimized": {
+  "auth": "admin",
+  "returns": {
+   "ok": true,
+   "removed": 0
+  },
+  "example": "/api/optimized"
+ },
+ "POST /api/maintenance/optimize": {
+  "auth": "admin",
+  "returns": {
+   "after": 160184,
+   "before": 1450056,
+   "ok": true
+  },
+  "example": "/api/maintenance/optimize"
+ },
+ "POST /api/maintenance/cleanup": {
+  "auth": "admin",
+  "returns": {
+   "freed": 0,
+   "ok": true,
+   "transcodes_kept": false
+  },
+  "example": "/api/maintenance/cleanup"
+ },
+ "POST /api/maintenance/themes": {
+  "auth": "admin",
+  "returns": {
+   "ok": true,
+   "shows": 0,
+   "started": false
+  },
+  "example": "/api/maintenance/themes"
+ },
+ "GET /api/log/download": {
+  "auth": "admin",
+  "params": {
+   "gz": "1: compressed"
+  },
+  "returns": "text/plain",
+  "example": "/api/log/download"
+ },
+ "GET /api/maintenance/backups": {
+  "auth": "admin",
+  "returns": {
+   "backups": [
+    {
+     "name": "library-1795450689.db",
+     "size": 57344,
+     "time": 1795450689
+    }
+   ]
+  },
+  "example": "/api/maintenance/backups",
+  "try": true
+ },
+ "POST /api/maintenance/restore": {
+  "auth": "admin",
+  "body": {
+   "name": "lichtspiel-2026-11-23-0300.db"
+  },
+  "returns": {
+   "ok": true
+  },
+  "example": "/api/maintenance/restore"
+ },
+ "GET /library/sections/{id}/firstCharacter": {
+  "auth": "user",
+  "params": {
+   "<filter>": "The same filters as …/all"
+  },
+  "returns": {
+   "MediaContainer": {
+    "Directory": [
+     {
+      "end": 1,
+      "key": "N",
+      "size": 1,
+      "start": 0
+     }
+    ],
+    "size": 2,
+    "total": 2
+   }
+  },
+  "example": "/library/sections/8/firstCharacter",
+  "try": true
+ },
+ "POST /api/maintenance/backup": {
+  "auth": "admin",
+  "returns": {
+   "ok": true,
+   "path": "/data\\apidata\\backups\\library-1795450689.db"
+  },
+  "example": "/api/maintenance/backup"
+ },
+ "GET /api/maintenance/database": {
+  "auth": "admin",
+  "returns": "application/octet-stream",
+  "example": "/api/maintenance/database"
+ },
+ "GET /api/maintenance/report": {
+  "auth": "admin",
+  "returns": "text/plain",
+  "example": "/api/maintenance/report",
+  "try": true
+ },
+ "GET /api/reports": {
+  "auth": "admin",
+  "params": {
+   "open": "1: only the open ones"
+  },
+  "returns": {
+   "open": 1,
+   "reports": [
+    {
+     "at": 1795450684,
+     "id": 1,
+     "item": {
+      "grandparentTitle": null,
+      "id": 10,
+      "index": null,
+      "parentIndex": null,
+      "title": "Night Train",
+      "type": "movie"
+     },
+     "kind": "audio",
+     "note": "The sound is out of sync after an hour",
+     "resolved": false,
+     "user": "Sam Owner"
+    }
+   ],
+   "size": 1
+  },
+  "example": "/api/reports",
+  "try": true
+ },
+ "PUT /api/reports/{id}": {
+  "auth": "admin",
+  "body": {
+   "resolved": true
+  },
+  "returns": {
+   "ok": true
+  },
+  "also": [
+   "PATCH /api/reports/{id}"
+  ],
+  "example": "/api/reports/1"
+ },
+ "DELETE /api/reports/{id}": {
+  "auth": "admin",
+  "returns": {
+   "ok": true
+  },
+  "example": "/api/reports/1"
+ },
+ "POST /api/together": {
+  "auth": "user",
+  "body": {
+   "item": 10,
+   "position": 0
+  },
+  "returns": {
+   "by": "Sam Owner",
+   "code": "5f21b30670d8d9e8",
+   "item": 10,
+   "members": [
+    {
+     "host": true,
+     "id": 7,
+     "name": "Sam Owner"
+    }
+   ],
+   "paused": true,
+   "position": 0,
+   "seq": 1,
+   "title": "Night Train"
+  },
+  "example": "/api/together"
+ },
+ "GET /api/together/{code}": {
+  "auth": "user",
+  "returns": {
+   "by": "Sam Owner",
+   "code": "5f21b30670d8d9e8",
+   "item": 10,
+   "members": [
+    {
+     "host": true,
+     "id": 7,
+     "name": "Sam Owner"
+    }
+   ],
+   "paused": true,
+   "position": 0,
+   "seq": 1,
+   "title": "Night Train"
+  },
+  "example": "/api/together/K7Q2PX",
+  "try": true
+ },
+ "POST /api/together/{code}": {
+  "auth": "user",
+  "body": {
+   "position": 42000,
+   "paused": false
+  },
+  "returns": {
+   "by": "Sam Owner",
+   "code": "5f21b30670d8d9e8",
+   "item": 10,
+   "members": [
+    {
+     "host": true,
+     "id": 7,
+     "name": "Sam Owner"
+    }
+   ],
+   "paused": false,
+   "position": 42000,
+   "seq": 2,
+   "title": "Night Train"
+  },
+  "also": [
+   "PUT /api/together/{code}"
+  ],
+  "example": "/api/together/K7Q2PX"
+ },
+ "DELETE /api/together/{code}": {
+  "auth": "user",
+  "returns": {
+   "ok": true
+  },
+  "example": "/api/together/K7Q2PX"
+ },
+ "GET /api/together/{code}/people": {
+  "auth": "user",
+  "returns": {
+   "people": [
+    {
+     "id": 17,
+     "in_room": false,
+     "invited": false,
+     "name": "anna",
+     "online": false
+    }
+   ]
+  },
+  "example": "/api/together/K7Q2PX/people",
+  "try": true
+ },
+ "POST /api/together/{code}/invite": {
+  "auth": "user",
+  "body": {
+   "users": [
+    3
+   ]
+  },
+  "returns": {
+   "invited": 1,
+   "ok": true
+  },
+  "example": "/api/together/K7Q2PX/invite"
+ },
+ "DELETE /api/together/{code}/invite": {
+  "auth": "user",
+  "returns": {
+   "ok": true
+  },
+  "example": "/api/together/K7Q2PX/invite"
+ },
+ "GET /api/together/invites": {
+  "auth": "user",
+  "returns": {
+   "invites": []
+  },
+  "example": "/api/together/invites",
+  "try": true
+ },
+ "GET /library/metadata/{id}/decision": {
+  "auth": "user",
+  "params": {
+   "quality": "original or a level such as 1080p-8, 720p-4 (height and Mbit/s)",
+   "offset": "Seconds: also says where the stream really starts"
+  },
+  "returns": {
+   "allowed": true,
+   "bitrateKbps": 4000,
+   "decisionCode": 1001,
+   "decisionText": "Direct play not available; Conversion OK.",
+   "direct": "/library/parts/10/file?x=1&ticket=7.1795471200.947770e0707e.10.1dfbbfcc612e1f1654f31ad636632fb7",
+   "duration": 6023,
+   "height": 180,
+   "hls": "/video/transcode/10/start.m3u8?quality=720p-4&ticket=7.1795471200.947770e0707e.10.1dfbbfcc612e1f1654f31ad636632fb7",
+   "method": "remux",
+   "reasons": [
+    "container mkv does not play in the browser"
+   ],
+   "resume": 0,
+   "url": "/video/transcode/10/stream.mp4?quality=720p-4&ticket=7.1795471200.947770e0707e.10.1dfbbfcc612e1f1654f31ad636632fb7"
+  },
+  "example": "/library/metadata/10/decision?quality=720p-4",
+  "try": true
+ },
+ "GET /library/parts/{id}/file": {
+  "auth": "user",
+  "params": {
+   "download": "1: as a download (with its file name)"
+  },
+  "returns": "video/x-matroska",
+  "also": [
+   "GET /library/parts/{id}/{n}/file",
+   "GET /library/parts/{id}/file/{name}"
+  ],
+  "example": "/library/parts/10/file"
+ },
+ "GET /library/parts/{id}/subtitles/{n}": {
+  "auth": "user",
+  "returns": "text/vtt",
+  "example": "/library/parts/10/subtitles/x0",
+  "try": true
+ },
+ "POST /library/parts/{id}/subtitles/{n}/sync": {
+  "auth": "admin",
+  "returns": {
+   "ok": true,
+   "offset_ms": -1200,
+   "scale": 1.0,
+   "kept": true
+  },
+  "example": "/library/parts/{id}/subtitles/{n}/sync"
+ },
+ "PUT /library/parts/{id}/subtitles/{n}/timing": {
+  "auth": "admin",
+  "body": {
+   "delta_ms": 500
+  },
+  "returns": {
+   "offsetMs": 500,
+   "ok": true,
+   "scale": 1.0
+  },
+  "example": "/library/parts/10/subtitles/x0/timing"
+ },
+ "GET /library/parts/{id}/frame": {
+  "auth": "user",
+  "params": {
+   "t": "Seconds into the video"
+  },
+  "returns": "image/jpeg",
+  "example": "/library/parts/10/frame?t=2",
+  "try": true
+ },
+ "GET /video/transcode/{id}/stream.mp4": {
+  "auth": "user",
+  "params": {
+   "quality": "original, 1080p-8, 720p-4 …",
+   "offset": "Start here (seconds)",
+   "audio": "Audio stream index",
+   "transcode": "1: convert even when copying would do",
+   "level": "H.264 level the player can play (4.1)"
+  },
+  "returns": "video/mp4, streamed while it converts",
+  "example": "/video/transcode/{id}/stream.mp4"
+ },
+ "GET /video/transcode/hls/{session}/{file}": {
+  "auth": "none",
+  "returns": "The HLS playlist (index.m3u8) or one of its parts (video/mp2t); the session id in the address is the key",
+  "example": "/video/transcode/hls/{session}/{file}"
+ },
+ "GET /video/transcode/{id}/start.m3u8": {
+  "auth": "user",
+  "params": {
+   "quality": "original, 1080p-8, 720p-4 …",
+   "offset": "Start here (seconds)",
+   "level": "H.264 level"
+  },
+  "returns": "A redirect to the HLS playlist (application/vnd.apple.mpegurl)",
+  "example": "/video/transcode/{id}/start.m3u8"
+ },
+ "GET /status/sessions": {
+  "auth": "user",
+  "returns": {
+   "MediaContainer": {
+    "Metadata": [],
+    "size": 0,
+    "transcodes": 0
+   }
+  },
+  "example": "/status/sessions",
+  "try": true
+ },
+ "GET /video/transcode/sessions": {
+  "auth": "admin",
+  "returns": {
+   "sessions": []
+  },
+  "example": "/video/transcode/sessions",
+  "try": true
+ },
+ "DELETE /video/transcode/sessions/{id}": {
+  "auth": "user",
+  "returns": {
+   "ok": true
+  },
+  "example": "/video/transcode/sessions/{id}"
+ },
+ "POST /:/timeline": {
+  "auth": "user",
+  "params": {
+   "ratingKey": "Item id (ratingKey)",
+   "time": "Position in ms",
+   "state": "playing, paused or stopped",
+   "duration": "Length in ms"
+  },
+  "returns": {
+   "ok": true,
+   "watched": false
+  },
+  "example": "/:/timeline?ratingKey=10&time=3000&state=paused"
+ },
+ "POST /:/scrobble": {
+  "auth": "user",
+  "params": {
+   "key": "Item ids, comma-separated"
+  },
+  "returns": {
+   "ok": true
+  },
+  "example": "/:/scrobble?key=13"
+ },
+ "POST /:/unscrobble": {
+  "auth": "user",
+  "params": {
+   "key": "Item ids, comma-separated"
+  },
+  "returns": {
+   "ok": true
+  },
+  "example": "/:/unscrobble?key=13"
+ },
+ "POST /:/rate": {
+  "auth": "user",
+  "params": {
+   "key": "Item id (ratingKey)",
+   "rating": "0–10 (0 removes it)"
+  },
+  "returns": {
+   "ok": true
+  },
+  "example": "/:/rate?key=10&rating=8"
+ },
+ "PUT /api/items/{id}/favorite": {
+  "auth": "user",
+  "body": {
+   "favorite": true
+  },
+  "returns": {
+   "favorite": true,
+   "ok": true
+  },
+  "also": [
+   "POST /api/items/{id}/favorite"
+  ],
+  "example": "/api/items/10/favorite"
+ },
+ "POST /api/continue/remove": {
+  "auth": "user",
+  "body": {
+   "ids": [
+    10
+   ]
+  },
+  "returns": {
+   "ok": true
+  },
+  "example": "/api/continue/remove"
+ },
+ "PUT /api/items/{id}/watchlist": {
+  "auth": "user",
+  "body": {
+   "watchlist": true
+  },
+  "returns": {
+   "ok": true,
+   "watchlist": true
+  },
+  "also": [
+   "POST /api/items/{id}/watchlist"
+  ],
+  "example": "/api/items/10/watchlist"
+ },
+ "POST /api/me/prefs": {
+  "auth": "user",
+  "body": {
+   "theme": "dark",
+   "cardSize": "180",
+   "oldKey": null
+  },
+  "returns": {
+   "ok": true
+  },
+  "example": "/api/me/prefs"
+ },
+ "POST /api/me/profile": {
+  "auth": "user",
+  "body": {
+   "full_name": "Sam Owner",
+   "email": "owner@example.com"
+  },
+  "returns": {
+   "email": "owner@example.com",
+   "full_name": "Sam Owner",
+   "ok": true
+  },
+  "example": "/api/me/profile"
+ },
+ "POST /api/me/2fa/setup": {
+  "auth": "user",
+  "returns": {
+   "qr": "<?xml version=\"1.0\" standalone=\"yes\"?><svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" width=\"265\" height=\"265\" viewBox=\"0 0 265 265\" s…",
+   "secret": "<token>",
+   "uri": "otpauth://totp/Lichtspiel:owner?secret=<token>&issuer=Lichtspiel&algorithm=SHA1&digits=6&period=30"
+  },
+  "example": "/api/me/2fa/setup"
+ },
+ "POST /api/me/2fa/enable": {
+  "auth": "user",
+  "body": {
+   "code": "123456"
+  },
+  "returns": {
+   "ok": true
+  },
+  "example": "/api/me/2fa/enable"
+ },
+ "POST /api/me/2fa/disable": {
+  "auth": "user",
+  "body": {
+   "password": "secret-pass-1",
+   "code": "123456"
+  },
+  "returns": {
+   "ok": true
+  },
+  "example": "/api/me/2fa/disable"
+ },
+ "GET /library/metadata/{id}/theme": {
+  "auth": "user",
+  "returns": "The theme music (audio/mpeg …); 404 without one",
+  "example": "/library/metadata/11/theme",
+  "try": true
+ },
+ "GET /api/preroll": {
+  "auth": "user",
+  "returns": {
+   "url": null,
+   "urls": []
+  },
+  "example": "/api/preroll",
+  "try": true
+ },
+ "GET /api/preroll/{n}/file": {
+  "auth": "user",
+  "returns": "The pre-roll video, with Range requests",
+  "example": "/api/preroll/{n}/file"
+ },
+ "GET /api/rss": {
+  "auth": "user",
+  "returns": {
+   "enabled": false,
+   "url": ""
+  },
+  "also": [
+   "POST /api/rss (with a body: changes it)"
+  ],
+  "example": "/api/rss",
+  "try": true
+ },
+ "POST /api/rss": {
+  "auth": "user",
+  "body": {
+   "enabled": true
+  },
+  "returns": {
+   "enabled": true,
+   "url": "http://127.0.0.1:8597/rss/watchlist/50dca989d6309d7770aaf71c8318c152.xml"
+  },
+  "example": "/api/rss"
+ },
+ "GET /rss/watchlist/{key}.xml": {
+  "auth": "none",
+  "returns": "application/rss+xml: the watchlist as a feed",
+  "example": "/rss/watchlist/{key}.xml"
+ },
+ "GET /api/watchlist": {
+  "auth": "user",
+  "params": {
+   "sort": "added (newest first), oldest, title, year, rating",
+   "type": "movie, show, season or episode",
+   "<filter>": "The filters of a library page (genre=…, year>=…, q=…, rules=…)"
+  },
+  "returns": {
+   "MediaContainer": {
+    "Metadata": [
+     {
+      "Media": [
+       {
+        "Part": [
+         {
+          "container": "mp4",
+          "duration": 6097,
+          "key": "/library/parts/14/file",
+          "part": 0,
+          "size": 79961
+         }
+        ],
+        "audioChannels": 1,
+        "audioCodec": "aac",
+        "bitDepth": 8,
+        "bitrate": 96,
+        "container": "mp4",
+        "deepAnalysisVersion": 6,
+        "edition": "",
+        "formatName": "mov,mp4,m4a,3gp,3g2,mj2",
+        "height": 180,
+        "id": 14,
+        "probed": true,
+        "requiredBandwidths": "54,54,54,54,54,54,54,54",
+        "size": 79961,
+        "videoCodec": "h264",
+        "width": 320
+       }
+      ],
+      "addedAt": 1795450655,
+      "contentRating": "FSK 12",
+      "duration": 6097,
+      "extra": {
+       "collections": [
+        "Harbor films"
+       ],
+       "directors": [
+        "Ana Ruiz"
+       ],
+       "edition": "",
+       "labels": [
+        "Favourites"
+       ],
+       "match_version": 3,
+       "metadata_checked_at": 1795450664,
+       "metadata_status": "unmatched",
+       "no_merge": true
+      },
+      "favorite": false,
+      "genres": [
+       "Drama",
+       "Comedy"
+      ],
+      "id": 14,
+      "key": "/library/metadata/14",
+      "librarySectionID": 8,
+      "metadataType": 1,
+      "ratingKey": "14",
+      "summary": "Two sisters run a lighthouse café.",
+      "tagline": "",
+      "thumb": "/library/metadata/14/thumb?v=1795450658",
+      "title": "Paper Moon Harbor",
+      "titleSort": "paper moon harbor",
+      "type": "movie",
+      "updatedAt": 1795450658,
+      "viewCount": 0,
+      "viewOffset": 0,
+      "watchlist": true,
+      "watchlistedAt": 1795450686,
+      "year": 2021
+     }
+    ],
+    "hubIdentifier": "watchlist",
+    "offset": 0,
+    "size": 3,
+    "totalSize": 3
+   }
+  },
+  "example": "/api/watchlist",
+  "try": true
+ },
+ "GET /api/short": {
+  "auth": "user",
+  "params": {
+   "minutes": "Time left to watch",
+   "limit": "At most this many (30)"
+  },
+  "returns": {
+   "MediaContainer": {
+    "Metadata": [
+     {
+      "Media": [
+       {
+        "Part": [
+         {
+          "container": "mp4",
+          "duration": 6097,
+          "key": "/library/parts/14/file",
+          "part": 0,
+          "size": 79961
+         }
+        ],
+        "audioChannels": 1,
+        "audioCodec": "aac",
+        "bitDepth": 8,
+        "bitrate": 96,
+        "container": "mp4",
+        "deepAnalysisVersion": 6,
+        "edition": "",
+        "formatName": "mov,mp4,m4a,3gp,3g2,mj2",
+        "height": 180,
+        "id": 14,
+        "probed": true,
+        "requiredBandwidths": "54,54,54,54,54,54,54,54",
+        "size": 79961,
+        "videoCodec": "h264",
+        "width": 320
+       }
+      ],
+      "addedAt": 1795450655,
+      "contentRating": "FSK 12",
+      "duration": 6097,
+      "extra": {
+       "collections": [
+        "Harbor films"
+       ],
+       "directors": [
+        "Ana Ruiz"
+       ],
+       "edition": "",
+       "labels": [
+        "Favourites"
+       ],
+       "match_version": 3,
+       "metadata_checked_at": 1795450664,
+       "metadata_status": "unmatched",
+       "no_merge": true
+      },
+      "favorite": false,
+      "genres": [
+       "Drama",
+       "Comedy"
+      ],
+      "id": 14,
+      "key": "/library/metadata/14",
+      "librarySectionID": 8,
+      "metadataType": 1,
+      "ratingKey": "14",
+      "summary": "Two sisters run a lighthouse café.",
+      "tagline": "",
+      "thumb": "/library/metadata/14/thumb?v=1795450658",
+      "title": "Paper Moon Harbor",
+      "titleSort": "paper moon harbor",
+      "type": "movie",
+      "updatedAt": 1795450658,
+      "viewCount": 0,
+      "viewOffset": 0,
+      "watchlist": true,
+      "watchlistedAt": 1795450686,
+      "year": 2021
+     }
+    ],
+    "hubIdentifier": "short",
+    "offset": 0,
+    "size": 3,
+    "totalSize": 3
+   }
+  },
+  "example": "/api/short?minutes=30",
+  "try": true
+ },
+ "GET /api/upcoming": {
+  "auth": "user",
+  "params": {
+   "days": "1–90 (30)"
+  },
+  "returns": {
+   "entries": [],
+   "today": "2026-11-23"
+  },
+  "example": "/api/upcoming?days=30",
+  "try": true
+ },
+ "GET /api/watchlist/filters": {
+  "auth": "user",
+  "params": {
+   "type": "movie, show, season or episode",
+   "includeAdvanced": "1: the advanced fields too"
+  },
+  "returns": {
+   "MediaContainer": {
+    "Filter": [
+     {
+      "advanced": false,
+      "count": null,
+      "filter": "genre",
+      "title": "Genre",
+      "type": "string",
+      "values": [
+       {
+        "count": 1,
+        "value": "Comedy"
+       }
+      ]
+     }
+    ],
+    "size": 28
+   }
+  },
+  "example": "/api/watchlist/filters",
+  "try": true
+ },
+ "POST /api/watchlist": {
+  "auth": "user",
+  "body": {
+   "ids": [
+    14,
+    11
+   ],
+   "watchlist": true
+  },
+  "returns": {
+   "changed": 2,
+   "ok": true
+  },
+  "example": "/api/watchlist"
+ },
+ "GET /api/downloads": {
+  "auth": "user",
+  "params": {
+   "all": "1: everyone's (admin)"
+  },
+  "returns": {
+   "allowed": true,
+   "converting": 0,
+   "downloads": [
+    {
+     "created_at": 1795450686,
+     "duration": 6023,
+     "error": "",
+     "expires_at": 0,
+     "finished_at": 1795450686,
+     "id": 1,
+     "item": {
+      "grandparentTitle": null,
+      "id": 10,
+      "index": null,
+      "parentIndex": null,
+      "title": "Night Train",
+      "type": "movie"
+     },
+     "original": true,
+     "parts": 1,
+     "progress": 100,
+     "quality": "original",
+     "size": 77478,
+     "state": "ready",
+     "thumb": "/library/metadata/10/thumb?v=1795450684",
+     "url": "/api/downloads/1/file",
+     "user": "Sam Owner",
+     "user_id": 7
+    }
+   ],
+   "failed": 0,
+   "keep_days": 7,
+   "may_convert": true,
+   "qualities": [
+    {
+     "height": 0,
+     "kbps": 0,
+     "name": "original"
+    }
+   ],
+   "queued": 0,
+   "ready": 1,
+   "size": 1
+  },
+  "example": "/api/downloads",
+  "try": true
+ },
+ "POST /api/downloads": {
+  "auth": "user",
+  "body": {
+   "ids": [
+    10
+   ],
+   "quality": "original"
+  },
+  "returns": {
+   "added": 1,
+   "already": 0,
+   "ok": true,
+   "queued": 0,
+   "ready": 1,
+   "refused": 0
+  },
+  "example": "/api/downloads"
+ },
+ "GET /api/downloads/{id}/file": {
+  "auth": "user",
+  "params": {
+   "part": "n: one part of a movie in parts"
+  },
+  "returns": "video/x-matroska",
+  "also": [
+   "GET /api/downloads/{id}/file/{name}"
+  ],
+  "example": "/api/downloads/1/file"
+ },
+ "POST /api/downloads/{id}/retry": {
+  "auth": "user",
+  "returns": {
+   "ok": true
+  },
+  "example": "/api/downloads/1/retry"
+ },
+ "DELETE /api/downloads/{id}": {
+  "auth": "user",
+  "returns": {
+   "ok": true
+  },
+  "example": "/api/downloads/1"
+ },
+ "DELETE /api/downloads": {
+  "auth": "user",
+  "params": {
+   "state": "finished (ready and failed), ready, failed or all",
+   "all": "1: everyone's (admin)"
+  },
+  "returns": {
+   "ok": true,
+   "removed": 0
+  },
+  "example": "/api/downloads?state=finished"
+ },
+ "GET /api/dashboard": {
+  "auth": "admin",
+  "returns": {
+   "active_seconds": 300,
+   "build": "247f82ed+",
+   "bytes_sent": 428879,
+   "cores": 16,
+   "current": {
+    "at": 1795450688,
+    "cpu": 13.239602088928223,
+    "cpu_server": 3.593048334121704,
+    "mem_server": 17633280,
+    "mem_total": 33396543488,
+    "mem_used": 20800598016,
+    "out_bps": 44810,
+    "out_remote_bps": 0,
+    "streams": 1,
+    "transcodes": 0
+   },
+   "disk_warn_percent": 5,
+   "disks": [],
+   "max_transcodes": 3,
+   "now": 1795450689,
+   "playing": [
+    {
+     "audio": {
+      "action": "copy",
+      "channels": 1,
+      "codec": "aac",
+      "language": "",
+      "out_channels": 1,
+      "out_codec": "aac",
+      "profile": "LC",
+      "title": ""
+     },
+     "client": "Python-urllib/3.11",
+     "duration": 6023,
+     "grandparentTitle": null,
+     "height": null,
+     "id": 10,
+     "idle": 2,
+     "index": null,
+     "ip": "127.0.0.1",
+     "local": true,
+     "method": "direct",
+     "offset": 3000,
+     "out_bps": 44810,
+     "parentIndex": null,
+     "source": {
+      "bitrate": 98183,
+      "container": "mkv",
+      "height": 180,
+      "video_codec": "h264"
+     },
+     "state": "paused",
+     "stream": "player",
+     "thumb": "/library/metadata/10/thumb?v=1795450684",
+     "title": "Night Train",
+     "type": "movie",
+     "user": "Sam Owner",
+     "user_id": 7,
+     "video": {
+      "action": "copy",
+      "codec": "h264",
+      "hdr": false,
+      "height": 180,
+      "helper": false,
+      "hw": false,
+      "out_codec": "h264",
+      "out_height": 180,
+      "profile": "High"
+     },
+     "year": 2019
+    }
+   ],
+   "sample_seconds": 5,
+   "samples": [
+    {
+     "at": 1795450658,
+     "cpu": 14.4921875,
+     "cpu_server": 1.97265625,
+     "mem_server": 12034048,
+     "mem_total": 33396543488,
+     "mem_used": 20952612864,
+     "out_bps": 29857,
+     "out_remote_bps": 0,
+     "streams": 0,
+     "transcodes": 0
+    }
+   ],
+   "started_at": 1795450653,
+   "users": [
+    {
+     "active": true,
+     "admin": true,
+     "client": "Python-urllib/3.11",
+     "display_name": "Sam Owner",
+     "id": 7,
+     "ip": "127.0.0.1",
+     "last_play": 1795450686,
+     "last_seen": 1795450689,
+     "out_bps": 44810,
+     "playing": 1,
+     "username": "owner"
+    }
+   ],
+   "version": "0.1.0"
+  },
+  "example": "/api/dashboard",
+  "try": true
+ },
+ "GET /api/dashboard/stats": {
+  "auth": "admin",
+  "params": {
+   "range": "realtime, 12h, 24h, 7d, 30d, 90d, 365d or all"
+  },
+  "returns": {
+   "range": "24h",
+   "samples": [
+    {
+     "at": 1795364160
+    }
+   ],
+   "step": 240
+  },
+  "example": "/api/dashboard/stats?range=24h",
+  "try": true
+ },
+ "POST /api/dashboard/stop": {
+  "auth": "admin",
+  "body": {
+   "user": 3,
+   "item": 10,
+   "message": "The server restarts in a minute"
+  },
+  "returns": {
+   "ok": true,
+   "stopped": 0
+  },
+  "example": "/api/dashboard/stop"
+ },
+ "GET /api/dashboard/history": {
+  "auth": "admin",
+  "params": {
+   "days": "How far back (30)",
+   "user": "Only this user id"
+  },
+  "returns": {
+   "days": 30,
+   "from": 1792858689,
+   "genres": [],
+   "minutes": 0.0,
+   "movies": [],
+   "plays": [
+    [
+     1795450686,
+     7,
+     "episode",
+     0.0
+    ]
+   ],
+   "recent": [
+    {
+     "at": 1795450686,
+     "item": {
+      "grandparentTitle": "Glass Valley",
+      "id": 13,
+      "index": 1,
+      "parentIndex": 1,
+      "title": "Episode 1",
+      "type": "episode"
+     },
+     "live": false,
+     "manual": true,
+     "minutes": 0.0,
+     "user": "Sam Owner"
+    }
+   ],
+   "shows": [
+    {
+     "id": 11,
+     "minutes": 0.0,
+     "plays": 1,
+     "thumb": "/library/metadata/11/thumb?v=1795450655",
+     "title": "Glass Valley",
+     "type": "show",
+     "year": null
+    }
+   ],
+   "size": 1,
+   "titles": [
+    {
+     "id": 11,
+     "minutes": 0.0,
+     "plays": 1,
+     "thumb": "/library/metadata/11/thumb?v=1795450655",
+     "title": "Glass Valley",
+     "type": "show",
+     "year": null
+    }
+   ],
+   "users": [
+    {
+     "display_name": "Sam Owner",
+     "id": 7,
+     "minutes": 0.0,
+     "plays": 1,
+     "username": "owner"
+    }
+   ]
+  },
+  "example": "/api/dashboard/history?days=30",
+  "try": true
+ },
+ "GET /api/stats/plays": {
+  "auth": "user",
+  "params": {
+   "days": "How far back (365, at most 3660)"
+  },
+  "returns": {
+   "days": 365,
+   "from": 1763914689,
+   "genres": [],
+   "minutes": 0.0,
+   "movies": [],
+   "plays": [
+    [
+     1795450686,
+     7,
+     "episode",
+     0.0
+    ]
+   ],
+   "recent": [
+    {
+     "at": 1795450686,
+     "item": {
+      "grandparentTitle": "Glass Valley",
+      "id": 13,
+      "index": 1,
+      "parentIndex": 1,
+      "title": "Episode 1",
+      "type": "episode"
+     },
+     "live": false,
+     "manual": true,
+     "minutes": 0.0,
+     "user": "Sam Owner"
+    }
+   ],
+   "shows": [
+    {
+     "id": 11,
+     "minutes": 0.0,
+     "plays": 1,
+     "thumb": "/library/metadata/11/thumb?v=1795450655",
+     "title": "Glass Valley",
+     "type": "show",
+     "year": null
+    }
+   ],
+   "size": 1,
+   "titles": [
+    {
+     "id": 11,
+     "minutes": 0.0,
+     "plays": 1,
+     "thumb": "/library/metadata/11/thumb?v=1795450655",
+     "title": "Glass Valley",
+     "type": "show",
+     "year": null
+    }
+   ],
+   "users": [
+    {
+     "display_name": "Sam Owner",
+     "id": 7,
+     "minutes": 0.0,
+     "plays": 1,
+     "username": "owner"
+    }
+   ]
+  },
+  "example": "/api/stats/plays?days=365",
+  "try": true
+ },
+ "GET /hubs": {
+  "auth": "user",
+  "params": {
+   "date": "MM-DD: the rows of another day"
+  },
+  "returns": {
+   "MediaContainer": {
+    "Hub": [
+     {
+      "Metadata": [
+       {
+        "Media": [
+         {
+          "Part": [
+           {
+            "container": "mp4",
+            "duration": 6097,
+            "key": "/library/parts/14/file",
+            "part": 0,
+            "size": 79961
+           }
+          ],
+          "audioChannels": 1,
+          "audioCodec": "aac",
+          "bitDepth": 8,
+          "bitrate": 96,
+          "container": "mp4",
+          "deepAnalysisVersion": 6,
+          "edition": "",
+          "formatName": "mov,mp4,m4a,3gp,3g2,mj2",
+          "height": 180,
+          "id": 14,
+          "probed": true,
+          "requiredBandwidths": "54,54,54,54,54,54,54,54",
+          "size": 79961,
+          "videoCodec": "h264",
+          "width": 320
+         }
+        ],
+        "addedAt": 1795450655,
+        "contentRating": "FSK 12",
+        "duration": 6097,
+        "extra": {
+         "collections": [
+          "Harbor films"
+         ],
+         "directors": [
+          "Ana Ruiz"
+         ],
+         "edition": "",
+         "labels": [
+          "Favourites"
+         ],
+         "match_version": 3,
+         "metadata_checked_at": 1795450664,
+         "metadata_status": "unmatched",
+         "no_merge": true
+        },
+        "favorite": false,
+        "genres": [
+         "Drama",
+         "Comedy"
+        ],
+        "id": 14,
+        "key": "/library/metadata/14",
+        "librarySectionID": 8,
+        "metadataType": 1,
+        "ratingKey": "14",
+        "summary": "Two sisters run a lighthouse café.",
+        "tagline": "",
+        "thumb": "/library/metadata/14/thumb?v=1795450658",
+        "title": "Paper Moon Harbor",
+        "titleSort": "paper moon harbor",
+        "type": "movie",
+        "updatedAt": 1795450658,
+        "viewCount": 0,
+        "viewOffset": 0,
+        "watchlist": true,
+        "watchlistedAt": 1795450686,
+        "year": 2021
+       }
+      ],
+      "hubIdentifier": "watchlist",
+      "size": 3,
+      "title": "Watchlist"
+     }
+    ],
+    "size": 5
+   }
+  },
+  "also": [
+   "GET /hubs/home"
+  ],
+  "example": "/hubs",
+  "try": true
+ },
+ "GET /hubs/sections/{id}": {
+  "auth": "user",
+  "params": {
+   "date": "MM-DD: the rows of another day",
+   "count": "Titles per row (20)"
+  },
+  "returns": {
+   "MediaContainer": {
+    "Hub": [
+     {
+      "Metadata": [
+       {
+        "Media": [
+         {
+          "Part": [
+           {
+            "container": "mp4",
+            "duration": 6097,
+            "key": "/library/parts/14/file",
+            "part": 0,
+            "size": 79961
+           }
+          ],
+          "audioChannels": 1,
+          "audioCodec": "aac",
+          "bitDepth": 8,
+          "bitrate": 96,
+          "container": "mp4",
+          "deepAnalysisVersion": 6,
+          "edition": "",
+          "formatName": "mov,mp4,m4a,3gp,3g2,mj2",
+          "height": 180,
+          "id": 14,
+          "probed": true,
+          "requiredBandwidths": "54,54,54,54,54,54,54,54",
+          "size": 79961,
+          "videoCodec": "h264",
+          "width": 320
+         }
+        ],
+        "addedAt": 1795450655,
+        "contentRating": "FSK 12",
+        "duration": 6097,
+        "extra": {
+         "collections": [
+          "Harbor films"
+         ],
+         "directors": [
+          "Ana Ruiz"
+         ],
+         "edition": "",
+         "labels": [
+          "Favourites"
+         ],
+         "match_version": 3,
+         "metadata_checked_at": 1795450664,
+         "metadata_status": "unmatched",
+         "no_merge": true
+        },
+        "favorite": false,
+        "genres": [
+         "Drama",
+         "Comedy"
+        ],
+        "id": 14,
+        "key": "/library/metadata/14",
+        "librarySectionID": 8,
+        "metadataType": 1,
+        "ratingKey": "14",
+        "summary": "Two sisters run a lighthouse café.",
+        "tagline": "",
+        "thumb": "/library/metadata/14/thumb?v=1795450658",
+        "title": "Paper Moon Harbor",
+        "titleSort": "paper moon harbor",
+        "type": "movie",
+        "updatedAt": 1795450658,
+        "viewCount": 0,
+        "viewOffset": 0,
+        "watchlist": true,
+        "watchlistedAt": 1795450686,
+        "year": 2021
+       }
+      ],
+      "context": "hub.movie.recentlyreleased",
+      "hubIdentifier": "movie.recentlyreleased",
+      "more": false,
+      "size": 2,
+      "title": "Recently Released Movies"
+     }
+    ],
+    "librarySectionID": 8,
+    "size": 2
+   }
+  },
+  "example": "/hubs/sections/8",
+  "try": true
+ },
+ "GET /hubs/home/continueWatching": {
+  "auth": "user",
+  "returns": {
+   "MediaContainer": {
+    "Metadata": [],
+    "hubIdentifier": "continueWatching",
+    "offset": 0,
+    "size": 0,
+    "totalSize": 0
+   }
+  },
+  "also": [
+   "GET /hubs/continueWatching",
+   "GET /hubs/continueWatching/items"
+  ],
+  "example": "/hubs/home/continueWatching",
+  "try": true
+ },
+ "GET /hubs/home/onDeck": {
+  "auth": "user",
+  "returns": {
+   "MediaContainer": {
+    "Metadata": [],
+    "hubIdentifier": "onDeck",
+    "offset": 0,
+    "size": 0,
+    "totalSize": 0
+   }
+  },
+  "also": [
+   "GET /library/onDeck"
+  ],
+  "example": "/hubs/home/onDeck",
+  "try": true
+ },
+ "GET /hubs/home/recentlyAdded": {
+  "auth": "user",
+  "params": {
+   "type": "movie or episode",
+   "limit": "How many"
+  },
+  "returns": {
+   "MediaContainer": {
+    "Metadata": [
+     {
+      "Media": [
+       {
+        "Part": [
+         {
+          "container": "mp4",
+          "duration": 6000,
+          "key": "/library/parts/21/file",
+          "part": 0,
+          "size": 79961
+         }
+        ],
+        "audioChannels": 1,
+        "audioCodec": "aac",
+        "bitDepth": 8,
+        "bitrate": 106,
+        "container": "mp4",
+        "deepAnalysisVersion": 0,
+        "edition": "",
+        "formatName": "mov,mp4,m4a,3gp,3g2,mj2",
+        "height": 180,
+        "id": 21,
+        "probed": true,
+        "requiredBandwidths": "",
+        "size": 79961,
+        "videoCodec": "h264",
+        "width": 320
+       }
+      ],
+      "addedAt": 1795450658,
+      "duration": 6000,
+      "favorite": false,
+      "genres": [],
+      "id": 21,
+      "key": "/library/metadata/21",
+      "librarySectionID": 19,
+      "metadataType": 1,
+      "ratingKey": "21",
+      "summary": "",
+      "tagline": "",
+      "thumb": "/library/metadata/21/thumb?v=1795450658",
+      "title": "Paper Moon Harbor (2021)",
+      "titleSort": "paper moon harbor (2021)",
+      "type": "video",
+      "updatedAt": 1795450658,
+      "viewCount": 0,
+      "viewOffset": 0,
+      "watchlist": false
+     }
+    ],
+    "hubIdentifier": "recentlyAdded",
+    "offset": 0,
+    "size": 6,
+    "totalSize": 6
+   }
+  },
+  "also": [
+   "GET /library/recentlyAdded"
+  ],
+  "example": "/hubs/home/recentlyAdded",
+  "try": true
+ },
+ "GET /hubs/search": {
+  "auth": "user",
+  "params": {
+   "query": "The words to look for"
+  },
+  "returns": {
+   "MediaContainer": {
+    "Metadata": [
+     {
+      "Media": [
+       {
+        "Part": [
+         {
+          "container": "mkv",
+          "duration": 6023,
+          "key": "/library/parts/10/file",
+          "part": 0,
+          "size": 77478
+         }
+        ],
+        "audioChannels": 1,
+        "audioCodec": "aac",
+        "bitDepth": 8,
+        "bitrate": 98,
+        "container": "mkv",
+        "deepAnalysisVersion": 6,
+        "edition": "",
+        "formatName": "matroska,webm",
+        "height": 180,
+        "id": 10,
+        "probed": true,
+        "requiredBandwidths": "54,54,54,54,54,54,54,54",
+        "size": 77478,
+        "videoCodec": "h264",
+        "width": 320
+       }
+      ],
+      "addedAt": 1795450654,
+      "duration": 6023,
+      "extra": {
+       "credits_ms": [
+        5000
+       ],
+       "match_version": 3,
+       "metadata_checked_at": 1795450682,
+       "metadata_status": "unmatched",
+       "subsync": {
+        "x0": {
+         "offset_ms": 500,
+         "scale": 1.0
+        }
+       }
+      },
+      "favorite": true,
+      "genres": [],
+      "id": 10,
+      "key": "/library/metadata/10",
+      "lastViewedAt": 1795450686,
+      "librarySectionID": 8,
+      "metadataType": 1,
+      "ratingKey": "10",
+      "summary": "",
+      "tagline": "",
+      "thumb": "/library/metadata/10/thumb?v=1795450684",
+      "title": "Night Train",
+      "titleSort": "night train",
+      "type": "movie",
+      "updatedAt": 1795450684,
+      "userRating": 8.0,
+      "viewCount": 0,
+      "viewOffset": 3000,
+      "watchlist": true,
+      "watchlistedAt": 1795450686,
+      "year": 2019
+     }
+    ],
+    "hubIdentifier": "search",
+    "offset": 0,
+    "size": 2,
+    "totalSize": 2
+   }
+  },
+  "also": [
+   "GET /library/search",
+   "GET /search"
+  ],
+  "example": "/hubs/search?query=night",
+  "try": true
+ },
+ "GET /playlists": {
+  "auth": "user",
+  "params": {
+   "kind": "default, smart or manual",
+   "smart": "1: only smart ones",
+   "owner": "me, others or server",
+   "title": "Words in the title",
+   "min_items": "At least this many items",
+   "pinned": "1: only pinned ones",
+   "sort": "title, updated_at:desc, item_count:desc, duration, created_at"
+  },
+  "returns": {
+   "MediaContainer": {
+    "Metadata": [
+     {
+      "addedAt": 1795450653,
+      "composite": "/library/metadata/10/thumb",
+      "default": true,
+      "defaultKey": "continue",
+      "duration": 6023,
+      "editable": true,
+      "id": 1,
+      "key": "/playlists/1/items",
+      "kind": "default",
+      "leafCount": 1,
+      "owner": "server",
+      "ownerId": 0,
+      "pinned": true,
+      "playlistType": "video",
+      "query": {
+       "limit": 50,
+       "match_all": true,
+       "rules": [
+        {
+         "field": "in_progress",
+         "op": "is",
+         "value": true
+        }
+       ],
+       "sections": [],
+       "sort": "last_viewed_at:desc"
+      },
+      "ratingKey": "1",
+      "shared": true,
+      "smart": true,
+      "summary": "Everything you started but did not finish.",
+      "thumb": "/library/metadata/10/thumb",
+      "thumbs": [
+       "/library/metadata/10/thumb?v=1795450684"
+      ],
+      "title": "Continue Watching",
+      "type": "playlist",
+      "updatedAt": 1795450653
+     }
+    ],
+    "offset": 0,
+    "size": 8,
+    "totalSize": 8
+   }
+  },
+  "also": [
+   "GET /playlists/all"
+  ],
+  "example": "/playlists",
+  "try": true
+ },
+ "POST /playlists": {
+  "auth": "user",
+  "body": {
+   "title": "Rainy Sunday",
+   "summary": "",
+   "kind": "manual",
+   "ids": [
+    10,
+    14
+   ]
+  },
+  "returns": {
+   "MediaContainer": {
+    "Metadata": [
+     {
+      "addedAt": 1795450686,
+      "composite": "/library/metadata/10/thumb",
+      "default": false,
+      "defaultKey": null,
+      "duration": 12120,
+      "editable": true,
+      "id": 22,
+      "key": "/playlists/22/items",
+      "kind": "manual",
+      "leafCount": 2,
+      "owner": "owner",
+      "ownerId": 7,
+      "pinned": false,
+      "playlistType": "video",
+      "query": null,
+      "ratingKey": "22",
+      "shared": false,
+      "smart": false,
+      "summary": "",
+      "thumb": "/library/metadata/10/thumb",
+      "thumbs": [
+       "/library/metadata/10/thumb?v=1795450684",
+       "/library/metadata/14/thumb?v=1795450658"
+      ],
+      "title": "Rainy Sunday",
+      "type": "playlist",
+      "updatedAt": 1795450686
+     }
+    ],
+    "offset": 0,
+    "size": 1,
+    "totalSize": 1
+   }
+  },
+  "example": "/playlists"
+ },
+ "POST /playlists/preview": {
+  "auth": "user",
+  "body": {
+   "query": {
+    "match_all": true,
+    "rules": [
+     {
+      "field": "year",
+      "op": "gte",
+      "value": 2015
+     }
+    ],
+    "sort": "title",
+    "limit": 10
+   }
+  },
+  "returns": {
+   "MediaContainer": {
+    "Metadata": [
+     {
+      "Media": [
+       {
+        "Part": [
+         {
+          "container": "mkv",
+          "duration": 6023,
+          "key": "/library/parts/10/file",
+          "part": 0,
+          "size": 77478
+         }
+        ],
+        "audioChannels": 1,
+        "audioCodec": "aac",
+        "bitDepth": 8,
+        "bitrate": 98,
+        "container": "mkv",
+        "deepAnalysisVersion": 6,
+        "edition": "",
+        "formatName": "matroska,webm",
+        "height": 180,
+        "id": 10,
+        "probed": true,
+        "requiredBandwidths": "54,54,54,54,54,54,54,54",
+        "size": 77478,
+        "videoCodec": "h264",
+        "width": 320
+       }
+      ],
+      "addedAt": 1795450654,
+      "duration": 6023,
+      "extra": {
+       "credits_ms": [
+        5000
+       ],
+       "match_version": 3,
+       "metadata_checked_at": 1795450682,
+       "metadata_status": "unmatched",
+       "subsync": {
+        "x0": {
+         "offset_ms": 500,
+         "scale": 1.0
+        }
+       }
+      },
+      "favorite": true,
+      "genres": [],
+      "id": 10,
+      "key": "/library/metadata/10",
+      "lastViewedAt": 1795450686,
+      "librarySectionID": 8,
+      "metadataType": 1,
+      "ratingKey": "10",
+      "summary": "",
+      "tagline": "",
+      "thumb": "/library/metadata/10/thumb?v=1795450684",
+      "title": "Night Train",
+      "titleSort": "night train",
+      "type": "movie",
+      "updatedAt": 1795450684,
+      "userRating": 8.0,
+      "viewCount": 0,
+      "viewOffset": 3000,
+      "watchlist": true,
+      "watchlistedAt": 1795450686,
+      "year": 2019
+     }
+    ],
+    "offset": 0,
+    "size": 2,
+    "totalSize": 2
+   }
+  },
+  "example": "/playlists/preview"
+ },
+ "GET /playlists/{id}": {
+  "auth": "user",
+  "returns": {
+   "MediaContainer": {
+    "Metadata": [
+     {
+      "addedAt": 1795450686,
+      "composite": "/library/metadata/10/thumb",
+      "default": false,
+      "defaultKey": null,
+      "duration": 12120,
+      "editable": true,
+      "id": 22,
+      "key": "/playlists/22/items",
+      "kind": "manual",
+      "leafCount": 2,
+      "owner": "owner",
+      "ownerId": 7,
+      "pinned": false,
+      "playlistType": "video",
+      "query": null,
+      "ratingKey": "22",
+      "shared": false,
+      "smart": false,
+      "summary": "",
+      "thumb": "/library/metadata/10/thumb",
+      "thumbs": [
+       "/library/metadata/10/thumb?v=1795450684",
+       "/library/metadata/14/thumb?v=1795450658"
+      ],
+      "title": "Rainy Sunday",
+      "type": "playlist",
+      "updatedAt": 1795450686
+     }
+    ],
+    "offset": 0,
+    "size": 1,
+    "totalSize": 1
+   }
+  },
+  "example": "/playlists/22",
+  "try": true
+ },
+ "PUT /playlists/{id}": {
+  "auth": "user",
+  "body": {
+   "title": "Rainy Sunday afternoon",
+   "shared": true,
+   "pinned": true
+  },
+  "returns": {
+   "MediaContainer": {
+    "Metadata": [
+     {
+      "addedAt": 1795450686,
+      "composite": "/library/metadata/10/thumb",
+      "default": false,
+      "defaultKey": null,
+      "duration": 12120,
+      "editable": true,
+      "id": 22,
+      "key": "/playlists/22/items",
+      "kind": "manual",
+      "leafCount": 2,
+      "owner": "owner",
+      "ownerId": 7,
+      "pinned": true,
+      "playlistType": "video",
+      "query": null,
+      "ratingKey": "22",
+      "shared": true,
+      "smart": false,
+      "summary": "",
+      "thumb": "/library/metadata/10/thumb",
+      "thumbs": [
+       "/library/metadata/10/thumb?v=1795450684",
+       "/library/metadata/14/thumb?v=1795450658"
+      ],
+      "title": "Rainy Sunday afternoon",
+      "type": "playlist",
+      "updatedAt": 1795450686
+     }
+    ],
+    "offset": 0,
+    "size": 1,
+    "totalSize": 1
+   }
+  },
+  "also": [
+   "PATCH /playlists/{id}"
+  ],
+  "example": "/playlists/22"
+ },
+ "DELETE /playlists/{id}": {
+  "auth": "user",
+  "returns": {
+   "ok": true
+  },
+  "example": "/playlists/23"
+ },
+ "GET /playlists/{id}/items": {
+  "auth": "user",
+  "params": {
+   "sort": "playlist (your order, default) or a field as when browsing",
+   "<filter>": "The filters of a library page"
+  },
+  "returns": {
+   "MediaContainer": {
+    "Metadata": [
+     {
+      "Media": [
+       {
+        "Part": [
+         {
+          "container": "mkv",
+          "duration": 6023,
+          "key": "/library/parts/10/file",
+          "part": 0,
+          "size": 77478
+         }
+        ],
+        "audioChannels": 1,
+        "audioCodec": "aac",
+        "bitDepth": 8,
+        "bitrate": 98,
+        "container": "mkv",
+        "deepAnalysisVersion": 6,
+        "edition": "",
+        "formatName": "matroska,webm",
+        "height": 180,
+        "id": 10,
+        "probed": true,
+        "requiredBandwidths": "54,54,54,54,54,54,54,54",
+        "size": 77478,
+        "videoCodec": "h264",
+        "width": 320
+       }
+      ],
+      "addedAt": 1795450654,
+      "duration": 6023,
+      "extra": {
+       "credits_ms": [
+        5000
+       ],
+       "match_version": 3,
+       "metadata_checked_at": 1795450682,
+       "metadata_status": "unmatched",
+       "subsync": {
+        "x0": {
+         "offset_ms": 500,
+         "scale": 1.0
+        }
+       }
+      },
+      "favorite": true,
+      "genres": [],
+      "id": 10,
+      "key": "/library/metadata/10",
+      "lastViewedAt": 1795450686,
+      "librarySectionID": 8,
+      "metadataType": 1,
+      "playlistItemID": {
+       "added_at": 1795450654,
+       "content_rating": "",
+       "duration_ms": 6023,
+       "extra": {
+        "credits_ms": [
+         5000
+        ],
+        "match_version": 3,
+        "metadata_checked_at": 1795450682,
+        "metadata_status": "unmatched",
+        "subsync": {
+         "x0": {
+          "offset_ms": 500,
+          "scale": 1.0
+         }
+        }
+       },
+       "file": {
+        "bitrate": 98183,
+        "container": "mkv",
+        "credits_checked": 1,
+        "credits_errors": 0,
+        "credits_ms": [],
+        "credits_source": "picture",
+        "deep_date": 1795450651,
+        "deep_errors": 0,
+        "deep_version": 6,
+        "duration_ms": 6023,
+        "external_subtitles": [
+         "/media/Movies/Night Train (2019)/Night Train (2019).de.srt"
+        ],
+        "format_name": "matroska,webm",
+        "intro_checked": 0,
+        "intro_errors": 0,
+        "intro_ms": [],
+        "modified": 1795450651,
+        "path": "/media/Movies/Night Train (2019)/Night Train (2019).mkv",
+        "probe_version": 3,
+        "probed": true,
+        "recap_checked": 0,
+        "recap_errors": 0,
+        "recap_ms": [],
+        "required_kbps": [
+         54,
+         54,
+         54,
+         54
+        ],
+        "size": 77478,
+        "streams": [
+         {
+          "bit_depth": 8,
+          "channel_layout": "",
+          "channels": 0,
+          "codec": "h264",
+          "color_transfer": "",
+          "default": false,
+          "dovi": false,
+          "forced": false,
+          "hdr10plus": false,
+          "height": 180,
+          "index": 0,
+          "kind": "video",
+          "language": "",
+          "profile": "High",
+          "sdh": false,
+          "title": "",
+          "width": 320
+         }
+        ]
+       },
+       "genres": [],
+       "id": 10,
+       "index": null,
+       "kind": "movie",
+       "locked": [],
+       "parent_id": null,
+       "poster": null,
+       "rating": null,
+       "section_id": 8,
+       "sort_title": "night train",
+       "studio": "",
+       "summary": "",
+       "tagline": "",
+       "title": "Night Train",
+       "updated_at": 1795450684,
+       "year": 2019
+      },
+      "ratingKey": "10",
+      "summary": "",
+      "tagline": "",
+      "thumb": "/library/metadata/10/thumb?v=1795450684",
+      "title": "Night Train",
+      "titleSort": "night train",
+      "type": "movie",
+      "updatedAt": 1795450684,
+      "userRating": 8.0,
+      "viewCount": 0,
+      "viewOffset": 3000,
+      "watchlist": true,
+      "watchlistedAt": 1795450686,
+      "year": 2019
+     }
+    ],
+    "offset": 0,
+    "playlistID": 22,
+    "size": 3,
+    "smart": false,
+    "title": "Rainy Sunday afternoon",
+    "totalSize": 3
+   }
+  },
+  "example": "/playlists/22/items",
+  "try": true
+ },
+ "POST /playlists/{id}/items": {
+  "auth": "user",
+  "params": {
+   "ids": "Item ids, comma-separated (instead of the body)"
+  },
+  "body": {
+   "ids": [
+    13
+   ]
+  },
+  "returns": {
+   "added": 1,
+   "ok": true
+  },
+  "also": [
+   "PUT /playlists/{id}/items"
+  ],
+  "example": "/playlists/22/items"
+ },
+ "DELETE /playlists/{id}/items/{itemId}": {
+  "auth": "user",
+  "returns": {
+   "left": 2,
+   "ok": true,
+   "removed": 1
+  },
+  "example": "/playlists/22/items/13"
+ },
+ "DELETE /playlists/{id}/items": {
+  "auth": "user",
+  "params": {
+   "ids": "Item ids, comma-separated",
+   "all": "1: everything"
+  },
+  "returns": {
+   "left": 0,
+   "ok": true,
+   "removed": 1
+  },
+  "example": "/playlists/22/items?ids=10"
+ },
+ "POST /playlists/{id}/items/remove": {
+  "auth": "user",
+  "body": {
+   "ids": [
+    14
+   ]
+  },
+  "returns": {
+   "left": 1,
+   "ok": true,
+   "removed": 1
+  },
+  "example": "/playlists/22/items/remove"
+ },
+ "PUT /playlists/{id}/items/{itemId}/move": {
+  "auth": "user",
+  "params": {
+   "after": "The item it comes after (0 = to the top)"
+  },
+  "returns": {
+   "ok": true
+  },
+  "example": "/playlists/22/items/14/move?after=0"
+ },
+ "POST /playlists/{id}/copy": {
+  "auth": "user",
+  "body": {
+   "title": "Short comedies (copy)"
+  },
+  "returns": {
+   "id": 24,
+   "ok": true
+  },
+  "example": "/playlists/23/copy"
+ },
+ "GET /api/users": {
+  "auth": "admin",
+  "returns": {
+   "users": [
+    {
+     "admin": true,
+     "allow_delete": false,
+     "allow_download": true,
+     "allow_transcode": true,
+     "allowed_sections": null,
+     "block_unrated": false,
+     "created_at": 1795450654,
+     "display_name": "Sam Owner",
+     "email": "owner@example.com",
+     "full_name": "Sam Owner",
+     "has_pin": false,
+     "home": false,
+     "id": 7,
+     "invited_by": null,
+     "max_age": null,
+     "two_factor": false,
+     "username": "owner"
+    }
+   ]
+  },
+  "example": "/api/users",
+  "try": true
+ },
+ "POST /api/users": {
+  "auth": "admin",
+  "body": {
+   "username": "kids",
+   "home": true,
+   "pin": "1234",
+   "allowed_sections": [
+    8
+   ]
+  },
+  "returns": {
+   "admin": false,
+   "allow_delete": false,
+   "allow_download": true,
+   "allow_transcode": true,
+   "allowed_sections": [
+    8
+   ],
+   "block_unrated": false,
+   "created_at": 1795450657,
+   "display_name": "kids",
+   "email": "",
+   "full_name": "",
+   "has_pin": true,
+   "home": true,
+   "id": 16,
+   "invited_by": 7,
+   "max_age": null,
+   "two_factor": false,
+   "username": "kids"
+  },
+  "example": "/api/users"
+ },
+ "PATCH /api/users/{id}": {
+  "auth": "admin",
+  "body": {
+   "allow_download": true,
+   "max_age": 16,
+   "allowed_sections": [
+    8,
+    9
+   ]
+  },
+  "returns": {
+   "admin": false,
+   "allow_delete": false,
+   "allow_download": true,
+   "allow_transcode": true,
+   "allowed_sections": [
+    8,
+    9
+   ],
+   "block_unrated": false,
+   "created_at": 1795450657,
+   "display_name": "anna",
+   "email": "anna@example.com",
+   "full_name": "",
+   "has_pin": false,
+   "home": false,
+   "id": 17,
+   "invited_by": 7,
+   "max_age": 16,
+   "two_factor": false,
+   "username": "anna"
+  },
+  "also": [
+   "PUT /api/users/{id}"
+  ],
+  "example": "/api/users/3"
+ },
+ "DELETE /api/users/{id}": {
+  "auth": "admin",
+  "returns": {
+   "ok": true
+  },
+  "example": "/api/users/3"
+ },
+ "DELETE /api/users/{id}/tokens": {
+  "auth": "admin",
+  "returns": {
+   "ok": true,
+   "revoked": 1
+  },
+  "example": "/api/users/2/tokens"
+ },
+ "GET /api/invites": {
+  "auth": "admin",
+  "returns": {
+   "invites": [
+    {
+     "admin": false,
+     "allowed_sections": null,
+     "code": "244ad85aeddb72e3804c8767",
+     "created_at": 1795450657,
+     "created_by": "owner",
+     "email": "",
+     "expires_at": 1795537057,
+     "note": "",
+     "status": "open",
+     "url": "http://127.0.0.1:8597/#/invite/244ad85aeddb72e3804c8767",
+     "used_by": null
+    }
+   ]
+  },
+  "example": "/api/invites",
+  "try": true
+ },
+ "POST /api/invites": {
+  "auth": "admin",
+  "body": {
+   "email": "friend@example.com",
+   "note": "for Sam",
+   "days": 7,
+   "allowed_sections": [
+    8
+   ],
+   "admin": false,
+   "send_mail": false,
+   "lang": "en"
+  },
+  "returns": {
+   "admin": false,
+   "allowed_sections": [
+    8
+   ],
+   "code": "15524dbaf40b4aaad2c3d3ad",
+   "created_at": 1795450657,
+   "created_by": "owner",
+   "email": "friend@example.com",
+   "expires_at": 1796055457,
+   "note": "for Sam",
+   "status": "open",
+   "url": "http://127.0.0.1:8597/#/invite/15524dbaf40b4aaad2c3d3ad",
+   "used_by": null
+  },
+  "example": "/api/invites"
+ },
+ "DELETE /api/invites/{code}": {
+  "auth": "admin",
+  "returns": {
+   "ok": true
+  },
+  "example": "/api/invites/p8w1d5"
+ },
+ "GET /api/invites/{code}": {
+  "auth": "none",
+  "returns": {
+   "email": "friend@example.com",
+   "expires_at": 1796055457,
+   "invited_by": "Sam Owner",
+   "note": "for Sam",
+   "server": "Lichtspiel",
+   "valid": true
+  },
+  "example": "/api/invites/f3k9x2"
+ },
+ "POST /api/invites/{code}/accept": {
+  "auth": "none",
+  "body": {
+   "username": "sam",
+   "password": "sam-pass-12",
+   "email": "sam@example.com"
+  },
+  "returns": {
+   "token": "<token>",
+   "user": {
+    "admin": false,
+    "allow_delete": false,
+    "allow_download": true,
+    "allow_transcode": true,
+    "allowed_sections": [
+     8
+    ],
+    "block_unrated": false,
+    "created_at": 1795450657,
+    "display_name": "sam",
+    "email": "sam@example.com",
+    "full_name": "",
+    "has_pin": false,
+    "home": false,
+    "id": 18,
+    "invited_by": 7,
+    "max_age": null,
+    "two_factor": false,
+    "username": "sam"
+   }
+  },
+  "example": "/api/invites/f3k9x2/accept"
+ },
+ "POST /api/password/forgot": {
+  "auth": "none",
+  "body": {
+   "name": "anna",
+   "lang": "en"
+  },
+  "returns": {
+   "ok": true
+  },
+  "example": "/api/password/forgot"
+ },
+ "GET /api/password/reset/{code}": {
+  "auth": "none",
+  "returns": {
+   "valid": true,
+   "username": "anna"
+  },
+  "example": "/api/password/reset/0000"
+ },
+ "POST /api/password/reset/{code}": {
+  "auth": "none",
+  "body": {
+   "password": "a new long password"
+  },
+  "returns": {
+   "ok": true
+  },
+  "example": "/api/password/reset/0000"
+ },
+ "GET /api/plugins": {
+  "auth": "admin",
+  "returns": {
+   "errors": [],
+   "events": [
+    "metadata.lookup",
+    "library.item.added",
+    "library.item.removed",
+    "library.scan.finished"
+   ],
+   "folder": "/data\\apidata\\plugins",
+   "plugins": [
+    {
+     "author": "Lichtspiel",
+     "command": [
+      "py",
+      "-3",
+      "main.py"
+     ],
+     "defaults": {
+      "max_open_wishes": 10,
+      "only_admins": false,
+      "radarr_api_key": "",
+      "radarr_quality_profile": "",
+      "radarr_root_folder": "",
+      "radarr_url": "",
+      "release_country": "US",
+      "sonarr_api_key": "",
+      "sonarr_quality_profile": "",
+      "sonarr_root_folder": "",
+      "sonarr_url": "",
+      "tmdb_api_key": "",
+      "upcoming_movies": 40
+     },
+     "description": "Everyone can search for movies and shows on its own page in the left menu and wish for them, and the list shows how they stand (wished, down…",
+     "enabled": false,
+     "folder": "/data\\apidata\\plugins\\wishlist",
+     "hooks": [
+      "api.call",
+      "library.item.added",
+      "schedule.daily",
+      "calendar"
+     ],
+     "id": "wishlist",
+     "name": "Wish list",
+     "placement": "sidebar",
+     "reads_library": false,
+     "setting_choices": {},
+     "settings": {
+      "max_open_wishes": 10,
+      "only_admins": false,
+      "radarr_api_key": "",
+      "radarr_quality_profile": "",
+      "radarr_root_folder": "",
+      "radarr_url": "",
+      "release_country": "US",
+      "sonarr_api_key": "",
+      "sonarr_quality_profile": "",
+      "sonarr_root_folder": "",
+      "sonarr_url": "",
+      "tmdb_api_key": "",
+      "upcoming_movies": 40
+     },
+     "suggested_placement": "sidebar",
+     "user_panel": true,
+     "version": "1.3"
+    }
+   ]
+  },
+  "example": "/api/plugins",
+  "try": true
+ },
+ "POST /api/plugins/reload": {
+  "auth": "admin",
+  "returns": {
+   "count": 1,
+   "errors": [],
+   "ok": true
+  },
+  "example": "/api/plugins/reload"
+ },
+ "POST /api/plugins/upload": {
+  "auth": "admin",
+  "body": {
+   "data": "UEsDBBQAAAAIA…(base64 of the zip)",
+   "replace": false
+  },
+  "returns": {
+   "ok": true,
+   "id": "my-plugin",
+   "name": "My plugin",
+   "version": "1.0",
+   "replaced": false,
+   "enabled": false,
+   "files": [
+    "plugin.json",
+    "main.py"
+   ],
+   "count": 2,
+   "errors": []
+  },
+  "example": "/api/plugins/upload"
+ },
+ "POST /api/plugins/{id}/enable": {
+  "auth": "admin",
+  "returns": {
+   "enabled": true,
+   "ok": true
+  },
+  "example": "/api/plugins/wishlist/enable"
+ },
+ "POST /api/plugins/{id}/disable": {
+  "auth": "admin",
+  "returns": {
+   "enabled": false,
+   "ok": true
+  },
+  "example": "/api/plugins/wishlist/disable"
+ },
+ "PUT /api/plugins/{id}/settings": {
+  "auth": "admin",
+  "body": {
+   "release_country": "DE",
+   "upcoming_movies": 40
+  },
+  "returns": {
+   "ok": true
+  },
+  "example": "/api/plugins/wishlist/settings"
+ },
+ "GET /api/plugins/log": {
+  "auth": "admin",
+  "returns": {
+   "log": []
+  },
+  "example": "/api/plugins/log",
+  "try": true
+ },
+ "PUT /api/plugins/{id}/placement": {
+  "auth": "admin",
+  "body": {
+   "placement": "sidebar"
+  },
+  "returns": {
+   "ok": true
+  },
+  "example": "/api/plugins/wishlist/placement"
+ },
+ "GET /api/plugins/panels": {
+  "auth": "user",
+  "returns": {
+   "panels": []
+  },
+  "example": "/api/plugins/panels",
+  "try": true
+ },
+ "GET /api/plugins/{id}/library": {
+  "auth": "none",
+  "params": {
+   "key": "The plugin's key (server.library in its event)"
+  },
+  "returns": {
+   "items": [
+    {
+     "id": 10,
+     "type": "movie",
+     "title": "Night Train",
+     "year": 2019,
+     "files": [
+      "/media/Movies/Night Train (2019)/Night Train (2019).mkv"
+     ]
+    }
+   ]
+  },
+  "example": "/api/plugins/{id}/library"
+ },
+ "GET /api/plugins/{id}/history": {
+  "auth": "none",
+  "params": {
+   "key": "The plugin's key (server.history)",
+   "user": "The person's user name",
+   "since": "Unix seconds"
+  },
+  "returns": {
+   "plays": [
+    {
+     "at": 1795449900,
+     "manual": false,
+     "item": {
+      "id": 10,
+      "type": "movie",
+      "title": "Night Train",
+      "year": 2019
+     }
+    }
+   ]
+  },
+  "example": "/api/plugins/{id}/history"
+ },
+ "POST /api/plugins/{id}/call/{action}": {
+  "auth": "user",
+  "body": {
+   "lang": "en"
+  },
+  "returns": {
+   "text": "The wish list is not set up yet: an admin enters a TMDB API key, or the address and API key of Radarr and/or Sonarr, in the plugin's setting…",
+   "title": "Wish list"
+  },
+  "example": "/api/plugins/wishlist/call/panel"
+ },
+ "GET /api/settings": {
+  "auth": "admin",
+  "returns": {
+   "credits_marker_choices": [
+    {
+     "label": "never",
+     "value": "never"
+    }
+   ],
+   "data_dir": "/data\\apidata",
+   "h264_presets": [
+    "ultrafast",
+    "superfast",
+    "veryfast",
+    "faster"
+   ],
+   "hw_accel": [
+    "auto",
+    "none",
+    "vaapi",
+    "qsv"
+   ],
+   "lan_url": "http://192.168.178.151:8597",
+   "languages": [
+    {
+     "code": "en",
+     "name": "English"
+    }
+   ],
+   "played_at_choices": [
+    {
+     "label": "at selected threshold percentage",
+     "value": 0
+    }
+   ],
+   "played_thresholds": [
+    70,
+    75,
+    80,
+    85
+   ],
+   "port_in_use": 8597,
+   "scan_intervals": [
+    {
+     "label": "every 15 minutes",
+     "minutes": 15
+    }
+   ],
+   "settings": {
+    "allow_media_deletion": true,
+    "analyze_loudness": false,
+    "backup_dir": "",
+    "backup_enabled": true,
+    "backups_keep": 5,
+    "bind_address": "",
+    "boost_dialogue": true,
+    "cast_photos_limit": 20,
+    "cleanup_weekly": true,
+    "collection_min_items": 2,
+    "continue_watching_include_premieres": true,
+    "continue_watching_limit": 40,
+    "continue_watching_weeks": 16,
+    "credits_from_picture": true,
+    "credits_markers_behaviour": "asap",
+    "db_cache_mb": 64,
+    "deep_analysis": false,
+    "disk_warn_percent": 5,
+    "download_keep_days": 7,
+    "downloads_dir": "",
+    "empty_trash_automatically": true,
+    "ffmpeg": "/usr/bin/ffmpeg",
+    "ffprobe": "/usr/bin/ffprobe",
+    "gdm_enabled": true,
+    "generate_thumbnails": false,
+    "group_recent_episodes": false,
+    "h264_minimum_crf": 16,
+    "h264_preset": "veryfast",
+    "hdr_tone_mapping": true,
+    "hls_segment_seconds": 6,
+    "home_profiles": true,
+    "http_redirect_port": 0,
+    "hw_accel": "auto",
+    "hw_constant_quality": false,
+    "hw_device": "",
+    "imdb_ratings_file": true,
+    "intro_markers_behaviour": "asap",
+    "invite_default_days": 7,
+    "lan_networks": "",
+    "maintenance_end_hour": 5,
+    "maintenance_last": {},
+    "maintenance_start_hour": 2,
+    "max_cpu_transcodes": 0,
+    "max_gpu_transcodes": 0,
+    "max_remote_plays": 0,
+    "max_transcodes": 0,
+    "meta_artwork": true,
+    "meta_cast": true,
+    "meta_episodes": true,
+    "meta_person_details": true,
+    "meta_ratings": true,
+    "metadata_enabled": false,
+    "metadata_language": "en",
+    "no_auth_networks": "",
+    "omdb_api_key": "",
+    "optimize_weekly": true,
+    "paused_stop_minutes": 0,
+    "played_at_behaviour": 3,
+    "port": 8484,
+    "preroll_mode": "random",
+    "preroll_paths": "",
+    "public_url": "",
+    "refresh_metadata": true,
+    "relay_secret": "",
+    "relay_server": "",
+    "remote_max_mbps": 0,
+    "scan_interval_minutes": 60,
+    "scheduled_scans_enabled": false,
+    "segmented_transcoder_timeout_seconds": 20,
+    "server_name": "Lichtspiel",
+    "smtp_from": "",
+    "smtp_host": "",
+    "smtp_password": "",
+    "smtp_port": 587,
+    "smtp_security": "starttls",
+    "smtp_user": "",
+    "sort_articles": "the, a, an, der, die, das, ein, eine, le, la, les, el",
+    "sort_ignore_articles": true,
+    "sync_subtitles": true,
+    "theme_from_intros": true,
+    "tls_cert": "",
+    "tls_key": "",
+    "tmdb_api_key": "",
+    "trailers_english": true,
+    "trailers_online": true,
+    "trailers_red_band": false,
+    "transcode_dir": "",
+    "transcode_helper": "",
+    "transcode_helper_secret": "",
+    "transcode_helper_source": "",
+    "transcoder_quality": "automatic",
+    "transcoding_enabled": true,
+    "trusted_proxies": "",
+    "utc_offset_minutes": 0,
+    "watch_folders": true,
+    "watched_threshold_percent": 90
+   },
+   "transcoder_qualities": [
+    "automatic",
+    "speed",
+    "quality",
+    "max"
+   ],
+   "you_are_local": true,
+   "your_address": "127.0.0.1",
+   "your_address_trusted": true
+  },
+  "example": "/api/settings",
+  "try": true
+ },
+ "POST /api/settings/mail-test": {
+  "auth": "admin",
+  "body": {
+   "to": "",
+   "lang": "en"
+  },
+  "returns": {
+   "ok": true,
+   "to": "owner@example.com"
+  },
+  "example": "/api/settings/mail-test"
+ },
+ "PUT /api/settings": {
+  "auth": "admin",
+  "body": {
+   "server_name": "Lichtspiel at home",
+   "max_transcodes": 3,
+   "watched_threshold_percent": 90
+  },
+  "returns": {
+   "ok": true,
+   "restart_needed": "The server keeps using port 8597 until it is restarted (a --port option or LICHTSPIEL_PORT still wins over this setting).",
+   "settings": {
+    "allow_media_deletion": true,
+    "analyze_loudness": false,
+    "backup_dir": "",
+    "backup_enabled": true,
+    "backups_keep": 5,
+    "bind_address": "",
+    "boost_dialogue": true,
+    "cast_photos_limit": 20,
+    "cleanup_weekly": true,
+    "collection_min_items": 2,
+    "continue_watching_include_premieres": true,
+    "continue_watching_limit": 40,
+    "continue_watching_weeks": 16,
+    "credits_from_picture": true,
+    "credits_markers_behaviour": "asap",
+    "db_cache_mb": 64,
+    "deep_analysis": false,
+    "disk_warn_percent": 5,
+    "download_keep_days": 7,
+    "downloads_dir": "",
+    "empty_trash_automatically": true,
+    "ffmpeg": "/usr/bin/ffmpeg",
+    "ffprobe": "/usr/bin/ffprobe",
+    "gdm_enabled": true,
+    "generate_thumbnails": false,
+    "group_recent_episodes": false,
+    "h264_minimum_crf": 16,
+    "h264_preset": "veryfast",
+    "hdr_tone_mapping": true,
+    "hls_segment_seconds": 6,
+    "home_profiles": true,
+    "http_redirect_port": 0,
+    "hw_accel": "auto",
+    "hw_constant_quality": false,
+    "hw_device": "",
+    "imdb_ratings_file": true,
+    "intro_markers_behaviour": "asap",
+    "invite_default_days": 7,
+    "lan_networks": "",
+    "maintenance_end_hour": 5,
+    "maintenance_last": {},
+    "maintenance_start_hour": 2,
+    "max_cpu_transcodes": 0,
+    "max_gpu_transcodes": 0,
+    "max_remote_plays": 0,
+    "max_transcodes": 3,
+    "meta_artwork": true,
+    "meta_cast": true,
+    "meta_episodes": true,
+    "meta_person_details": true,
+    "meta_ratings": true,
+    "metadata_enabled": false,
+    "metadata_language": "en",
+    "no_auth_networks": "",
+    "omdb_api_key": "",
+    "optimize_weekly": true,
+    "paused_stop_minutes": 0,
+    "played_at_behaviour": 3,
+    "port": 8484,
+    "preroll_mode": "random",
+    "preroll_paths": "",
+    "public_url": "",
+    "refresh_metadata": true,
+    "relay_secret": "",
+    "relay_server": "",
+    "remote_max_mbps": 0,
+    "scan_interval_minutes": 60,
+    "scheduled_scans_enabled": false,
+    "segmented_transcoder_timeout_seconds": 20,
+    "server_name": "Lichtspiel at home",
+    "smtp_from": "",
+    "smtp_host": "",
+    "smtp_password": "",
+    "smtp_port": 587,
+    "smtp_security": "starttls",
+    "smtp_user": "",
+    "sort_articles": "the, a, an, der, die, das, ein, eine, le, la, les, el",
+    "sort_ignore_articles": true,
+    "sync_subtitles": true,
+    "theme_from_intros": true,
+    "tls_cert": "",
+    "tls_key": "",
+    "tmdb_api_key": "",
+    "trailers_english": true,
+    "trailers_online": true,
+    "trailers_red_band": false,
+    "transcode_dir": "",
+    "transcode_helper": "",
+    "transcode_helper_secret": "",
+    "transcode_helper_source": "",
+    "transcoder_quality": "automatic",
+    "transcoding_enabled": true,
+    "trusted_proxies": "",
+    "utc_offset_minutes": 0,
+    "watch_folders": true,
+    "watched_threshold_percent": 90
+   }
+  },
+  "also": [
+   "PATCH /api/settings"
+  ],
+  "example": "/api/settings"
+ },
+ "GET /api/transcoder": {
+  "auth": "admin",
+  "returns": {
+   "active_transcodes": 0,
+   "devices": [
+    {
+     "backend": "nvenc",
+     "name": "0 · NVIDIA GeForce RTX 3070",
+     "value": "0"
+    }
+   ],
+   "ffmpeg": "/usr/bin/ffmpeg",
+   "ffmpeg_found": true,
+   "ffmpeg_version": "ffmpeg version 9.1-full_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers",
+   "ffprobe_found": true,
+   "hardware_encoders": [
+    "h264_vaapi",
+    "h264_qsv",
+    "h264_nvenc"
+   ],
+   "hardware_working": [
+    "nvenc"
+   ],
+   "helper": null,
+   "hw_accel": "auto",
+   "hw_in_use": "nvenc",
+   "qualities": [
+    {
+     "height": 0,
+     "kbps": 0,
+     "name": "original"
+    }
+   ],
+   "render_device": false
+  },
+  "example": "/api/transcoder",
+  "try": true
+ },
+ "GET /api/browse": {
+  "auth": "admin",
+  "params": {
+   "path": "The folder to list (empty: the drives or /)"
+  },
+  "returns": {
+   "dirs": [
+    {
+     "name": "Movies",
+     "path": "/media/Movies"
+    }
+   ],
+   "parent": "/data",
+   "path": "/media",
+   "videos_here": 0
+  },
+  "example": "/api/browse?path=/media",
+  "try": true
+ },
+ "POST /api/imdb-ratings/refresh": {
+  "auth": "admin",
+  "returns": {
+   "ok": true,
+   "started": true
+  },
+  "example": "/api/imdb-ratings/refresh"
+ },
+ "GET /api/import/old-server": {
+  "auth": "admin",
+  "returns": {
+   "detected": "/var/lib/plexmediaserver/Library/Application Support/Plex Media Server/Plug-in Support/Databases/com.plexapp.plugins.library.db",
+   "last": null,
+   "looked_in": [
+    "/var/lib/plexmediaserver/Library/Application Support/Plex Media Server",
+    "/oldserver",
+    "/volume1/PlexMediaServer/AppData/Plex Media Server",
+    "/volume1/Plex/Library/Application Support/Plex Media Server"
+   ],
+   "running": false
+  },
+  "example": "/api/import/old-server",
+  "try": true
+ },
+ "GET /api/import/old-server/preview": {
+  "auth": "admin",
+  "params": {
+   "db": "The old server's database file or its folder"
+  },
+  "returns": {
+   "libraries": [
+    {
+     "id": 1,
+     "title": "Movies",
+     "type": "movie",
+     "folders": [
+      "/data/movies"
+     ],
+     "suggested": [
+      "/media/Movies"
+     ]
+    }
+   ],
+   "accounts": [
+    {
+     "id": 1,
+     "name": "plexuser"
+    }
+   ],
+   "counts": {
+    "items": 1520,
+    "watched": 812,
+    "playlists": 6
+   }
+  },
+  "example": "/api/import/old-server/preview",
+  "try": true
+ },
+ "GET /api/trakt": {
+  "auth": "user",
+  "returns": {
+   "accounts": [],
+   "app_url": "https://trakt.tv/oauth/applications/new",
+   "client_id": "",
+   "client_secret_hint": "",
+   "configured": false,
+   "connected": false,
+   "interval_minutes": 60,
+   "last_sent": "",
+   "last_sync": 0,
+   "name": null,
+   "redirect_uri": "urn:ietf:wg:oauth:2.0:oob",
+   "report": null,
+   "scrobble": true,
+   "send_marked_watched": true,
+   "sync_enabled": false,
+   "sync_ratings": true,
+   "sync_watched": true,
+   "sync_watchlist": true,
+   "syncing": false
+  },
+  "example": "/api/trakt",
+  "try": true
+ },
+ "PUT /api/trakt": {
+  "auth": "admin",
+  "body": {
+   "client_id": "",
+   "client_secret": "",
+   "scrobble": true,
+   "sync_enabled": false,
+   "interval_minutes": 60
+  },
+  "returns": {
+   "accounts": [],
+   "app_url": "https://trakt.tv/oauth/applications/new",
+   "client_id": "",
+   "client_secret_hint": "",
+   "configured": false,
+   "connected": false,
+   "interval_minutes": 60,
+   "last_sent": "",
+   "last_sync": 0,
+   "name": null,
+   "redirect_uri": "urn:ietf:wg:oauth:2.0:oob",
+   "report": null,
+   "scrobble": true,
+   "send_marked_watched": true,
+   "sync_enabled": false,
+   "sync_ratings": true,
+   "sync_watched": true,
+   "sync_watchlist": true,
+   "syncing": false
+  },
+  "example": "/api/trakt"
+ },
+ "POST /api/trakt/connect": {
+  "auth": "user",
+  "returns": {
+   "code": "A1B2C3D4",
+   "url": "https://trakt.tv/activate",
+   "expires_in": 600,
+   "interval": 5
+  },
+  "example": "/api/trakt/connect"
+ },
+ "POST /api/trakt/poll": {
+  "auth": "user",
+  "returns": {
+   "status": "waiting"
+  },
+  "example": "/api/trakt/poll"
+ },
+ "POST /api/trakt/disconnect": {
+  "auth": "user",
+  "returns": {
+   "ok": true
+  },
+  "example": "/api/trakt/disconnect"
+ },
+ "POST /api/trakt/sync": {
+  "auth": "user",
+  "returns": {
+   "ok": true,
+   "started": true
+  },
+  "example": "/api/trakt/sync"
+ },
+ "GET /api/plex-sync": {
+  "auth": "admin",
+  "returns": {
+   "accounts": [],
+   "direction": "both",
+   "enabled": false,
+   "interval_minutes": 15,
+   "last": null,
+   "markers": true,
+   "matches": true,
+   "path_map": [],
+   "ratings": true,
+   "resume": true,
+   "running": false,
+   "url": "",
+   "watched": true
+  },
+  "example": "/api/plex-sync",
+  "try": true
+ },
+ "PUT /api/plex-sync": {
+  "auth": "admin",
+  "body": {
+   "enabled": false,
+   "url": "http://192.168.1.10:32400",
+   "interval_minutes": 60,
+   "watched": true,
+   "resume": true,
+   "ratings": true,
+   "path_map": [
+    {
+     "from": "/data/movies",
+     "to": "/media/Movies"
+    }
+   ],
+   "accounts": [
+    {
+     "token": "plex-token",
+     "user_id": 1
+    }
+   ]
+  },
+  "returns": {
+   "accounts": [
+    {
+     "id": "b4e7ce365eae",
+     "plex_name": "",
+     "token_hint": "…oken",
+     "user_id": 7,
+     "username": "owner"
+    }
+   ],
+   "direction": "both",
+   "enabled": false,
+   "interval_minutes": 60,
+   "last": null,
+   "markers": true,
+   "matches": true,
+   "path_map": [
+    {
+     "from": "/data/movies",
+     "to": "/media/Movies"
+    }
+   ],
+   "ratings": true,
+   "resume": true,
+   "running": false,
+   "url": "http://192.168.1.10:32400",
+   "watched": true
+  },
+  "example": "/api/plex-sync"
+ },
+ "POST /api/plex-sync/test": {
+  "auth": "admin",
+  "body": {
+   "url": "http://192.168.1.10:32400",
+   "token": "plex-token"
+  },
+  "returns": {
+   "ok": true,
+   "name": "Plex at home",
+   "libraries": [
+    {
+     "title": "Movies",
+     "type": "movie",
+     "folders": [
+      {
+       "plex": "/data/movies",
+       "here": "/media/Movies"
+      }
+     ]
+    }
+   ]
+  },
+  "example": "/api/plex-sync/test"
+ },
+ "POST /api/plex-sync/run": {
+  "auth": "admin",
+  "returns": {
+   "ok": true,
+   "started": true
+  },
+  "example": "/api/plex-sync/run"
+ },
+ "POST /api/import/old-server": {
+  "auth": "admin",
+  "body": {
+   "db": "/config/Library/Application Support/Plex Media Server",
+   "path_map": [
+    {
+     "from": "/data/movies",
+     "to": "/media/Movies"
+    }
+   ],
+   "accounts": {
+    "1": 1
+   },
+   "libraries": [
+    1,
+    2
+   ],
+   "watched": true,
+   "playlists": true,
+   "markers": true,
+   "details": true
+  },
+  "returns": {
+   "ok": true,
+   "started": true
+  },
+  "example": "/api/import/old-server"
+ }
+}

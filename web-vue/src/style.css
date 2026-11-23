@@ -631,12 +631,29 @@ svg.viz rect.hov { fill: rgba(255, 255, 255, .04); }
 .apigroup[open] summary::before { transform: rotate(90deg); }
 .apigroup table { margin-top: 10px; }
 .apigroup td code { overflow-wrap: anywhere; }
-.apigroup .api-m { width: 70px; }
 .apigroup .api-p { width: 36%; }
 code.m-get { color: #6cb6ff; }
 code.m-post { color: #55c773; }
 code.m-put, code.m-patch { color: var(--accent); }
 code.m-delete { color: #e5534b; }
+/* an address opened to its details (ApiRoute.vue) */
+.apigroup .api-row { cursor: pointer; }
+.apigroup .api-row:hover td, .apigroup .api-row.open td { background: var(--panel2); }
+.apigroup .api-row td:first-child::before { content: "\25B8"; color: var(--dim); display: inline-block; width: 14px; transition: transform .15s; }
+.apigroup .api-row.open td:first-child::before { transform: rotate(90deg); }
+.apigroup .api-m { width: 84px; }
+.apigroup .api-open > td { padding: 4px 0 16px 14px; border-left: 2px solid var(--accent); }
+.api-detail h4 { margin: 14px 0 6px; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+.api-meta { margin: 4px 0; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.api-meta .tag { margin: 0; }
+.api-meta .tag.admin { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.api-meta .tag.open { background: rgba(85,199,115,.18); }
+.api-params td:first-child { width: 160px; white-space: nowrap; }
+.api-pre { margin: 0; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; max-height: 340px; overflow: auto;
+  font: 12.5px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre; }
+.api-try { display: flex; gap: 8px; align-items: center; }
+.api-try input { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13px; }
+.api-img { max-width: 320px; max-height: 240px; border-radius: 8px; border: 1px solid var(--line); }
 
 /* a title's page: the scores of review sites, your own stars, links, the online trailer */
 .scores { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }

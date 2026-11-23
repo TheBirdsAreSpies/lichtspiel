@@ -129,7 +129,7 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
         ("GET", ["api", "docs"]) => ok(json!({
             "routes": ROUTES.iter().map(|r| json!({"method": r.0, "path": r.1, "description": r.2, "group": route_group(r.1)})).collect::<Vec<_>>(),
             "groups": GROUPS.iter().map(|g| json!({"name": g, "routes": ROUTES.iter().filter(|r| route_group(r.1) == *g)
-                .map(|r| json!({"method": r.0, "path": r.1, "description": r.2})).collect::<Vec<_>>()})).collect::<Vec<_>>(),
+                .map(route_json).collect::<Vec<_>>()})).collect::<Vec<_>>(),
             "auth": "Send X-Token: <token> (or Authorization: Bearer <token>)",
         })),
         ("GET", ["api", "filters"]) => ok(json!({

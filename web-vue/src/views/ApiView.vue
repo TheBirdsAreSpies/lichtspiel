@@ -1,18 +1,19 @@
 <script setup lang="ts">
 // The API (owner; a tab of the server settings, embedded: without its own title): everything the app does goes through the JSON API (GET /api/docs lists it), so
 // scripts can do the same. One's own token (shown on request, rotated, extra tokens for scripts), the
-// filter fields, and every address by group with a search.
+// filter fields, and every address by group with a search. An address opens with a click (ApiRoute.vue): who may
+// call it, its parameters, an example body and answer, the call as curl, and for GET "Try it".
 import { computed, onMounted, ref } from 'vue';
 import { api, get, renewTickets, saveToken, session } from '../api';
 import { fmtDateTime } from '../format';
 import { t } from '../i18n';
 import { toast } from '../toast';
 import AskDialog from '../components/AskDialog.vue';
+import ApiRoute, { type ApiRouteInfo } from '../components/ApiRoute.vue';
 import Modal from '../components/Modal.vue';
 
 defineProps<{ embedded?: boolean }>();
-interface Route { method: string, path: string, description: string }
-interface Docs { auth: string, groups: { name: string, routes: Route[] }[] }
+interface Docs { auth: string, groups: { name: string, routes: ApiRouteInfo[] }[] }
 interface Token { id: string, device?: string, created_at: number, current?: boolean }
 interface Filters { fields: { field: string }[], url_shortcuts: Record<string, string> }
 
@@ -38,12 +39,16 @@ const groups = computed(() => {
   const q = query.value.trim().toLowerCase();
   return (docs.value ? docs.value.groups : []).map(g => ({
     name: g.name, total: g.routes.length,
-    routes: q ? g.routes.filter(r => `${r.method} ${r.path} ${r.description}`.toLowerCase().includes(q)) : g.routes,
+    routes: q ? g.routes.filter(r => `${r.method} ${r.path} ${r.description} ${Object.keys(r.params || {}).join(' ')} ${(r.also || []).join(' ')}`.toLowerCase().includes(q)) : g.routes,
   })).filter(g => g.routes.length);
 });
 const setAll = (v: boolean) => { open.value = Object.fromEntries((docs.value ? docs.value.groups : []).map(g => [g.name, v])); };
 const isOpen = (name: string) => !!query.value.trim() || !!open.value[name];
 function toggled(name: string, e: Event) { if (!query.value.trim()) open.value[name] = (e.target as HTMLDetailsElement).open; }
+// The addresses opened to their details.
+const opened = ref(new Set<string>());
+const rkey = (r: ApiRouteInfo) => r.method + ' ' + r.path;
+function flip(r: ApiRouteInfo) { const s = new Set(opened.value); if (s.has(rkey(r))) s.delete(rkey(r)); else s.add(rkey(r)); opened.value = s; }
 
 // ---- tokens
 const revoking = ref<Token | null>(null);
@@ -78,6 +83,7 @@ const example = computed(() => `curl -H "X-Token: <token>" ${location.origin}/li
   <div>
     <h1 v-if="!embedded">{{ t('API') }}</h1>
     <p v-if="docs">{{ t('Everything this app does goes through this JSON API, so other apps and scripts can do the same. ') }}{{ docs.auth }}.</p>
+    <p v-if="docs" class="dim">{{ t('Click an address for what it takes and gives back, with examples and the call as curl; most GET addresses can be tried right here. The example answers come from a small test library.') }}</p>
     <p v-if="error" class="err">{{ error }}</p>
     <section class="panel">
       <p>
@@ -119,11 +125,14 @@ const example = computed(() => `curl -H "X-Token: <token>" ${location.origin}/li
       <summary><b>{{ g.name }}</b><span class="dim"> · {{ g.total }}</span></summary>
       <div class="table-wrap">
         <table class="table">
-          <tr v-for="r in g.routes" :key="r.method + r.path">
-            <td class="api-m"><code :class="'m-' + r.method.toLowerCase()">{{ r.method }}</code></td>
-            <td class="api-p"><code>{{ r.path }}</code></td>
-            <td class="dim">{{ r.description }}</td>
-          </tr>
+          <template v-for="r in g.routes" :key="rkey(r)">
+            <tr class="api-row" :class="{ open: opened.has(rkey(r)) }" tabindex="0" :aria-expanded="opened.has(rkey(r))" @click="flip(r)" @keydown.enter="flip(r)">
+              <td class="api-m"><code :class="'m-' + r.method.toLowerCase()">{{ r.method }}</code></td>
+              <td class="api-p"><code>{{ r.path }}</code></td>
+              <td class="dim">{{ r.description }}</td>
+            </tr>
+            <tr v-if="opened.has(rkey(r))" class="api-open"><td colspan="3"><ApiRoute :r="r" /></td></tr>
+          </template>
         </table>
       </div>
     </details>

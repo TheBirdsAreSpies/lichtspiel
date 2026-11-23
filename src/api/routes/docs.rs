@@ -1,4 +1,7 @@
 //! The API documentation: every address with what it does (GET /api/docs), and the groups the API page shows.
+//! Each address also has its details in docs_details.json: the query parameters, an example body and
+//! answer (the answers are real ones of a test server with a small library), other addresses that do
+//! the same, who may call it (none, user, admin) and whether the API page offers to try it.
 
 /// (method, path, what it does).
 pub const ROUTES: &[(&str, &str, &str)] = &[
@@ -18,6 +21,7 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
     ("GET", "/api/ticket", "A short-lived ticket for addresses, used as ?ticket= instead of the token: ?item={id} for its video, subtitles, stills and theme (5-6 hours), ?path= for one file to save (a download, the log, the report, the library file), or none for pictures and pre-roll videos (1-1.5 hours) → {ticket, expires}"),
     ("GET", "/api/me", "Who is signed in"),
     ("POST", "/api/me/password", "Change your password {old, new}"),
+    ("PUT", "/api/me/sidebar", "The left menu as you want it {order: [keys], hidden: [keys]}; a key is s<library id>, playlists or p:<plugin id>"),
     ("GET", "/api/docs", "This list"),
     ("GET", "/api/filters", "Fields, operators and sort keys for filters and smart playlists"),
     ("POST", "/mcp", "MCP server (Model Context Protocol, Streamable HTTP) for AI assistants: search, details, watched state, watchlist, playlists, and the whole API, with your rights; sign in with Authorization: Bearer <token>"),
@@ -44,6 +48,10 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
     ("GET", "/library/metadata/{id}/allLeaves", "Every episode of a show"),
     ("GET", "/library/metadata/{id}/thumb", "Poster picture"),
     ("GET", "/library/metadata/{id}/art", "Wide background picture (from the online details)"),
+    ("GET", "/library/metadata/{id}/logo", "The logo chosen for a title; 404 without one"),
+    ("GET", "/library/metadata/{id}/square", "The square poster chosen for a title; 404 without one"),
+    ("PUT", "/library/metadata/{id}/image/{slot}", "Admin: choose a picture by hand (slot: poster, art, logo or square) {data: base64, also as a data: address} or {url}"),
+    ("DELETE", "/library/metadata/{id}/image/{slot}", "Admin: take the hand-chosen picture away again (a refresh brings the online one back)"),
     ("GET", "/library/metadata/{id}/matches", "Admin: search online details for a movie or show ?title= &year= (for Fix match)"),
     ("PUT", "/library/metadata/{id}/match", "Admin: use this online match {source: tmdb|tvmaze|wikidata, id} → plot, cast, posters, episodes"),
     ("DELETE", "/library/metadata/{id}/match", "Admin: unmatch: forget the online details and go back to the file names (also PUT …/unmatch); automatic matching then leaves it alone until a new match"),
@@ -106,6 +114,7 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
     ("PUT", "/library/parts/{id}/subtitles/{n}/timing", "Admin: set the timing of a subtitle track {offset_ms, scale} or move it {delta_ms}, or {reset: true}"),
     ("GET", "/library/parts/{id}/frame", "A small still for the player's seek bar ?t=seconds (rounded to 10 s, cached)"),
     ("GET", "/video/transcode/{id}/stream.mp4", "Converted stream for any container ?quality= &offset=seconds &audio=streamIndex &transcode=1 &level=4.1 (H.264 level the player needs)"),
+    ("GET", "/video/transcode/hls/{session}/{file}", "The playlist and parts of an HLS stream started with start.m3u8 (the session id is the key; no sign-in)"),
     ("GET", "/video/transcode/{id}/start.m3u8", "HLS (MPEG-TS, H.264/AAC) stream ?quality= &offset= &level=4.1 (redirects to the playlist)"),
     ("GET", "/status/sessions", "What is playing right now"),
     ("GET", "/video/transcode/sessions", "Admin: running HLS transcodes"),
@@ -252,4 +261,42 @@ pub fn route_group(path: &str) -> &'static str {
         0
     };
     GROUPS[g]
+}
+
+
+/// The details of every address, keyed "METHOD /path" (docs_details.json).
+pub fn route_details() -> &'static serde_json::Map<String, serde_json::Value> {
+    static D: std::sync::OnceLock<serde_json::Map<String, serde_json::Value>> = std::sync::OnceLock::new();
+    D.get_or_init(|| serde_json::from_str(include_str!("docs_details.json")).unwrap_or_default())
+}
+
+/// One address for GET /api/docs: method, path, what it does and its details.
+pub fn route_json(r: &(&str, &str, &str)) -> serde_json::Value {
+    let mut v = serde_json::json!({"method": r.0, "path": r.1, "description": r.2});
+    if let Some(d) = route_details().get(&format!("{} {}", r.0, r.1)).and_then(|d| d.as_object()) {
+        for (k, x) in d { v[k] = x.clone(); }
+    }
+    v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_address_has_its_details_and_no_details_are_left_over() {
+        let d = route_details();
+        assert!(!d.is_empty(), "docs_details.json is not valid JSON");
+        for r in ROUTES {
+            let key = format!("{} {}", r.0, r.1);
+            let Some(x) = d.get(&key) else { panic!("no details for {key} in docs_details.json") };
+            let auth = x["auth"].as_str().unwrap_or("");
+            assert!(matches!(auth, "none" | "user" | "admin"), "{key}: auth {auth}");
+            assert_eq!(r.2.starts_with("Admin:"), auth == "admin", "{key}: \"Admin:\" and auth {auth}");
+            assert!(x.get("returns").is_some(), "{key}: no example answer");
+        }
+        for key in d.keys() {
+            assert!(ROUTES.iter().any(|r| format!("{} {}", r.0, r.1) == *key), "{key} is in docs_details.json but not in ROUTES");
+        }
+    }
 }

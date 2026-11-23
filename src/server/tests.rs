@@ -313,6 +313,8 @@ fn every_route_needs_sign_in_and_every_admin_route_needs_an_admin() {
         ("GET", "/api/plugins/{id}/library"), ("GET", "/api/plugins/{id}/history"),
         // The transcode helper reads a video with a key made for that one stream (see playback::helper).
         ("GET", "/helper/source/{token}"),
+        // The parts of an HLS stream: the session id made by start.m3u8 (signed in) is the key.
+        ("GET", "/video/transcode/hls/{session}/{file}"),
     ];
     for open in OPEN {
         assert!(crate::api::routes::ROUTES.iter().any(|r| (r.0, r.1) == *open), "{open:?} is on the open list but not in ROUTES");

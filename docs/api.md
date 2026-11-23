@@ -1,6 +1,12 @@
 # The API
 
-Every feature of the web app is an HTTP + JSON call. The full list is built in: open `http://<server>:8484/api/docs` or the **API** page in the web app. Back to the [README](../README.md).
+Every feature of the web app is an HTTP + JSON call. The full list is built in: open `http://<server>:8484/api/docs` or the **API** page in the web app (Server settings → API). Back to the [README](../README.md).
+
+On the API page each address opens with a click: who may call it (no sign-in, signed in, admins),
+its query parameters, an example body and an example answer (real answers of a small test library),
+other addresses that do the same, and the call as `curl` to copy. Most GET addresses can be tried
+right there: the address is sent with your token and the answer is shown below it (JSON, text or a
+picture). `GET /api/docs` has the same for scripts: `params`, `body`, `returns`, `also`, `auth`.
 
 Sign in once, then send the token with every call:
 
