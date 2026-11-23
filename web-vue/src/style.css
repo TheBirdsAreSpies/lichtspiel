@@ -389,6 +389,10 @@ button.danger:hover { background: rgba(255,90,90,.15); }
 .tag.smart { background: rgba(120,160,255,.18); }
 .tag.default { background: rgba(255,200,90,.16); }
 .tools { margin: 22px 0 8px; }
+/* a list of rows (playlists as a list, a library's playlists, settings found): picture, text and buttons side by side, as the classic app's */
+.list { display: flex; flex-direction: column; gap: 8px; }
+.list > .li { display: flex; align-items: center; background: var(--panel); border-radius: var(--radius); }
+.list > .li .grow { flex: 1; min-width: 0; }
 .li { gap: 12px; padding: 6px 10px; }
 .li-thumb { width: 54px; height: 54px; flex: none; border-radius: 6px; overflow: hidden; background: var(--panel2); }
 .li-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
