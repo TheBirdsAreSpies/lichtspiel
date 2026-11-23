@@ -68,7 +68,11 @@ marks it like the intro.
 
 For this the server reads each episode's whole sound once (kept in `cache/intro` like the
 intro prints), so the first run over a large library takes a while; it runs with intro detection
-and is switched on and off with it.
+and is switched on and off with it. To be quicker it reads several episodes at a time, of DTS sound
+only the core, and an automatic run first tries two episodes of a season of more than four: when
+neither has a recap (and no episode of the season had one), the season counts as done, as a show
+either has "previously on" or not. Detecting intros by hand (the Libraries page, or a show's or season's menu) looks
+at every episode.
 
 ## What happened so far
 

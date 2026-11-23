@@ -380,13 +380,21 @@ impl App {
     /// found: each episode's start against the whole sound of the one or two
     /// episodes before it (for the first one: the last episode of the season
     /// before). Specials are left out. False when the job was cancelled.
+    ///
+    /// Reading an episode's whole sound is the slow part (the whole file, often gigabytes), so several are
+    /// read at a time, and an automatic run first tries two episodes of a season of more than four: when
+    /// neither has a recap (and none of the season had one before), the others count as looked at without
+    /// one, as a show either has "previously on" or not. Detection started by hand (`force`) looks at all.
     fn find_recaps(self: &Arc<Self>, season: u64, ffmpeg: &str, cache: &std::path::Path, force: bool) -> bool {
         use crate::library::intro;
+        use std::sync::atomic::{AtomicUsize, Ordering};
         // id, path, size, modified
         type File = (u64, String, u64, u64);
         type Parts = Vec<(f32, f32)>;
         // (episode, its intro, the episodes before it with their intro and credits)
-        let tasks: Vec<(File, Parts, Vec<(File, Parts)>)> = {
+        type Task = (File, Parts, Vec<(File, Parts)>);
+        type Found = Result<Option<(u64, u64)>, String>;
+        let (tasks, sample): (Vec<Task>, Option<Vec<usize>>) = {
             let db = self.db.lock().unwrap();
             let Some(this) = db.items.get(&season) else { return true };
             let episodes = |sid: u64| -> Vec<&Item> { db.children(sid).into_iter().filter(|e| e.kind == ItemKind::Episode && e.file.is_some()).collect() };
@@ -406,16 +414,21 @@ impl App {
             let last_before: Option<&Item> = before.and_then(|s| episodes(s.id).into_iter().next_back());
             let eps = episodes(season);
             let mut tasks = vec![];
+            let mut had_recap = false;
             for (k, e) in eps.iter().enumerate() {
                 let Some(f) = e.file.as_ref() else { continue };
+                had_recap |= !f.recap_ms.is_empty();
                 if number == 0 || !db.intro_on(e) || (!force && !intro::recap_due(f.recap_checked, f.recap_errors)) {
                     continue;
                 }
                 let earlier: Vec<&Item> = if k > 0 { eps[k.saturating_sub(2)..k].to_vec() } else { last_before.into_iter().collect() };
                 let Some(me) = file(e) else { continue };
-                tasks.push((me, intro_of(e), earlier.into_iter().filter_map(|p| Some((file(p)?, not_counted(p)))).collect()));
+                tasks.push((me, intro_of(e), earlier.into_iter().filter_map(|p| Some((file(p)?, not_counted(p)))).collect::<Vec<_>>()));
             }
-            tasks
+            let sample = (!force && !had_recap && tasks.len() > 4)
+                .then(|| tasks.iter().enumerate().filter(|(_, t)| !t.2.is_empty()).map(|(i, _)| i).take(2).collect::<Vec<usize>>())
+                .filter(|s| s.len() == 2);
+            (tasks, sample)
         };
         let print = |(_, path, size, modified): &File, whole: bool| -> Result<Vec<u32>, String> {
             let name = if whole { intro::cache_name_whole(path, *size, *modified) } else { intro::cache_name(path, *size, *modified) };
@@ -426,41 +439,98 @@ impl App {
                 None => intro::fingerprint_file(ffmpeg, path).inspect(|p| intro::write_cached(&file, p)),
             }
         };
-        let mut wholes: HashMap<u64, Result<Vec<u32>, String>> = HashMap::new();
-        for (me, skip, earlier) in tasks {
-            if self.job_cancelled() {
-                return false;
-            }
-            let mut found = || -> Result<Option<(u64, u64)>, String> {
+        // The episodes' recaps; None when the job was cancelled meanwhile.
+        let run = |todo: &[&Task]| -> Option<Vec<(u64, Found)>> {
+            // Every fingerprint they need, each once (an episode is "before" two others), several at a time:
+            // each is a separate ffmpeg that mostly waits for the disk or the network.
+            let mut need: Vec<(&File, bool)> = vec![];
+            for (me, _, earlier) in todo {
                 if earlier.is_empty() {
-                    return Ok(None);
+                    continue;
                 }
-                let head = print(&me, false)?;
-                for (f, _) in &earlier {
-                    if !wholes.contains_key(&f.0) {
-                        wholes.insert(f.0, print(f, true));
+                if !need.iter().any(|(f, w)| f.0 == me.0 && !*w) {
+                    need.push((me, false));
+                }
+                for (f, _) in earlier {
+                    if !need.iter().any(|(g, w)| g.0 == f.0 && *w) {
+                        need.push((f, true));
                     }
                 }
-                let mut list = vec![];
-                for (f, not) in &earlier {
-                    let whole = wholes[&f.0].as_ref().map_err(|e| format!("episode {} before it: {e}", f.0))?;
-                    list.push((whole.as_slice(), not.clone()));
+            }
+            let slots: Vec<std::sync::Mutex<Option<Result<Vec<u32>, String>>>> = need.iter().map(|_| std::sync::Mutex::new(None)).collect();
+            let next = AtomicUsize::new(0);
+            let workers = std::thread::available_parallelism().map_or(2, |n| n.get()).clamp(2, 4);
+            std::thread::scope(|sc| {
+                for _ in 0..workers {
+                    sc.spawn(|| loop {
+                        if self.job_cancelled() {
+                            break;
+                        }
+                        let i = next.fetch_add(1, Ordering::SeqCst);
+                        let Some(&(f, whole)) = need.get(i) else { break };
+                        *slots[i].lock().unwrap() = Some(print(f, whole));
+                    });
                 }
-                Ok(intro::find_recap(&head, &skip, &list))
+            });
+            if self.job_cancelled() {
+                return None;
+            }
+            let got: Vec<Result<Vec<u32>, String>> = slots.into_iter().map(|m| m.into_inner().unwrap_or_default().unwrap_or_else(|| Err("not read".into()))).collect();
+            let at = |id: u64, whole: bool| -> Result<&Vec<u32>, String> {
+                let i = need.iter().position(|(f, w)| f.0 == id && *w == whole).ok_or("not read")?;
+                got[i].as_ref().map_err(|e| e.clone())
             };
-            let result = found();
+            Some(todo.iter().map(|(me, skip, earlier)| {
+                let found = (|| -> Found {
+                    if earlier.is_empty() {
+                        return Ok(None);
+                    }
+                    let head = at(me.0, false)?;
+                    let mut list = vec![];
+                    for (f, not) in earlier {
+                        let whole = at(f.0, true).map_err(|e| format!("episode {} before it: {e}", f.0))?;
+                        list.push((whole.as_slice(), not.clone()));
+                    }
+                    Ok(intro::find_recap(head, skip, &list))
+                })();
+                (me.0, found)
+            }).collect())
+        };
+        let keep = |results: Vec<(u64, Found)>| {
             let mut db = self.db.lock().unwrap();
-            let Some(f) = db.items.get_mut(&me.0).and_then(|i| i.file.as_mut()) else { continue };
-            match result {
-                Ok(r) => {
-                    f.recap_ms = r.map(|(s, e)| vec![s, e]).unwrap_or_default();
-                    f.recap_checked = intro::RECAP_VERSION;
-                    f.recap_errors = 0;
+            for (id, result) in results {
+                let Some(f) = db.items.get_mut(&id).and_then(|i| i.file.as_mut()) else { continue };
+                match result {
+                    Ok(r) => {
+                        f.recap_ms = r.map(|(s, e)| vec![s, e]).unwrap_or_default();
+                        f.recap_checked = intro::RECAP_VERSION;
+                        f.recap_errors = 0;
+                    }
+                    Err(e) => {
+                        f.recap_errors += 1;
+                        elog!("recap detection for item {id}: {e}");
+                    }
                 }
-                Err(e) => {
-                    f.recap_errors += 1;
-                    elog!("recap detection for item {}: {e}", me.0);
+            }
+        };
+        match sample {
+            Some(sample) => {
+                let first: Vec<&Task> = sample.iter().map(|&i| &tasks[i]).collect();
+                let Some(r) = run(&first) else { return false };
+                // A recap in one of them, or one that could not be read: the whole season after all.
+                let all = r.iter().any(|(_, x)| !matches!(x, Ok(None)));
+                keep(r);
+                let rest: Vec<&Task> = tasks.iter().enumerate().filter(|(i, _)| !sample.contains(i)).map(|(_, t)| t).collect();
+                if all {
+                    let Some(r) = run(&rest) else { return false };
+                    keep(r);
+                } else {
+                    keep(rest.iter().map(|t| (t.0 .0, Ok(None))).collect());
                 }
+            }
+            None => {
+                let Some(r) = run(&tasks.iter().collect::<Vec<_>>()) else { return false };
+                keep(r);
             }
         }
         self.save();

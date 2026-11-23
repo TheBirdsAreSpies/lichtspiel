@@ -122,6 +122,9 @@ fn fingerprint_part(ffmpeg: &str, path: &str, head: bool) -> Result<Vec<u32>, St
     cmd.args(["-nostdin", "-hide_banner", "-loglevel", "error"]);
     if head {
         cmd.args(["-t", &SECONDS_ANALYZED.to_string()]);
+    } else {
+        // DTS: only its core (the HD extensions cost much time and change nothing here); other sound ignores it.
+        cmd.args(["-core_only", "1"]);
     }
     let mut child = cmd
         .arg("-i")
