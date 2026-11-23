@@ -342,6 +342,9 @@ video::cue { background: var(--cue-bg, rgba(0,0,0,.55)); color: var(--cue-color,
 .modal-back { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 60; display: flex; align-items: center; justify-content: center; padding: 20px; }
 .modal { width: 100%; max-width: 540px; max-height: calc(100vh - 40px); overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px; box-shadow: 0 20px 50px rgba(0,0,0,.6); outline: none; }
 .modal h2 { margin-bottom: 14px; }
+.modal-head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 14px; }
+.modal-head h2 { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.modal-x { flex: none; margin: -6px -8px 0 0; }
 .modal.wide { max-width: 760px; }
 .modal textarea { width: 100%; padding: 8px 10px; resize: vertical; }
 .small { font-size: 13px; margin-top: 4px; }
@@ -513,7 +516,8 @@ input.color { width: 60px; height: 38px; padding: 2px; }
 
 /* ---------- phones */
 @media (max-width: 760px) {
-  :root { --card: 110px; --top: 56px; }
+  /* the menu opened over the page is wider than the one beside it on a big screen, as in the classic app */
+  :root { --card: 110px; --top: 56px; --side: min(280px, 80vw); }
   /* the bar at the bottom takes the place of the menu button; the open menu leaves it free */
   .burger { display: none; }
   .tabbar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; height: calc(58px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); background: var(--panel); border-top: 1px solid var(--line); z-index: 18; }
