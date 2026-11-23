@@ -5,8 +5,10 @@ const open: symbol[] = [];
 
 <script setup lang="ts">
 // A box over the page: a title, what goes in it, and buttons at the bottom (slot "actions").
-// Escape and a click beside it close it.
+// Escape, a click beside it and the ✕ at the top right close it.
 import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { t } from '../i18n';
+import Icon from './Icon.vue';
 
 defineProps<{ title: string, wide?: boolean }>();
 const emit = defineEmits<{ close: [] }>();
@@ -27,7 +29,7 @@ onBeforeUnmount(() => { document.removeEventListener('keydown', esc, true); open
   <Teleport to="body">
     <div class="modal-back" @mousedown.self="emit('close')">
       <div ref="box" class="modal" :class="{ wide }" role="dialog" aria-modal="true" :aria-label="title" tabindex="-1">
-        <h2>{{ title }}</h2>
+        <div class="modal-head"><h2>{{ title }}</h2><button type="button" class="iconbtn modal-x" :title="t('Close')" :aria-label="t('Close')" @click="emit('close')"><Icon name="close" /></button></div>
         <slot />
         <div class="actions"><slot name="actions" /></div>
       </div>
