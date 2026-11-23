@@ -10,7 +10,7 @@
   --accent: #e8577e;
   --accent-text: #fff;
   --radius: 10px;
-  --side: 220px;
+  --side: 256px;
   --top: 60px;
   --card: 160px;
   color-scheme: dark;
@@ -108,7 +108,7 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 .menu-row.danger-text { color: #ff7a7a; }
 .match-pick { display: flex; gap: 12px; align-items: flex-start; padding: 8px; }
 .match-pick img, .match-pick .initials { width: 46px; height: 68px; object-fit: cover; border-radius: 4px; flex: none; display: flex; align-items: center; justify-content: center; background: var(--panel2); }
-.side { position: fixed; top: var(--top); bottom: 0; left: 0; width: var(--side); padding: 14px 10px; overflow-y: auto; border-right: 1px solid var(--line); background: var(--bg); z-index: 15; }
+.side { position: fixed; top: var(--top); bottom: 0; left: 0; width: var(--side); padding: 14px 10px; overflow-y: auto; scrollbar-width: thin; border-right: 1px solid var(--line); background: var(--bg); z-index: 15; }
 .nav { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 8px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nav:hover { background: var(--panel); color: var(--text); }
 .nav.on { background: var(--panel2); color: var(--text); }
