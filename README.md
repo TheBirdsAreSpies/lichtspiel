@@ -35,8 +35,10 @@ Every feature in detail: [docs/features.md](docs/features.md).
 - **Skips more than the intro.** Intros, recaps ("Previously on") and end credits are found by
   themselves, from the sound and the picture. Back to a show after a break, **What happened so far**
   is on the next episode's page.
-- **Light on a NAS.** The server is one program written in Rust. A **transcode helper** lets a PC
-  with a strong graphics chip do the conversions, so a small NAS can still play everything.
+- **Made for a household.** Each person sees only the libraries chosen for them and has their own
+  watched state, ratings and playlists. Each can be allowed or refused downloading, conversion and
+  deleting, and can get an age limit. **Home profiles** sign in with a tap and a PIN on the home network,
+  and a TV signs in with a code confirmed on a phone.
 - **Filters and playlists for every detail.** Every library can be filtered and sorted by any field
   (codec, resolution, HDR, audio language, rating, folder …). Smart playlists use the same rules.
 - **Made to be extended.** Plugins in any language, a full API with a page to try every address,
