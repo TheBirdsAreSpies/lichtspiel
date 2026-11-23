@@ -88,6 +88,80 @@ const gridEl = ref<HTMLElement | null>(null);
 let seq = 0;
 const have = new Set<number>(), busy = new Set<number>();
 
+// A big library (more than ALL titles) draws only the cards within MARGIN px of the screen, as the classic
+// app does (pickGrid in web/app.js): thousands of cards at once would keep the page empty for a long while.
+// Two blocks above and below stand for the rows not drawn, so the scroll bar and the letters stay right.
+const ALL = 2000, MARGIN = 1500;
+const lo = ref(0), hi = ref(0);
+let cols = 1, rowH = 300, gap = 0;
+// (cols, rowH and gap are no refs; tick tells the blocks above and below that they changed.)
+const tick = ref(0);
+const big = computed(() => items.value.length > ALL);
+const shown = computed(() => {
+  const all = items.value;
+  const [a, b] = big.value ? [lo.value, Math.min(hi.value, all.length)] : [0, all.length];
+  const out: { it: Item | null, i: number }[] = [];
+  for (let i = a; i < b; i++) out.push({ it: all[i], i });
+  return out;
+});
+const rowsTo = (n: number) => Math.ceil(n / cols);
+const spaceAbove = computed(() => (tick.value >= 0 && big.value && lo.value > 0 ? rowsTo(lo.value) * rowH - gap : 0));
+const spaceBelow = computed(() => { void tick.value; const r = big.value ? rowsTo(items.value.length) - rowsTo(hi.value) : 0; return r > 0 ? r * rowH - gap : 0; });
+/** The columns and a row's height (with its gap), from the cards on the screen. */
+function measure() {
+  const g = gridEl.value; if (!g) return;
+  cols = Math.max(1, getComputedStyle(g).gridTemplateColumns.split(' ').filter(Boolean).length);
+  gap = parseFloat(getComputedStyle(g).rowGap) || 0;
+  const a = g.querySelector<HTMLElement>(`[data-i="${lo.value}"]`), b = g.querySelector<HTMLElement>(`[data-i="${lo.value + cols}"]`);
+  if (a && b && b.offsetTop > a.offsetTop) rowH = b.offsetTop - a.offsetTop;
+  else if (a && a.offsetHeight) rowH = a.offsetHeight + gap;
+}
+/** The cards for the screen with its top `y` px below the grid's top, and `margin` px more above and below. */
+function range(y: number, margin: number): [number, number] {
+  const n = items.value.length, rows = rowsTo(n);
+  const r0 = Math.min(rows - 1, Math.max(0, Math.floor((y - margin) / rowH)));
+  const r1 = Math.max(r0 + 1, Math.ceil((y + innerHeight + margin) / rowH));
+  return [r0 * cols, Math.min(n, r1 * cols)];
+}
+const gridY = () => (gridEl.value ? -gridEl.value.getBoundingClientRect().top : 0);
+/** Moves the window when the screen comes near its edge (half the margin), so not every scroll step changes it. */
+function syncWindow() {
+  if (!big.value || !gridEl.value) return;
+  const y = gridY();
+  const [a, b] = range(y, MARGIN / 2);
+  if (lo.value <= a && hi.value >= b) return;
+  [lo.value, hi.value] = range(y, MARGIN);
+}
+/** Another poster size or window width: other rows. The title at the top of the screen stays there. */
+async function relayout() {
+  if (!big.value || !gridEl.value) return;
+  const y = gridY(), inside = y > 0;
+  const first = inside ? Math.floor(y / rowH) * cols : 0, into = inside ? Math.min(y - Math.floor(y / rowH) * rowH, rowH) : 0;
+  measure();
+  [lo.value, hi.value] = range(Math.floor(first / cols) * rowH + into, MARGIN);
+  await nextTick();
+  measure(); tick.value++;
+  [lo.value, hi.value] = range(Math.floor(first / cols) * rowH + into, MARGIN);
+  await nextTick();
+  if (inside && gridEl.value) window.scrollTo(0, window.scrollY + gridEl.value.getBoundingClientRect().top + Math.floor(first / cols) * rowH + into);
+  syncWindow();
+}
+// The first page laid out the library: a first window from an estimate, then measured on the real cards.
+watch(big, async on => {
+  if (!on) return;
+  await nextTick();
+  const g = gridEl.value; if (!g) return;
+  cols = Math.max(1, getComputedStyle(g).gridTemplateColumns.split(' ').filter(Boolean).length);
+  rowH = (g.clientWidth / cols) * 1.5 + 60; tick.value++;
+  [lo.value, hi.value] = range(gridY(), MARGIN);
+  await nextTick();
+  relayout();
+});
+let gridWidth = 0;
+const resized = new ResizeObserver(() => { const w = gridEl.value ? gridEl.value.clientWidth : 0; if (w && w !== gridWidth) { gridWidth = w; relayout(); } });
+watch(gridEl, (el, old) => { if (old) resized.unobserve(old); if (el) resized.observe(el); });
+watch(cardSize, () => nextTick(relayout));
+
 /** The filters as a query (without sorting and paging; the letters use it as well). */
 function filterParams() {
   const p = new URLSearchParams();
@@ -153,7 +227,7 @@ const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && picked.value.siz
 
 function restart() {
   clearPicks();
-  seq++; items.value = []; total.value = null; error.value = '';
+  seq++; items.value = []; total.value = null; error.value = ''; lo.value = hi.value = 0;
   have.clear(); busy.clear(); marks.value = []; pos.value = -1;
   // (Not while the collections show: their address has no filters, and the kept ones stay.)
   if (!tab.value) try { localStorage.setItem('vue-lib:' + props.id, JSON.stringify({ sort: sort.value, filters: active.value, rules: rulesText.value, rmatch: rmatch.value, extra: extra.value })); } catch { /* none */ }
@@ -252,12 +326,16 @@ async function jump(m: Mark, smooth = false) {
   const i = Math.min(firstOf(m), (total.value || 1) - 1);
   forced = m.key; forcedAt = Date.now() + (smooth ? 700 : 0); current.value = m.key;
   const target = () => {
-    const el = gridEl.value && gridEl.value.querySelector(`[data-i="${i}"]`);
-    return el ? Math.round(el.getBoundingClientRect().top + window.scrollY - headBottom() - 12) : null;
+    const g = gridEl.value; if (!g) return null;
+    const el = g.querySelector(`[data-i="${i}"]`);
+    // (In a big library its card may not be drawn: its row's place.)
+    const top = el ? el.getBoundingClientRect().top : big.value ? g.getBoundingClientRect().top + Math.floor(i / cols) * rowH : null;
+    return top === null ? null : Math.round(top + window.scrollY - headBottom() - 12);
   };
   const y = target();
   if (y === null) return;
   window.scrollTo({ top: y, behavior: smooth ? 'smooth' : 'auto' });
+  if (!smooth) syncWindow();
   await loadPage(Math.floor(i / PAGE));
   await nextTick();
   // The real cards may be a little taller than the empty ones: line up again once there, if nobody scrolled
@@ -274,6 +352,7 @@ function onScroll() {
   if (raf) return;
   raf = requestAnimationFrame(() => {
     raf = 0;
+    syncWindow();
     if (forced && Date.now() - forcedAt < 800) return;
     forced = '';
     const g = gridEl.value; if (!g) return;
@@ -327,7 +406,7 @@ onMounted(() => {
   window.addEventListener('scroll', onScroll, { passive: true }); window.addEventListener('keydown', onKey);
   if (tab.value) loadTab(tab.value); else if (!restoring) loadPage(0);
 });
-onBeforeUnmount(() => { io.disconnect(); window.removeEventListener('scroll', onScroll); window.removeEventListener('keydown', onKey); cancelAnimationFrame(raf); scrubEnd(); });
+onBeforeUnmount(() => { io.disconnect(); resized.disconnect(); window.removeEventListener('scroll', onScroll); window.removeEventListener('keydown', onKey); cancelAnimationFrame(raf); scrubEnd(); });
 
 // ---- collections
 const groups = ref<Group[] | null>(null);
@@ -469,10 +548,12 @@ const unseen = (g: Group) => (left(g) > 0 ? t('{n} of {total} not seen', { n: le
       <RandomPick v-if="rolled" :item="rolled" @close="rolled = null" @again="randomPick" />
       <AdvancedFilters v-if="advancedOpen" :rules="rules" :any="rmatch" @close="advancedOpen = false" @apply="setRules" />
       <div ref="gridEl" class="grid" :class="{ 'has-letters': marks.length, picking: picked.size > 0 }">
-        <template v-for="(it, i) in items" :key="it ? it.id : 'p' + i">
+        <div v-if="spaceAbove" class="grid-space" :style="{ height: spaceAbove + 'px' }"></div>
+        <template v-for="{ it, i } in shown" :key="it ? it.id : 'p' + i">
           <PosterCard v-if="it" :item="it" :data-i="i" :caption="sortField" pickable :picked="picked.has(i)" :picking="picked.size > 0" @pick="pick(i, $event)" @changed="refreshPicked([$event])" />
           <div v-else v-pending class="card ph" :class="{ music: section.type === 'music' }" :data-i="i"><div class="poster"></div><div class="t">&nbsp;</div><div class="s">&nbsp;</div></div>
         </template>
+        <div v-if="spaceBelow" class="grid-space" :style="{ height: spaceBelow + 'px' }"></div>
       </div>
       <PickBar v-if="pickedItems.length" :items="pickedItems" @clear="clearPicks" @all="pickAll" @changed="refreshPicked" />
       <p v-if="total === 0" class="empty">{{ t('Nothing found.') }}</p>

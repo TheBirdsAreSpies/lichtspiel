@@ -185,6 +185,8 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 .skel.line.short { width: 160px; }
 .card.ph { width: var(--card); }
 .grid .card.ph { width: auto; }
+/* a big library: the rows not drawn (LibraryView.vue) */
+.grid-space { grid-column: 1 / -1; }
 /* a library's titles not loaded yet: quiet empty cards, as in the classic app; the posters fade in over them */
 .card.ph .poster:not(.skel) { background: var(--panel); }
 @keyframes shimmer { to { background-position: -200% 0; } }
