@@ -16,8 +16,10 @@ import BulkEdit from './BulkEdit.vue';
 import Modal from './Modal.vue';
 
 // onWatchlist: on the watchlist's page, where the button takes the titles off it.
-const props = defineProps<{ items: Item[], onWatchlist?: boolean }>();
-const emit = defineEmits<{ clear: [], all: [], changed: [ids: number[]] }>();
+// changed: called with the titles that changed (none: any of them). A function and not an event: "Undo" comes
+// when the selection is cleared and this bar is gone, and Vue drops the events of what is gone.
+const props = defineProps<{ items: Item[], onWatchlist?: boolean, changed: (ids: number[]) => void }>();
+const emit = defineEmits<{ clear: [], all: [] }>();
 const router = useRouter();
 const pls = ref<Playlist[]>([]);
 const asking = ref(false);
@@ -48,21 +50,24 @@ const watchlist = () => run(async () => {
   const on = !props.onWatchlist, n = props.items.length;
   const r = await api<{ changed?: number }>('POST', '/api/watchlist', { ids: ids(), watchlist: on });
   toast(on ? t('{n} added to your watchlist', { n: r.changed ?? n }) : t('{n} removed from your watchlist', { n }));
-  if (!on) emit('changed', []);
+  if (!on) props.changed([]);
   emit('clear');
 });
-// Watched or not; "Undo" puts back the titles that changed (when none was half watched, which it cannot restore).
+// Watched or not; "Undo" puts back the titles that changed (when none was half watched, which it cannot restore),
+// also on the watchlist, which a watched title leaves.
 const seen = (it: Item) => (it.leafCount ? (it.viewedLeafCount || 0) >= it.leafCount : (it.viewCount || 0) > 0);
 const mark = (watched: boolean) => run(async () => {
-  const list = props.items.slice();
+  const list = props.items.slice(), tell = props.changed;
   const clean = list.every(it => !it.viewOffset && (!it.leafCount || !it.viewedLeafCount || it.viewedLeafCount === it.leafCount));
   const changed = list.filter(it => seen(it) !== watched).map(it => it.id);
+  const listed = watched ? list.filter(it => it.watchlist).map(it => it.id) : [];
   await api('POST', `/:/${watched ? 'scrobble' : 'unscrobble'}?key=${list.map(it => it.id).join(',')}`);
-  emit('changed', list.map(it => it.id)); emit('clear');
+  tell(list.map(it => it.id)); emit('clear');
   const msg = list.length === 1 ? (watched ? t('Marked as watched') : t('Marked as unwatched')) : watched ? t('{n} marked as watched', { n: list.length }) : t('{n} marked as unwatched', { n: list.length });
   toast(msg, 4000, clean && changed.length ? { label: t('Undo'), run: async () => {
     await api('POST', `/:/${watched ? 'unscrobble' : 'scrobble'}?key=${changed.join(',')}`);
-    emit('changed', changed);
+    if (listed.length) await api('POST', '/api/watchlist', { ids: listed, watchlist: true });
+    tell(changed);
   } } : undefined);
 });
 async function toPlaylist(e: Event) {
@@ -84,7 +89,7 @@ const merge = () => run(async () => {
   merging.value = false;
   const all = ids(), keep = all[mainAt.value] ?? all[0];
   const r = await api<{ merged: number }>('POST', '/api/merge', { ids: [keep, ...all.filter(x => x !== keep)] });
-  toast(t('{n} merged into one', { n: r.merged + 1 })); emit('changed', []); emit('clear');
+  toast(t('{n} merged into one', { n: r.merged + 1 })); props.changed([]); emit('clear');
 });
 </script>
 
@@ -118,8 +123,8 @@ const merge = () => run(async () => {
       </div>
     </span>
     <AskDialog v-if="asking" :title="t('Name of the new playlist')" :ok="t('Add')" @done="newPlaylist" />
-    <EditDetails v-if="editing" :id="editing" @close="editing = null" @saved="emit('changed', ids()); editing = null" />
-    <BulkEdit v-if="bulk" :ids="ids()" @close="bulk = false" @saved="emit('changed', ids()); emit('clear')" />
+    <EditDetails v-if="editing" :id="editing" @close="editing = null" @saved="changed(ids()); editing = null" />
+    <BulkEdit v-if="bulk" :ids="ids()" @close="bulk = false" @saved="changed(ids()); emit('clear')" />
     <Modal v-if="merging" :title="t('Merge into one')" @close="merging = false">
       <p class="dim">{{ t('The one you pick stays with its details. The others are left out of the lists and offered on its page as other versions to play. Taking them apart again is possible.') }}</p>
       <label v-for="(it, i) in items" :key="it.id" class="chk merge-row"><input v-model="mainAt" type="radio" name="mainitem" :value="i"> {{ it.title }}<span v-if="it.year" class="dim"> ({{ it.year }})</span></label>

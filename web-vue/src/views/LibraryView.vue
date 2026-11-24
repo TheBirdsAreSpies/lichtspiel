@@ -582,7 +582,7 @@ const unseen = (g: Group) => (left(g) > 0 ? t('{n} of {total} not seen', { n: le
         </template>
         <div v-if="spaceBelow" class="grid-space" :style="{ height: spaceBelow + 'px' }"></div>
       </div>
-      <PickBar v-if="pickedItems.length" :items="pickedItems" @clear="clearPicks" @all="pickAll" @changed="refreshPicked" />
+      <PickBar v-if="pickedItems.length" :items="pickedItems" :changed="refreshPicked" @clear="clearPicks" @all="pickAll" />
       <p v-if="total === 0" class="empty">{{ t('Nothing found.') }}</p>
       <div v-if="marks.length" ref="letterBox" class="letters" :class="{ scrub: !!bubble }"
         @touchstart.passive="touchStart" @touchmove="touchMove" @touchend="touchEnd" @touchcancel="scrubEnd" @contextmenu="bubble && $event.preventDefault()">

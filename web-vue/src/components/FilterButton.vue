@@ -17,11 +17,14 @@ const cur = ref((() => { try { return localStorage.getItem(props.rememberKey) ||
 const needle = ref('');
 const root = ref<HTMLElement | null>(null);
 const LIMIT = 300;
+const shift = ref(0); // px to the left, where the button is near the right edge
 
 const n = computed(() => Object.keys(props.active).length + (props.advanced ? 1 : 0));
 async function toggle() {
   open.value = !open.value;
   if (!open.value) return;
+  const x = root.value ? root.value.getBoundingClientRect().left : 0;
+  shift.value = innerWidth > 760 ? Math.min(0, Math.max(8 - x, innerWidth - 620 - x)) : 0;
   error.value = '';
   try { filters.value = await loadFilters(props.url); } catch (e) { error.value = (e as Error).message; }
 }
@@ -66,7 +69,7 @@ onBeforeUnmount(() => { document.removeEventListener('pointerdown', outside, tru
     <button class="fbtn" :class="{ on: n }" aria-haspopup="true" :aria-expanded="open" @click="toggle">
       <Icon name="filter" /><span>{{ n ? t('Filter ({n})', { n }) : t('Filter') }}</span>
     </button>
-    <div v-if="open" class="fpanel" role="dialog" :aria-label="t('Filter')">
+    <div v-if="open" class="fpanel" :style="shift ? { left: shift + 'px' } : undefined" role="dialog" :aria-label="t('Filter')">
       <div class="fp-head"><b>{{ t('Filter') }}</b><button class="iconbtn" :aria-label="t('Close')" @click="open = false"><Icon name="close" /></button></div>
       <p v-if="error" class="err pad">{{ error }}</p>
       <div v-else-if="!filters" class="dim pad">{{ t('Loading…') }}</div>

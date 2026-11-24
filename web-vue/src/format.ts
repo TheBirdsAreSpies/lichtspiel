@@ -3,6 +3,8 @@ import { lang, t } from './i18n';
 import { pref, type Item, type Playlist } from './api';
 import { SCORE_MARKS } from './scoreMarks';
 
+/** A chapter's name; the ones without a name of their own ("Chapter 3") in the chosen language. */
+export const chapterName = (s: string) => s.replace(/^Chapter (\d+)$/, (_, n) => t('Chapter {n}', { n }));
 export function fmtDur(ms?: number): string {
   if (!ms) return '';
   const m = Math.round(ms / 60000);

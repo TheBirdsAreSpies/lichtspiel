@@ -17,7 +17,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter, type LocationQuery } from 'vue-router';
 import { playing } from '../pip';
 import { api, get, list, picture, pref, savePref, session, ticket, withTicket, type Container, type Item, type Stream, type Subtitle } from '../api';
-import { fmtClock, fmtNum, fmtTime, langName, lang2, resumeAt } from '../format';
+import { chapterName, fmtClock, fmtNum, fmtTime, langName, lang2, resumeAt } from '../format';
 import { t } from '../i18n';
 import Icon from '../components/Icon.vue';
 import { toast } from '../toast';
@@ -829,7 +829,7 @@ onMounted(async () => {
     }
     const id = it.value.id;
     if (media.value) get<Container<'Chapter', { start: number, title: string }>>(`/library/metadata/${id}/chapters`).then(r => {
-      chapters.value = (r.MediaContainer.Chapter || []).map(c => ({ at: c.start / 1000, title: c.title.replace(/^Chapter (\d+)$/, (_, n) => t('Chapter {n}', { n })) }));
+      chapters.value = (r.MediaContainer.Chapter || []).map(c => ({ at: c.start / 1000, title: chapterName(c.title) }));
     }).catch(() => {});
     if (!route.query.queue && !catchUp) nextEpisode().then(n => { upNext.value = n; }).catch(() => {});
     timer = window.setInterval(() => { if (!paused.value) report('playing'); }, 10000);

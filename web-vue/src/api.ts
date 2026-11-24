@@ -33,6 +33,8 @@ export interface Playlist {
   /** A smart playlist's rules. */
   query?: { match_all: boolean, rules: { field: string, op: string, value: unknown }[], sort: string, limit: number | null, sections: number[] },
 }
+/** A chapter of a movie or episode (GET /library/metadata/{id}/chapters); start and end in ms. */
+export interface Chapter { index: number, title: string, start: number, end: number, thumb?: string }
 /** A collection or category of a library (GET /library/sections/{id}/collections). */
 export interface Group { title: string, thumb?: string, childCount: number, viewedLeafCount?: number }
 export interface Hub { hubIdentifier: string, title: string, Metadata?: Item[] }

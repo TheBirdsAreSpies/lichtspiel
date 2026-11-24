@@ -11,8 +11,8 @@ const PART_PICK = new Map<number, { part: number, next: number }>();
 // watchlist; a show's seasons with their episodes, a season's episodes, the cast and related rows.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { api, get, list, picture, pref, session, type Hub, type Item, type Person } from '../api';
-import { fmtDur, fmtSize, fmtTime, isPlayable, isWatched, RELEASES, releaseName, resumeAt, seasonTitle } from '../format';
+import { api, get, list, picture, pref, session, ticket, withTicket, type Chapter, type Hub, type Item, type Person } from '../api';
+import { chapterName, fmtDur, fmtSize, fmtTime, isPlayable, isWatched, RELEASES, releaseName, resumeAt, seasonTitle } from '../format';
 import { playAll, smartShuffle } from '../queue';
 import { lang, t } from '../i18n';
 import { cardsIn } from '../motion';
@@ -34,6 +34,7 @@ const season = ref<Item | null>(null);
 const episodes = ref<Item[]>([]);
 const top = ref<Item | null>(null);
 const related = ref<Hub[]>([]);
+const chapters = ref<Chapter[]>([]);
 const error = ref('');
 const editing = ref(false);
 
@@ -49,12 +50,21 @@ async function load() {
     ]);
     it.value = item; kids.value = k; top.value = tp;
     startTheme(String(item.id));
+    if (item.Media?.length && !item.missing) loadChapters(item.id);
     // A show opens on the season last chosen there, else on the first with something left to watch.
     if (item.type === 'show' && k.length && !season.value) season.value = k.find(s => s.id === SEASON_PICK.get(String(item.id))) || k.find(s => !isWatched(s) && (s.index || 0) > 0) || k.find(s => (s.index || 0) > 0) || k[0];
     if (item.type === 'movie' || item.type === 'show') {
       get(`/library/metadata/${item.id}/related?count=20`).then(j => { related.value = list<Hub>(j, 'Hub'); }).catch(() => {});
     }
   } catch (e) { error.value = (e as Error).message; }
+}
+// The chapters, with a still each: part of the video, so the title's own ticket opens them (not the pictures').
+async function loadChapters(id: number) {
+  try {
+    const all = list<Chapter>(await get(`/library/metadata/${id}/chapters`), 'Chapter');
+    const tk = all.length ? await ticket('item=' + id) : '';
+    if (it.value?.id === id) chapters.value = all.map(c => ({ ...c, thumb: c.thumb && withTicket(c.thumb, tk) }));
+  } catch { /* none */ }
 }
 // After a change (watched, edited, a season deleted): the page again, with the chosen season's episodes.
 async function reload() {
@@ -63,7 +73,7 @@ async function reload() {
   const s = season.value;
   if (s) season.value = kids.value.find(k => k.id === s.id) || kids.value[0] || null;
 }
-watch(() => props.id, () => { season.value = null; related.value = []; load(); }, { immediate: true });
+watch(() => props.id, () => { season.value = null; related.value = []; chapters.value = []; load(); }, { immediate: true });
 onBeforeUnmount(stopTheme);
 // Another season: its episodes take the place of the shown ones once they are there (the old ones stay,
 // dimmed, meanwhile, so nothing jumps); seasons seen once on this page come at once.
@@ -415,6 +425,16 @@ const initials = (n?: string) => (n || '?').split(' ').map(w => w[0]).slice(0, 2
           </div>
         </div>
       </template>
+      <PosterRow v-if="chapters.length" :title="t('Chapters')" :items="[]">
+        <div v-for="c in chapters" :key="c.index" class="card wide extra">
+          <div class="poster" @click="play(it, c.start / 1000)">
+            <img v-if="c.thumb" :src="c.thumb" loading="lazy" alt="" @load="($event.target as HTMLElement).classList.add('in')">
+            <button type="button" class="play" :title="t('Play')" :aria-label="t('Play')" @click.stop="play(it, c.start / 1000)"><Icon name="play" /></button>
+          </div>
+          <div class="t" :title="chapterName(c.title)">{{ chapterName(c.title) }}</div>
+          <div class="s">{{ fmtTime(c.start / 1000) }}</div>
+        </div>
+      </PosterRow>
       <!-- The video files beside the movie (making-of, deleted scenes …), then the online videos (played from YouTube). -->
       <PosterRow v-if="extras.length || onlineVideos.length" :title="t('Extras')" :items="[]">
         <div v-for="e in extras" :key="e.id" class="card wide extra">
