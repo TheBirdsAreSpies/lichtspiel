@@ -95,7 +95,7 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
                 let (done_n, total_n) = if label == "Optimizing" { (done / 100, total / 100) } else { (done, total) };
                 let rest: Vec<&String> = if jl == label { names.iter().skip(done_n).collect() } else { vec![] };
                 json!({"label": label, "done": done, "total": total, "items": rest.iter().take(SHOWN).collect::<Vec<_>>(), "more": rest.len().saturating_sub(SHOWN),
-                    "step": done_n, "steps": total_n})
+                    "step": done_n, "steps": total_n, "eta": app.job_eta()})
             });
             let queue: Vec<u64> = app.meta_queue.lock().unwrap().iter().map(|q| q.0).collect();
             let working: Vec<u64> = app.meta_busy.lock().unwrap().clone();
@@ -154,7 +154,7 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             };
             ok(json!({"queued": q, "scanning": scanning, "scan_progress": scan_progress, "working_on": if busy == 0 { Value::Null } else { json!(busy) }, "working_title": busy_title, "working_ids": busy_all,
                 "done": p.done, "failed": p.failed, "last": p.last,
-                "job": job.map(|(label, done, total)| json!({"label": label, "done": done, "total": total})),
+                "job": job.map(|(label, done, total)| json!({"label": label, "done": done, "total": total, "eta": app.job_eta()})),
                 // For the owner's "playing now" button in the top bar.
                 "playing": if user.admin { json!(app.stream_count()) } else { Value::Null }}))
         }

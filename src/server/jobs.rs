@@ -185,6 +185,30 @@ impl App {
     }
 
 
+    /// About how many seconds the running job still needs, from its pace over the last ten minutes (the
+    /// activity at the top asks every few seconds while it runs; a job that got faster or slower, such as
+    /// seasons whose sound was read before followed by new ones, is soon followed). None until it has gone a
+    /// little way.
+    pub fn job_eta(&self) -> Option<u64> {
+        const WINDOW: std::time::Duration = std::time::Duration::from_secs(600);
+        let (label, done, total) = self.job.lock().unwrap().clone()?;
+        let mut pace = self.job_pace.lock().unwrap();
+        let now = std::time::Instant::now();
+        let same = matches!(pace.as_ref(), Some((l, t, s)) if *l == label && *t == total && s.back().is_none_or(|b| done >= b.1));
+        if !same {
+            *pace = Some((label, total, [(now, done)].into()));
+            return None;
+        }
+        let (_, _, seen) = pace.as_mut()?;
+        seen.push_back((now, done));
+        // (The oldest one inside the window stays as the start, and one before it while the window is young.)
+        while seen.len() > 2 && seen.get(1).is_some_and(|s| now.duration_since(s.0) >= WINDOW) {
+            seen.pop_front();
+        }
+        let (since, d0) = *seen.front()?;
+        eta(done - d0, now.duration_since(since).as_secs_f64(), total.saturating_sub(done))
+    }
+
     pub fn job_cancelled(&self) -> bool {
         self.job_cancel.load(AtomicOrdering::SeqCst)
     }
@@ -662,5 +686,22 @@ impl App {
         p.done += 1;
         p.last = json!({"id": null, "title": "IMDb ratings", "ok": result.is_ok(), "message": match &result { Ok(m) | Err(m) => m.clone() }, "at": now()});
         result
+    }
+}
+
+/// The seconds `left` more steps take when `gone` steps took `secs`: only after at least 2 steps and half a
+/// minute, so the first, often uneven steps don't give a wild guess.
+pub fn eta(gone: usize, secs: f64, left: usize) -> Option<u64> {
+    (gone >= 2 && secs >= 30.0 && left > 0).then(|| (secs / gone as f64 * left as f64).round() as u64)
+}
+
+#[cfg(test)]
+mod eta_tests {
+    #[test]
+    fn the_time_left_follows_the_pace_so_far_once_there_is_one() {
+        assert_eq!(super::eta(10, 60.0, 30), Some(180));
+        assert_eq!(super::eta(1, 60.0, 30), None, "one step is no pace yet");
+        assert_eq!(super::eta(10, 20.0, 30), None, "too soon");
+        assert_eq!(super::eta(10, 60.0, 0), None, "nothing left");
     }
 }

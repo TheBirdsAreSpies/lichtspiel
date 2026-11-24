@@ -3,14 +3,14 @@
 // seconds while something runs, else every 20 seconds. poke() looks at once (after starting something).
 import { reactive } from 'vue';
 import { api, get, session } from './api';
-import { fmtNum } from './format';
+import { fmtLeft, fmtNum } from './format';
 import { t } from './i18n';
 import { toast } from './toast';
 
 interface ScanProgress { name: string, phase?: string, done?: number, total?: number, current?: string }
 interface Status {
   queued: number, done: number, working_on?: number | null, working_title?: string, scanning?: string[], scan_progress?: ScanProgress[],
-  job?: { label: string, done: number, total: number } | null, last?: { message?: string, ok?: boolean } | null, playing?: number,
+  job?: { label: string, done: number, total: number, eta?: number | null } | null, last?: { message?: string, ok?: boolean } | null, playing?: number,
 }
 export interface Line { text: string, pct?: number, title?: string }
 
@@ -48,8 +48,8 @@ export async function poke() {
   if (st.job) {
     const pct = Math.round(100 * st.job.done / Math.max(1, st.job.total));
     // Optimizing counts in hundredths of a video: shown as a percentage.
-    lines.push({ text: st.job.label === 'Optimizing' ? t('{label}: {pct} %', { label: t(st.job.label), pct: Math.floor(pct) })
-      : t('{label}: {done} of {total}', { label: t(st.job.label), done: st.job.done, total: st.job.total }), pct });
+    lines.push({ text: (st.job.label === 'Optimizing' ? t('{label}: {pct} %', { label: t(st.job.label), pct: Math.floor(pct) })
+      : t('{label}: {done} of {total}', { label: t(st.job.label), done: st.job.done, total: st.job.total })) + (st.job.eta ? ' · ' + fmtLeft(st.job.eta) : ''), pct });
   }
   if (st.working_on || st.queued > 0) lines.push({ text: t('Updating details') + (st.working_title ? ': ' + st.working_title : '') + (st.queued > 0 ? ' · ' + t('{n} left', { n: st.queued }) : '') });
   activity.lines = lines;

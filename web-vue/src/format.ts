@@ -10,6 +10,17 @@ export function fmtDur(ms?: number): string {
   return m >= 60 ? t('{h} h {m} min', { h: Math.floor(m / 60), m: m % 60 }) : t('{m} min', { m });
 }
 
+/** A running job's time left, roughly (seconds from the server): "about 25 min left", "about 3 hours", "about 4 days". */
+export function fmtLeft(s?: number | null): string {
+  if (!s) return '';
+  const m = s / 60;
+  const time = m < 60 ? t('{m} min', { m: Math.max(1, m < 10 ? Math.round(m) : Math.round(m / 5) * 5) })
+    : m < 180 ? fmtDur(Math.round(m / 10) * 10 * 60000)
+    : m < 48 * 60 ? t('{n} hours', { n: Math.round(m / 60) })
+    : t('{n} days', { n: Math.round(m / 1440) });
+  return t('about {time} left', { time });
+}
+
 /** 1:02:03 or 2:03. */
 export function fmtTime(s: number): string {
   s = Math.max(0, Math.floor(s));

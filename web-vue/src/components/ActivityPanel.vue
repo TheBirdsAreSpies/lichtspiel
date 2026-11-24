@@ -5,11 +5,12 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { get } from '../api';
 import { activity, cancelJob } from '../activity';
+import { fmtLeft } from '../format';
 import { t } from '../i18n';
 
 interface Planned { n: number, mode?: string, examples: string[] }
 interface Act {
-  job?: { label: string, done: number, total: number, step: number, steps: number, items: string[], more: number } | null,
+  job?: { label: string, done: number, total: number, step: number, steps: number, items: string[], more: number, eta?: number | null } | null,
   scanning: string[], details: { working: string[], total: number, queued: string[], more: number },
   next: { credits: Planned, intros: Planned }, last?: { message?: string, ok?: boolean } | null,
 }
@@ -38,7 +39,7 @@ onBeforeUnmount(() => { clearTimeout(timer); document.removeEventListener('point
     <template v-else>
       <div v-if="d.job" class="actsec">
         <h4>{{ t('Running now') }}</h4>
-        <div class="row-c"><span>{{ head(d.job) }}</span><span class="pbar"><i :style="{ width: pct(d.job) + '%' }"></i></span>
+        <div class="row-c"><span>{{ head(d.job) }}<template v-if="d.job.eta"> · {{ fmtLeft(d.job.eta) }}</template></span><span class="pbar"><i :style="{ width: pct(d.job) + '%' }"></i></span>
           <!-- (Also here: a phone has no bar at the top with its Cancel.) -->
           <button v-if="activity.canCancel" class="small" @click="cancelJob">{{ t('Cancel') }}</button></div>
         <template v-if="d.job.items.length">
