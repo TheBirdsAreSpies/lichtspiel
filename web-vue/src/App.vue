@@ -18,6 +18,7 @@ import SideList from './components/SideList.vue';
 import QueueChip from './components/QueueChip.vue';
 import ActivityPanel from './components/ActivityPanel.vue';
 import { playing } from './pip';
+import { theme, toggleThemeMute } from './theme';
 const PlayerView = defineAsyncComponent(() => import('./views/PlayerView.vue'));
 
 const route = useRoute();
@@ -131,6 +132,8 @@ const playingLabel =computed(() => (activity.playing ? t('Dashboard · {n} playi
         :title="playingLabel" :aria-label="playingLabel">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h4l3-8 6 16 3-8h4" /></svg><b v-if="activity.playing">{{ activity.playing }}</b>
       </RouterLink>
+      <!-- While a page's theme music plays: mutes it and unmutes it again. -->
+      <button v-if="theme.playing" type="button" class="themebtn" :title="theme.muted ? t('Theme music on') : t('Mute theme music')" :aria-label="theme.muted ? t('Theme music on') : t('Mute theme music')" @click="toggleThemeMute"><Icon :name="theme.muted ? 'mute' : 'vol'" /></button>
       <QueueChip />
       <div class="who">
         <button class="userbtn" aria-haspopup="menu" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">

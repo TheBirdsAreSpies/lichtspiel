@@ -19,7 +19,7 @@ import ScoreBadges from '../components/ScoreBadges.vue';
 import MediaPanel from '../components/MediaPanel.vue';
 import StarRating from '../components/StarRating.vue';
 import Modal from '../components/Modal.vue';
-import { startTheme, stopTheme, theme, toggleThemeMute } from '../theme';
+import { startTheme, stopTheme } from '../theme';
 import Icon from '../components/Icon.vue';
 import PosterRow from '../components/PosterRow.vue';
 
@@ -287,7 +287,6 @@ const initials = (n?: string) => (n || '?').split(' ').map(w => w[0]).slice(0, 2
             <button class="iconbtn round" :class="{ on: it.watchlist }" :title="it.watchlist ? t('Remove from watchlist') : t('Add to watchlist')" @click="toggleWatchlist"><Icon :name="it.watchlist ? 'mark' : 'markOff'" /></button>
             <button v-if="session.me?.admin && it.type !== 'clip'" class="iconbtn round" :title="t('Edit details')" :aria-label="t('Edit details')" @click="editing = true"><Icon name="edit" /></button>
             <ItemMenu v-if="it.type !== 'clip'" :item="it" @changed="reload" />
-            <button v-if="theme.playing" class="iconbtn round" :title="theme.muted ? t('Theme music on') : t('Mute theme music')" :aria-label="theme.muted ? t('Theme music on') : t('Mute theme music')" @click="toggleThemeMute"><Icon :name="theme.muted ? 'mute' : 'vol'" /></button>
           </div>
           <MediaPanel v-if="shownMedia && !it.missing" :item="it" :media="shownMedia" :play-id="playId(it)" />
         </div>

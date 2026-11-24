@@ -1,6 +1,6 @@
 // Theme music on a movie's or show's page, as in the classic app: quiet, faded out when leaving the page,
 // switched off under Settings → Playback ("themeMusic"), once or over and over ("themeLoop"), and muted with
-// the button on the page (kept in this browser, "themeMuted", the classic app's keys).
+// the button in the top bar (kept in this browser, "themeMuted", the classic app's keys).
 import { reactive } from 'vue';
 import { pref, ticket, withTicket } from './api';
 import { playing } from './pip';
