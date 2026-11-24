@@ -167,8 +167,8 @@ pub struct App {
     pub auto_paused: AtomicBool,
     /// It was stopped only to let the details go first: it ends quietly and starts again later.
     pub job_yield: AtomicBool,
-    /// What the running job works through, in order (its label, then the names): for the activity panel.
-    pub job_items: Mutex<(String, Vec<String>)>,
+    /// What the running job works through, in order (its label, the names, the ids): for the activity panel.
+    pub job_items: Mutex<(String, Vec<String>, Vec<u64>)>,
     /// Processor, memory and bandwidth samples and who was here lately (the dashboard).
     pub stats: crate::admin::stats::Stats,
     /// "Coming soon": episodes and movies still to come (kept in upcoming.json).
@@ -282,7 +282,7 @@ impl App {
             job_auto: AtomicBool::new(false),
             auto_paused: AtomicBool::new(false),
             job_yield: AtomicBool::new(false),
-            job_items: Mutex::new((String::new(), vec![])),
+            job_items: Mutex::new((String::new(), vec![], vec![])),
             stats: Default::default(),
             upcoming: Mutex::new(crate::connect::upcoming::Store::load(data_dir)),
             disks: Mutex::new(vec![]),

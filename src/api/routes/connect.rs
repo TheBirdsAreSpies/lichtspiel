@@ -88,7 +88,8 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             if !user.admin { return fail(403, "Only an admin can do this"); }
             const SHOWN: usize = 25;
             let job = app.job.lock().unwrap().clone();
-            let (jl, names) = app.job_items.lock().unwrap().clone();
+            let (jl, names, job_ids) = app.job_items.lock().unwrap().clone();
+            let running = job.is_some();
             let job_json = job.map(|(label, done, total)| {
                 // Optimizing counts in hundredths of a video.
                 let (done_n, total_n) = if label == "Optimizing" { (done / 100, total / 100) } else { (done, total) };
@@ -99,9 +100,19 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             let queue: Vec<u64> = app.meta_queue.lock().unwrap().iter().map(|q| q.0).collect();
             let working: Vec<u64> = app.meta_busy.lock().unwrap().clone();
             let scanning_ids = app.scanning.lock().unwrap().clone();
-            let credits = app.credits_pending();
-            let intros = app.intros_pending();
+            let mut credits = app.credits_pending();
+            let mut intros = app.intros_pending();
             let db = app.db.lock().unwrap();
+            // "Planned afterwards" leaves out what the running job is already on: an automatic run takes every
+            // waiting season (or video) at its start, which would otherwise be counted twice.
+            if running && jl == "Detecting credits" {
+                let busy: std::collections::HashSet<u64> = job_ids.iter().copied().collect();
+                credits.retain(|i| !busy.contains(i));
+            }
+            if running && jl == "Detecting intros" {
+                let busy: std::collections::HashSet<u64> = job_ids.iter().filter_map(|i| db.items.get(i).and_then(|e| e.parent_id)).collect();
+                intros.retain(|s| !busy.contains(s));
+            }
             let name_of = |ids: &[u64]| -> Vec<String> { ids.iter().take(SHOWN).map(|i| App::label_of(&db, *i)).collect() };
             let examples = |ids: &[u64]| -> Vec<String> { ids.iter().take(8).map(|i| App::label_of(&db, *i)).collect() };
             ok(json!({

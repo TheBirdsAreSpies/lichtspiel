@@ -181,7 +181,7 @@ impl App {
             let db = self.db.lock().unwrap();
             ids.iter().map(|i| Self::label_of(&db, *i)).collect()
         };
-        *self.job_items.lock().unwrap() = (label.to_string(), names);
+        *self.job_items.lock().unwrap() = (label.to_string(), names, ids.to_vec());
     }
 
 
