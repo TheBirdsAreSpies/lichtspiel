@@ -10,6 +10,7 @@ import { poke } from '../activity';
 import { t } from '../i18n';
 import { toast } from '../toast';
 import AccessDialog from './AccessDialog.vue';
+import Icon from './Icon.vue';
 
 // section: a library (its tools, for the owner); navKey: an entry of the left menu (pin or unpin it, for everyone).
 const props = defineProps<{ section?: Section, navKey?: string }>();
@@ -65,7 +66,7 @@ const analyze = (deep: boolean) => run(async () => {
 </script>
 
 <template>
-  <button ref="btn" type="button" class="nav-more" :class="{ open }" :title="t('More')" :aria-label="t('More')" aria-haspopup="menu" :aria-expanded="open" @click.prevent.stop="toggle">⋯</button>
+  <button ref="btn" type="button" class="nav-more" :class="{ open }" :title="t('More')" :aria-label="t('More')" aria-haspopup="menu" :aria-expanded="open" @click.prevent.stop="toggle"><Icon name="more" /></button>
   <Teleport to="body">
     <div v-if="open" ref="menu" class="menu side-menu" role="menu" :style="{ left: at.left + 'px', top: at.top + 'px' }">
       <template v-if="admin">

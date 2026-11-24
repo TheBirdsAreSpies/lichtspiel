@@ -72,7 +72,7 @@ const groupOf = (e: NavEntry) => (e.hidden ? off.value : pinned.value);
     <span>{{ t('Libraries') }}</span>
     <button v-if="editing" class="small primary" @click="editing = false">{{ t('Done') }}</button>
     <span v-else class="head-wrap">
-      <button class="navhead-more" :title="t('Edit the menu')" :aria-label="t('Edit the menu')" :aria-expanded="headOpen" @click="toggleHead">⋯</button>
+      <button class="navhead-more" :title="t('Edit the menu')" :aria-label="t('Edit the menu')" :aria-expanded="headOpen" @click="toggleHead"><Icon name="more" /></button>
       <div v-if="headOpen" class="menu navhead-menu" role="menu">
         <button class="menu-row" role="menuitem" @click="headRun('edit')">{{ t('Edit the menu') }}</button>
         <button v-if="off.length" class="menu-row" role="menuitem" @click="headRun('pinAll')">{{ t('Pin all') }}</button>
