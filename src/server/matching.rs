@@ -440,6 +440,14 @@ impl App {
             }
             (seasons, eps)
         };
+        if kind == ItemKind::Show {
+            let local: Vec<(u32, u32)> = episode_items.iter().map(|(_, s, e)| (*s, *e)).collect();
+            match metadata::count_through(&mut d, &local) {
+                Ok(true) => elog!("details for item {id} ({title}): one season online, the episodes are counted through"),
+                Ok(false) => {}
+                Err(e) => elog!("details for item {id} ({title}): {e}"),
+            }
+        }
         let mut season_pics = HashMap::new();
         for (sid, n) in &season_items {
             if let Some(s) = d.seasons.iter().find(|s| s.index == *n) {

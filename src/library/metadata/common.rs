@@ -49,6 +49,39 @@ pub struct Details {
     pub episodes: Vec<Episode>,
 }
 
+/// A show in several seasons here that is one long season online (many anime: Dragon Ball in 5 seasons of
+/// files, 153 episodes in one at TMDB): the online episodes get the numbers of the files, counted through.
+/// `local` = (season, episode) of the files. Only when the seasons here are 1, 2, 3 … without a gap and their
+/// last numbers add up to exactly the online episodes; else every name after a gap would be a wrong one.
+/// Specials (season 0) keep their numbers. Err says what did not fit, for the log.
+pub fn count_through(d: &mut Details, local: &[(u32, u32)]) -> Result<bool, String> {
+    let mut last: std::collections::BTreeMap<u32, u32> = Default::default();
+    for (s, e) in local.iter().filter(|(s, e)| *s > 0 && *e > 0) {
+        let n = last.entry(*s).or_default();
+        *n = (*n).max(*e);
+    }
+    let one_online = d.seasons.iter().any(|s| s.index == 1) && d.seasons.iter().all(|s| s.index <= 1);
+    if !one_online || last.len() < 2 || d.episodes.is_empty() { return Ok(false); }
+    let mut online: Vec<u32> = d.episodes.iter().filter(|e| e.season == 1 && e.episode > 0).map(|e| e.episode).collect();
+    online.sort();
+    online.dedup();
+    let total: u64 = last.values().map(|n| u64::from(*n)).sum();
+    let fits = total == online.len() as u64 && online.iter().zip(1..).all(|(a, b)| *a == b);
+    if !fits || !last.keys().zip(1..).all(|(a, b)| *a == b) {
+        return Err(format!("{} seasons here with {total} episodes, one season online with {}; not counted through", last.len(), online.len()));
+    }
+    for e in d.episodes.iter_mut().filter(|e| e.season == 1 && e.episode > 0) {
+        for (s, n) in &last {
+            if e.episode <= *n {
+                e.season = *s;
+                break;
+            }
+            e.episode -= n;
+        }
+    }
+    Ok(true)
+}
+
 fn agent() -> ureq::Agent {
     ureq::AgentBuilder::new().timeout(Duration::from_secs(20)).user_agent(UA).build()
 }

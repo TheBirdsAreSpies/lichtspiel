@@ -39,6 +39,9 @@ Wikipedia.
 - All pictures (posters, backgrounds, actor photos, episode pictures) are saved in the data
   folder under `metadata`, so pages load them from your own server. When no background is
   found online, a still from the video is used.
+- **Seasons here, one long season online** (Dragon Ball and other anime at TMDB): the episodes are counted
+  through, so `S03E17` gets the details of episode 70. Only when the seasons have no gap and their last
+  numbers add up to exactly the number of episodes online; otherwise the server log says what did not fit.
 - **A poster that could not be downloaded** (the site did not answer, for example) is written to the
   server log and tried again by itself: after an hour, then at longer intervals, at last once a week.
 - **Actors are shared:** each actor's photo is saved once (`metadata/people`) and used by every

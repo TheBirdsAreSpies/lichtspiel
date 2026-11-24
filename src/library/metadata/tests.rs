@@ -125,3 +125,59 @@ mod coming_tests {
         assert_eq!(got, vec![(2, 8, "Today".into(), "2026-11-21".into()), (2, 10, "Later".into(), "2026-12-05".into())]);
     }
 }
+
+#[cfg(test)]
+mod count_through_tests {
+    use super::*;
+
+    fn online(seasons: &[u32], episodes: u32) -> Details {
+        Details {
+            seasons: seasons.iter().map(|n| Season { index: *n, ..Default::default() }).collect(),
+            episodes: std::iter::once((0, 1)).chain((1..=episodes).map(|n| (1, n)))
+                .map(|(season, episode)| Episode { season, episode, title: format!("{season}-{episode}"), ..Default::default() }).collect(),
+            ..Default::default()
+        }
+    }
+    fn files(seasons: &[(u32, u32)]) -> Vec<(u32, u32)> {
+        seasons.iter().flat_map(|(s, n)| (1..=*n).map(move |e| (*s, e))).collect()
+    }
+    fn title(d: &Details, s: u32, e: u32) -> Option<&str> {
+        d.episodes.iter().find(|x| x.season == s && x.episode == e).map(|x| x.title.as_str())
+    }
+    const FIVE: [(u32, u32); 6] = [(0, 1), (1, 28), (2, 25), (3, 48), (4, 21), (5, 31)];
+
+    #[test]
+    fn one_long_season_online_is_counted_through_the_seasons_here() {
+        let mut d = online(&[0, 1], 153);
+        // A file missing in the middle of a season does not matter.
+        let mut f = files(&FIVE);
+        f.retain(|x| *x != (2, 7));
+        assert_eq!(count_through(&mut d, &f), Ok(true));
+        assert_eq!(title(&d, 1, 28), Some("1-28"));
+        assert_eq!(title(&d, 2, 1), Some("1-29"));
+        assert_eq!(title(&d, 3, 17), Some("1-70"));
+        assert_eq!(title(&d, 5, 31), Some("1-153"));
+        assert_eq!(title(&d, 0, 1), Some("0-1"));
+        assert_eq!(d.episodes.len(), 154);
+    }
+
+    #[test]
+    fn nothing_is_counted_through_when_the_numbers_do_not_fit() {
+        let same = |d: &Details| d.episodes.iter().all(|e| e.title == format!("{}-{}", e.season, e.episode));
+        // The last file of a season is missing; a season is missing.
+        for f in [files(&[(1, 27), (2, 25), (3, 48), (4, 21), (5, 31)]), files(&[(1, 28), (3, 125)])] {
+            let mut d = online(&[1], 153);
+            assert!(count_through(&mut d, &f).is_err());
+            assert!(same(&d));
+        }
+        // The seasons are online as well, one season here, or the episodes could not be read.
+        let mut d = online(&[0, 1, 2], 153);
+        assert_eq!(count_through(&mut d, &files(&FIVE)), Ok(false));
+        let mut d1 = online(&[1], 153);
+        assert_eq!(count_through(&mut d1, &files(&[(0, 3), (1, 153)])), Ok(false));
+        assert!(same(&d) && same(&d1));
+        let mut none = online(&[1], 0);
+        none.episodes.clear();
+        assert_eq!(count_through(&mut none, &files(&FIVE)), Ok(false));
+    }
+}
