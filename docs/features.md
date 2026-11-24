@@ -39,7 +39,8 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   the poster) and for a movie the other films of its **series**; at the end of a film the next
   unwatched one of the series is offered. A film series becomes a collection once enough of it is
   there (**Settings → Library settings**). A show's page has its seasons as tabs with the episodes
-  as cards; an episode whose file is gone is marked.
+  as cards (the chosen tab clicked again, a right click on a tab or a held finger opens the season's
+  menu: watched, edit, download …); an episode whose file is gone is marked.
 - **Skip intro, Skip recap, Skip credits, What happened so far** — intros are found by
   comparing the sound of a season's episodes, recaps by comparing an episode's start with the
   episodes before it, end credits from the chapters or by looking at the picture; a video counts

@@ -15,23 +15,25 @@ const LAST = 900, STEP = 28;
 
 let back = false;
 let watching: MutationObserver | null = null;
+let cameBack = false; // the page shown now was gone back to
+let done = new WeakSet<Element>();
+const inView = (r: DOMRect) => !!r.width && r.top < innerHeight && r.bottom > 0 && r.left < innerWidth && r.right > 0;
 
 function stop() { if (watching) { watching.disconnect(); watching = null; } }
 
 export function useStagger(router: Router) {
   window.addEventListener('popstate', () => { back = true; });
   router.afterEach((to, from, failure) => {
-    const wasBack = back; back = false;
+    const wasBack = back; back = false; cameBack = wasBack;
     if (failure || wasBack || calm() || to.path === from.path && JSON.stringify(to.query) === JSON.stringify(from.query)) return;
     stop();
     const main = document.querySelector('.main'); if (!main) return;
-    const done = new WeakSet<Element>();
+    done = new WeakSet<Element>();
     let n = 0;
     const take = (c: Element) => {
       if (done.has(c)) return;
       done.add(c);
-      const r = c.getBoundingClientRect();
-      if (!r.width || r.top >= innerHeight || r.bottom <= 0 || r.left >= innerWidth || r.right <= 0) return;
+      if (!inView(c.getBoundingClientRect())) return;
       fadeIn(c, 60 + Math.min(n++ * STEP, LAST));
     };
     const mine = new MutationObserver(records => {
@@ -45,4 +47,15 @@ export function useStagger(router: Router) {
     mine.observe(main, { childList: true, subtree: true });
     window.setTimeout(() => { if (watching === mine) stop(); }, 1500);
   });
+}
+
+/** A list put into a page that is already open (another season's episodes): all its cards in view come in the
+ *  same way, those that did so already stay as they are. opening: the page's first list, not moved on going back. */
+export function cardsIn(box: Element, opening = false) {
+  if (calm() || (opening && cameBack)) return;
+  const cards = [...box.querySelectorAll('.card')].filter(c => !done.has(c));
+  const seen = cards.filter(c => inView(c.getBoundingClientRect()));
+  cards.forEach(c => done.add(c));
+  const step = Math.min(STEP, LAST / seen.length);
+  seen.forEach((c, i) => fadeIn(c, i * step));
 }

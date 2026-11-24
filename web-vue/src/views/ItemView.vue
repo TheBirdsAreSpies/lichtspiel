@@ -1,12 +1,13 @@
 <script setup lang="ts">
 // A movie, show, season or episode: backdrop, poster, details, play / resume, watched, favorite and
 // watchlist; a show's seasons with their episodes, a season's episodes, the cast and related rows.
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { api, get, list, picture, session, type Hub, type Item, type Person } from '../api';
 import { fmtDur, fmtSize, fmtTime, isPlayable, isWatched, RELEASES, releaseName, resumeAt, seasonTitle } from '../format';
 import { playAll, smartShuffle } from '../queue';
 import { lang, t } from '../i18n';
+import { cardsIn } from '../motion';
 import EditDetails from '../components/EditDetails.vue';
 import ItemMenu from '../components/ItemMenu.vue';
 import ScoreBadges from '../components/ScoreBadges.vue';
@@ -47,15 +48,23 @@ async function load() {
     }
   } catch (e) { error.value = (e as Error).message; }
 }
+// After a change (watched, edited, a season deleted): the page again, with the chosen season's episodes.
+async function reload() {
+  seasonEps.clear();
+  await load();
+  const s = season.value;
+  if (s) season.value = kids.value.find(k => k.id === s.id) || kids.value[0] || null;
+}
 watch(() => props.id, () => { season.value = null; related.value = []; load(); }, { immediate: true });
 onBeforeUnmount(stopTheme);
 // Another season: its episodes take the place of the shown ones once they are there (the old ones stay,
 // dimmed, meanwhile, so nothing jumps); seasons seen once on this page come at once.
 const seasonEps = new Map<number, Item[]>();
 const epsLoading = ref(false);
-const epsShown = ref(0); // which season the list shows (its key: a new list fades in)
+const epsShown = ref(0); // which season the list shows (its key: a new list comes in card by card)
+const epsBox = ref<HTMLElement | null>(null);
 watch(() => props.id, () => seasonEps.clear());
-watch(season, async s => {
+watch(season, async (s, was) => {
   if (!s) { episodes.value = []; return; }
   let eps = seasonEps.get(s.id);
   if (!eps) {
@@ -67,9 +76,39 @@ watch(season, async s => {
   epsLoading.value = false;
   episodes.value = eps;
   epsShown.value = s.id;
+  if (was && was.id === s.id) return;
+  await nextTick();
+  if (epsBox.value) cardsIn(epsBox.value, !was);
 });
 // Watched or not changed: the seasons are asked again.
 watch(kids, () => seasonEps.clear());
+
+// A season's menu (watched, edit …): the chosen tab clicked again, which its "⋯" hints at, a right click on a
+// tab or a held finger.
+const tabMenu = ref<InstanceType<typeof ItemMenu> | null>(null);
+const menuId = ref(0);
+const menuSeason = computed(() => kids.value.find(k => k.id === menuId.value) || kids.value[0]);
+function openTabMenu(s: Item, el: HTMLElement, toggle = false) { menuId.value = s.id; tabMenu.value?.openAt(el, toggle); }
+let holdTimer = 0, holdX = 0, holdY = 0, touching = false, held = false;
+function tabDown(e: PointerEvent, s: Item) {
+  tabUp(); held = false;
+  if (e.pointerType !== 'touch') return;
+  const el = e.currentTarget as HTMLElement;
+  holdX = e.clientX; holdY = e.clientY; touching = true;
+  holdTimer = window.setTimeout(() => { held = true; navigator.vibrate?.(10); openTabMenu(s, el); }, 500);
+}
+function tabMove(e: PointerEvent) { if (Math.abs(e.clientX - holdX) > 10 || Math.abs(e.clientY - holdY) > 10) tabUp(); }
+function tabUp() { clearTimeout(holdTimer); touching = false; }
+onBeforeUnmount(tabUp);
+function tabContext(e: Event, s: Item) {
+  if (held) return; // the held finger opened it already
+  if (touching) { tabUp(); held = true; }
+  openTabMenu(s, e.currentTarget as HTMLElement);
+}
+function tabClick(e: Event, s: Item) {
+  if (held) { held = false; e.stopPropagation(); return; } // the finger let go: the menu stays
+  if (season.value && season.value.id === s.id) openTabMenu(s, e.currentTarget as HTMLElement, true); else season.value = s;
+}
 
 const x = computed(() => (it.value && it.value.extra) || {});
 // (What the page's item has besides the Item type: scores, links, trailers, the state of the match.)
@@ -155,8 +194,7 @@ async function playNext() {
 async function toggleWatched() {
   const i = it.value; if (!i) return;
   await api('POST', `/:/${isWatched(i) ? 'unscrobble' : 'scrobble'}?key=${i.id}`);
-  await load();
-  if (season.value) season.value = kids.value.find(k => k.id === season.value!.id) || season.value;
+  await reload();
 }
 async function toggleFavorite() {
   const i = it.value; if (!i) return;
@@ -243,7 +281,7 @@ const initials = (n?: string) => (n || '?').split(' ').map(w => w[0]).slice(0, 2
             <button class="iconbtn round" :class="{ on: it.favorite }" :title="it.favorite ? t('Remove from favorites') : t('Add to favorites')" @click="toggleFavorite"><Icon :name="it.favorite ? 'heart' : 'heartOff'" /></button>
             <button class="iconbtn round" :class="{ on: it.watchlist }" :title="it.watchlist ? t('Remove from watchlist') : t('Add to watchlist')" @click="toggleWatchlist"><Icon :name="it.watchlist ? 'mark' : 'markOff'" /></button>
             <button v-if="session.me?.admin && it.type !== 'clip'" class="iconbtn round" :title="t('Edit details')" :aria-label="t('Edit details')" @click="editing = true"><Icon name="edit" /></button>
-            <ItemMenu v-if="it.type !== 'clip'" :item="it" @changed="load" />
+            <ItemMenu v-if="it.type !== 'clip'" :item="it" @changed="reload" />
             <button v-if="theme.playing" class="iconbtn round" :title="theme.muted ? t('Theme music on') : t('Mute theme music')" :aria-label="theme.muted ? t('Theme music on') : t('Mute theme music')" @click="toggleThemeMute"><Icon :name="theme.muted ? 'mute' : 'vol'" /></button>
           </div>
           <MediaPanel v-if="shownMedia && !it.missing" :item="it" :media="shownMedia" :play-id="playId(it)" />
@@ -255,15 +293,18 @@ const initials = (n?: string) => (n || '?').split(' ').map(w => w[0]).slice(0, 2
         <h2 v-if="kids.length > 1" class="gap-top">{{ t('Seasons') }}</h2>
         <h2 v-else class="gap-top">{{ t('Episodes') }} <span class="dim normal">· {{ seasonTitle(kids[0].title) }}</span></h2>
         <div v-if="kids.length > 1" class="stabs" role="tablist">
-          <button v-for="s in kids" :key="s.id" type="button" role="tab" :aria-selected="!!season && season.id === s.id" :class="{ on: season && season.id === s.id }" @click="season = s">
+          <button v-for="s in kids" :key="s.id" type="button" role="tab" :aria-selected="!!season && season.id === s.id" :class="{ on: season && season.id === s.id }" aria-haspopup="menu"
+            @click="tabClick($event, s)" @contextmenu.prevent="tabContext($event, s)" @pointerdown="tabDown($event, s)" @pointermove="tabMove" @pointerup="tabUp" @pointercancel="tabUp" @pointerleave="tabUp">
             {{ seasonTitle(s.title) }}<small v-if="s.leafCount && (s.viewedLeafCount || 0) > 0 && (s.viewedLeafCount || 0) < s.leafCount" :title="t('{n} not seen', { n: s.leafCount - (s.viewedLeafCount || 0) })">{{ s.leafCount - (s.viewedLeafCount || 0) }}</small>
+            <span v-if="season && season.id === s.id" class="more" :title="t('More')" aria-hidden="true">⋯</span>
           </button>
         </div>
+        <ItemMenu v-if="kids.length > 1" ref="tabMenu" :item="menuSeason" bare @changed="reload" @removed="reload" />
       </template>
       <h2 v-else-if="it.type === 'season' && kids.length" class="gap-top">{{ t('Episodes') }}</h2>
       <!-- The episodes as cards: the still (a click plays), its number and name, the length, the plot. -->
-      <div v-if="(it.type === 'show' && episodes.length) || (it.type === 'season' && kids.length)" :key="it.type === 'show' ? epsShown : it.id" class="eps stagger" :class="{ loading: epsLoading }">
-        <div v-for="(e, i) in (it.type === 'show' ? episodes : kids)" :key="e.id" class="card ep-card" :class="{ watched: !!e.viewCount, missing: e.missing }" :style="{ '--i': i }">
+      <div v-if="(it.type === 'show' && episodes.length) || (it.type === 'season' && kids.length)" :key="it.type === 'show' ? epsShown : it.id" ref="epsBox" class="eps" :class="{ loading: epsLoading }">
+        <div v-for="e in (it.type === 'show' ? episodes : kids)" :key="e.id" class="card ep-card" :class="{ watched: !!e.viewCount, missing: e.missing }">
           <div class="poster" @click="!e.missing && play(e, resumeAt(e))">
             <img v-if="e.thumb" :src="picture(e.thumb, 480)" loading="lazy" alt="" @load="($event.target as HTMLElement).classList.add('in')">
             <div v-if="e.viewOffset && e.duration" class="bar"><i :style="{ width: Math.min(100, e.viewOffset / e.duration * 100) + '%' }"></i></div>

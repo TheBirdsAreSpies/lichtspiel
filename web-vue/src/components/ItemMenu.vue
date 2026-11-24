@@ -2,7 +2,7 @@
 // The "⋯" of a title's page, as in the classic app: share, the owner's tools (details downloaded again,
 // analyzing, the match, optimizing, the theme music, taking merged versions apart, who may see it), the play
 // history, the media info and deleting the file. Each tool with its box.
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { api, get, list, session, type Item } from '../api';
 import { poke } from '../activity';
@@ -10,6 +10,7 @@ import { fmtDateTime, fmtDur, fmtNum, fmtSize, isPlayable, isWatched, seasonTitl
 import AddToDialog from './AddToDialog.vue';
 import TogetherDialog from './TogetherDialog.vue';
 import DownloadDialog from './DownloadDialog.vue';
+import EditDetails from './EditDetails.vue';
 import ReportDialog from './ReportDialog.vue';
 import { addToQueue } from '../queue';
 import { t } from '../i18n';
@@ -20,8 +21,9 @@ import AccessDialog from './AccessDialog.vue';
 
 // card: the menu of a poster (its small "⋯", the menu put on the page so the card does not cut it off),
 // with what the title's page has as buttons first: select, watchlist, add to …, watched or not.
+// bare: no button of its own, opened at another one with openAt (a season's tab); has "Edit details" as well.
 // cont: on the Continue Watching row (it can be taken off there).
-const props = defineProps<{ item: Item, card?: boolean, selectable?: boolean, cont?: boolean }>();
+const props = defineProps<{ item: Item, card?: boolean, bare?: boolean, selectable?: boolean, cont?: boolean }>();
 const emit = defineEmits<{ changed: [], select: [], removed: [] }>();
 const router = useRouter();
 // (The page's item has more than the Item type says: the match, the optimized copy, every stream.)
@@ -39,7 +41,10 @@ const name = computed(() => {
 // ---- the menu itself
 const open = ref(false);
 const btn = ref<HTMLElement | null>(null);
-const outside = (e: Event) => { if (btn.value && !btn.value.parentElement!.contains(e.target as Node)) open.value = false; };
+const menu = ref<HTMLElement | null>(null);
+const outside = (e: Event) => { const own = props.bare ? menu.value : btn.value && btn.value.parentElement; if (own && !own.contains(e.target as Node)) close(); };
+const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') { close(); anchor?.focus(); } };
+function close() { open.value = false; document.removeEventListener('click', outside); document.removeEventListener('keydown', escape); }
 const at = ref({ left: 0, top: 0 });
 function toggle() {
   open.value = !open.value;
@@ -50,11 +55,30 @@ function toggle() {
   }
   if (open.value) setTimeout(() => document.addEventListener('click', outside), 0); else document.removeEventListener('click', outside);
 }
-onBeforeUnmount(() => document.removeEventListener('click', outside));
-type Box = '' | 'addto' | 'together' | 'download' | 'report' | 'share' | 'match' | 'optimize' | 'access' | 'history' | 'info' | 'delete' | 'unmatch';
+// Below the button it was opened at, its right edge at the button's; above it when only there is room. The
+// same button again closes it (toggle).
+let anchor: HTMLElement | null = null;
+async function openAt(el: HTMLElement, toggle = false) {
+  const again = open.value && anchor === el;
+  close();
+  if (again && toggle) return;
+  anchor = el; open.value = true;
+  document.addEventListener('keydown', escape);
+  setTimeout(() => { if (open.value) document.addEventListener('click', outside); }, 0);
+  await nextTick();
+  const m = menu.value; if (!m) return;
+  const b = el.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
+  const below = b.bottom + 4 + h <= innerHeight - 8, above = b.top - h - 4 >= 8;
+  at.value = { left: Math.max(8, Math.min(b.right - w, innerWidth - w - 8)), top: below ? b.bottom + 4 : above ? b.top - h - 4 : Math.max(8, innerHeight - h - 8) };
+  await nextTick();
+  m.querySelector<HTMLElement>('.menu-row')?.focus({ preventScroll: true });
+}
+defineExpose({ openAt });
+onBeforeUnmount(close);
+type Box = '' | 'edit' | 'addto' | 'together' | 'download' | 'report' | 'share' | 'match' | 'optimize' | 'access' | 'history' | 'info' | 'delete' | 'unmatch';
 const box = ref<Box>('');
 function pick(b: Box | (() => void)) {
-  open.value = false; document.removeEventListener('click', outside);
+  close();
   if (typeof b === 'function') b(); else { box.value = b; if (b === 'match') search(); if (b === 'history') loadHistory(); if (b === 'info') loadDecision(); }
 }
 // How this browser would play it (Media info): the file as it is, repackaged, or converted, and why.
@@ -198,6 +222,7 @@ async function remove() {
     const r = await api<{ deleted: number }>('DELETE', '/library/metadata/' + it.value.id);
     toast(t('{n} file(s) deleted', { n: r.deleted }), 4000);
     box.value = '';
+    if (props.bare) { emit('removed'); return; } // the page it was opened on is another one's
     // Its page no longer exists: back to its show or season if that is still there, else to the library.
     const up = it.value.parentRatingKey || it.value.grandparentRatingKey;
     const still = up ? list<Item>(await get('/library/metadata/' + up).catch(() => null))[0] : null;
@@ -207,11 +232,11 @@ async function remove() {
 </script>
 
 <template>
-  <span class="menu-wrap" :class="{ 'card-menu': card }">
-    <button v-if="card" ref="btn" type="button" class="more" :class="{ open }" :title="t('More')" :aria-label="t('More')" aria-haspopup="menu" :aria-expanded="open" @click.prevent.stop="toggle">⋯</button>
-    <button v-else ref="btn" class="iconbtn round" :title="t('More')" :aria-label="t('More')" aria-haspopup="menu" :aria-expanded="open" @click="toggle"><Icon name="more" /></button>
-    <Teleport to="body" :disabled="!card">
-    <div v-if="open" class="menu item-menu" :class="{ 'side-menu': card }" role="menu" :style="card ? { left: at.left + 'px', top: at.top + 'px' } : undefined">
+  <span class="menu-wrap" :class="{ 'card-menu': card || bare }">
+    <button v-if="card && !bare" ref="btn" type="button" class="more" :class="{ open }" :title="t('More')" :aria-label="t('More')" aria-haspopup="menu" :aria-expanded="open" @click.prevent.stop="toggle">⋯</button>
+    <button v-else-if="!bare" ref="btn" class="iconbtn round" :title="t('More')" :aria-label="t('More')" aria-haspopup="menu" :aria-expanded="open" @click="toggle"><Icon name="more" /></button>
+    <Teleport to="body" :disabled="!card && !bare">
+    <div v-if="open" ref="menu" class="menu item-menu" :class="{ 'side-menu': card || bare }" role="menu" :style="card || bare ? { left: at.left + 'px', top: at.top + 'px' } : undefined">
       <!-- In the order of the classic app's menu, on a poster and on a title's page alike. -->
       <template v-if="card && selectable">
         <button class="menu-row" role="menuitem" @click="pick(() => emit('select'))">{{ t('Select') }}</button>
@@ -230,6 +255,7 @@ async function remove() {
         <button class="menu-row" role="menuitem" @click="pick(refresh)">{{ t('Refresh metadata') }}</button>
         <button class="menu-row" role="menuitem" @click="pick(() => analyze(false))">{{ t('Analyze') }}</button>
         <button class="menu-row" role="menuitem" @click="pick(() => analyze(true))">{{ t('Deep analysis') }}</button>
+        <button v-if="bare" class="menu-row" role="menuitem" @click="pick('edit')">{{ t('Edit details') }}</button>
         <button v-if="matchable" class="menu-row" role="menuitem" @click="pick('match')">{{ x.metadata_source ? t('Fix match…') : t('Match…') }}</button>
         <button v-if="matchable && x.metadata_source" class="menu-row" role="menuitem" @click="pick('unmatch')">{{ t('Unmatch') }}</button>
         <button class="menu-row" role="menuitem" @click="pick('optimize')">{{ t('Optimize…') }}</button>
@@ -251,6 +277,7 @@ async function remove() {
     <TogetherDialog v-if="box === 'together'" :item="it" @close="box = ''" />
     <AddToDialog v-if="box === 'addto'" :item="it" @close="box = ''" @changed="emit('changed')" />
     <DownloadDialog v-if="box === 'download'" :item="it" @close="box = ''" />
+    <EditDetails v-if="box === 'edit'" :id="it.id" @close="box = ''" @saved="emit('changed')" />
     <ReportDialog v-if="box === 'report'" :item="it" @close="box = ''" />
 
     <Modal v-if="box === 'share'" :title="t('Share “{title}”', { title: name })" @close="box = ''">

@@ -706,6 +706,8 @@ code.m-delete { color: #e5534b; }
 .stabs button small { font-size: 11px; font-weight: 700; background: var(--accent); color: var(--accent-text); border-radius: 9px; padding: 0 6px; line-height: 16px; }
 .stabs button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
 .stabs button.on small { background: var(--accent-text); color: var(--accent); }
+.stabs .more { margin-right: -6px; opacity: .85; font-weight: 700; letter-spacing: 1px; }
+.stabs button { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .eps { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 24px 18px; }
 .eps .card { width: auto; }
 .eps .poster { aspect-ratio: 16 / 9; cursor: pointer; }
@@ -714,11 +716,9 @@ code.m-delete { color: #e5534b; }
 .eps .card .t:hover { color: var(--accent); }
 .eps .ep-plot { font-size: 13px; }
 .normal { font-weight: 400; }
-/* a season's episodes: the old ones stay dimmed while the next season loads, then the new ones come in one after the other */
+/* a season's episodes: the old ones stay dimmed while the next season loads, then the new ones come in one after the other (cardsIn in motion.ts) */
 .eps { transition: opacity .15s; }
 .eps.loading { opacity: .45; pointer-events: none; }
-@keyframes pop-in { from { opacity: 0; transform: translateY(10px); } }
-.stagger > :nth-child(-n+12) { animation: pop-in .3s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i, 0) * 35ms); }
 
 /* a library in the left menu: its "⋯" (owner) takes the place of the count while pointed at, and is always there on touch screens */
 .nav-item { position: relative; }
