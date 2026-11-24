@@ -30,6 +30,27 @@ pub fn details_retry_list(db: &Db) -> Vec<u64> {
 }
 
 
+/// Matched movies and shows whose poster could not be downloaded: tried again after 1 hour, then 4, 16 and
+/// 64 hours and from then on once a week. Titles matched before failures were counted are asked for once when
+/// they have no poster; whether there is one online is known from then on.
+pub fn poster_retry_list(db: &Db) -> Vec<u64> {
+    if !db.settings.meta_artwork { return vec![]; }
+    let num = |i: &Item, k: &str| i.extra.get(k).and_then(|v| v.as_u64());
+    db.items.values()
+        .filter(|i| matches!(i.kind, ItemKind::Movie | ItemKind::Show) && i.extra.contains_key("metadata_source"))
+        .filter(|i| !i.locked.iter().any(|l| l == "poster"))
+        .filter(|i| match num(i, "poster_tries") {
+            None => i.poster.is_none(),
+            Some(0) => false,
+            Some(n) => {
+                let wait = (3600u64 << (2 * (n - 1)).min(20)).min(7 * 86400);
+                now().saturating_sub(num(i, "matched_at").unwrap_or(0)) >= wait
+            }
+        })
+        .map(|i| i.id).collect()
+}
+
+
 pub fn start_background(app: &Arc<App>) {
     // Dashboard samples: processor, memory, bytes sent, streams.
     let a = app.clone();
@@ -122,6 +143,15 @@ pub fn start_background(app: &Arc<App>) {
     if !retry.is_empty() {
         app.queue_online_details(&retry, false);
     }
+    // Posters that could not be downloaded, looked for again every hour.
+    let a = app.clone();
+    std::thread::spawn(move || loop {
+        let missing = poster_retry_list(&a.db.lock().unwrap());
+        if !missing.is_empty() {
+            a.queue_online_details(&missing, false);
+        }
+        std::thread::sleep(Duration::from_secs(3600));
+    });
     // Watch the library folders: when the files in a library change (added,
     // removed, renamed), wait until they stop changing (copying finished) and
     // scan that library. Only changed files are read again.
@@ -512,6 +542,34 @@ mod tests {
         let mut got = details_retry_list(&db);
         got.sort();
         assert_eq!(got, vec![1, 2, 3, 8]);
+    }
+
+    #[test]
+    fn posters_that_could_not_be_downloaded_are_tried_again_later_and_later() {
+        let matched = |tries: Option<u64>, ago: u64| {
+            let mut e = json!({"metadata_source": "tmdb", "metadata_id": "1", "matched_at": now() - ago});
+            if let Some(n) = tries { e["poster_tries"] = json!(n); }
+            e
+        };
+        let mut db = Db::default();
+        const H: u64 = 3600;
+        for i in [item(1, "show", matched(Some(1), 2 * H)), item(2, "show", matched(Some(1), H / 2)),
+            item(3, "movie", matched(Some(3), 15 * H)), item(4, "movie", matched(Some(3), 17 * H)),
+            item(5, "movie", matched(Some(90), 6 * 24 * H)), item(6, "movie", matched(Some(90), 8 * 24 * H)),
+            // Nothing missing that is online; not matched at all; matched before failures were counted.
+            item(7, "movie", matched(Some(0), 99 * 24 * H)), item(8, "movie", json!({})), item(9, "show", matched(None, 0)), item(10, "show", matched(None, 0)),
+            // A poster chosen by hand.
+            item(11, "show", matched(Some(1), 2 * H))] {
+            db.items.insert(i.id, i);
+        }
+        db.items.get_mut(&10).unwrap().poster = Some("poster.jpg".into());
+        db.items.get_mut(&11).unwrap().locked.push("poster".into());
+        db.settings.meta_artwork = true;
+        let mut got = poster_retry_list(&db);
+        got.sort();
+        assert_eq!(got, vec![1, 4, 6, 9]);
+        db.settings.meta_artwork = false;
+        assert!(poster_retry_list(&db).is_empty());
     }
 
     #[test]

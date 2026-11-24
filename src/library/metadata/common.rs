@@ -131,10 +131,16 @@ pub(super) fn is_logo(file: &str) -> bool {
 /// Downloads a picture (at most 15 MB) to `dest`. True when it worked.
 /// Only real photos are kept; an SVG drawing is fetched as a PNG instead.
 pub fn download(url: &str, dest: &Path) -> bool {
+    download_why(url, dest).is_ok()
+}
+
+/// `download`, saying why it did not work (for the log: the site, never the whole address, which may carry a key).
+pub fn download_why(url: &str, dest: &Path) -> Result<(), String> {
     download_try(url, dest, true)
 }
 
-fn download_try(url: &str, dest: &Path, may_convert: bool) -> bool {
+fn download_try(url: &str, dest: &Path, may_convert: bool) -> Result<(), String> {
+    let host = host_of(url);
     // Picture servers (Wikimedia, TMDB) answer 429 when asked too quickly: wait and retry.
     let mut tries = 0;
     let resp = loop {
@@ -145,24 +151,31 @@ fn download_try(url: &str, dest: &Path, may_convert: bool) -> bool {
                 let wait = r.header("Retry-After").and_then(|s| s.trim().parse::<u64>().ok()).unwrap_or(1 << tries).min(30);
                 std::thread::sleep(Duration::from_secs(wait));
             }
-            Err(_) => return false,
+            Err(ureq::Error::Status(code, _)) => return Err(format!("{host} answered HTTP {code}")),
+            Err(ureq::Error::Transport(t)) => return Err(format!("could not reach {host}: {}", t.kind())),
         }
     };
     if resp.content_type().starts_with("text/") {
-        return false;
+        return Err(format!("{host} sent a text instead of a picture"));
     }
     let mut bytes = vec![];
-    if resp.into_reader().take(15_000_000).read_to_end(&mut bytes).is_err() || bytes.len() < 200 {
-        return false;
+    if let Err(e) = resp.into_reader().take(15_000_000).read_to_end(&mut bytes) {
+        return Err(format!("the download from {host} broke off: {e}"));
+    }
+    if bytes.len() < 200 {
+        return Err(format!("{host} sent no picture ({} bytes)", bytes.len()));
     }
     if image_type(&bytes).is_none() {
-        return may_convert && raster_version(url).is_some_and(|u| u != url && download_try(&u, dest, false));
+        return match raster_version(url).filter(|u| may_convert && u != url) {
+            Some(u) => download_try(&u, dest, false),
+            None => Err(format!("{host} sent something that is not a photo")),
+        };
     }
     if let Some(dir) = dest.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
     let tmp = dest.with_extension("part");
-    std::fs::write(&tmp, &bytes).is_ok() && std::fs::rename(&tmp, dest).is_ok()
+    std::fs::write(&tmp, &bytes).and_then(|_| std::fs::rename(&tmp, dest)).map_err(|e| format!("{}: {e}", dest.display()))
 }
 
 /// Is the internet reachable (one quick request)?

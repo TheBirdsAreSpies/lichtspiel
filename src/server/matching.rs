@@ -392,7 +392,21 @@ impl App {
             let dest = dir.join(name);
             url.as_ref().filter(|u| metadata::download(u, &dest)).map(|_| dest.to_string_lossy().to_string())
         };
-        let poster = got(&d.poster_url, "poster.jpg", &dir);
+        // Posters (of the title and its seasons) that are online but could not be downloaded: logged, and
+        // tried again later (poster_retry_list).
+        let mut posters_failed = 0;
+        let mut got_poster = |url: &Option<String>, dir: &Path, what: &str| -> Option<String> {
+            let dest = dir.join("poster.jpg");
+            match metadata::download_why(url.as_ref()?, &dest) {
+                Ok(()) => Some(dest.to_string_lossy().to_string()),
+                Err(e) => {
+                    elog!("poster for {what}: {e}; it is tried again later");
+                    posters_failed += 1;
+                    None
+                }
+            }
+        };
+        let poster = got_poster(&d.poster_url, &dir, &format!("item {id} ({title})"));
         let art = got(&d.art_url, "art.jpg", &dir);
         // Actor photos are kept on this server too (cast/0.jpg …), served at
         // /library/metadata/{id}/cast/{n}, so pages don't depend on other sites.
@@ -429,7 +443,7 @@ impl App {
         let mut season_pics = HashMap::new();
         for (sid, n) in &season_items {
             if let Some(s) = d.seasons.iter().find(|s| s.index == *n) {
-                if let Some(p) = got(&s.poster_url, "poster.jpg", &self.metadata_dir(*sid)) {
+                if let Some(p) = got_poster(&s.poster_url, &self.metadata_dir(*sid), &format!("item {id} ({title}), season {n}")) {
                     season_pics.insert(*sid, p);
                 }
             }
@@ -474,6 +488,9 @@ impl App {
         meta["extra"]["metadata_status"] = json!("matched");
         meta["extra"]["pictures_version"] = json!(PICTURES_VERSION);
         meta["extra"]["matched_at"] = json!(now());
+        // 0 = nothing missing that is online; else how often in a row a poster could not be downloaded.
+        let tries = it.extra.get("poster_tries").and_then(|v| v.as_u64()).unwrap_or(0);
+        meta["extra"]["poster_tries"] = json!(if posters_failed > 0 { tries + 1 } else { 0 });
         if let Some(a) = &art {
             meta["extra"]["art"] = json!(a);
         }
@@ -591,7 +608,7 @@ impl App {
                 if can("genres") { it.genres.clear(); }
                 for k in ["collections", "cast", "directors", "writers", "producers", "countries", "creators", "ids", "art", "original_title", "runtime_minutes",
                     "originally_available", "ratings", "imdb_ratings_checked", "trailers", "metadata_source", "metadata_id", "metadata_language", "matched_at",
-                    "pictures_version", "metadata_checked_at", "match_version"] {
+                    "pictures_version", "poster_tries", "metadata_checked_at", "match_version"] {
                     if it.locked.iter().any(|l| l == k) { continue; }
                     it.extra.remove(k);
                 }

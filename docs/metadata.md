@@ -39,6 +39,8 @@ Wikipedia.
 - All pictures (posters, backgrounds, actor photos, episode pictures) are saved in the data
   folder under `metadata`, so pages load them from your own server. When no background is
   found online, a still from the video is used.
+- **A poster that could not be downloaded** (the site did not answer, for example) is written to the
+  server log and tried again by itself: after an hour, then at longer intervals, at last once a week.
 - **Actors are shared:** each actor's photo is saved once (`metadata/people`) and used by every
   movie and show they appear in. Under each actor you see how many items of the same library
   they are in; click them to see everything of theirs in your libraries (API:
