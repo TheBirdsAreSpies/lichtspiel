@@ -1,6 +1,7 @@
 // The pages. Hash addresses (/vue/#/item/12), so the server only has to serve /vue/ itself.
 import { createRouter, createWebHashHistory } from 'vue-router';
 import { pref, session } from './api';
+import { scrollBehavior } from './scroll';
 
 export const router = createRouter({
   history: createWebHashHistory(),
@@ -38,7 +39,7 @@ export const router = createRouter({
     { path: '/play/:id', name: 'play', component: { render: () => null }, meta: { bare: true } },
     { path: '/:rest(.*)', name: 'notfound', component: () => import('./views/NotFoundView.vue') },
   ],
-  scrollBehavior: (_to, _from, saved) => saved || { top: 0 },
+  scrollBehavior,
 });
 
 // Signed out: every page but the sign-in leads there, and back after signing in.

@@ -1,3 +1,8 @@
+<script lang="ts">
+// The season chosen on a show's page, by the show's id (while the app is open): back from an episode, it is the one shown.
+const SEASON_PICK = new Map<string, number>();
+</script>
+
 <script setup lang="ts">
 // A movie, show, season or episode: backdrop, poster, details, play / resume, watched, favorite and
 // watchlist; a show's seasons with their episodes, a season's episodes, the cast and related rows.
@@ -41,8 +46,8 @@ async function load() {
     ]);
     it.value = item; kids.value = k; top.value = tp;
     startTheme(String(item.id));
-    // A show opens on the first season with something left to watch.
-    if (item.type === 'show' && k.length && !season.value) season.value = k.find(s => !isWatched(s) && (s.index || 0) > 0) || k.find(s => (s.index || 0) > 0) || k[0];
+    // A show opens on the season last chosen there, else on the first with something left to watch.
+    if (item.type === 'show' && k.length && !season.value) season.value = k.find(s => s.id === SEASON_PICK.get(String(item.id))) || k.find(s => !isWatched(s) && (s.index || 0) > 0) || k.find(s => (s.index || 0) > 0) || k[0];
     if (item.type === 'movie' || item.type === 'show') {
       get(`/library/metadata/${item.id}/related?count=20`).then(j => { related.value = list<Hub>(j, 'Hub'); }).catch(() => {});
     }
@@ -107,7 +112,7 @@ function tabContext(e: Event, s: Item) {
 }
 function tabClick(e: Event, s: Item) {
   if (held) { held = false; e.stopPropagation(); return; } // the finger let go: the menu stays
-  if (season.value && season.value.id === s.id) openTabMenu(s, e.currentTarget as HTMLElement, true); else season.value = s;
+  if (season.value && season.value.id === s.id) openTabMenu(s, e.currentTarget as HTMLElement, true); else { SEASON_PICK.set(props.id, s.id); season.value = s; }
 }
 
 const x = computed(() => (it.value && it.value.extra) || {});
