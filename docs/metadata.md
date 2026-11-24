@@ -22,7 +22,7 @@ Wikipedia.
   Movie and show details**; each library can have its own on the **Libraries** page ("Same as
   server" by default). Changing it downloads the details again in the background. Show
   plots come from Wikipedia in your language; episode names are only translated with a TMDB
-  key.
+  key. Episodes TMDB has no name or plot for in your language get the English ones.
 - **Progress:** while details are being downloaded (or credits detected, or ratings
   updated) the top bar shows what is happening and how much is left, and open pages update
   themselves when new details arrive.

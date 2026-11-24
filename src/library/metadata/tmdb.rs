@@ -127,6 +127,43 @@ pub fn tmdb_trailers(results: &Value, lang: &str, red_band: bool) -> Vec<Value> 
     })).collect()
 }
 
+/// Whether an episode's name is only its number: what TMDB answers when the name is not translated
+/// ("Folge 3" for "Max's Big Day" in German, "3. Bölüm" in Turkish …), or no name at all.
+pub(super) fn only_a_number(name: &str, episode: u64) -> bool {
+    const WORDS: &[&str] = &["episode", "folge", "épisode", "episodio", "aflevering", "odcinek", "episódio", "avsnitt", "afsnit", "jakso",
+        "epizoda", "epizód", "эпизод", "серия", "bölüm", "επεισόδιο", "エピソード", "第話", "에피소드", "화", "第集"];
+    let name = name.trim().to_lowercase();
+    let digits: String = name.chars().filter(char::is_ascii_digit).collect();
+    let word: String = name.chars().filter(|c| c.is_alphabetic()).collect();
+    let plain = name.chars().all(|c| c.is_alphanumeric() || c == ' ' || c == '.');
+    name.is_empty() || (plain && digits.parse() == Ok(episode) && WORDS.contains(&word.as_str()))
+}
+
+fn episode_no(e: &Value) -> u64 {
+    e["episode_number"].as_u64().unwrap_or(0)
+}
+
+/// Whether a season at TMDB has episodes whose name or plot is missing in the language asked for.
+pub(super) fn season_untranslated(sv: &Value) -> bool {
+    sv["episodes"].as_array().is_some_and(|a| a.iter().any(|e|
+        e["overview"].as_str().unwrap_or("").trim().is_empty() || only_a_number(e["name"].as_str().unwrap_or(""), episode_no(e))))
+}
+
+/// Fills the names and plots a season at TMDB does not have in its language from the English one;
+/// what is translated stays.
+pub(super) fn season_from_english(sv: &mut Value, en: &Value) {
+    let text = |v: &Value| v.as_str().unwrap_or("").trim().to_string();
+    if text(&sv["overview"]).is_empty() { sv["overview"] = en["overview"].clone(); }
+    let english = en["episodes"].as_array().cloned().unwrap_or_default();
+    for e in sv["episodes"].as_array_mut().into_iter().flatten() {
+        let n = episode_no(e);
+        let Some(x) = english.iter().find(|x| episode_no(x) == n) else { continue };
+        if text(&e["overview"]).is_empty() { e["overview"] = x["overview"].clone(); }
+        let name = text(&x["name"]);
+        if only_a_number(&text(&e["name"]), n) && !only_a_number(&name, n) { e["name"] = json!(name); }
+    }
+}
+
 pub(super) fn tmdb_fetch(settings: &Settings, kind: ItemKind, id: &str, seasons_wanted: &[u32]) -> Result<Details, String> {
     let lang = lang_of(settings);
     let reg = region(&lang);
@@ -229,7 +266,17 @@ pub(super) fn tmdb_fetch(settings: &Settings, kind: ItemKind, id: &str, seasons_
             d.seasons.push(Season { index: n, summary: s["overview"].as_str().unwrap_or("").into(), poster_url: tmdb_img(&s["poster_path"], "w500") });
         }
         for n in seasons_wanted {
-            let Ok(sv) = tmdb_get(settings, &format!("/tv/{id}/season/{n}?language={lang}")) else { continue };
+            let Ok(mut sv) = tmdb_get(settings, &format!("/tv/{id}/season/{n}?language={lang}")) else { continue };
+            if lang != "en" && season_untranslated(&sv) {
+                match tmdb_get(settings, &format!("/tv/{id}/season/{n}?language=en")) {
+                    Ok(en) => season_from_english(&mut sv, &en),
+                    Err(e) => elog!("English details for TMDB show {id}, season {n}: {e}"),
+                }
+            }
+            // (A season without a plot of its own in this language: the English one, when it was fetched.)
+            if let Some(s) = d.seasons.iter_mut().find(|s| s.index == *n && s.summary.is_empty()) {
+                s.summary = sv["overview"].as_str().unwrap_or("").into();
+            }
             for e in sv["episodes"].as_array().cloned().unwrap_or_default() {
                 d.episodes.push(Episode {
                     season: *n,

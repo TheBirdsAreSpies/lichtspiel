@@ -16,6 +16,32 @@ fn pictures() {
     assert_eq!(raster_version("https://image.tmdb.org/t/p/w500/x.jpg"), None);
 }
 #[test]
+fn what_is_not_translated_comes_from_english() {
+    for (name, n) in [("Folge 3", 3), ("Episode 12", 12), ("3. Bölüm", 3), ("第3話", 3), ("第 3 集", 3), ("Эпизод 3", 3), ("", 3)] {
+        assert!(only_a_number(name, n), "{name}");
+    }
+    for (name, n) in [("Folge 4", 3), ("Zimmer 3", 3), ("Folge 3: Der Mond", 3), ("3", 3), ("Max's Big Day", 3)] {
+        assert!(!only_a_number(name, n), "{name}");
+    }
+    let mut sv = json!({"overview": "", "episodes": [
+        {"episode_number": 1, "name": "Der Anfang", "overview": "Auf Deutsch."},
+        {"episode_number": 2, "name": "Zwei", "overview": ""},
+        {"episode_number": 3, "name": "Folge 3", "overview": ""},
+        {"episode_number": 4, "name": "Folge 4", "overview": "Auf Deutsch."},
+        {"episode_number": 5, "name": "Folge 5", "overview": ""}]});
+    assert!(season_untranslated(&sv));
+    let en = json!({"overview": "The season.", "episodes": [
+        {"episode_number": 1, "name": "The Start", "overview": "In English."},
+        {"episode_number": 2, "name": "Two", "overview": "In English."},
+        {"episode_number": 3, "name": "Max's Big Day", "overview": "In English."},
+        {"episode_number": 4, "name": "Episode 4", "overview": "In English."}]});
+    season_from_english(&mut sv, &en);
+    let got: Vec<(&str, &str)> = sv["episodes"].as_array().unwrap().iter().map(|e| (e["name"].as_str().unwrap(), e["overview"].as_str().unwrap())).collect();
+    assert_eq!(got, [("Der Anfang", "Auf Deutsch."), ("Zwei", "In English."), ("Max's Big Day", "In English."), ("Folge 4", "Auf Deutsch."), ("Folge 5", "")]);
+    assert_eq!(sv["overview"], "The season.");
+    assert!(!season_untranslated(&json!({"episodes": [{"episode_number": 1, "name": "Der Anfang", "overview": "Auf Deutsch."}]})));
+}
+#[test]
 fn matching() {
     assert_eq!(normalize("The Matrix"), "matrix");
     assert_eq!(normalize("Fast & Furious"), "fast and furious");
