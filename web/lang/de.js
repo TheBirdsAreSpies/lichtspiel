@@ -519,6 +519,7 @@ I18N.add('de', 'Deutsch', {
     'Shows': 'Serien',
     'Seasons': 'Staffeln',
     'Episodes': 'Episoden',
+    'Continue with {range}': 'Weiter mit {range}',
     'All genres': 'Alle Genres',
     'Watched or not': 'Gesehen oder nicht',
     'Unwatched': 'Nicht gesehen',

@@ -1,6 +1,9 @@
 <script lang="ts">
 // The season chosen on a show's page, by the show's id (while the app is open): back from an episode, it is the one shown.
 const SEASON_PICK = new Map<string, number>();
+// The same for the part of a long season, by the season's id; `next` is the part that was next to watch then
+// (once another one is, the choice is over).
+const PART_PICK = new Map<number, { part: number, next: number }>();
 </script>
 
 <script setup lang="ts">
@@ -85,6 +88,56 @@ watch(season, async (s, was) => {
   await nextTick();
   if (epsBox.value) cardsIn(epsBox.value, !was);
 });
+// A long season (more than 40 episodes) in parts, so nobody scrolls past a hundred cards: pills with the
+// episodes' numbers (1–25, 26–50 …); it opens on the part with the next episode to watch.
+const LONG = 40;
+const listed = computed<Item[]>(() => (it.value?.type === 'show' ? episodes.value : it.value?.type === 'season' ? kids.value : []));
+const listedId = computed(() => (it.value?.type === 'show' ? epsShown.value : it.value?.id || 0));
+const parts = computed(() => {
+  const eps = listed.value;
+  if (eps.length <= LONG) return [];
+  const size = eps.length > 200 ? 50 : 25;
+  const numbered = eps.every((e, i) => !!e.index && (!i || e.index >= (eps[i - 1].index || 0)));
+  const out: { eps: Item[], name: string, left: number }[] = [];
+  for (let i = 0; i < eps.length;) {
+    const end = eps.length - i - size <= 5 ? eps.length : i + size; // (a few left over stay with the last part)
+    const of = eps.slice(i, end), a = numbered ? of[0].index : i + 1, b = numbered ? of[of.length - 1].index : end;
+    out.push({ eps: of, name: a === b ? String(a) : `${a}–${b}`, left: of.filter(e => !e.viewCount).length });
+    i = end;
+  }
+  return out;
+});
+// The part with the episode "Play next episode" would play.
+const nextPart = () => {
+  const eps = listed.value, e = eps.find(x => (x.viewOffset || 0) > 0 && !x.viewCount) || eps.find(x => !x.viewCount);
+  return e ? Math.max(0, parts.value.findIndex(p => p.eps.includes(e))) : 0;
+};
+const partPicked = ref(0);
+const part = computed(() => Math.min(partPicked.value, Math.max(0, parts.value.length - 1)));
+const shownEps = computed(() => (parts.value.length ? parts.value[part.value].eps : listed.value));
+const partBox = ref<HTMLElement | null>(null);
+// Only when another list is shown, not when something in it changes: the part stays while one is on it.
+watch(() => (listed.value.length ? listedId.value : 0), async id => {
+  if (!id || !parts.value.length) { partPicked.value = 0; return; }
+  const next = nextPart(), was = PART_PICK.get(id);
+  partPicked.value = was && was.next === next ? was.part : next;
+  await nextTick();
+  showPill();
+});
+// On a phone the pills are one row to swipe: the chosen one is moved into it.
+function showPill() {
+  const box = partBox.value, on = box?.querySelector<HTMLElement>('.on');
+  if (box && on) box.scrollLeft = on.offsetLeft - box.offsetLeft - (box.clientWidth - on.offsetWidth) / 2;
+}
+async function pickPart(i: number, scroll = false) {
+  if (i === part.value) return;
+  partPicked.value = i;
+  PART_PICK.set(listedId.value, { part: i, next: nextPart() });
+  await nextTick();
+  showPill();
+  if (scroll) partBox.value?.scrollIntoView({ block: 'start', behavior: 'instant' });
+  if (epsBox.value) cardsIn(epsBox.value);
+}
 // Watched or not changed: the seasons are asked again.
 watch(kids, () => seasonEps.clear());
 
@@ -307,8 +360,13 @@ const initials = (n?: string) => (n || '?').split(' ').map(w => w[0]).slice(0, 2
       </template>
       <h2 v-else-if="it.type === 'season' && kids.length" class="gap-top">{{ t('Episodes') }}</h2>
       <!-- The episodes as cards: the still (a click plays), its number and name, the length, the plot. -->
-      <div v-if="(it.type === 'show' && episodes.length) || (it.type === 'season' && kids.length)" :key="it.type === 'show' ? epsShown : it.id" ref="epsBox" class="eps" :class="{ loading: epsLoading }">
-        <div v-for="e in (it.type === 'show' ? episodes : kids)" :key="e.id" class="card ep-card" :class="{ watched: !!e.viewCount, missing: e.missing }">
+      <div v-if="parts.length" ref="partBox" class="stabs parts" role="tablist" :aria-label="t('Episodes')">
+        <button v-for="(p, i) in parts" :key="i" type="button" role="tab" :aria-selected="i === part" :class="{ on: i === part }" :title="p.left ? undefined : t('Watched')" @click="pickPart(i)">
+          {{ p.name }}<small v-if="p.left && p.left < p.eps.length" :title="t('{n} not seen', { n: p.left })">{{ p.left }}</small><Icon v-else-if="!p.left" name="check" />
+        </button>
+      </div>
+      <div v-if="listed.length" :key="listedId + '-' + part" ref="epsBox" class="eps" :class="{ loading: epsLoading }">
+        <div v-for="e in shownEps" :key="e.id" class="card ep-card" :class="{ watched: !!e.viewCount, missing: e.missing }">
           <div class="poster" @click="!e.missing && play(e, resumeAt(e))">
             <img v-if="e.thumb" :src="picture(e.thumb, 480)" loading="lazy" alt="" @load="($event.target as HTMLElement).classList.add('in')">
             <div v-if="e.viewOffset && e.duration" class="bar"><i :style="{ width: Math.min(100, e.viewOffset / e.duration * 100) + '%' }"></i></div>
@@ -320,6 +378,7 @@ const initials = (n?: string) => (n || '?').split(' ').map(w => w[0]).slice(0, 2
           <p v-if="e.summary" class="ep-plot">{{ e.summary }}</p>
         </div>
       </div>
+      <div v-if="part + 1 < parts.length" class="parts-next"><button type="button" @click="pickPart(part + 1, true)">{{ t('Continue with {range}', { range: parts[part + 1].name }) }}</button></div>
       <section v-if="cast.length" class="row">
         <div class="row-head"><h2>{{ t('Cast') }}</h2></div>
         <div class="strip">
