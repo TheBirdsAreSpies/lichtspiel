@@ -4,6 +4,7 @@
 // and the last result. Read again every 3 seconds while open; a click elsewhere closes it.
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { get } from '../api';
+import { activity, cancelJob } from '../activity';
 import { t } from '../i18n';
 
 interface Planned { n: number, mode?: string, examples: string[] }
@@ -25,7 +26,7 @@ const mode = (m?: string) => (m && modes[m] ? ' · ' + t(modes[m]) : '');
 const pct = (j: NonNullable<Act['job']>) => Math.floor(100 * j.done / Math.max(1, j.total));
 const head = (j: NonNullable<Act['job']>) => (j.label === 'Optimizing' ? t('{label}: {pct} %', { label: t(j.label), pct: pct(j) }) : t('{label}: {done} of {total}', { label: t(j.label), done: j.step, total: j.steps }));
 // (The bar's own click toggles the panel: the panel ignores it here.)
-const outside = (e: Event) => { const el = e.target as Element; if (!box.value?.contains(el) && !el.closest('.activity')) emit('close'); };
+const outside = (e: Event) => { const el = e.target as Element; if (!box.value?.contains(el) && !el.closest('.activity, .actmini')) emit('close'); };
 onMounted(() => { load(); document.addEventListener('pointerdown', outside, true); });
 onBeforeUnmount(() => { clearTimeout(timer); document.removeEventListener('pointerdown', outside, true); });
 </script>
@@ -37,7 +38,9 @@ onBeforeUnmount(() => { clearTimeout(timer); document.removeEventListener('point
     <template v-else>
       <div v-if="d.job" class="actsec">
         <h4>{{ t('Running now') }}</h4>
-        <div class="row-c"><span>{{ head(d.job) }}</span><span class="pbar"><i :style="{ width: pct(d.job) + '%' }"></i></span></div>
+        <div class="row-c"><span>{{ head(d.job) }}</span><span class="pbar"><i :style="{ width: pct(d.job) + '%' }"></i></span>
+          <!-- (Also here: a phone has no bar at the top with its Cancel.) -->
+          <button v-if="activity.canCancel" class="small" @click="cancelJob">{{ t('Cancel') }}</button></div>
         <template v-if="d.job.items.length">
           <div class="dim gap">{{ t('Next up') }}</div>
           <ul><li v-for="(x, i) in d.job.items" :key="i">{{ x }}</li><li v-if="d.job.more > 0" class="dim">{{ t('… and {n} more', { n: d.job.more }) }}</li></ul>

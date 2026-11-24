@@ -123,6 +123,8 @@ const playingLabel =computed(() => (activity.playing ? t('Dashboard · {n} playi
       <Modal v-if="askOut" :title="t('Sign out on this device?')" @close="askOut = false">
         <template #actions><button class="primary" @click="askOut = false; out()">{{ t('Sign out') }}</button><button @click="askOut = false">{{ t('Cancel') }}</button></template>
       </Modal>
+      <!-- Phones have no room for the bar: a turning ring while something runs opens the same panel. -->
+      <button v-if="activity.busy" type="button" class="iconbtn actmini" :class="{ on: actOpen }" :title="activityTitle()" :aria-label="t('Running now')" :aria-expanded="actOpen" @click="actOpen = !actOpen"><span class="spin"></span></button>
       <ActivityPanel v-if="actOpen" @close="actOpen = false" />
       <!-- The owner's way to the dashboard, with how many play now (also on phones, where the activity is hidden). -->
       <RouterLink v-if="session.me && session.me.admin" to="/dashboard" class="npbtn" :class="{ live: (activity.playing || 0) > 0 }" active-class="on"
