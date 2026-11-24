@@ -155,8 +155,11 @@ def titles(listing, settings):
             t = out[key] = {"id": tid, "title": name, "show": bool(show), "size": 0, "duration_ms": 0, "added_at": 0,
                             "last_played": 0, "in_progress": False, "watched": None, "episodes": 0,
                             "path": files[0].get("path", "") if files and not show else ""}
+        # A file with several episodes counts once (for the first of them).
+        if it.get("file_of"):
+            files = []
         t["size"] += sum(int(f.get("size") or 0) for f in files)
-        t["duration_ms"] += int(it.get("duration_ms") or 0) or max((int(f.get("duration_ms") or 0) for f in files), default=0)
+        t["duration_ms"] += 0 if it.get("file_of") else int(it.get("duration_ms") or 0) or max((int(f.get("duration_ms") or 0) for f in files), default=0)
         t["added_at"] = max(t["added_at"], int(it.get("added_at") or 0))
         t["last_played"] = max(t["last_played"], int(it.get("last_played") or 0))
         t["in_progress"] = t["in_progress"] or bool(it.get("in_progress_by"))

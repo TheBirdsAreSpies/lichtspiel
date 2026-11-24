@@ -262,6 +262,7 @@ class _DetailScreenState extends State<DetailScreen> {
       if ((item['editionTitle'] ?? '').toString().isNotEmpty) '${item['editionTitle']}',
       if (type == 'episode') tr('Season {item}', {'item': item['parentIndex']}),
       if (dur > 0) fmtMs(dur),
+      if (item['sharedFile'] is Map) tr('Episodes {a}–{b} in one file', {'a': item['sharedFile']['first'], 'b': item['sharedFile']['last']}),
       if (item['contentRating'] != null) '${item['contentRating']}',
       if (item['rating'] != null && ratings.isEmpty) '★ ${item['rating']}',
       if (leafCount > 0) '${item['viewedLeafCount'] ?? 0}/$leafCount gesehen',

@@ -217,6 +217,8 @@ async function playPrerollVideo(it, url, several) {
     const watch = setInterval(() => { if (finished) return clearInterval(watch); if (P.it !== it || player.style.display === 'none') { clearInterval(watch); end(); } }, 500);
   });
 }
+// Both are episodes in the same file (S01E04E06): playing one plays the other too.
+const sameFile = (a, b) => !!a.sharedFile && !!b.sharedFile && a.sharedFile.id === b.sharedFile.id;
 // What plays after this one: the player's own queue, then "Add to queue", then the show's next episode.
 async function findNext(it) {
   $('#pnextbtn').hidden = true;
@@ -232,7 +234,7 @@ async function findNext(it) {
     try {
       const all = meta(await GET(`/library/metadata/${it.grandparentRatingKey}/allLeaves`));
       const i = all.findIndex(x => String(x.id) === String(it.id));
-      if (i >= 0 && all[i + 1]) next = all[i + 1];
+      if (i >= 0) next = all.slice(i + 1).find(x => !sameFile(x, it)) || null;
     } catch (e) { /* no next episode then */ }
   }
   // A film of a series: the next film of it that is not watched yet is offered at the end (not started by itself).

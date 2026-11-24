@@ -209,7 +209,8 @@ const heading = computed(() => {
 });
 const facts = computed(() => {
   const i = it.value; if (!i) return '';
-  return [i.year, i.editionTitle, i.type === 'episode' ? t('Season {n}', { n: i.parentIndex || 0 }) : null, fmtDur(i.duration), i.contentRating,
+  return [i.year, i.editionTitle, i.type === 'episode' ? t('Season {n}', { n: i.parentIndex || 0 }) : null, fmtDur(i.duration),
+    i.sharedFile ? t('Episodes {a}–{b} in one file', { a: i.sharedFile.first, b: i.sharedFile.last }) : null, i.contentRating,
     i.rating && !Object.keys(ratings.value || {}).length ? `★ ${i.rating.toLocaleString(lang.value)}` : null,
     i.leafCount ? t('{seen}/{all} watched', { seen: i.viewedLeafCount || 0, all: i.leafCount }) : null].filter(Boolean).join(' · ');
 });

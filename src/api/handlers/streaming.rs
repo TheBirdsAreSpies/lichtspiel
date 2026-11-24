@@ -8,6 +8,7 @@ use crate::playback::helper;
 /// clears the resume point.
 pub fn timeline(app: &Arc<App>, user: &User, iid: u64, time_ms: u64, state: &str, client: String, viewer: Viewer) -> Resp {
     let mut watched_now = false;
+    let mut also_watched: Vec<u64> = vec![];
     // Stopped from the dashboard: the player hears it now (and may start again).
     let stopped_by_owner = app.stop_seen(user.id, iid).filter(|_| state != "stopped");
     {
@@ -29,7 +30,19 @@ pub fn timeline(app: &Arc<App>, user: &User, iid: u64, time_ms: u64, state: &str
             v.finished = false;
             v.view_offset_ms = time_ms;
         }
-        if watched_now { db.record_play(user.id, iid, false); }
+        if watched_now {
+            db.record_play(user.id, iid, false);
+            // A file with several episodes was watched to its end: the others are seen too.
+            for m in db.file_mates(iid) {
+                let m = db.items.get(&m).and_then(|i| i.version_of()).unwrap_or(m);
+                let v = db.view_mut(user.id, m);
+                let first = v.view_count == 0;
+                v.view_count = v.view_count.max(1);
+                v.last_viewed_at = now();
+                v.view_offset_ms = 0;
+                if first { db.record_play(user.id, m, true); also_watched.push(m); }
+            }
+        }
     }
     // Which player it is, so a plugin can act per device (dim only the living room).
     let player = json!({"device": viewer.device, "ip": viewer.ip, "local": viewer.local, "client": client});
@@ -67,6 +80,7 @@ pub fn timeline(app: &Arc<App>, user: &User, iid: u64, time_ms: u64, state: &str
     app.save();
     if state == "stopped" { app.fire("playback.stopped", json!({"id": iid, "user": user.username, "time": time_ms, "player": player})); }
     if watched_now { app.fire("playback.watched", json!({"id": iid, "user": user.username, "time": time_ms, "player": player})); }
+    for m in also_watched { app.fire("playback.watched", json!({"id": m, "user": user.username, "manual": true})); }
     ok(json!({"ok": true, "watched": watched_now}))
 }
 

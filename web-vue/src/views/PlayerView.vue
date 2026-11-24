@@ -21,7 +21,7 @@ import { fmtClock, fmtNum, fmtTime, langName, lang2, resumeAt } from '../format'
 import { t } from '../i18n';
 import Icon from '../components/Icon.vue';
 import { toast } from '../toast';
-import { nextInQueue, queue, saveQueue, upQueue, watching } from '../queue';
+import { nextInQueue, queue, sameFile, saveQueue, upQueue, watching } from '../queue';
 import { tg, tgLeave, tgSend, type Room } from '../together';
 import Modal from '../components/Modal.vue';
 import TogetherPeople from '../components/TogetherPeople.vue';
@@ -594,7 +594,7 @@ async function nextEpisode(): Promise<Item | null> {
   if (!from) return null;
   const all = list<Item>(await get(`/library/metadata/${from}/allLeaves`).catch(() => null));
   const at = all.findIndex(e => e.id === i.id);
-  return at >= 0 ? all.slice(at + 1).find(e => !e.missing) || null : null;
+  return at >= 0 ? all.slice(at + 1).find(e => !e.missing && !sameFile(e, i)) || null : null;
 }
 let done = false; // the end was reported already (not again when leaving)
 // What comes next: the playlist's next, or the next episode (not after a playlist's end).

@@ -103,10 +103,11 @@ pub fn run(app: &Arc<App>, o: &Options) -> Result<Value, String> {
     let mut missing = vec![];
     {
         let db = app.db.lock().unwrap();
-        let by_path: HashMap<String, u64> = db.items.values().filter_map(|i| i.file.as_ref().map(|f| (path_key(&f.path), i.id))).collect();
+        let by_path: HashMap<String, u64> = db.items.values().filter_map(|i| i.file.as_ref().map(|f| (file_key(i, &f.path), i.id))).collect();
         for (oid, file) in &old.parts {
             let here = map_path(file, &o.path_map);
-            match by_path.get(&path_key(&here)) {
+            let k = path_key(&here);
+            match by_path.get(&k).or_else(|| by_path.get(&episode_key(&k, old.items.get(oid).and_then(|i| i.index)))) {
                 Some(id) => {
                     map.insert(*oid, *id);
                 }

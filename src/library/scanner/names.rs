@@ -123,8 +123,37 @@ pub fn parse_title_year(raw: &str) -> (String, Option<u32>) {
     (title, year)
 }
 
-/// Finds season and episode numbers: S01E02, s1e2, 1x02, "Episode 5".
-pub fn parse_episode(name: &str) -> Option<(u32, u32, usize, usize)> {
+/// Further episodes in the same file, named right after the first one (which ends at `at`):
+/// "S01E04E06", "S01E04-E06", "S01E04 - S01E06" and "S01E04-06" all mean 4 to 6, as in Plex.
+/// Gives the last episode and where the numbers end.
+fn last_episode(lb: &[u8], season: u32, first: u32, at: usize) -> (u32, usize) {
+    let number = |from: usize| {
+        let len = lb[from..].iter().take(4).take_while(|c| c.is_ascii_digit()).count();
+        std::str::from_utf8(&lb[from..from + len]).ok().and_then(|d| d.parse::<u32>().ok()).map(|n| (n, from + len))
+    };
+    let (mut last, mut end) = (first, at);
+    loop {
+        let mut k = end + lb[end..].iter().take(3).take_while(|c| b"- ._+&".contains(c)).count();
+        // The season again ("S01E04-S01E06").
+        if lb.get(k) == Some(&b's') {
+            match number(k + 1) { Some((s, e)) if s == season => k = e, _ => break }
+        }
+        let marked = lb.get(k) == Some(&b'e');
+        // A bare number only right after a dash and with two digits or more: "S01E04-06", not "S01E04 - 24 Hours".
+        if !marked && (k != end + 1 || lb[end] != b'-') { break; }
+        let from = k + usize::from(marked);
+        let Some((n, e)) = number(from) else { break };
+        let ends = lb.get(e).is_none_or(|c| !c.is_ascii_alphanumeric()) || (lb[e] == b'e' && lb.get(e + 1).is_some_and(u8::is_ascii_digit));
+        if !ends || n < last || n - first > if marked { 50 } else { 10 } || (!marked && e - from < 2) { break; }
+        (last, end) = (n, e);
+    }
+    (last, end)
+}
+
+/// Finds season and episode numbers: S01E02, s1e2, 1x02, "Episode 5". Gives the season, the episode,
+/// where the numbers start and end in the name, and the last episode in the file (the same one,
+/// except for a file with several: S01E04E06).
+pub fn parse_episode(name: &str) -> Option<(u32, u32, usize, usize, u32)> {
     let b = name.as_bytes();
     let lower = name.to_ascii_lowercase();
     let lb = lower.as_bytes();
@@ -152,15 +181,8 @@ pub fn parse_episode(name: &str) -> Option<(u32, u32, usize, usize)> {
                 }
                 if e1 > e0 {
                     let ep: u32 = lower[e0..e1].parse().ok()?;
-                    // Skip a second episode in multi-episode files (S01E01E02, S01E01-E02).
-                    let mut end = e1;
-                    while end < lb.len()
-                        && (lb[end] == b'e' || lb[end] == b'-' || lb[end].is_ascii_digit())
-                        && end - e1 < 6
-                    {
-                        end += 1;
-                    }
-                    return Some((season, ep, i, end));
+                    let (last, end) = last_episode(lb, season, ep, e1);
+                    return Some((season, ep, i, end, last));
                 }
             }
         }
@@ -184,7 +206,8 @@ pub fn parse_episode(name: &str) -> Option<(u32, u32, usize, usize)> {
             }
             let season = lower[s0..i].parse().ok()?;
             let ep = lower[i + 1..e1].parse().ok()?;
-            return Some((season, ep, s0, e1));
+            let (last, end) = last_episode(lb, season, ep, e1);
+            return Some((season, ep, s0, end, last));
         }
     }
     // "Episode 5" / "Folge 5" (season from the folder)
@@ -193,7 +216,7 @@ pub fn parse_episode(name: &str) -> Option<(u32, u32, usize, usize)> {
             let start = p + key.len();
             let digits: String = lower[start..].chars().take_while(|c| c.is_ascii_digit()).collect();
             if let Ok(ep) = digits.parse() {
-                return Some((0, ep, p, start + digits.len()));
+                return Some((0, ep, p, start + digits.len(), ep));
             }
         }
     }

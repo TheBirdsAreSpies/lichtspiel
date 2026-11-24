@@ -443,6 +443,7 @@ impl App {
             let mut o = detail_in(&db, *id);
             if let Some(it) = db.items.get(id) {
                 if let Some(v) = it.version_of() { o["version_of"] = json!(v); }
+                if let Some(v) = it.file_of() { o["file_of"] = json!(v); }
                 o["added_at"] = json!(it.added_at);
             }
             let (watched, started, last) = seen.remove(id).unwrap_or_default();

@@ -544,9 +544,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
       try {
         final all = await widget.api.allLeaves('${it['grandparentRatingKey']}');
         final i = all.indexWhere((x) => '${x['ratingKey'] ?? x['id']}' == id);
-        if (i >= 0 && i + 1 < all.length) {
-          next = all[i + 1];
-          queue = all.sublist(i + 2);
+        // A file with several episodes plays once.
+        final files = <Object?>{it['sharedFile']?['id']};
+        final rest = [
+          for (final x in i < 0 ? const <Map<String, dynamic>>[] : all.sublist(i + 1))
+            if (x['sharedFile'] == null || files.add(x['sharedFile']['id'])) x
+        ];
+        if (rest.isNotEmpty) {
+          next = rest.first;
+          queue = rest.sublist(1);
         }
       } catch (_) {}
     } else if (it['type'] == 'movie') {
@@ -715,8 +721,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
     countdown?.cancel();
     if (!ended && widget.catchUp == null) {
       // Skipped ahead: counts as watched, like letting the credits run.
-      widget.api.scrobble(id);
-      widget.api.timeline(id, 0, 'stopped');
+      if (it['sharedFile'] != null) {
+        // The other episodes in the file are seen too.
+        widget.api.timeline(id, player.state.duration.inMilliseconds, 'stopped');
+      } else {
+        widget.api.scrobble(id);
+        widget.api.timeline(id, 0, 'stopped');
+      }
     }
     ended = true;
     goingOn = true;

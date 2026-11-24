@@ -124,6 +124,8 @@ pub fn item_json_ix(db: &Db, user: &User, it: &Item, detail: bool, ix: Option<&I
         if !e.is_empty() { o["editionTitle"] = json!(e); }
     }
     if let Some(i) = it.index { o["index"] = json!(i); }
+    // One of several episodes in one file: the first one's id, and the first and last episode.
+    if let Some((first, last)) = it.file_episodes() { o["sharedFile"] = json!({"id": it.file_of().unwrap_or(it.id), "first": first, "last": last}); }
     for (k, name) in [("logo", "clearLogo"), ("square", "squareThumb")] {
         if it.extra.get(k).and_then(|v| v.as_str()).is_some() { o[name] = json!(format!("/library/metadata/{}/{k}?v={}", it.id, it.updated_at)); }
     }

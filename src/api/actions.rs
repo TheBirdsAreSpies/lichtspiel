@@ -225,6 +225,11 @@ pub fn deep_read(app: &App, id: u64) -> usize {
         }
         let total_ms: u64 = it.all_files().iter().map(|f| f.duration_ms).sum();
         if total_ms > 0 { it.duration_ms = total_ms; }
+        // The other episodes in the same file.
+        let (file, duration) = (it.file.clone(), it.duration_ms);
+        for m in db.file_mates(id) {
+            if let Some(x) = db.items.get_mut(&m) { x.file = file.clone(); x.duration_ms = duration; }
+        }
     }
     failed
 }
@@ -408,8 +413,15 @@ pub fn delete_media(app: &Arc<App>, user: &User, iid: u64) -> Resp {
         if all {
             let _ = std::fs::remove_file(optimized_path(app, id));
             removed.push(id);
+            // The other episodes in the same file went with it.
+            for m in db.file_mates(id) {
+                let _ = std::fs::remove_file(optimized_path(app, m));
+                removed.push(m);
+            }
         }
     }
+    removed.sort_unstable();
+    removed.dedup();
     for id in &removed { db.items.remove(id); }
     let pruned = crate::library::scanner::prune_empty(&mut db, sid);
     drop(db);

@@ -112,6 +112,8 @@ pub struct Parsed {
     pub show: Option<(String, Option<u32>)>,
     pub season: Option<u32>,
     pub episode: Option<u32>,
+    /// The last episode in a file with several (S01E04E06: 6); None for a file with one.
+    pub last_episode: Option<u32>,
     /// A song: who, which album, which number.
     pub music: Option<crate::library::music::MusicInfo>,
 }
@@ -143,7 +145,7 @@ pub fn classify(section: &Section, root: &Path, path: &Path) -> Parsed {
                     year = fy.or(year);
                 }
             }
-            Parsed { kind: ItemKind::Movie, title, year, show: None, season: None, episode: None, music: None }
+            Parsed { kind: ItemKind::Movie, title, year, show: None, season: None, episode: None, last_episode: None, music: None }
         }
         SectionKind::Show => {
             let show_folder = if comps.len() >= 2 { comps[0].clone() } else { String::new() };
@@ -154,12 +156,11 @@ pub fn classify(section: &Section, root: &Path, path: &Path) -> Parsed {
             };
             let ep = parse_episode(&stem);
             let (season, episode, title) = match ep {
-                Some((s, e, start, end)) => {
+                Some((s, e, _, end, _)) => {
                     let season = if s == 0 && season_folder.is_some() { season_folder.unwrap() } else if s == 0 { 1 } else { s };
                     let after = tidy(stem.get(end..).unwrap_or(""));
                     let after = after.trim_start_matches(['-', ' ', '.']).to_string();
                     let (after, _) = parse_title_year(&after);
-                    let _ = start;
                     let title = if after.trim().is_empty() { format!("Episode {e}") } else { after };
                     (season, e, title)
                 }
@@ -167,7 +168,7 @@ pub fn classify(section: &Section, root: &Path, path: &Path) -> Parsed {
             };
             let show_raw = if !show_folder.is_empty() {
                 show_folder
-            } else if let Some((_, _, start, _)) = ep {
+            } else if let Some((_, _, start, ..)) = ep {
                 tidy(&stem[..start])
             } else {
                 tidy(&stem)
@@ -180,15 +181,16 @@ pub fn classify(section: &Section, root: &Path, path: &Path) -> Parsed {
                 show: Some((show_title, show_year)),
                 season: Some(season),
                 episode: Some(episode),
+                last_episode: ep.map(|e| e.4).filter(|last| *last > episode),
                 music: None,
             }
         }
         SectionKind::Other => {
-            Parsed { kind: ItemKind::Video, title: tidy(&stem), year: None, show: None, season: None, episode: None, music: None }
+            Parsed { kind: ItemKind::Video, title: tidy(&stem), year: None, show: None, season: None, episode: None, last_episode: None, music: None }
         }
         SectionKind::Music => {
             let m = crate::library::music::info(root, path, None);
-            Parsed { kind: ItemKind::Track, title: m.title.clone(), year: m.year, show: None, season: None, episode: m.track, music: Some(m) }
+            Parsed { kind: ItemKind::Track, title: m.title.clone(), year: m.year, show: None, season: None, episode: m.track, last_episode: None, music: Some(m) }
         }
     }
 }

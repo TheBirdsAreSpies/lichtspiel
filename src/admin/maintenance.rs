@@ -273,7 +273,7 @@ pub fn deep_analysis(app: &App, max: usize) -> usize {
     let mut todo: Vec<(u64, u64)> = {
         let db = app.db.lock().unwrap();
         db.items.values()
-            .filter(|i| i.kind.playable() && i.kind != crate::data::db::ItemKind::Track && !i.extra.contains_key(crate::library::scanner::MISSING))
+            .filter(|i| i.kind.playable() && i.kind != crate::data::db::ItemKind::Track && i.file_of().is_none() && !i.extra.contains_key(crate::library::scanner::MISSING))
             .filter(|i| i.all_files().iter().any(|f| !crate::playback::deep::is_current(f) && f.deep_errors <= crate::data::db::CREDITS_MAX_ERRORS && Path::new(&f.path).is_file()))
             .map(|i| (i.updated_at, i.id)).collect()
     };

@@ -455,6 +455,44 @@ mod tests {
     }
 
     #[test]
+    fn episodes_in_one_file_are_watched_and_deleted_together() {
+        let (app, root) = test_app("shared-file");
+        let media = root.join("media");
+        std::fs::create_dir_all(&media).unwrap();
+        let video = media.join("Show S01E04E05.avi");
+        std::fs::write(&video, b"x").unwrap();
+        let admin = {
+            let mut db = app.db.lock().unwrap();
+            db.sections.push(serde_json::from_value(json!({"id": 1, "name": "Serien", "kind": "show", "paths": [media.to_string_lossy()], "created_at": 0})).unwrap());
+            for (id, n, extra) in [(14u64, 4, json!({"file_episodes": [4, 5]})), (15, 5, json!({"file_episodes": [4, 5], "file_of": 14})), (16, 6, json!({}))] {
+                let mut e = item(id, "episode", extra);
+                e.index = Some(n);
+                e.parent_id = Some(13);
+                e.duration_ms = 1_000_000;
+                let path = if n == 6 { media.join("Show S01E06.avi") } else { video.clone() };
+                e.file = Some(serde_json::from_value(json!({"path": path.to_string_lossy(), "size": 1, "modified": 0, "container": "avi", "duration_ms": 1_000_000})).unwrap());
+                db.items.insert(id, e);
+            }
+            db.users[0].clone()
+        };
+        let viewer = || Ctx { method: "GET".into(), path: String::new(), params: vec![], body: Value::Null, user: None, host: String::new(), range: None, token: None,
+            remote: Some([127, 0, 0, 1].into()), remote_trusted: true, lan_extra: false, device: "t".into() }.viewer();
+        let seen = |id: u64| app.db.lock().unwrap().view(admin.id, id).view_count;
+        crate::api::handlers::timeline(&app, &admin, 15, 400_000, "playing", String::new(), viewer());
+        let half = [14, 15, 16].map(seen);
+        crate::api::handlers::timeline(&app, &admin, 15, 990_000, "stopped", String::new(), viewer());
+        let end = [14, 15, 16].map(seen);
+        app.db.lock().unwrap().settings.allow_media_deletion = true;
+        crate::api::actions::delete_media(&app, &admin, 15);
+        let left = [14, 15, 16].map(|id| app.db.lock().unwrap().items.contains_key(&id));
+        let gone = !video.exists();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!((half, end), ([0, 0, 0], [1, 1, 0]));
+        assert!(gone);
+        assert_eq!(left, [false, false, true]);
+    }
+
+    #[test]
     fn a_plugin_keeps_its_collections_and_leaves_ones_given_by_hand() {
         let (app, root) = test_app("plugin-collections");
         for (id, cols) in [(1u64, json!(["Mine"])), (2, json!(["IMDb Top 250"])), (3, json!([]))] {

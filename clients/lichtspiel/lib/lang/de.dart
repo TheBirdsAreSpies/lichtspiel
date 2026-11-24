@@ -549,6 +549,7 @@ const deStrings = <String, String>{
   'Skip intro': 'Intro überspringen',
   'Skip recap': 'Rückblick überspringen',
   'Next episode: {nextName}': 'Nächste Folge: {nextName}',
+  'Episodes {a}–{b} in one file': 'Folgen {a}–{b} in einer Datei',
   'Still watching? · stops in {left} s': 'Schaust du noch? · stoppt in {left} s',
   'Up next{countdown}': 'Als Nächstes{countdown}',
   'Yes, go on': 'Ja, weiter',

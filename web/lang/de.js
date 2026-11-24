@@ -1652,6 +1652,8 @@ I18N.add('de', 'Deutsch', {
     'Admins may always delete files (when media deletion is allowed in the settings)': 'Admins dürfen immer Dateien löschen (wenn das Löschen von Medien in den Einstellungen erlaubt ist)',
     'May delete movie and episode files from disk in the libraries they can see': 'Darf Film- und Folgendateien in den Mediatheken, die die Person sieht, von der Festplatte löschen',
     'Delete…': 'Löschen …',
+    'The file holds episodes {a}–{b}; all of them go with it.': 'Die Datei enthält die Folgen {a}–{b}; alle verschwinden mit ihr.',
+    'Episodes {a}–{b} in one file': 'Folgen {a}–{b} in einer Datei',
     'Delete “{title}” from disk? The file is deleted for good; this cannot be undone.': '„{title}“ von der Festplatte löschen? Die Datei wird endgültig gelöscht; das lässt sich nicht rückgängig machen.',
     'Delete all {n} episodes of “{title}” from disk? The files are deleted for good; this cannot be undone.': 'Alle {n} Folgen von „{title}“ von der Festplatte löschen? Die Dateien werden endgültig gelöscht; das lässt sich nicht rückgängig machen.',
     '{n} file(s) deleted': '{n} Datei(en) gelöscht',

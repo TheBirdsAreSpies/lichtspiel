@@ -15,9 +15,14 @@ export const queue = reactive({ items: [] as Item[] });
  * title). Both last from one video to the next. */
 export const watching = reactive({ autoRun: 0, sleep: null as { at?: number, end?: boolean } | null });
 
+/** Both are episodes in the same file (S01E04E06): playing one plays the other too. */
+export const sameFile = (a: Item, b: Item) => !!a.sharedFile && a.sharedFile.id === b.sharedFile?.id;
+/** Without the further episodes of a file that is in the list already. */
+export const eachFileOnce = (items: Item[]) => items.filter((x, i) => !x.sharedFile || items.findIndex(y => sameFile(x, y)) === i);
+
 /** Plays the first of `items` and keeps the rest for afterwards. */
 export function playAll(router: Router, items: Item[]) {
-  const [first, ...rest] = items;
+  const [first, ...rest] = eachFileOnce(items);
   if (!first) return;
   queue.items = rest;
   router.push({ name: 'play', params: { id: first.id }, query: { t: String(Math.floor(resumeAt(first))), queue: '1' } });
@@ -56,7 +61,7 @@ window.addEventListener('storage', e => { if (e.key === 'queue') { try { upQueue
 export async function addToQueue(it: Item) {
   const leaves = ['movie', 'episode', 'clip', 'track'].includes(it.type) ? [it]
     : list<Item>(await get(`/library/metadata/${it.id}/allLeaves`).catch(() => null));
-  const ok = leaves.filter(x => !x.missing);
+  const ok = eachFileOnce(leaves.filter(x => !x.missing));
   if (!ok.length) { toast(t('Nothing to add')); return; }
   upQueue.list.push(...ok.map(x => ({ id: x.id, type: x.type, title: x.title, grandparentTitle: x.grandparentTitle, parentIndex: x.parentIndex, index: x.index, thumb: x.thumb, duration: x.duration })));
   saveQueue();

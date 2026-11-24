@@ -1693,7 +1693,8 @@ function itemMenu(it, anchor, changed = () => {}, opts = {}) {
 async function deleteItem(it) {
   const name = it.type === 'episode' && it.grandparentTitle ? `${it.grandparentTitle} · ${it.title}` : it.type === 'season' ? `${it.parentTitle || ''} · ${seasonTitle(it.title)}` : it.title;
   const n = isPlayable(it) ? 1 : (it.leafCount || (await leavesOf(it)).length);
-  const msg = isPlayable(it) ? t('Delete “{title}” from disk? The file is deleted for good; this cannot be undone.', { title: name })
+  const also = it.sharedFile ? ' ' + t('The file holds episodes {a}–{b}; all of them go with it.', { a: it.sharedFile.first, b: it.sharedFile.last }) : '';
+  const msg = isPlayable(it) ? t('Delete “{title}” from disk? The file is deleted for good; this cannot be undone.', { title: name }) + also
     : t('Delete all {n} episodes of “{title}” from disk? The files are deleted for good; this cannot be undone.', { n, title: name });
   if (!(await sureTyped(msg, it.type === 'episode' ? it.title : name))) return;
   const r = await api('DELETE', '/library/metadata/' + it.id);
@@ -1785,7 +1786,8 @@ const Q = { list: [] };
 try { Q.list = JSON.parse(localStorage.getItem('queue') || '[]'); } catch (e) { Q.list = []; }
 function saveQueue() { try { localStorage.setItem('queue', JSON.stringify(Q.list)); } catch (e) { /* private window */ } drawQueueChip(); }
 async function addToQueue(it) {
-  const list = await leavesOf(it);
+  // (A file with several episodes once.)
+  const list = (await leavesOf(it)).filter((x, i, all) => !x.sharedFile || all.findIndex(y => sameFile(x, y)) === i);
   if (!list.length) return toast(t('Nothing to add'));
   Q.list.push(...list.map(x => ({ id: x.id, type: x.type, title: x.title, grandparentTitle: x.grandparentTitle, parentIndex: x.parentIndex, index: x.index, thumb: x.thumb, duration: x.duration })));
   saveQueue();

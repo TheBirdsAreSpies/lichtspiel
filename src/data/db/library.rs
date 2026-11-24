@@ -356,6 +356,16 @@ impl Item {
     pub fn hidden(&self) -> bool {
         self.is_extra() || self.version_of().is_some()
     }
+    /// An episode in a file with several (S01E04E06): the first and last of them (4, 6).
+    pub fn file_episodes(&self) -> Option<(u32, u32)> {
+        let a = self.extra.get("file_episodes")?.as_array()?;
+        Some((a.first()?.as_u64()? as u32, a.get(1)?.as_u64()? as u32))
+    }
+    /// A further episode of such a file: the item of its first episode. Each episode is an item with
+    /// the same file; what belongs to the file (intro, credits, its length) counts for the first one.
+    pub fn file_of(&self) -> Option<u64> {
+        self.extra.get("file_of").and_then(|v| v.as_u64())
+    }
     /// The file and every further part, in playing order.
     pub fn all_files(&self) -> Vec<&MediaFile> {
         self.file.iter().chain(self.parts.iter()).collect()

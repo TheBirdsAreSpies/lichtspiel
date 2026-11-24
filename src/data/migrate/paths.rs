@@ -33,6 +33,17 @@ pub fn path_key(p: &str) -> String {
     p.replace('\\', "/").trim_end_matches('/').to_lowercase()
 }
 
+/// Like `path_key`, for one episode of a file with several (S01E04E06).
+pub fn episode_key(path_key: &str, episode: Option<u32>) -> String {
+    format!("{path_key}|{}", episode.unwrap_or(0))
+}
+
+/// What an item's file is found by: its path, and the episode's number where several share the file.
+pub fn file_key(it: &db::Item, path: &str) -> String {
+    let k = path_key(path);
+    if it.file_episodes().is_some() { episode_key(&k, it.index) } else { k }
+}
+
 /// Translates an old path with the longest matching "from → to" rule.
 pub fn map_path(p: &str, maps: &[(String, String)]) -> String {
     let kp = path_key(p);

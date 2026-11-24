@@ -574,6 +574,28 @@ fn episodes() {
     assert_eq!(parse_episode("Show - S01E02 - Title").map(|e| (e.0, e.1)), Some((1, 2)));
     assert_eq!(parse_episode("show.s10e05.720p").map(|e| (e.0, e.1)), Some((10, 5)));
     assert_eq!(parse_episode("Show 3x07 Name").map(|e| (e.0, e.1)), Some((3, 7)));
+    // Several episodes in one file: the first and last one, and what is left for the title.
+    for (name, first, last, rest) in [
+        ("Sam & Max - Freelance Police - S01E04E06 - Bad Day", 4, 6, " - Bad Day"),
+        ("Show S01E04E05E06", 4, 6, ""),
+        ("Show S01E04-E06 Name", 4, 6, " Name"),
+        ("Show.S01E04.E05.720p", 4, 5, ".720p"),
+        ("Show S01E04 - S01E06 - Name", 4, 6, " - Name"),
+        ("Show S01E04-06", 4, 6, ""),
+        ("Show 1x04-05", 4, 5, ""),
+        ("Show S01E04-720p", 4, 4, "-720p"),
+        ("Show S01E04-2019", 4, 4, "-2019"),
+        ("Show S01E04 - 24 Hours", 4, 4, " - 24 Hours"),
+        ("Show S01E04-Edge", 4, 4, "-Edge"),
+        ("Show S01E04 - E.T", 4, 4, " - E.T"),
+        ("Show S01E04E02", 4, 4, "E02"),
+        ("Show S01E04-", 4, 4, "-"),
+        ("Show S01E04-e", 4, 4, "-e"),
+        ("Show S01E04 ü", 4, 4, " ü"),
+    ] {
+        let e = parse_episode(name).unwrap();
+        assert_eq!((e.1, e.4, &name[e.3..]), (first, last, rest), "{name}");
+    }
 }
 
 #[cfg(test)]
@@ -623,4 +645,66 @@ mod watch_bench {
         for _ in 0..5 { let _ = super::folder_signature(&paths, false); }
         eprintln!("folder_signature over 50,000 files: {:.0} ms per look", t.elapsed().as_secs_f64() * 1000.0 / 5.0);
     }
+}
+
+/// The episodes of a library: number, file name, and whether it shares its file with an earlier one.
+fn episode_files(db: &Db) -> Vec<(u32, String, bool)> {
+    let mut v: Vec<_> = db.items.values().filter(|i| i.kind == ItemKind::Episode)
+        .map(|i| (i.index.unwrap(), Path::new(&i.file.as_ref().unwrap().path).file_name().unwrap().to_string_lossy().to_string(), i.file_of().is_some())).collect();
+    v.sort();
+    v
+}
+
+#[test]
+fn a_file_with_several_episodes_is_listed_as_each_of_them() {
+    let file = "Sam & Max/Season 1/Sam & Max - S01E04E06 - Bad Day.avi";
+    let (root, mut db) = library_with("multi", "show", &["Sam & Max/Season 1/Sam & Max - S01E03.avi", file], true);
+    let section = db.sections[0].clone();
+    let scan = |db: &mut Db| scan_section(&section, "no-such-ffprobe", |f| f(db));
+    let r = scan(&mut db);
+    let name = |f: &str| f.rsplit('/').next().unwrap().to_string();
+    let three = |f: &str| vec![(3, "Sam & Max - S01E03.avi".to_string(), false), (4, name(f), false), (5, name(f), true), (6, name(f), true)];
+    assert_eq!(episode_files(&db), three(file));
+    let id = |db: &Db, n: u32| db.items.values().find(|i| i.kind == ItemKind::Episode && i.index == Some(n)).unwrap().id;
+    assert!([4, 5, 6].iter().all(|n| r.added.contains(&id(&db, *n))));
+    assert_eq!(db.file_mates(id(&db, 5)), vec![id(&db, 4), id(&db, 6)]);
+    assert_eq!(db.file_mates(id(&db, 3)), Vec::<u64>::new());
+    assert_eq!(db.file_owner(&db.items[&id(&db, 6)]).id, id(&db, 4));
+    // The intro found for the file counts for each of them.
+    db.items.get_mut(&id(&db, 4)).unwrap().file.as_mut().unwrap().intro_ms = vec![1000, 30_000];
+    assert_eq!(db.intro_marker(&db.items[&id(&db, 6)]), Some((1000, 30_000)));
+
+    // Scanned again: nothing new. A library from before (one item for the file): the others are added.
+    let r = scan(&mut db);
+    assert!(r.added.is_empty() && r.updated.is_empty() && r.removed.is_empty());
+    let (e4, e5) = (id(&db, 4), id(&db, 5));
+    db.items.get_mut(&e4).unwrap().title = "From TMDB".into();
+    db.items.get_mut(&e4).unwrap().extra.remove("file_episodes");
+    for n in [5, 6] { let i = id(&db, n); db.items.remove(&i); }
+    let r = scan(&mut db);
+    assert_eq!((r.added.len(), episode_files(&db)), (2, three(file)));
+    assert_eq!((id(&db, 4), db.items[&e4].title.as_str()), (e4, "From TMDB"));
+    assert_ne!(id(&db, 5), e5);
+
+    // The file under another name: the same items.
+    let (e5, e6) = (id(&db, 5), id(&db, 6));
+    let renamed = "Sam & Max/Season 1/Sam & Max - S01E04-E06.mkv";
+    std::fs::rename(root.join(file), root.join(renamed)).unwrap();
+    scan(&mut db);
+    assert_eq!(episode_files(&db), three(renamed));
+    assert_eq!((id(&db, 4), id(&db, 5), id(&db, 6)), (e4, e5, e6));
+    assert_eq!((db.items[&e5].file_of(), db.items[&e6].file_of()), (Some(e4), Some(e4)));
+    let r = scan(&mut db);
+    assert!(r.added.is_empty() && r.updated.is_empty() && r.removed.is_empty());
+
+    // Split into single files: each takes its own, the sharing ends.
+    std::fs::remove_file(root.join(renamed)).unwrap();
+    for n in 4..=6 { std::fs::write(root.join(format!("Sam & Max/Season 1/Sam & Max - S01E0{n}.mkv")), b"x").unwrap(); }
+    scan(&mut db);
+    assert_eq!((id(&db, 4), id(&db, 5), id(&db, 6)), (e4, e5, e6));
+    assert!(episode_files(&db).iter().all(|e| !e.2) && db.items.values().all(|i| i.file_episodes().is_none()));
+    for n in 4..=6 { std::fs::remove_file(root.join(format!("Sam & Max/Season 1/Sam & Max - S01E0{n}.mkv"))).unwrap(); }
+    scan(&mut db);
+    assert_eq!(episode_files(&db).len(), 1);
+    let _ = std::fs::remove_dir_all(&root);
 }

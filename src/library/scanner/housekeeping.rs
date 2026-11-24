@@ -52,13 +52,18 @@ pub(super) fn adopt_replacements(db: &mut Db, section: u64, seen: &HashSet<Strin
             it.updated_at = now();
             it.extra.remove(MISSING);
             if it.poster.is_none() { it.poster = new.poster; }
+            // Whether it shares its file with other episodes goes with the file.
+            for k in ["file_of", "file_episodes"] {
+                match new.extra.get(k) { Some(v) => it.extra.insert(k.into(), v.clone()), None => it.extra.remove(k) };
+            }
         }
         // Its extras and its own versions now belong to the old title.
-        let kids: Vec<u64> = db.items.values().filter(|i| i.parent_id == Some(new_id) || i.version_of() == Some(new_id)).map(|i| i.id).collect();
+        let kids: Vec<u64> = db.items.values().filter(|i| i.parent_id == Some(new_id) || i.version_of() == Some(new_id) || i.file_of() == Some(new_id)).map(|i| i.id).collect();
         for k in kids {
             if let Some(it) = db.items.get_mut(&k) {
                 if it.parent_id == Some(new_id) { it.parent_id = Some(old_id); }
                 if it.version_of() == Some(new_id) { it.extra.insert("version_of".into(), Value::from(old_id)); }
+                if it.file_of() == Some(new_id) { it.extra.insert("file_of".into(), Value::from(old_id)); }
             }
         }
         let suffix = format!(":{new_id}");
@@ -71,6 +76,57 @@ pub(super) fn adopt_replacements(db: &mut Db, section: u64, seen: &HashSet<Strin
         out.push((old_id, new_id));
     }
     out
+}
+
+/// A file with several episodes (S01E04E06): an item for each of them, all with the same file. `id` is
+/// the first one, `mates` the others known so far; what `parsed` no longer names is taken out.
+pub(super) fn split_episodes(db: &mut Db, id: u64, mates: &[u64], parsed: &Parsed, report: &mut ScanReport) {
+    let Some(it) = db.items.get_mut(&id) else { return };
+    it.extra.remove("file_of");
+    let mut left: Vec<u64> = mates.to_vec();
+    if let (Some(first), Some(last)) = (parsed.episode, parsed.last_episode) {
+        let range = serde_json::json!([first, last]);
+        it.extra.insert("file_episodes".into(), range.clone());
+        let main = it.clone();
+        for n in first + 1..=last {
+            let known = left.iter().position(|m| db.items.get(m).is_some_and(|i| i.index == Some(n))).map(|at| left.remove(at));
+            let mate = known.unwrap_or_else(|| {
+                let m = db.new_id();
+                let title = if parsed.title == format!("Episode {first}") { format!("Episode {n}") } else { parsed.title.clone() };
+                db.items.insert(m, Item {
+                    id: m,
+                    index: Some(n),
+                    sort_title: sort_title(&title),
+                    title,
+                    // Its own details are looked up like those of any new episode.
+                    year: None,
+                    summary: String::new(),
+                    tagline: String::new(),
+                    genres: vec![],
+                    rating: None,
+                    poster: None,
+                    extra: Default::default(),
+                    locked: vec![],
+                    ..main.clone()
+                });
+                m
+            });
+            if known.is_some() { report.updated.push(mate) } else { report.added.push(mate) }
+            if let Some(x) = db.items.get_mut(&mate) {
+                x.file = main.file.clone();
+                x.duration_ms = main.duration_ms;
+                x.parent_id = main.parent_id;
+                x.updated_at = now();
+                x.extra.insert("file_of".into(), Value::from(id));
+                x.extra.insert("file_episodes".into(), range.clone());
+            }
+        }
+    } else {
+        it.extra.remove("file_episodes");
+    }
+    for m in left {
+        if db.items.remove(&m).is_some() { report.removed.push(m); }
+    }
 }
 
 /// Several files of one movie (or one episode) become one title with several versions:

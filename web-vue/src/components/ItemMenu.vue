@@ -215,6 +215,7 @@ const typed = ref('');
 const word = computed(() => (it.value.type === 'episode' ? it.value.title : name.value));
 const deleteText = computed(() => (isPlayable(it.value)
   ? t('Delete “{title}” from disk? The file is deleted for good; this cannot be undone.', { title: name.value })
+    + (it.value.sharedFile ? ' ' + t('The file holds episodes {a}–{b}; all of them go with it.', { a: it.value.sharedFile.first, b: it.value.sharedFile.last }) : '')
   : t('Delete all {n} episodes of “{title}” from disk? The files are deleted for good; this cannot be undone.', { n: it.value.leafCount || 0, title: name.value })));
 async function remove() {
   if (typed.value.trim() !== word.value) return;

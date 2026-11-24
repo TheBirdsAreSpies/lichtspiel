@@ -29,9 +29,13 @@ impl App {
                     None => {}
                 }
             }
+            let mut seen = std::collections::HashSet::new();
             let files: Vec<(u64, String, u64)> = leaves
                 .iter()
                 .filter_map(|l| db.items.get(l))
+                // A file with several episodes is looked at once.
+                .map(|i| db.file_owner(i))
+                .filter(|i| seen.insert(i.id))
                 .filter(|i| db.credits_on(i))
                 // A split movie's credits are in its last part.
                 .filter_map(|i| i.last_file().map(|f| (i, f)))
@@ -246,7 +250,7 @@ impl App {
             season_ids.retain(|s| seen.insert(*s));
             let mut seasons = vec![];
             for sid in season_ids {
-                let eps: Vec<&Item> = kids(sid).iter().copied().filter(|e| e.kind == ItemKind::Episode && e.file.is_some() && db.intro_on(e)).collect();
+                let eps: Vec<&Item> = kids(sid).iter().copied().filter(|e| e.kind == ItemKind::Episode && e.file.is_some() && e.file_of().is_none() && db.intro_on(e)).collect();
                 // One episode has nothing to be compared with.
                 if eps.len() < 2 {
                     continue;
@@ -421,7 +425,7 @@ impl App {
         let (tasks, sample): (Vec<Task>, Option<Vec<usize>>) = {
             let db = self.db.lock().unwrap();
             let Some(this) = db.items.get(&season) else { return true };
-            let episodes = |sid: u64| -> Vec<&Item> { db.children(sid).into_iter().filter(|e| e.kind == ItemKind::Episode && e.file.is_some()).collect() };
+            let episodes = |sid: u64| -> Vec<&Item> { db.children(sid).into_iter().filter(|e| e.kind == ItemKind::Episode && e.file.is_some() && e.file_of().is_none()).collect() };
             let file = |e: &Item| e.file.as_ref().map(|f| (e.id, f.path.clone(), f.size, f.modified));
             let secs = |(s, e): (u64, u64)| (s as f32 / 1000.0, e as f32 / 1000.0);
             let intro_of = |e: &Item| -> Parts { db.intro_marker(e).map(secs).into_iter().collect() };
@@ -574,7 +578,7 @@ impl App {
         let mut due: Vec<(bool, u64, u64)> = db
             .items
             .values()
-            .filter(|i| i.kind == ItemKind::Episode && db.intro_on(i))
+            .filter(|i| i.kind == ItemKind::Episode && i.file_of().is_none() && db.intro_on(i))
             .filter_map(|i| {
                 let f = i.file.as_ref()?;
                 let wanted = (crate::library::intro::is_due(f.intro_checked, !f.intro_ms.is_empty()) && f.intro_errors <= db::CREDITS_MAX_ERRORS)
@@ -589,7 +593,7 @@ impl App {
         // `children` for each season went through the whole library each time, which with thousands of seasons
         // waiting held the library for many seconds on every look (the activity panel asks every 3 s).
         let children = db.children_of_all();
-        v.retain(|s| children.get(s).is_some_and(|c| c.iter().filter(|e| e.kind == ItemKind::Episode && e.file.is_some()).count() >= 2));
+        v.retain(|s| children.get(s).is_some_and(|c| c.iter().filter(|e| e.kind == ItemKind::Episode && e.file.is_some() && e.file_of().is_none()).count() >= 2));
         v
     }
 
@@ -602,7 +606,7 @@ impl App {
         }
         db.items
             .values()
-            .filter(|i| db.credits_on(i))
+            .filter(|i| i.file_of().is_none() && db.credits_on(i))
             .filter(|i| i.last_file().is_some_and(|f| f.credits_checked < db::CREDITS_DETECTOR_VERSION && f.credits_errors <= db::CREDITS_MAX_ERRORS))
             .map(|i| i.id)
             .collect()

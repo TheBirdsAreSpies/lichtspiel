@@ -21,6 +21,8 @@ export interface Item {
   /** Scores by source ("imdb": 7.4, "metacritic": 67 …), the release day, your stars (0–10) and when it was added and last played (Unix seconds). */
   scores?: Record<string, number | string>, originallyAvailableAt?: string, userRating?: number, addedAt?: number, lastViewedAt?: number,
   credits?: number[], intro?: { start: number, end: number }, recap?: { start: number, end: number }, loudness?: number,
+  /** One of several episodes in one file: the first one's id, and the first and last episode. */
+  sharedFile?: { id: number, first: number, last: number },
   /** "What happened so far": the episode before, played from `from` to `to` (ms, its credits). */
   catchUp?: { id: number, from: number, to: number, parentIndex?: number, index?: number, title?: string },
   Media?: Media[], extra?: { cast?: Person[], directors?: string[], writers?: string[], creators?: string[], original_title?: string, collections?: string[] },

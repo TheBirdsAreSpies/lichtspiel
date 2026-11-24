@@ -69,6 +69,8 @@ pub struct OldItem {
     pub rating: Option<f64>,
     pub year: Option<i64>,
     pub aired: String,
+    /// An episode's number.
+    pub index: Option<u32>,
     /// When the old server added it (unix seconds).
     pub added: i64,
 }
@@ -313,8 +315,13 @@ pub fn read(src: &Path, work: &Path) -> Result<Old, String> {
                 other => text(other).chars().take(10).collect(),
             },
             added: int(&r[13]).unwrap_or(0).max(0),
+            index: None,
         };
         old.items.insert(it.id, it);
+    }
+    // (Asked for on its own: the import works without it.)
+    for r in rows(&c, "select id, \"index\" from metadata_items where metadata_type = 4", 2, &mut vec![]) {
+        if let Some(it) = int(&r[0]).and_then(|id| old.items.get_mut(&id)) { it.index = int(&r[1]).and_then(|n| u32::try_from(n).ok()); }
     }
     old.parts = rows(&c, "select mi.metadata_item_id, mp.file from media_parts mp join media_items mi on mi.id = mp.media_item_id where mp.file is not null and mp.file <> ''", 2, w)
         .iter()

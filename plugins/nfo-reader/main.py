@@ -18,6 +18,8 @@ def candidates(item):
     folder = os.path.dirname(f)
     stem = os.path.splitext(os.path.basename(f))[0]
     names = [stem + ".nfo", "movie.nfo"]
+    if (item.get("extra") or {}).get("file_of"):
+        names = []  # a file with several episodes: its .nfo is about the first one
     out = [os.path.join(folder, n) for n in names]
     if item.get("kind") == "episode":
         # tvshow.nfo lives in the show folder: this one (no season folders) or the one above

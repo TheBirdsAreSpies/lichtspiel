@@ -85,6 +85,8 @@ where
 
     // Which files are new or changed?
     let mut known: HashMap<String, (u64, u64, u64)> = HashMap::new();
+    // The further episodes a file is known for (S01E04E06), beside the one in `known`.
+    let mut known_mates: HashMap<String, Vec<u64>> = HashMap::new();
     // The subtitle files each known video had, to notice ones put next to it since.
     let mut known_subs: HashMap<u64, Vec<String>> = HashMap::new();
     // The further parts each known movie has (path, size, change time).
@@ -103,7 +105,14 @@ where
                     known_extras.insert(it.id, (it.extra["extra_type"].as_str().unwrap_or("").to_string(), it.parent_id));
                 }
                 if let Some(f) = &it.file {
-                    known.insert(f.path.clone(), (it.id, f.size, f.modified));
+                    // (The first episode's item is the known one, whichever comes first here.)
+                    let further = match known.get(&f.path) {
+                        Some(_) if it.file_of().is_some() => Some(it.id),
+                        Some(first) if it.file_episodes().is_some() => Some(first.0),
+                        _ => None,
+                    };
+                    if let Some(m) = further { known_mates.entry(f.path.clone()).or_default().push(m); }
+                    if further != Some(it.id) { known.insert(f.path.clone(), (it.id, f.size, f.modified)); }
                     known_subs.insert(it.id, f.external_subtitles.clone());
                     if f.probed && f.probe_version < crate::data::db::PROBE_VERSION {
                         stale.insert(f.path.clone());
@@ -234,6 +243,7 @@ where
                 let id = known[&key].0;
                 let stem = f.path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
                 let subs = find_subtitles_cached(&mut sub_cache, f.path.parent().unwrap_or(Path::new(".")), &stem);
+                let mut reread = known_subs.get(&id) != Some(&subs);
                 if known_subs.get(&id) != Some(&subs) {
                     with_db(&mut |db: &mut Db| {
                         if let Some(it) = db.items.get_mut(&id) {
@@ -254,6 +264,16 @@ where
                                 f.probe_version = m.probe_version;
                             }
                         });
+                        reread = true;
+                    }
+                }
+                // A file with several episodes (also one read before they were told apart).
+                if section.kind == SectionKind::Show && as_extra.is_none() {
+                    let mates = known_mates.get(&key).map(Vec::as_slice).unwrap_or_default();
+                    let parsed = classify(section, &f.root, &f.path);
+                    let wanted = parsed.last_episode.map_or(0, |l| l - parsed.episode.unwrap_or(l)) as usize;
+                    if wanted != mates.len() || (reread && wanted > 0) {
+                        with_db(&mut |db: &mut Db| split_episodes(db, id, mates, &parsed, &mut report));
                     }
                 }
                 continue;
@@ -282,10 +302,10 @@ where
             media.external_subtitles = find_subtitles(dir, &stem);
             let poster = if as_extra.is_some() { None } else { find_poster(dir, &stem) };
             let parsed = match &as_extra {
-                Some((_, _, title)) => Parsed { kind: ItemKind::Video, title: title.clone(), year: None, show: None, season: None, episode: None, music: None },
+                Some((_, _, title)) => Parsed { kind: ItemKind::Video, title: title.clone(), year: None, show: None, season: None, episode: None, last_episode: None, music: None },
                 None if section.kind == SectionKind::Music => {
                     let m = crate::library::music::info(&f.root, &f.path, music_tags.as_ref());
-                    Parsed { kind: ItemKind::Track, title: m.title.clone(), year: m.year, show: None, season: None, episode: m.track, music: Some(m) }
+                    Parsed { kind: ItemKind::Track, title: m.title.clone(), year: m.year, show: None, season: None, episode: m.track, last_episode: None, music: Some(m) }
                 }
                 None => classify(section, &f.root, &f.path),
             };
@@ -395,6 +415,9 @@ where
                         }
                     }
                 }
+                if parsed.kind == ItemKind::Episode {
+                    split_episodes(db, id, known_mates.get(&key).map(Vec::as_slice).unwrap_or_default(), &parsed, &mut report);
+                }
             });
         }
     }
@@ -455,7 +478,8 @@ where
                 let Some(it) = db.items.get(c) else { continue };
                 if it.kind.playable() {
                     *newest = (*newest).max(Some(it.added_at));
-                    *total += it.duration_ms;
+                    // A file with several episodes counts once.
+                    if it.file_of().is_none() { *total += it.duration_ms; }
                 } else {
                     below(db, kids, *c, newest, total);
                 }

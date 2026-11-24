@@ -66,10 +66,16 @@ Movies are read the way Plex's naming guide describes:
 | Exact match by id (folder or file name; `{tvdb-…}` for shows, in the show's folder) | `Batman Begins (2005) {imdb-tt0372784}`, `{tmdb-272}` |
 | Edition | `Blade Runner (1982) {edition-Final Cut}.mkv` |
 | Split movie (up to 8 parts, played one after the other) | `The Dark Knight (2008) - pt1.mp4`, `- pt2.mp4` (also cd, disc, disk, dvd, part) |
+| Several episodes in one file (4 to 6) | `Sam & Max - S01E04E06.avi`, also `S01E04E05E06`, `S01E04-E06`, `S01E04-06` |
 | Extras in a subfolder of the movie's folder | `Avatar (2009)/Trailers/Teaser.mkv` — also `Behind The Scenes`, `Deleted Scenes`, `Featurettes`, `Interviews`, `Scenes`, `Shorts`, `Other`, `Extras` |
 | Extras next to the movie | `Avatar (2009)-trailer.mkv` — also `-behindthescenes`, `-deleted`, `-featurette`, `-interview`, `-scene`, `-short`, `-other` |
 | A trailer file on its own | `Avatar (2009)/trailer.mkv` or `movie-trailer.mkv` |
 | Subtitles next to the video, with their language (`de`, `ger`, `German`) and `forced` or `sdh` / `cc` | `Avatar (2009).de.srt`, `Avatar (2009).en.forced.srt`, `Avatar (2009).en.sdh.srt` |
+
+**Several episodes in one file:** each episode is listed on its own, with its own name, plot and
+picture. Playing any of them plays the whole file (it is not cut). Watched to its end, all of them
+count as watched, and the next episode is the first one after the file. The numbers are a range:
+`S01E04E06` is 4, 5 and 6. Deleting one of them deletes the file, so the others go too.
 
 **Trailers:** the **▶ Trailer** button on a movie or show page plays a trailer file when there
 is one. Otherwise it plays the first online trailer found while matching (from TMDB, or from

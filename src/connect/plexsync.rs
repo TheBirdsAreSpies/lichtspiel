@@ -273,6 +273,8 @@ fn plex_account_name(client: &str, token: &str) -> Option<String> {
 
 struct PlexItem {
     rk: String,
+    /// The episode's number.
+    index: Option<u32>,
     files: Vec<String>,
     count: u32,
     offset: u64,
@@ -359,6 +361,7 @@ fn items(url: &str, client: &str, token: &str, s: &PlexSection, shows: &mut Hash
                 .filter_map(|p| p["file"].as_str().map(String::from)).collect();
             out.push(PlexItem {
                 rk,
+                index: num(&m["index"]).map(|n| n as u32).filter(|_| kind == 4),
                 files,
                 count: num(&m["viewCount"]).unwrap_or(0.0) as u32,
                 offset: num(&m["viewOffset"]).unwrap_or(0.0) as u64,
@@ -537,7 +540,7 @@ fn run_inner(app: &Arc<App>, c: &Config) -> Result<Vec<Value>, String> {
     let by_path: HashMap<String, u64> = {
         let db = app.db.lock().unwrap();
         db.items.values().filter(|i| matches!(i.kind, ItemKind::Movie | ItemKind::Episode) && !i.is_extra())
-            .flat_map(|i| i.all_files().into_iter().map(move |f| (path_key(&f.path), i.id))).collect()
+            .flat_map(|i| i.all_files().into_iter().map(move |f| (crate::data::migrate::file_key(i, &f.path), i.id))).collect()
     };
     let mut reports = vec![];
     for acc in &c.accounts {
@@ -567,7 +570,11 @@ fn sync_account(app: &Arc<App>, c: &Config, url: &str, acc: &Account, maps: &[(S
     let mut matched: Vec<(PlexItem, u64)> = vec![];
     let mut missing: Vec<String> = vec![];
     for p in plex {
-        match p.files.iter().find_map(|f| by_path.get(&path_key(&map_path(f, maps))).copied()) {
+        let find = |f: &String| {
+            let k = path_key(&map_path(f, maps));
+            by_path.get(&k).or_else(|| by_path.get(&crate::data::migrate::episode_key(&k, p.index))).copied()
+        };
+        match p.files.iter().find_map(find) {
             Some(id) => matched.push((p, id)),
             None => missing.push(p.files.first().cloned().unwrap_or_default()),
         }

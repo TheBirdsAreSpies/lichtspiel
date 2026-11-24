@@ -21,6 +21,10 @@ impl Db {
         if let Some(a) = it.extra.get("credits_ms").and_then(|v| v.as_array()) {
             return a.iter().filter_map(|v| v.as_u64()).collect();
         }
+        let it = self.file_owner(it);
+        if let Some(a) = it.extra.get("credits_ms").and_then(|v| v.as_array()) {
+            return a.iter().filter_map(|v| v.as_u64()).collect();
+        }
         let library_on = self.credits_on(it);
         if self.settings.credits_markers_behaviour == "never" || !library_on {
             return vec![];
@@ -44,6 +48,10 @@ impl Db {
         if let Some(a) = it.extra.get("intro_ms").and_then(|v| v.as_array()) {
             return pair(&a.iter().filter_map(|v| v.as_u64()).collect::<Vec<_>>());
         }
+        let it = self.file_owner(it);
+        if let Some(a) = it.extra.get("intro_ms").and_then(|v| v.as_array()) {
+            return pair(&a.iter().filter_map(|v| v.as_u64()).collect::<Vec<_>>());
+        }
         if it.kind != ItemKind::Episode || !self.intro_on(it) {
             return None;
         }
@@ -55,7 +63,7 @@ impl Db {
         if it.kind != ItemKind::Episode || !self.intro_on(it) {
             return None;
         }
-        let f = it.file.as_ref()?;
+        let f = self.file_owner(it).file.as_ref()?;
         (f.recap_ms.len() == 2 && f.recap_ms[1] > f.recap_ms[0]).then(|| (f.recap_ms[0], f.recap_ms[1]))
     }
 }
@@ -249,6 +257,23 @@ impl Db {
     /// shown under that title, not as a title or an episode of its own.
     pub fn is_version(&self, i: &Item) -> bool {
         i.version_of().is_some_and(|m| self.items.contains_key(&m))
+    }
+
+    /// For a further episode of a file with several, the item of the first one; any other item itself.
+    pub fn file_owner<'a>(&'a self, it: &'a Item) -> &'a Item {
+        let path = |i: &Item| i.file.as_ref().map(|f| f.path.clone());
+        it.file_of().and_then(|o| self.items.get(&o)).filter(|o| path(o) == path(it)).unwrap_or(it)
+    }
+
+    /// The other episodes in the same file (S01E04E06), in order. One that is a version of another
+    /// item is named as it is, not as that item.
+    pub fn file_mates(&self, id: u64) -> Vec<u64> {
+        let Some(it) = self.items.get(&id) else { return vec![] };
+        let (Some(_), Some(f)) = (it.file_episodes(), &it.file) else { return vec![] };
+        let mut v: Vec<&Item> = self.items.values()
+            .filter(|o| o.id != id && o.parent_id == it.parent_id && o.file.as_ref().is_some_and(|x| x.path == f.path)).collect();
+        v.sort_by_key(|o| o.index);
+        v.into_iter().map(|o| o.id).collect()
     }
 
     pub fn children(&self, parent: u64) -> Vec<&Item> {
