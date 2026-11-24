@@ -21,7 +21,7 @@ const TABS = computed(() => ALL.filter(([k]) => k !== 'webhooks' || (session.me 
 // The search: what each tab holds (its settings' names), and for the owner the server's settings too.
 const HOLDS: Record<string, string[]> = {
   account: ['Your account', 'User name', 'Full name', 'E-mail address', 'Password', 'Change my password', 'Two-step sign-in', 'Sign in automatically', 'Language of this app',
-    'This app', 'Appearance', 'Accent color', 'Time format', 'Level the volume', 'Play theme music', 'Theme music repeats', 'Remember the last page'],
+    'This app', 'Appearance', 'Accent color', 'Time format', 'Level the volume', 'Play theme music', 'Theme music repeats', 'Split long seasons', 'Remember the last page'],
   playback: ['Video quality', 'Play smaller videos in original quality', 'Direct play', 'Watched indicator', 'Show the watched mark on', 'Audio and subtitles', 'Preferred audio language',
     'Preferred subtitle language', 'Subtitle mode', 'Subtitles for the hard of hearing (SDH)', 'Forced subtitles', 'Burn in subtitles', 'Subtitle size', 'Subtitle background', 'Subtitle position', 'Subtitle color'],
   devices: ['Active devices', 'Sign in a device', 'Sign out'],

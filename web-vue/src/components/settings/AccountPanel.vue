@@ -47,6 +47,7 @@ const ROWS: { key: string, def: string, label: string, opts: [string, string][],
   { key: 'levelVolume', def: '0', label: 'Level the volume', opts: [['0', 'No'], ['1', 'Yes']], help: 'Quiet and loud videos are brought to a similar loudness. Works for videos the server has measured (Settings → Scheduled tasks).' },
   { key: 'themeMusic', def: '1', label: 'Play theme music', opts: [['0', 'No'], ['1', 'Yes']], help: 'Plays theme music quietly on a movie’s or show’s page: a theme.mp3 from its folder, or for shows the music cut from the intro. Browsers may need one click on the page first.' },
   { key: 'themeLoop', def: '1', label: 'Theme music repeats', opts: [['1', 'Over and over'], ['0', 'Once']], help: 'Over and over: until you leave the page or start playing. Once: it stops at its end.' },
+  { key: 'splitSeasons', def: '0', label: 'Split long seasons', opts: [['0', 'No'], ['1', 'Yes']], help: 'Seasons of more than 40 episodes show in parts (1–25, 26–50 …) instead of on one long page.' },
   { key: 'rememberTab', def: '0', label: 'Remember the last page', opts: [['0', 'No'], ['1', 'Yes']], help: 'When the app is opened without an address, it continues where you left off.' },
 ];
 const vals = ref<Record<string, string>>(Object.fromEntries(ROWS.map(x => [x.key, pref(x.key, x.def)])));

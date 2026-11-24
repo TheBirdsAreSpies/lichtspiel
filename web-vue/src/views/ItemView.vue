@@ -11,7 +11,7 @@ const PART_PICK = new Map<number, { part: number, next: number }>();
 // watchlist; a show's seasons with their episodes, a season's episodes, the cast and related rows.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { api, get, list, picture, session, type Hub, type Item, type Person } from '../api';
+import { api, get, list, picture, pref, session, type Hub, type Item, type Person } from '../api';
 import { fmtDur, fmtSize, fmtTime, isPlayable, isWatched, RELEASES, releaseName, resumeAt, seasonTitle } from '../format';
 import { playAll, smartShuffle } from '../queue';
 import { lang, t } from '../i18n';
@@ -88,14 +88,15 @@ watch(season, async (s, was) => {
   await nextTick();
   if (epsBox.value) cardsIn(epsBox.value, !was);
 });
-// A long season (more than 40 episodes) in parts, so nobody scrolls past a hundred cards: pills with the
+// A long season (more than 40 episodes) in parts, so nobody scrolls past a hundred cards, for who wants it
+// (Settings → Account → Split long seasons): pills with the
 // episodes' numbers (1–25, 26–50 …); it opens on the part with the next episode to watch.
 const LONG = 40;
 const listed = computed<Item[]>(() => (it.value?.type === 'show' ? episodes.value : it.value?.type === 'season' ? kids.value : []));
 const listedId = computed(() => (it.value?.type === 'show' ? epsShown.value : it.value?.id || 0));
 const parts = computed(() => {
   const eps = listed.value;
-  if (eps.length <= LONG) return [];
+  if (eps.length <= LONG || pref('splitSeasons', '0') !== '1') return [];
   const size = eps.length > 200 ? 50 : 25;
   const numbered = eps.every((e, i) => !!e.index && (!i || e.index >= (eps[i - 1].index || 0)));
   const out: { eps: Item[], name: string, left: number }[] = [];
@@ -359,7 +360,7 @@ const initials = (n?: string) => (n || '?').split(' ').map(w => w[0]).slice(0, 2
         <ItemMenu v-if="kids.length > 1" ref="tabMenu" :item="menuSeason" bare @changed="reload" @removed="reload" />
       </template>
       <h2 v-else-if="it.type === 'season' && kids.length" class="gap-top">{{ t('Episodes') }}</h2>
-      <!-- The episodes as cards: the still (a click plays), its number and name, the length, the plot. -->
+      <!-- The episodes as cards: the still (a click plays), the name, "Episode 1 · 24 min", the plot. -->
       <div v-if="parts.length" ref="partBox" class="stabs parts" role="tablist" :aria-label="t('Episodes')">
         <button v-for="(p, i) in parts" :key="i" type="button" role="tab" :aria-selected="i === part" :class="{ on: i === part }" :title="p.left ? undefined : t('Watched')" @click="pickPart(i)">
           {{ p.name }}<small v-if="p.left && p.left < p.eps.length" :title="t('{n} not seen', { n: p.left })">{{ p.left }}</small><Icon v-else-if="!p.left" name="check" />
@@ -373,8 +374,8 @@ const initials = (n?: string) => (n || '?').split(' ').map(w => w[0]).slice(0, 2
             <span v-if="e.viewCount" class="seen" :title="t('Watched')"><Icon name="check" /></span>
             <button v-if="!e.missing" class="play" :title="t('Play')" :aria-label="t('Play')" @click.stop="play(e, resumeAt(e))"><Icon name="play" /></button>
           </div>
-          <RouterLink :to="'/item/' + e.id" class="t" :title="e.title">{{ e.index ? `${e.index}. ${e.title}` : e.title }}</RouterLink>
-          <div class="s">{{ [e.missing ? t('Unavailable') : '', fmtDur(e.duration), resumeAt(e) ? t('stopped at {time}', { time: fmtTime(resumeAt(e)) }) : ''].filter(Boolean).join(' · ') }}</div>
+          <RouterLink :to="'/item/' + e.id" class="t" :title="e.title">{{ e.title }}</RouterLink>
+          <div class="s">{{ [e.missing ? t('Unavailable') : '', e.index ? t('Episode {n}', { n: e.index }) : '', fmtDur(e.duration), resumeAt(e) ? t('stopped at {time}', { time: fmtTime(resumeAt(e)) }) : ''].filter(Boolean).join(' · ') }}</div>
           <p v-if="e.summary" class="ep-plot">{{ e.summary }}</p>
         </div>
       </div>
