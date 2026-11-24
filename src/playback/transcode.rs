@@ -833,7 +833,7 @@ mod tests {
         assert_eq!(parse_level("41"), Some(41));
         assert_eq!(parse_level("x"), None);
         let d = Decision { method: Method::Transcode, reasons: vec![], height: 1080, bitrate_kbps: 20000, hevc: false, hdr: false };
-        let st = Settings::default();
+        let st = Settings { hw_accel: "none".into(), ..Settings::default() };
         let (_, out) = video_args(&st, &d, &Method::Transcode, 99, Some(40));
         assert!(out.windows(2).any(|w| w[0] == "-level" && w[1] == "4.0"));
         assert!(out.windows(2).any(|w| w[0] == "-bufsize" && w[1] == "31250k"));
