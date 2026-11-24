@@ -109,7 +109,8 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   bar to play, shuffle, queue, mark watched, add to the watchlist or a playlist, edit, refresh,
   analyze or merge them; **Add to …** is a dialog with a search. Huge libraries scroll smoothly,
   the next posters are fetched ahead, and the arrow keys move from poster to poster and row to row
-  like on a TV. Phones get a bar at the bottom and a compact library bar.
+  like on a TV. Scrolling down leaves only the filters at the top: the library's name and its tabs
+  scroll away, the name stays small in the bar and leads back up. Phones get a bar at the bottom and a compact library bar.
 - **Library filters** — filters on every library page (29 for movies,
   14 for shows, 18 for episodes): genre, year, decade, age rating, collection, director, actor,
   writer, producer, country, studio / network, resolution (16k … SD),

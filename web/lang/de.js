@@ -2021,6 +2021,7 @@ I18N.add('de', 'Deutsch', {
     'Look in your mailbox': 'Schau in dein Postfach',
     'If the account has an e-mail address, the link is on its way. It works for one hour.': 'Wenn das Konto eine E-Mail-Adresse hat, ist der Link unterwegs. Er gilt eine Stunde.',
     'Nothing came? Look in the spam folder, or ask an admin to set a new password for you.': 'Nichts angekommen? Schau im Spam-Ordner nach oder bitte einen Admin, dir ein neues Passwort zu setzen.',
+    'Back to the top': 'Zurück nach oben',
     'Back to sign-in': 'Zurück zur Anmeldung',
     'New password': 'Neues Passwort',
     'Ask for a new link': 'Neuen Link anfordern',

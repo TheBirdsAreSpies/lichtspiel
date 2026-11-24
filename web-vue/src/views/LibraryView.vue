@@ -12,6 +12,7 @@ import PosterRow from '../components/PosterRow.vue';
 import { CARD, cardSize, setCardSize } from '../cardSize';
 import { chipLabel, fromQuery, type Rule } from '../filters';
 import { t } from '../i18n';
+import { secIcon } from '../nav';
 import { poke } from '../activity';
 import { toast } from '../toast';
 import AdvancedFilters from '../components/AdvancedFilters.vue';
@@ -317,11 +318,17 @@ async function loadLetters() {
 const firstOf = (m: Mark) => Math.min(...m.ranges.map(r => r[0]));
 // The letter just chosen stays lit for a moment, whatever is under the top bar.
 let forced = '', forcedAt = 0;
-// Where the posters begin on the screen: under the top bar and the library's bar that stays on top.
+// Where the posters begin on the screen: under the top bar and the library's bar, which stays on top once the
+// title and the tabs above it have scrolled away (stuckBottom: where it ends then).
+const topBar = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--top')) || 60;
 const headBottom = () => {
   const h = document.querySelector('.libhead');
-  return h ? h.getBoundingClientRect().bottom : parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--top')) || 60;
+  return h ? h.getBoundingClientRect().bottom : topBar();
 };
+const stuckBottom = () => topBar() + (document.querySelector<HTMLElement>('.libhead')?.offsetHeight || 0);
+const stuck = ref(false);
+function syncStuck() { const h = document.querySelector('.libhead'); stuck.value = !!h && h.getBoundingClientRect().top < topBar() + 1; }
+const toTop = () => window.scrollTo({ top: 0, behavior: 'smooth' });
 // On a phone the letters run from just under the library's bar (which stays on top and is as tall as its
 // rows of controls and filters) to the bar at the bottom, as in the classic app.
 function placeLetters() { if (letterBox.value) letterBox.value.style.setProperty('--lt', Math.round(headBottom() + 6) + 'px'); }
@@ -336,7 +343,7 @@ async function jump(m: Mark, smooth = false) {
     const el = g.querySelector(`[data-i="${i}"]`);
     // (In a big library its card may not be drawn: its row's place.)
     const top = el ? el.getBoundingClientRect().top : big.value ? g.getBoundingClientRect().top + Math.floor(i / cols) * rowH : null;
-    return top === null ? null : Math.round(top + window.scrollY - headBottom() - 12);
+    return top === null ? null : Math.round(top + window.scrollY - stuckBottom() - 12);
   };
   const y = target();
   if (y === null) return;
@@ -354,11 +361,16 @@ async function jump(m: Mark, smooth = false) {
 let raf = 0;
 // (Also the place in the list beside the count: the first card under the top bar.)
 const pos = ref(-1);
+const countText = computed(() => {
+  const n = total.value || 0;
+  return pos.value >= 0 && n > PAGE ? t('{pos} / {total}', { pos: fmtNum(pos.value + 1), total: fmtNum(n) }) : n === 1 ? t('1 item') : t('{n} items', { n: fmtNum(n) });
+});
 function onScroll() {
   if (raf) return;
   raf = requestAnimationFrame(() => {
     raf = 0;
     syncWindow();
+    syncStuck();
     placeLetters();
     if (forced && Date.now() - forcedAt < 800) return;
     forced = '';
@@ -458,17 +470,20 @@ const unseen = (g: Group) => (left(g) > 0 ? t('{n} of {total} not seen', { n: le
   <div>
     <p v-if="!section" class="empty">{{ t('Library not found.') }}</p>
     <template v-else>
-      <!-- As in the classic app: the title, tabs, controls and filter chips stay at the top; only the posters scroll. -->
-      <div class="libhead">
+      <div class="libtop">
       <div v-if="collection" class="crumbs dim"><RouterLink :to="{ query: { tab: 'collections' } }">{{ section.title }} · {{ t('Collections') }}</RouterLink> ›</div>
       <div class="lib-head">
-        <h1>{{ collection || section.title }}</h1>
+        <h1><Icon v-if="!collection" :name="secIcon(section.type)" />{{ collection || section.title }}</h1>
+        <span v-if="!tab && total !== null" class="count" :title="t('{n} shown', { n: total })">{{ countText }}</span>
       </div>
       <div v-if="!collection" class="tabs flat">
         <button v-for="[k, l] in TABS" :key="k" :class="{ on: tab === k }" @click="router.replace({ query: k ? { tab: k } : keptQuery() })">{{ t(l) }}</button>
       </div>
+      </div>
+      <!-- The controls and filter chips stay at the top; the title and the tabs scroll away with the posters. -->
+      <div v-if="!tab" class="libhead" :class="{ stuck }">
       <!-- As the classic app's bar: the controls in a panel; on a phone the ones used less often fold away behind "More". -->
-      <div v-if="!tab" class="bar-tools" :class="{ open: moreOpen }">
+      <div class="bar-tools" :class="{ open: moreOpen }">
         <select v-if="section.type === 'show'" :value="extra.type || ''" :aria-label="t('Show')" @change="setExtra('type', ($event.target as HTMLSelectElement).value)">
           <option value="">{{ t('Shows') }}</option><option value="season">{{ t('Seasons') }}</option><option value="episode">{{ t('Episodes') }}</option>
         </select>
@@ -490,8 +505,9 @@ const unseen = (g: Group) => (left(g) > 0 ? t('{n} of {total} not seen', { n: le
           <option v-for="c in CONTAINERS" :key="c" :value="c">{{ c.toUpperCase() }}</option>
         </select>
         <input v-model="q" type="search" class="title-q opt" :placeholder="t('Filter by title')" :aria-label="t('Filter by title')">
-        <span v-if="total !== null" class="count" :title="t('{n} shown', { n: total })">{{ pos >= 0 && total > PAGE ? t('{pos} / {total}', { pos: fmtNum(pos + 1), total: fmtNum(total) }) : total === 1 ? t('1 item') : t('{n} items', { n: fmtNum(total) }) }}</span>
-        <span class="grow"></span>
+        <span v-if="total !== null" class="count" :title="t('{n} shown', { n: total })">{{ countText }}</span>
+        <!-- (While the title is out of sight its name stands small in the free room; a click goes back up to it.) -->
+        <span class="grow"><button v-if="stuck" class="linkbtn libname" :title="t('Back to the top')" @click="toTop"><Icon v-if="!collection" :name="secIcon(section.type)" /><span>{{ collection || section.title }}</span></button></span>
         <label class="size" :title="t('Poster size')">
           <span class="dim small-mark">▮</span>
           <input type="range" :min="CARD.min" :max="CARD.max" step="10" :value="cardSize" :aria-label="t('Poster size')" @input="setCardSize(Number(($event.target as HTMLInputElement).value))">
@@ -499,7 +515,7 @@ const unseen = (g: Group) => (left(g) > 0 ? t('{n} of {total} not seen', { n: le
         </label>
         <button v-if="session.me?.admin && !collection" class="opt" @click="scanNow">{{ t('Scan now') }}</button>
       </div>
-      <div v-if="!tab && (Object.keys(active).length || rules.length)" class="chips">
+      <div v-if="Object.keys(active).length || rules.length" class="chips">
         <button v-for="(v, f) in active" :key="f" class="chip" :title="t('Remove this filter')" @click="setFilter(String(f), '')">{{ chipLabel(String(f), v) }} <span aria-hidden="true">×</span></button>
         <button v-if="rules.length" class="chip" :title="t('Advanced filters')" @click="advancedOpen = true">{{ t('Advanced filters ({n})', { n: rules.length }) }}</button>
         <button v-if="Object.keys(active).length + (rules.length ? 1 : 0) > 1" class="linkbtn" @click="clearFilters">{{ t('Clear filters') }}</button>

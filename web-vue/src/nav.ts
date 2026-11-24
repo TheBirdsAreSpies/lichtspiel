@@ -8,7 +8,7 @@ import { panels } from './plugins';
 import { toast } from './toast';
 
 export interface NavEntry { key: string, title: string, to: string, icon: string, sec?: Section, hidden: boolean }
-const secIcon = (type: string) => ({ movie: 'movie', show: 'tv', artist: 'music', music: 'music', photo: 'photo' }[type] || 'folder');
+export const secIcon = (type: string) => ({ movie: 'movie', show: 'tv', artist: 'music', music: 'music', photo: 'photo' }[type] || 'folder');
 
 export const navList = computed<NavEntry[]>(() => {
   const all: Omit<NavEntry, 'hidden'>[] = [

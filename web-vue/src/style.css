@@ -795,21 +795,34 @@ code.m-delete { color: #e5534b; }
 /* the library's bar, as the classic app's: one panel with the controls, the poster size and "Scan now" at the right */
 .bar-tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 20px; padding: 12px; background: var(--panel); border-radius: 10px; }
 .bar-tools .grow { flex: 1; }
-/* a library's page: the bar stays on top, only the posters scroll (as in the classic app) */
-.libhead { position: sticky; top: var(--top); z-index: 6; background: var(--bg); margin: -22px -32px 18px; padding: 22px 32px 0; }
+/* a library's page: the bar stays on top; the title and the tabs scroll away */
+.libtop h1 { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.libtop h1 .icon { width: 1.1em; height: 1.1em; color: var(--accent); }
+.libtop .count { display: none; }
+.libhead { position: sticky; top: var(--top); z-index: 6; background: var(--bg); margin: -10px -32px 18px; padding: 10px 32px 0; }
+/* (no width of its own, so the name never makes the bar break into another row) */
+.libhead .bar-tools .grow { display: flex; justify-content: flex-end; min-width: 0; overflow: hidden; container-type: inline-size; }
+.libname { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0; color: var(--dim); font-weight: 600; text-decoration: none; }
+.libname:hover { color: var(--text); }
+.libname .icon { width: 18px; height: 18px; }
+.libname span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@container (max-width: 120px) { .libname .icon + span { display: none; } }
 .libhead .bar-tools { margin-bottom: 12px; }
 .libhead .chips { margin: 0 0 12px; }
-/* on a phone the bar is kept small, as the classic app's: the name smaller, the count beside it, the chips in one row */
+/* on a phone the bar is kept small, as the classic app's: the name smaller, the count beside it (below the
+   bar once the name is out of sight), the chips in one row */
 @media (max-width: 760px) {
-  .libhead { margin: -16px -14px 10px; padding: 10px 14px 0; }
-  .libhead .lib-head { margin-bottom: 6px; padding-right: 96px; }
-  .libhead h1 { font-size: 22px; }
-  .libhead .tabs.flat { margin-bottom: 8px; }
+  .libhead { margin: -6px -14px 10px; padding: 6px 14px 0; }
+  .libtop .lib-head { margin-bottom: 6px; flex-wrap: nowrap; }
+  .libtop h1 { font-size: 22px; gap: 8px; }
+  .libtop .count { display: block; color: var(--dim); font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .libtop .tabs.flat { margin-bottom: 8px; }
   .libhead .bar-tools { position: static; padding: 6px; gap: 6px; margin-bottom: 8px; }
   .libhead .bar-tools > * { flex: 0 0 auto; }
   .libhead .bar-tools > select { flex: 1 1 0; min-width: 0; }
   .libhead .bar-tools select, .libhead .bar-tools button { padding-top: 6px; padding-bottom: 6px; }
-  .libhead .bar-tools .count { position: absolute; right: 14px; top: 16px; font-size: 13px; }
+  .libhead .bar-tools .count { display: none; }
+  .libhead.stuck .bar-tools .count { display: block; position: absolute; left: 14px; top: calc(100% + 6px); padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--panel2) 90%, transparent); font-size: 11px; pointer-events: none; }
   .libhead .bar-tools .grow { display: none; }
   .libhead .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-bottom: 8px; }
   .libhead .chips > * { flex: 0 0 auto; }
