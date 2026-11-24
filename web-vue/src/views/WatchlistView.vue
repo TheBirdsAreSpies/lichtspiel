@@ -1,10 +1,12 @@
 <script setup lang="ts">
 // The watchlist (GET /api/watchlist): what you want to watch later, as posters, with a tab per kind, sorting
 // and a search by title. The choice is kept in the address, so going back finds it as it was.
-import { computed, ref, watch } from 'vue';
+// Titles can be selected as in a library (the circle on a poster, Ctrl or Shift with a click).
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { get, list, type Item } from '../api';
 import { t } from '../i18n';
+import PickBar from '../components/PickBar.vue';
 import PosterCard from '../components/PosterCard.vue';
 
 const route = useRoute();
@@ -28,7 +30,7 @@ let typing = 0;
 watch(q, () => { clearTimeout(typing); typing = window.setTimeout(() => go({}), 300); });
 
 let seq = 0;
-watch(() => route.query, async () => {
+async function load() {
   const p = new URLSearchParams();
   if (type.value) p.set('type', type.value);
   if (sort.value) p.set('sort', sort.value);
@@ -38,10 +40,27 @@ watch(() => route.query, async () => {
   error.value = '';
   try {
     const r = list<Item>(await get('/api/watchlist?' + p));
-    if (mine === seq) items.value = r;
+    if (mine === seq) { items.value = r; lastPick = -1; }
   } catch (e) { if (mine === seq) error.value = (e as Error).message; }
-}, { immediate: true });
+}
 const filtered = computed(() => !!(type.value || str(route.query.q)));
+
+// What is selected, by id: a title that left the list is not selected any more.
+const picked = ref(new Set<number>());
+let lastPick = -1;
+function pick(i: number, e: MouseEvent) {
+  const all = items.value || [], s = new Set(picked.value), id = all[i].id;
+  if (e.shiftKey && lastPick >= 0) { for (let k = Math.min(lastPick, i); k <= Math.max(lastPick, i); k++) s.add(all[k].id); }
+  else if (s.has(id)) s.delete(id); else s.add(id);
+  lastPick = i; picked.value = s;
+}
+const pickedItems = computed(() => (items.value || []).filter(x => picked.value.has(x.id)));
+function clearPicks() { picked.value = new Set(); lastPick = -1; }
+const pickAll = () => { picked.value = new Set((items.value || []).map(x => x.id)); };
+const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') clearPicks(); };
+onMounted(() => window.addEventListener('keydown', onKey));
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
+watch(() => route.query, () => { clearPicks(); load(); }, { immediate: true });
 </script>
 
 <template>
@@ -61,7 +80,10 @@ const filtered = computed(() => !!(type.value || str(route.query.q)));
     </div>
     <p v-if="error" class="err">{{ error }}</p>
     <div v-else-if="items === null" class="grid"><div v-for="n in 12" :key="n" class="card ph"><div class="poster skel"></div></div></div>
-    <div v-else-if="items.length" class="grid"><PosterCard v-for="it in items" :key="it.id" :item="it" /></div>
-    <p v-else class="empty">{{ filtered ? t('Nothing matches these filters.') : t('Your watchlist is empty. Use “Add to watchlist” on the page of a movie or show.') }}</p>
+    <div v-else-if="items.length" class="grid" :class="{ picking: pickedItems.length > 0 }">
+      <PosterCard v-for="(it, i) in items" :key="it.id" :item="it" pickable :picked="picked.has(it.id)" :picking="pickedItems.length > 0" @pick="pick(i, $event)" />
+    </div>
+    <p v-else class="empty">{{ filtered ? t('Nothing matches these filters.') : t('Your watchlist is empty. Use “Add to watchlist” on a movie or show, or in its “⋯” menu.') }}</p>
+    <PickBar v-if="pickedItems.length" :items="pickedItems" on-watchlist @clear="clearPicks" @all="pickAll" @changed="load" />
   </div>
 </template>

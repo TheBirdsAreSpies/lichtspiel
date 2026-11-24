@@ -1711,7 +1711,6 @@ I18N.add('de', 'Deutsch', {
     'Try again': 'Erneut versuchen',
     'Stop and remove': 'Abbrechen und entfernen',
     'Stop converting “{title}” and remove it?': 'Umwandlung von „{title}“ abbrechen und entfernen?',
-    'Use the download button on the page of a movie, an episode, a season or a show.': 'Nutze den Download-Knopf auf der Seite eines Films, einer Folge, einer Staffel oder einer Serie.',
     'Use “Download…” on a movie, an episode, a season or a show, or in a poster’s “⋯” menu.': 'Nutze „Herunterladen …“ bei einem Film, einer Folge, einer Staffel oder einer Serie oder im „⋯“-Menü eines Posters.',
     'Converted copies are kept on the server for {n} days.': 'Umgewandelte Kopien bleiben {n} Tage auf dem Server.',
     'Downloads are switched off for your account. Ask the owner of the server.': 'Herunterladen ist für dein Konto ausgeschaltet. Frag den Besitzer des Servers.',
@@ -1993,7 +1992,6 @@ I18N.add('de', 'Deutsch', {
     'Add a TMDB API key in the settings to load details about people': 'Trage in den Einstellungen einen TMDB-API-Schlüssel ein, um Details zu Personen zu laden',
     'Details about people are switched off in the settings': 'Details zu Personen sind in den Einstellungen ausgeschaltet',
     'No person of that name found at TMDB': 'Bei TMDB wurde niemand mit diesem Namen gefunden',
-    'Your watchlist is empty. Use “Add to watchlist” on the page of a movie or show.': 'Deine Watchlist ist leer. Nutze „Zur Watchlist hinzufügen“ auf der Seite eines Films oder einer Serie.',
     'Sign out on this device?': 'Auf diesem Gerät abmelden?',
 
     // ---------- e-mail, forgot password

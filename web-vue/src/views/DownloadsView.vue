@@ -62,7 +62,7 @@ async function clearFinished() {
   <div class="narrow-wide">
     <h1>{{ t('Downloads') }}</h1>
     <p v-if="list" class="dim">
-      <template v-if="list.allowed">{{ t('Use the download button on the page of a movie, an episode, a season or a show.') }} {{ list.keep_days ? t('Converted copies are kept on the server for {n} days.', { n: list.keep_days }) : '' }}</template>
+      <template v-if="list.allowed">{{ t('Use “Download…” on a movie, an episode, a season or a show, or in a poster’s “⋯” menu.') }} {{ list.keep_days ? t('Converted copies are kept on the server for {n} days.', { n: list.keep_days }) : '' }}</template>
       <template v-else>{{ t('Downloads are switched off for your account. Ask the owner of the server.') }}</template>
     </p>
     <p v-if="error" class="err">{{ error }}</p>

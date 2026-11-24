@@ -151,7 +151,8 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   menu, or for several picked posters at once. The **Watchlist** page (left menu) sorts by when
   you added them, title, year or rating, and the home page shows it as a row. A movie or episode
   leaves the list once you have watched it, a show once every episode is watched. Smart playlists
-  can use it too (*On your watchlist*). Kept per person.
+  can use it too (*On your watchlist*). Picking several posters on the page takes them off together.
+  Kept per person.
 - **Downloads** — **Download…** on a title's page, in any poster's "⋯" menu (movies,
   episodes, seasons, whole shows) or for several picked posters. Pick a quality: *Original*
   hands out the file as it is, right away; 1080p 8 Mbps down to 320p converts it on the server to

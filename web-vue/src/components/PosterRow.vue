@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// A row of posters that scrolls sideways, with arrow buttons for a mouse.
+// A row of posters that scrolls sideways, with arrow buttons for a mouse. Other cards go into its default slot.
 import { computed, ref } from 'vue';
 import type { Item } from '../api';
 import { t } from '../i18n';
@@ -17,7 +17,7 @@ const page = (dir: number) => { const el = strip.value; if (el) el.scrollBy({ le
 </script>
 
 <template>
-  <section v-if="shown.length" class="row">
+  <section v-if="shown.length || $slots.default" class="row">
     <div class="row-head">
       <h2>{{ title }}<slot name="head" /></h2>
       <span class="row-arrows">
@@ -26,7 +26,7 @@ const page = (dir: number) => { const el = strip.value; if (el) el.scrollBy({ le
       </span>
     </div>
     <div ref="strip" class="strip">
-      <PosterCard v-for="it in shown" :key="it.id" :item="it" :wide="wide" :cont="cont" @removed="gone = new Set([...gone, $event])" @changed="emit('changed', $event)" />
+      <slot><PosterCard v-for="it in shown" :key="it.id" :item="it" :wide="wide" :cont="cont" @removed="gone = new Set([...gone, $event])" @changed="emit('changed', $event)" /></slot>
     </div>
   </section>
 </template>

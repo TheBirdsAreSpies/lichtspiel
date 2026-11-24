@@ -15,7 +15,8 @@ import EditDetails from './EditDetails.vue';
 import BulkEdit from './BulkEdit.vue';
 import Modal from './Modal.vue';
 
-const props = defineProps<{ items: Item[] }>();
+// onWatchlist: on the watchlist's page, where the button takes the titles off it.
+const props = defineProps<{ items: Item[], onWatchlist?: boolean }>();
 const emit = defineEmits<{ clear: [], all: [], changed: [ids: number[]] }>();
 const router = useRouter();
 const pls = ref<Playlist[]>([]);
@@ -44,8 +45,11 @@ const play = (shuffle: boolean) => run(async () => {
   playAll(router, shuffle ? smartShuffle(all) : all);
 });
 const watchlist = () => run(async () => {
-  const r = await api<{ changed?: number }>('POST', '/api/watchlist', { ids: ids(), watchlist: true });
-  toast(t('{n} added to your watchlist', { n: r.changed ?? props.items.length })); emit('clear');
+  const on = !props.onWatchlist, n = props.items.length;
+  const r = await api<{ changed?: number }>('POST', '/api/watchlist', { ids: ids(), watchlist: on });
+  toast(on ? t('{n} added to your watchlist', { n: r.changed ?? n }) : t('{n} removed from your watchlist', { n }));
+  if (!on) emit('changed', []);
+  emit('clear');
 });
 // Watched or not; "Undo" puts back the titles that changed (when none was half watched, which it cannot restore).
 const seen = (it: Item) => (it.leafCount ? (it.viewedLeafCount || 0) >= it.leafCount : (it.viewCount || 0) > 0);
@@ -89,7 +93,7 @@ const merge = () => run(async () => {
     <b>{{ items.length === 1 ? t('1 selected') : t('{n} selected', { n: items.length }) }}</b>
     <button class="small" @click="emit('clear')">{{ t('Clear selection') }}</button>
     <button class="small primary" @click="play(false)">{{ t('▶ Play') }}</button>
-    <button class="small" @click="watchlist">{{ t('+ Watchlist') }}</button>
+    <button class="small" @click="watchlist">{{ onWatchlist ? t('Remove from watchlist') : t('+ Watchlist') }}</button>
     <button class="small" @click="mark(true)">{{ t('Mark watched') }}</button>
     <button class="small" @click="mark(false)">{{ t('Mark unwatched') }}</button>
     <select class="small" :aria-label="t('+ Add to playlist')" @change="toPlaylist">

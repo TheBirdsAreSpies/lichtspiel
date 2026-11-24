@@ -144,6 +144,7 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 .card .poster { position: relative; aspect-ratio: 2 / 3; border-radius: 8px; overflow: hidden; background: var(--panel2); }
 .card.wide { width: calc(var(--card) * 1.75); }
 .card.wide .poster { aspect-ratio: 16 / 9; }
+.card.extra .poster { cursor: pointer; }
 .card.music .poster { aspect-ratio: 1; }
 .poster img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .3s; }
 .poster img.in, .detail .poster img { opacity: 1; }

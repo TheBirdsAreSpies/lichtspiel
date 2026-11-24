@@ -193,13 +193,20 @@ const links = computed(() => {
     ids.wikidata ? ['Wikidata', 'https://www.wikidata.org/wiki/' + ids.wikidata] : null].filter(Boolean)) as [string, string][];
 });
 // A trailer file next to the movie first, else the first online trailer (played from YouTube in a box).
-interface Online { key: string, name?: string, site?: string }
-const localTrailer = computed(() => ((it.value as Any | null)?.Extras || []).find((e: Any) => e.extraType === 'trailer') as Item | undefined);
-const onlineTrailer = computed<Online | null>(() => (matchable.value ? ((xa.value.trailers || []) as Online[]).find(v => v && v.key) || null : null));
+interface Online { key: string, name?: string, site?: string, type?: string }
+type Extra = Item & { extraType?: string };
+const extras = computed<Extra[]>(() => (it.value as Any | null)?.Extras || []);
+const onlineVideos = computed<Online[]>(() => (matchable.value ? ((xa.value.trailers || []) as Online[]).filter(v => v && v.key) : []));
+const localTrailer = computed(() => extras.value.find(e => e.extraType === 'trailer'));
+const onlineTrailer = computed<Online | null>(() => onlineVideos.value[0] || null);
 const watchingOnline = ref<Online | null>(null);
+function playOnline(v: Online) { stopTheme(); watchingOnline.value = v; }
 function playTrailer() {
-  if (localTrailer.value) play(localTrailer.value, 0); else if (onlineTrailer.value) { stopTheme(); watchingOnline.value = onlineTrailer.value; }
+  if (localTrailer.value) play(localTrailer.value, 0); else if (onlineTrailer.value) playOnline(onlineTrailer.value);
 }
+// The kinds of extras as the scanner names them, and of online videos as TMDB does.
+const EXTRA_TYPES: Record<string, string> = { trailer: 'Trailer', behindthescenes: 'Behind the scenes', deleted: 'Deleted scene', featurette: 'Featurette', interview: 'Interview', scene: 'Scene', short: 'Short', other: 'Extra' };
+const ONLINE_TYPES: Record<string, string> = { Trailer: 'Trailer', Teaser: 'Teaser', Clip: 'Scene', Featurette: 'Featurette', 'Behind the Scenes': 'Behind the scenes' };
 const released = computed(() => (xa.value.originally_available ? new Date(xa.value.originally_available).toLocaleDateString(lang.value) : ''));
 const cast = computed<Person[]>(() => x.value.cast || (it.value && it.value.type !== 'movie' && top.value && top.value.extra ? top.value.extra.cast || [] : []));
 const art = computed(() => (it.value ? picture(`/library/metadata/${it.value.type === 'episode' ? it.value.grandparentRatingKey : it.value.id}/art?v=${it.value.updatedAt || 0}`) : ''));
@@ -408,6 +415,25 @@ const initials = (n?: string) => (n || '?').split(' ').map(w => w[0]).slice(0, 2
           </div>
         </div>
       </template>
+      <!-- The video files beside the movie (making-of, deleted scenes …), then the online videos (played from YouTube). -->
+      <PosterRow v-if="extras.length || onlineVideos.length" :title="t('Extras')" :items="[]">
+        <div v-for="e in extras" :key="e.id" class="card wide extra">
+          <div class="poster" @click="play(e, 0)">
+            <img v-if="e.thumb" :src="picture(e.thumb, 480)" loading="lazy" alt="" @load="($event.target as HTMLElement).classList.add('in')">
+            <button type="button" class="play" :title="t('Play')" :aria-label="t('Play')" @click.stop="play(e, 0)"><Icon name="play" /></button>
+          </div>
+          <div class="t" :title="t(e.title)">{{ t(e.title) }}</div>
+          <div class="s">{{ [t(EXTRA_TYPES[e.extraType || ''] || 'Extra'), fmtDur(e.duration)].filter(Boolean).join(' · ') }}</div>
+        </div>
+        <div v-for="v in onlineVideos" :key="v.key" class="card wide extra">
+          <div class="poster" @click="playOnline(v)">
+            <img :src="`https://i.ytimg.com/vi/${encodeURIComponent(v.key)}/mqdefault.jpg`" loading="lazy" alt="" referrerpolicy="no-referrer" @load="($event.target as HTMLElement).classList.add('in')">
+            <button type="button" class="play" :title="t('Play')" :aria-label="t('Play')" @click.stop="playOnline(v)"><Icon name="play" /></button>
+          </div>
+          <div class="t" :title="v.name">{{ v.name || t('Trailer') }}</div>
+          <div class="s">{{ [t(ONLINE_TYPES[v.type || ''] || 'Extra'), t('online')].join(' · ') }}</div>
+        </div>
+      </PosterRow>
       <PosterRow v-for="h in related" :key="h.hubIdentifier + h.title" :title="t(h.title)" :items="h.Metadata || []" />
       <EditDetails v-if="editing" :id="it.id" @close="editing = false" @saved="load" />
       <Modal v-if="watchingOnline" :title="watchingOnline.name || t('Trailer')" wide @close="watchingOnline = null">

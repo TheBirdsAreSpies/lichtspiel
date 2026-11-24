@@ -35,6 +35,7 @@ const loading = ref(false);
 const error = ref('');
 const renaming = ref(false);
 const deleting = ref(false);
+const removing = ref<Item | null>(null);
 const sentinel = ref<HTMLElement | null>(null);
 let seq = 0;
 
@@ -113,7 +114,7 @@ const togglePin = () => act(async () => { await api('PUT', '/playlists/' + props
 const toggleShare = () => act(async () => { await api('PUT', '/playlists/' + props.id, { shared: !pl.value!.shared }); await loadPlaylist(); });
 const copy = () => act(async () => { const r = await api<{ id: number }>('POST', `/playlists/${props.id}/copy`, {}); router.push('/playlist/' + r.id); });
 const remove = () => act(async () => { deleting.value = false; await api('DELETE', '/playlists/' + props.id); router.push('/playlists'); });
-const removeItem = (it: Item) => act(async () => { await api('DELETE', `/playlists/${props.id}/items/${it.id}`); reload(); });
+const removeItem = (it: Item) => act(async () => { removing.value = null; await api('DELETE', `/playlists/${props.id}/items/${it.id}`); reload(); });
 function move(i: number, dir: number) {
   const list = items.value, target = i + dir;
   if (target < 0 || target >= list.length) return;
@@ -174,7 +175,7 @@ const rowInfo = (it: Item) => [it.type === 'track' ? it.parentTitle : null, it.y
               <button class="small" :disabled="i === 0" :title="t('Move up')" :aria-label="t('Move up')" @click="move(i, -1)">←</button>
               <button class="small" :disabled="i === items.length - 1" :title="t('Move down')" :aria-label="t('Move down')" @click="move(i, 1)">→</button>
             </template>
-            <button v-if="manual && editable" class="small danger" @click="removeItem(it)">{{ t('Remove') }}</button>
+            <button v-if="manual && editable" class="small danger" @click="removing = it">{{ t('Remove') }}</button>
           </div>
         </div>
       </div>
@@ -189,7 +190,7 @@ const rowInfo = (it: Item) => [it.type === 'track' ? it.parentTitle : null, it.y
             <button class="iconbtn" :disabled="i === 0" :title="t('Move up')" :aria-label="t('Move up')" @click="move(i, -1)"><Icon name="up" /></button>
             <button class="iconbtn" :disabled="i === items.length - 1" :title="t('Move down')" :aria-label="t('Move down')" @click="move(i, 1)"><Icon name="down" /></button>
           </template>
-          <button v-if="manual && editable" class="iconbtn" :title="t('Remove')" :aria-label="t('Remove')" @click="removeItem(it)"><Icon name="close" /></button>
+          <button v-if="manual && editable" class="iconbtn" :title="t('Remove')" :aria-label="t('Remove')" @click="removing = it"><Icon name="close" /></button>
           <button class="iconbtn round" :aria-label="t('Play')" @click="playFrom(i)"><Icon name="play" /></button>
         </div>
         <div v-if="loading && !items.length" class="skel line"></div>
@@ -198,6 +199,12 @@ const rowInfo = (it: Item) => [it.type === 'track' ? it.parentTitle : null, it.y
       <div ref="sentinel" class="sentinel"></div>
       <AskDialog v-if="renaming" :title="t('New name')" :value="plTitle(pl)" @done="rename" />
       <SmartEditor v-if="editingRules" :pl="pl" @close="editingRules = false" @saved="reload" />
+      <Modal v-if="removing" :title="t('Remove “{title}” from this playlist?', { title: removing.title })" @close="removing = null">
+        <template #actions>
+          <button class="danger" @click="removeItem(removing)">{{ t('Remove') }}</button>
+          <button @click="removing = null">{{ t('Cancel') }}</button>
+        </template>
+      </Modal>
       <Modal v-if="deleting" :title="t('Delete this playlist?')" @close="deleting = false">
         <p>{{ plTitle(pl) }}</p>
         <template #actions>
