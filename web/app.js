@@ -1225,6 +1225,8 @@ async function itemPage(id) {
   const onlineVideos = matchable ? (x.trailers || []).filter(v => v && v.key) : [];
   // Rows: Other Editions, Related, More by the director, More with the first two actors.
   const chapters = chaptersP ? ((await chaptersP) || { MediaContainer: {} }).MediaContainer.Chapter || [] : [];
+  // (Their pictures are stills of the video: the title's own ticket opens them, not the pictures' one.)
+  const chapterTk = chapters.length ? await ticket('item=' + id).catch(() => '') : '';
   const relatedBox = h('div', {});
   // The backdrop fades in once loaded; drawn again in place (after a change) it stays as it was.
   const heroSrc = withTok(`/library/metadata/${id}/art?v=${it.updatedAt || 0}`), oldHero = main().querySelector('img.hero.in');
@@ -1309,7 +1311,7 @@ async function itemPage(id) {
           e.missing ? h('span', { class: 'gone-ico', title: t('The file is gone from disk; the item is in the library’s trash') }, icon('trash'))
             : h('button', { class: 'primary small', onclick: () => play(e, e.viewOffset ? e.viewOffset / 1000 : 0, kids.slice(i + 1)) }, '▶'))))] : null,
     chapters.length ? [h('h2', {}, t('Chapters')), scroller('row extras', chapters.map(c => h('div', { class: 'card', onclick: () => play(it, c.start / 1000) },
-      h('div', { class: 'poster' }, h('img', { src: withTok(c.thumb), loading: 'lazy', alt: '' })),
+      h('div', { class: 'poster' }, h('img', { src: withTicket(c.thumb, chapterTk), loading: 'lazy', alt: '' })),
       h('div', { class: 't', title: c.title }, c.title.replace(/^Chapter (\d+)$/, (_, n) => t('Chapter {n}', { n }))), h('div', { class: 's' }, fmtTime(c.start / 1000)))))] : null,
     (it.Extras || []).length || onlineVideos.length ? [h('h2', {}, t('Extras')), scroller('row extras', [...(it.Extras || []).map(x => h('div', { class: 'card', onclick: () => play(x, 0) },
       h('div', { class: 'poster' }, h('img', { src: withTok(x.thumb), loading: 'lazy', alt: '' })),
