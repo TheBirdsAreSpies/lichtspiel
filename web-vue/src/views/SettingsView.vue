@@ -44,13 +44,15 @@ const tab = computed(() => (TABS.value.some(([k]) => k === props.tab) ? props.ta
 
 <template>
   <div class="settings">
-    <h1>{{ t('Settings') }}</h1>
+    <div class="dash-head">
+      <h1>{{ t('Settings') }}</h1>
+      <input v-model="query" type="search" class="set-search" :placeholder="t('Search the settings…')" :aria-label="t('Search the settings…')">
+    </div>
     <nav class="tabs flat">
       <RouterLink v-for="[k, l] in TABS" :key="k" :to="'/settings/' + k" custom v-slot="{ navigate }">
-        <button :class="{ on: tab === k }" @click="navigate">{{ t(l) }}</button>
+        <button :class="{ on: tab === k && !found }" @click="query = ''; navigate()">{{ t(l) }}</button>
       </RouterLink>
       <RouterLink v-if="session.me?.admin" class="btn admin-link" to="/server">{{ t('Server settings') }}</RouterLink>
-      <input v-model="query" type="search" class="set-search" :placeholder="t('Search the settings…')" :aria-label="t('Search the settings…')">
     </nav>
     <div v-if="found" class="set-found">
       <p v-if="!found.mine.length && !found.server.length && !found.plugins.length" class="empty">{{ t('No setting matches “{q}”.', { q: query.trim() }) }}</p>

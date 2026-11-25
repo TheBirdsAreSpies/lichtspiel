@@ -495,7 +495,7 @@ code.ev { margin: 0 6px 6px 0; display: inline-block; }
 .pp-item .actions { margin: 0; flex-wrap: wrap; justify-content: flex-end; }
 .select { user-select: all; }
 .narrow-wide { max-width: 900px; }
-.set-search { min-width: 220px; padding: 7px 12px; }
+.set-search { width: 260px; max-width: 100%; padding: 7px 12px; }
 .form .form-wide { grid-column: 1 / -1; margin: 6px 0 0; }
 .form h3.form-wide { margin-top: 14px; }
 .faded { opacity: .5; }
@@ -915,7 +915,6 @@ input.num { width: 100px; }
 .merge-row { display: flex; margin: 6px 0; }
 .only-phone { display: none; }
 @media (max-width: 760px) { .only-phone { display: flex; } }
-.settings .tabs .set-search { margin-left: auto; }
 .set-found .li { text-decoration: none; color: inherit; }
 
 /* An album's songs: one gone from disk is marked red. */

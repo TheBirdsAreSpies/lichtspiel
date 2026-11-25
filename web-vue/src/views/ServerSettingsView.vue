@@ -96,7 +96,7 @@ const where = computed(() => {
   <div class="settings">
     <div class="dash-head">
       <h1>{{ t('Server settings') }}</h1>
-      <input v-model="query" type="search" class="set-search" :placeholder="t('Search settings')" :aria-label="t('Search settings')">
+      <input v-model="query" type="search" class="set-search" :placeholder="t('Search the settings…')" :aria-label="t('Search the settings…')">
     </div>
     <nav class="tabs flat">
       <RouterLink v-for="[k, l] in TABS" :key="k" :to="'/server/' + k" custom v-slot="{ navigate }">
