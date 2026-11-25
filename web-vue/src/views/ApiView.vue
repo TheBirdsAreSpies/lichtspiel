@@ -76,6 +76,8 @@ async function newToken(name: string | null) {
   try { made.value = (await api<{ token: string }>('POST', '/api/tokens', { device: name })).token; loadTokens(); } catch (e) { toast((e as Error).message, 6000); }
 }
 const tokenAsk = t('Name for the new token (e.g. "backup script")');
+// An address in its parts, each with the "/" before it.
+const pathParts = (p: string) => p.split(/(?=[/])/);
 const example = computed(() => `curl -H "X-Token: <token>" ${location.origin}/library/sections`);
 </script>
 
@@ -128,7 +130,8 @@ const example = computed(() => `curl -H "X-Token: <token>" ${location.origin}/li
           <template v-for="r in g.routes" :key="rkey(r)">
             <tr class="api-row" :class="{ open: opened.has(rkey(r)) }" tabindex="0" :aria-expanded="opened.has(rkey(r))" @click="flip(r)" @keydown.enter="flip(r)">
               <td class="api-m"><code :class="'m-' + r.method.toLowerCase()">{{ r.method }}</code></td>
-              <td class="api-p"><code>{{ r.path }}</code></td>
+              <!-- (A long address goes on in a second line before a "/", not in the middle of a word.) -->
+              <td class="api-p"><code><template v-for="(s, i) in pathParts(r.path)" :key="i"><wbr v-if="i">{{ s }}</template></code></td>
               <td class="dim">{{ r.description }}</td>
             </tr>
             <tr v-if="opened.has(rkey(r))" class="api-open"><td colspan="3"><ApiRoute :r="r" /></td></tr>

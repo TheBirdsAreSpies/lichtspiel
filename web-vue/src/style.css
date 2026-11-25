@@ -688,9 +688,9 @@ code.m-delete { color: #e5534b; }
 .api-meta .tag.admin { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .api-meta .tag.open { background: rgba(85,199,115,.18); }
 .api-params td:first-child { width: 160px; white-space: nowrap; }
-/* on a phone: the method and the address in one line, what it does below; an opened address as wide as the box */
-@media (max-width: 760px) {
-  .apigroup { padding: 12px 14px; }
+/* on a phone or tablet: the method and the address in one line, what it does below; an opened address as wide as the box */
+@media (max-width: 760px) { .apigroup { padding: 12px 14px; } .apigroup .api-row code { font-size: 13px; } }
+@media (max-width: 1100px) {
   .apigroup .table, .apigroup .table tbody, .apigroup .api-open, .apigroup .api-open > td, .api-params tr, .api-params td { display: block; }
   .apigroup .api-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; padding: 9px 4px; border-bottom: 1px solid var(--line); }
   .apigroup .api-row > td { padding: 0; border: 0; width: auto; }
