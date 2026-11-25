@@ -123,13 +123,13 @@ const c = (k: string) => (pv.value ? pv.value.counts[k] || 0 : 0);
       </div>
       <h3>{{ t('People') }}</h3>
       <p class="dim">{{ t('Whose watched state, ratings and playlists go to which user here. Invite the others first to bring theirs over, then import again.') }}</p>
-      <table class="table">
+      <div class="table-wrap"><table class="table">
         <tr v-for="a in pv.accounts" :key="a.id">
           <td>{{ a.name }} <span v-if="a.owner" class="tag">{{ t('owner') }}</span></td>
           <td class="dim">{{ t('{n} watched', { n: a.watched }) }}</td>
           <td>→ <select v-model.number="accounts[String(a.id)]"><option :value="0">{{ t('skip') }}</option><option v-for="u in users" :key="u.id" :value="u.id">{{ shown(u) }}</option></select></td>
         </tr>
-      </table>
+      </table></div>
       <h3>{{ t('What to bring over') }}</h3>
       <div class="checks">
         <label><input v-model="opt.libraries" type="checkbox"> {{ t('Libraries (added and scanned)') }}</label>

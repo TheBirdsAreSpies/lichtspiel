@@ -65,7 +65,7 @@ async function themes() {
     <h2>{{ t('Backups') }}</h2>
     <p class="dim">{{ last ? t('Last backup: {date}', { date: fmtDateTime(last) }) : t('No backup yet.') }}</p>
     <button class="primary" @click="backup">{{ t('Back up now') }}</button>
-    <table v-if="backups && backups.length" class="table gap-top">
+    <table v-if="backups && backups.length" class="table backups gap-top">
       <tr v-for="b in backups" :key="b.name">
         <td><code>{{ b.name }}</code></td><td class="dim nowrap">{{ fmtDateTime(b.time) }}</td><td class="dim nowrap">{{ size(b.size) }}</td>
         <td><button class="small danger" @click="restoring = b.name">{{ t('Restore') }}</button></td>
