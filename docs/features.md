@@ -212,8 +212,8 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   movie's or episode's files (a season or show: all its episodes) from disk; only files inside the
   library's folders are touched.
 - **The home page** — opens with a banner of what to watch, then rows: Continue Watching, the
-  watchlist, Coming soon, recently added (new episodes shown as their show if you like), the
-  rows below and more. **Customize home** hides and reorders the rows and turns the banner off,
+  watchlist, Coming soon, recently added (new episodes shown as their show if you like),
+  the movies you watched last, the rows below and more. **Customize home** hides and reorders the rows and turns the banner off,
   per person. A title can be taken off Continue Watching without marking it watched (it comes back
   when watched again); how many weeks and items it covers, and whether season premieres join,
   are under **Settings → Library settings**. Each movie or TV library also has a **Recommended**

@@ -26,6 +26,7 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
                 hub_ix(&db, &user, "recentlyAddedMovies", "Recently Added Movies", recently_added(&db, &user, Some(ItemKind::Movie), 20), &ix),
                 hub_ix(&db, &user, "recentlyAddedEpisodes", "Recently Added TV", episodes, &ix),
                 hub_ix(&db, &user, "recentlyAddedAlbums", "Recently Added Music", recently_added(&db, &user, Some(ItemKind::Album), 20), &ix),
+                hub_ix(&db, &user, "recentlyWatchedMovies", "Recently Watched Movies", related::recently_watched_movies(&db, &user, 20), &ix),
             ]);
             // Titles like the last one this person watched, from any library.
             for b in related::because_rows(&db, &user, None, 1, 20) {

@@ -471,6 +471,24 @@ fn forgotten_gems<'a>(db: &Db, pool: &[&'a Item]) -> Vec<&'a Item> {
     gems
 }
 
+/// What this person watched last, newest first, of the titles they may see that `keep` wants.
+fn recently_viewed<'a>(db: &'a Db, user: &User, keep: impl Fn(&Item) -> bool) -> Vec<&'a Item> {
+    let mut seen: Vec<(u64, &Item)> = db
+        .views
+        .range(format!("{}:", user.id)..format!("{};", user.id))
+        .filter(|(_, v)| v.view_count > 0 && v.last_viewed_at > 0)
+        .filter_map(|(k, v)| Some((v.last_viewed_at, db.items.get(&k.split_once(':')?.1.parse::<u64>().ok()?)?)))
+        .filter(|(_, i)| keep(i) && !i.hidden() && db.can_see_item(user, i))
+        .collect();
+    seen.sort_by(|a, b| b.0.cmp(&a.0));
+    seen.into_iter().map(|x| x.1).collect()
+}
+
+/// The movies this person watched last, from all libraries (a row of the home page).
+pub fn recently_watched_movies(db: &Db, user: &User, count: usize) -> Vec<u64> {
+    recently_viewed(db, user, |i| i.kind == ItemKind::Movie).into_iter().take(count).map(|i| i.id).collect()
+}
+
 /// The rows of a library's Recommended page. `day` picks the time-of-year rows, `seed` (the day number)
 /// which genre, person or network gets a row today.
 pub fn section_rows(db: &Db, user: &User, sid: u64, day: (u32, u32), seed: u64, count: usize) -> Vec<Hub> {
@@ -493,17 +511,7 @@ pub fn section_rows(db: &Db, user: &User, sid: u64, day: (u32, u32), seed: u64, 
     add(&mut hubs, count, "Continue Watching".into(), &format!("{prefix}.inprogress"), cw);
 
     // What this person watched here last (episodes for TV), newest first.
-    let recently_viewed = || -> Vec<&Item> {
-        let mut seen: Vec<(u64, &Item)> = db
-            .views
-            .range(format!("{}:", user.id)..format!("{};", user.id))
-            .filter(|(_, v)| v.view_count > 0 && v.last_viewed_at > 0)
-            .filter_map(|(k, v)| Some((v.last_viewed_at, db.items.get(&k.split_once(':')?.1.parse::<u64>().ok()?)?)))
-            .filter(|(_, i)| i.kind.playable() && mine(i))
-            .collect();
-        seen.sort_by(|a, b| b.0.cmp(&a.0));
-        seen.into_iter().map(|x| x.1).collect()
-    };
+    let recently_viewed = || -> Vec<&Item> { recently_viewed(db, user, |i| i.kind.playable() && i.section_id == sid) };
     let recently_added = |kind: ItemKind| -> Vec<&Item> {
         let mut v: Vec<&Item> = db.items.values().filter(|i| i.kind == kind).filter(mine).collect();
         v.sort_by(|a, b| b.added_at.cmp(&a.added_at).then(b.id.cmp(&a.id)));
@@ -716,6 +724,12 @@ mod tests {
         assert_eq!(rows.iter().find(|h| h.identifier == "movie.person").unwrap().title, "Top Movies with Ann");
         assert_eq!(by(&rows, "movie.unwatched"), vec![4, 3, 1]);
         assert_eq!(by(&rows, "movie.recentlyviewed"), vec![2]);
+        // The home page's row: movies only (not the episode), the last one watched first.
+        assert_eq!(recently_watched_movies(&db, &user, 20), vec![2]);
+        db.views.insert("1:3".into(), crate::data::db::ViewState { view_count: 1, last_viewed_at: crate::data::db::now() + 5, ..Default::default() });
+        assert_eq!(recently_watched_movies(&db, &user, 20), vec![3, 2]);
+        assert_eq!(recently_watched_movies(&db, &user, 1), vec![3]);
+        db.views.remove(&"1:3".to_string());
         assert!(rows.iter().all(|h| h.ids.iter().all(|i| db.items[i].section_id == 1)), "only this library");
 
         let rows = section_rows(&db, &user, 2, (6, 1), 0, 20);
