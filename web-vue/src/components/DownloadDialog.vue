@@ -3,7 +3,7 @@
 // movie or episode is then saved right away); other qualities are converted on the server first and
 // listed on the Downloads page with their progress.
 import { computed, ref } from 'vue';
-import { api, get, session, type Item } from '../api';
+import { api, get, pref, savePref, session, type Item } from '../api';
 import { DL_QUALITIES, dlEstimate, dlQualityName, loadDlCount, saveFile, type DownloadList } from '../downloads';
 import { fmtSize, isPlayable, seasonTitle } from '../format';
 import { t } from '../i18n';
@@ -18,7 +18,7 @@ const media = playable && it.Media ? it.Media[0] : null;
 const leaves = playable ? 1 : it.leafCount || 0;
 const ms = playable ? it.duration || 0 : 0;
 const mayConvert = !!(session.me && (session.me.admin || session.me.allow_transcode !== false));
-const quality = ref(mayConvert ? localStorage.getItem('vue-dlQuality') || 'original' : 'original');
+const quality = ref(mayConvert ? pref('dlQuality', 'original') : 'original');
 const title = it.type === 'episode' && it.grandparentTitle ? `${it.grandparentTitle} · ${it.title}` : it.type === 'season' ? `${it.parentTitle || ''} · ${seasonTitle(it.title)}` : it.title;
 // Never more than the original: a file that already fits is sent as it is.
 function label(q: string) {
@@ -33,7 +33,7 @@ const note = computed(() => (quality.value === 'original'
 const busy = ref(false);
 async function go() {
   const q = quality.value;
-  localStorage.setItem('vue-dlQuality', q);
+  savePref('dlQuality', q).catch(() => {});
   busy.value = true;
   let r: { added: number, ready: number, queued: number, already: number, refused: number };
   try { r = await api('POST', '/api/downloads', { ids: [it.id], quality: q }); } catch (e) { busy.value = false; toast((e as Error).message, 6000); return; }

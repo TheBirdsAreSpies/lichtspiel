@@ -12,13 +12,14 @@ import PlaybackPanel from '../components/settings/PlaybackPanel.vue';
 import TraktPanel from '../components/settings/TraktPanel.vue';
 import WebhooksPanel from '../components/settings/WebhooksPanel.vue';
 import PluginPanel from '../components/PluginPanel.vue';
-import { panels } from '../plugins';
+import PluginHits from '../components/PluginHits.vue';
+import { panels, pluginMatches } from '../plugins';
 import { serverMatches, TABS as SERVER_TABS } from '../serverSettings';
 
 const props = defineProps<{ tab?: string }>();
 const ALL: [string, string][] = [['account', 'Account'], ['playback', 'Playback'], ['devices', 'Devices'], ['trakt', 'Trakt'], ['feed', 'Watchlist feed'], ['webhooks', 'Webhooks']];
 const TABS = computed(() => ALL.filter(([k]) => k !== 'webhooks' || (session.me && session.me.admin)));
-// The search: what each tab holds (its settings' names), and for the owner the server's settings too.
+// The search: what each tab holds (its settings' names), and for the owner the server's settings and the plugins too.
 const HOLDS: Record<string, string[]> = {
   account: ['Your account', 'User name', 'Full name', 'E-mail address', 'Password', 'Change my password', 'Two-step sign-in', 'Sign in automatically', 'Language of this app',
     'This app', 'Appearance', 'Accent color', 'Time format', 'Level the volume', 'Play theme music', 'Theme music repeats', 'Split long seasons', 'Remember the last page'],
@@ -35,7 +36,7 @@ const found = computed(() => {
   if (!q) return null;
   const mine = TABS.value.flatMap(([k, l]) => (HOLDS[k] || []).filter(x => t(x).toLowerCase().includes(q) || x.toLowerCase().includes(q)).map(x => ({ tab: k, tabName: t(l), name: t(x) })));
   const server = session.me && session.me.admin ? serverMatches(q, t) : [];
-  return { mine, server };
+  return { mine, server, plugins: pluginMatches(q) };
 });
 const serverName = (k: string) => t((SERVER_TABS.find(x => x[0] === k) || [k, k])[1]);
 const tab = computed(() => (TABS.value.some(([k]) => k === props.tab) ? props.tab : 'account'));
@@ -52,7 +53,7 @@ const tab = computed(() => (TABS.value.some(([k]) => k === props.tab) ? props.ta
       <input v-model="query" type="search" class="set-search" :placeholder="t('Search the settings…')" :aria-label="t('Search the settings…')">
     </nav>
     <div v-if="found" class="set-found">
-      <p v-if="!found.mine.length && !found.server.length" class="empty">{{ t('No setting matches “{q}”.', { q: query.trim() }) }}</p>
+      <p v-if="!found.mine.length && !found.server.length && !found.plugins.length" class="empty">{{ t('No setting matches “{q}”.', { q: query.trim() }) }}</p>
       <div v-if="found.mine.length" class="list">
         <RouterLink v-for="(f, i) in found.mine" :key="i" class="li" :to="'/settings/' + f.tab" @click="query = ''"><b class="grow">{{ f.name }}</b><span class="dim">{{ f.tabName }}</span></RouterLink>
       </div>
@@ -62,6 +63,7 @@ const tab = computed(() => (TABS.value.some(([k]) => k === props.tab) ? props.ta
           <RouterLink v-for="[k, , n] in found.server" :key="k" class="li" :to="{ path: '/server/' + k, query: { q: query.trim() } }"><b class="grow">{{ serverName(k) }}</b><span class="dim">{{ n }}</span></RouterLink>
         </div>
       </template>
+      <PluginHits :plugins="found.plugins" @go="query = ''" />
     </div>
     <template v-else>
     <template v-if="tab === 'account'">

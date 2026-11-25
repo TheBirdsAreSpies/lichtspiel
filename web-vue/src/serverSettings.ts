@@ -158,10 +158,13 @@ export const ROWS: Record<string, Row[]> = {
   ],
 };
 
+/** What a search looks at in a row: its name, its help and the choices it always has. */
+export const rowText = (x: Row, tr: (s: string, p?: Record<string, string | number>) => string) => (x.kind === 'info' ? '' : [tr(x.label), 'help' in x && x.help ? tr(x.help) : '',
+  ...(x.kind === 'select' && Array.isArray(x.opts) ? x.opts.map(o => tr(o[1], o[2])) : [])].join(' ').toLowerCase());
+
 /** How many server settings match a search, per tab (the personal settings' search points to them). */
-export function serverMatches(q: string, tr: (s: string) => string): [string, string, number][] {
+export function serverMatches(q: string, tr: (s: string, p?: Record<string, string | number>) => string): [string, string, number][] {
   const n = q.trim().toLowerCase();
   if (!n) return [];
-  const text = (x: Row) => [x.kind !== 'info' ? tr(x.label) : '', 'help' in x && x.help ? tr(x.help) : ''].join(' ').toLowerCase();
-  return TABS.filter(([k]) => ROWS[k]).map(([k, l]) => [k, l, ROWS[k].filter(x => x.kind !== 'info' && text(x).includes(n)).length] as [string, string, number]).filter(x => x[2] > 0);
+  return TABS.filter(([k]) => ROWS[k]).map(([k, l]) => [k, l, ROWS[k].filter(x => x.kind !== 'info' && rowText(x, tr).includes(n)).length] as [string, string, number]).filter(x => x[2] > 0);
 }

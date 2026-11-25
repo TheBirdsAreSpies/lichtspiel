@@ -61,8 +61,8 @@ const mailto = (r: { email?: string, note?: string, url: string }) => `mailto:${
 function copy(url: string) { navigator.clipboard?.writeText(url).catch(() => {}); say(t('Link copied')); }
 
 // ---- changes to a person (PATCH /api/users/{id})
-async function patch(u: User, body: Record<string, unknown>, reload = false) {
-  try { await api('PATCH', '/api/users/' + u.id, body); say(t('Saved')); } catch (e) { say((e as Error).message); reload = true; }
+async function patch(u: User, body: Record<string, unknown>, reload = false, done = t('Saved')) {
+  try { await api('PATCH', '/api/users/' + u.id, body); say(done); } catch (e) { say((e as Error).message); reload = true; }
   if (reload) load();
 }
 const access = ref<{ u: User, all: boolean, secs: number[] } | null>(null);
@@ -75,8 +75,8 @@ const asking = ref<{ kind: 'pin' | 'password', u: User } | null>(null);
 async function answered(v: string | null) {
   const a = asking.value; asking.value = null;
   if (!a || v === null) return;
-  if (a.kind === 'pin') { await patch(a.u, { pin: v }, true); say(v ? t('PIN set') : t('PIN removed')); }
-  else { await patch(a.u, { password: v }); say(t('Password changed')); }
+  if (a.kind === 'pin') await patch(a.u, { pin: v }, true, v ? t('PIN set') : t('PIN removed'));
+  else await patch(a.u, { password: v }, false, t('Password changed'));
 }
 const removing = ref<User | null>(null);
 const typed = ref('');
@@ -132,7 +132,7 @@ const checked = (e: Event) => (e.target as HTMLInputElement).checked;
         <label for="i-note">{{ t('Message') }}</label><input id="i-note" v-model="inv.note" :placeholder="t('A short message (optional)')">
         <label for="i-send">{{ t('Send by e-mail') }}</label>
         <div v-if="mail" class="val"><input id="i-send" v-model="inv.byMail" type="checkbox"><p class="dim hint">{{ t('The server mails them the link and your message.') }}</p></div>
-        <div v-else class="val dim">{{ t('Needs a mail server: ') }}<a href="/#/settings/general">{{ t('Settings → General') }}</a></div>
+        <div v-else class="val dim">{{ t('Needs a mail server: ') }}<RouterLink to="/server/general">{{ t('Server settings') }}</RouterLink></div>
         <label for="i-days">{{ t('Link works for (days)') }}</label><input id="i-days" v-model.number="inv.days" type="number" min="1" max="365" class="short">
         <label>{{ t('Libraries they may watch') }}</label>
         <div class="checks">

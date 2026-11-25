@@ -6,10 +6,12 @@ import { computed, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { api, get, session } from '../api';
 import { lang, t } from '../i18n';
-import { NEEDS_FFMPEG, ROWS, TABS, type Opt, type Row, type SettingsReply, type Transcoder } from '../serverSettings';
+import { NEEDS_FFMPEG, ROWS, TABS, rowText, type Opt, type Row, type SettingsReply, type Transcoder } from '../serverSettings';
 import { toast } from '../toast';
 import AskDialog from '../components/AskDialog.vue';
 import MaintenancePanel from '../components/MaintenancePanel.vue';
+import PluginHits from '../components/PluginHits.vue';
+import { pluginMatches } from '../plugins';
 import ApiView from './ApiView.vue';
 
 const props = defineProps<{ tab?: string }>();
@@ -31,13 +33,13 @@ const route = useRoute();
 const query = ref(typeof route.query.q === 'string' ? route.query.q : '');
 type Field = Exclude<Row, { kind: 'head' | 'note' | 'info' | 'button' }>;
 const isField = (x: Row): x is Field => 'k' in x;
-const text = (x: Row) => [x.kind !== 'info' ? t(x.label) : '', 'help' in x && x.help ? t(x.help) : ''].join(' ').toLowerCase();
 // What shows: the tab's rows, or every row that matches the search (by tab).
 const shown = computed<[string, Row[]][]>(() => {
   const q = query.value.trim().toLowerCase();
   if (!q) return [[tab.value, ROWS[tab.value] || []]];
-  return TABS.filter(([k]) => ROWS[k]).map(([k]) => [k, ROWS[k].filter(x => x.kind !== 'info' && text(x).includes(q))] as [string, Row[]]).filter(([, rows]) => rows.length);
+  return TABS.filter(([k]) => ROWS[k]).map(([k]) => [k, ROWS[k].filter(x => x.kind !== 'info' && rowText(x, t).includes(q))] as [string, Row[]]).filter(([, rows]) => rows.length);
 });
+const plugins = computed(() => pluginMatches(query.value));
 const tabTitle = (k: string) => t((TABS.find(x => x[0] === k) || [k, k])[1]);
 
 const opts = (x: Field): Opt[] => (x.kind === 'select' ? (typeof x.opts === 'function' ? (r.value && tc.value ? x.opts(r.value, tc.value) : []) : x.opts) : []);
@@ -76,6 +78,7 @@ async function testMail(to: string | null) {
   for (const k of ['smtp_host', 'smtp_port', 'smtp_security', 'smtp_user', 'smtp_password', 'smtp_from']) body[k] = vals.value[k];
   try {
     await api('PUT', '/api/settings', body);
+    get<typeof session.status>('/api/status').then(s => { session.status = s; }).catch(() => {});
     const x = await api<{ to: string }>('POST', '/api/settings/mail-test', { to, lang: lang.value });
     toast(t('Test mail sent to {to}', { to: x.to }), 5000);
   } catch (e) { toast((e as Error).message, 9000); }
@@ -105,7 +108,7 @@ const where = computed(() => {
     <MaintenancePanel v-if="tab === 'maintenance' && !query.trim()" />
     <ApiView v-else-if="tab === 'api' && !query.trim()" embedded />
     <template v-else-if="r && tc">
-      <p v-if="!shown.length" class="empty">{{ t('No setting matches “{q}”.', { q: query.trim() }) }}</p>
+      <p v-if="!shown.length && !plugins.length" class="empty">{{ t('No setting matches “{q}”.', { q: query.trim() }) }}</p>
       <section v-for="[k, rows] in shown" :key="k" class="panel">
         <h2><RouterLink v-if="query.trim()" :to="'/server/' + k" @click="query = ''">{{ tabTitle(k) }}</RouterLink><template v-else>{{ tabTitle(k) }}</template></h2>
         <div class="form">
@@ -163,6 +166,7 @@ const where = computed(() => {
           </template>
         </div>
       </section>
+      <PluginHits :plugins="plugins" />
       <div v-if="shown.length" class="actions"><button class="primary" :disabled="saving" @click="save">{{ t('Save settings') }}</button></div>
       <!-- (Not in the Docker image: there it is always /config inside the container, not the folder on the disk.) -->
       <p v-if="tab === 'general' && !query.trim() && r.data_dir !== '/config'" class="dim">{{ t('Data folder on the server: ') }}<code>{{ r.data_dir }}</code></p>

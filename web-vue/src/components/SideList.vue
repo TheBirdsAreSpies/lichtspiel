@@ -4,7 +4,7 @@
 // or goes back to the standard order.
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { session, type Section } from '../api';
+import { pref, savePref, session, type Section } from '../api';
 import { t } from '../i18n';
 import { navList, putNav, saveNav, setPinned, type NavEntry } from '../nav';
 import Icon from './Icon.vue';
@@ -15,12 +15,12 @@ const router = useRouter();
 const editing = ref(false);
 const pinned = computed(() => navList.value.filter(e => !e.hidden));
 const off = computed(() => navList.value.filter(e => e.hidden));
-const moreKept = ref((() => { try { return localStorage.getItem('vue-navMore') === '1'; } catch { return false; } })());
+const moreKept = ref(pref('navMore', '0') === '1');
 const isOn = (e: NavEntry) => route.path === e.to || route.path.startsWith(e.to + '/') || (e.key === 'playlists' && route.name === 'playlist');
 const moreOpen = computed(() => moreKept.value || off.value.some(isOn));
 function toggleMore() {
   moreKept.value = !moreOpen.value;
-  try { localStorage.setItem('vue-navMore', moreKept.value ? '1' : '0'); } catch { /* none */ }
+  savePref('navMore', moreKept.value ? '1' : '0').catch(() => {});
 }
 // The number beside a library: its shows, or its videos (only the number, so the name has room; what it counts is its tooltip).
 const count = (s?: Section) => (!s ? '' : s.type === 'show' ? (s.count || '') : s.videoCount ?? s.count ?? '');

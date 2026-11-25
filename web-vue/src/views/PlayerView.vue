@@ -399,7 +399,7 @@ function setAudio(a: Stream, i: number) {
   load(now.value);
 }
 
-// Quality (⚙): kept with the account (Settings → Web in the classic app); the video loads again from here.
+// Quality (⚙): kept with the account (Settings → Playback); the video loads again from here.
 const QUALITIES = [['original', 'Original quality'], ['1080p-20', '1080p 20 Mbps'], ['1080p-12', '1080p 12 Mbps'], ['1080p-8', '1080p 8 Mbps'],
   ['720p-4', '720p 4 Mbps'], ['720p-3', '720p 3 Mbps'], ['720p-2', '720p 2 Mbps'], ['480p-1.5', '480p 1.5 Mbps'], ['320p-0.7', '320p 0.7 Mbps']];
 const quality = computed(() => pref('quality', 'original'));
@@ -426,7 +426,7 @@ function setSpeed(x: number, tell = false) {
 }
 
 // Night mode (⚙): a compressor evens out the sound, so explosions don't boom and voices stay clear. "Level the
-// volume" (classic app settings) brings measured videos to about -23 LUFS. Both go through one sound graph,
+// volume" (Settings → Account) brings measured videos to about -23 LUFS. Both go through one sound graph,
 // made the first time one is needed; the same filter values as in the classic app.
 const night = ref(pref('nightMode', '0') === '1');
 let sound: { ctx: AudioContext, gain: GainNode, comp: DynamicsCompressorNode } | null = null;
@@ -779,7 +779,7 @@ const onFull = () => { full.value = !!document.fullscreenElement; };
 onMounted(async () => {
   initCast();
   const v = video.value!;
-  try { v.volume = Math.min(1, Math.max(0, Number(localStorage.getItem('volume') || 1))); } catch { /* none */ }
+  try { v.volume = Math.min(1, Math.max(0, Number(localStorage.getItem('volume') || 1))); v.muted = localStorage.getItem('muted') === '1'; } catch { /* none */ }
   v.addEventListener('timeupdate', () => { if (cast.on) return; now.value = base.value + offset.value + v.currentTime; });
   v.addEventListener('progress', () => { buffered.value = v.buffered.length ? v.buffered.end(v.buffered.length - 1) : 0; });
   v.addEventListener('play', () => { if (cast.on) return; paused.value = false; wake(); if (sound) sound.ctx.resume().catch(() => {}); });
@@ -789,7 +789,11 @@ onMounted(async () => {
   v.addEventListener('waiting', () => { waiting.value = true; });
   v.addEventListener('playing', () => { waiting.value = false; });
   v.addEventListener('canplay', () => { waiting.value = false; });
-  v.addEventListener('volumechange', () => { if (cast.on) return; muted.value = v.muted; volume.value = v.volume; });
+  v.addEventListener('volumechange', () => {
+    if (cast.on) return;
+    muted.value = v.muted; volume.value = v.volume;
+    try { localStorage.setItem('muted', v.muted ? '1' : '0'); } catch { /* none */ }
+  });
   v.addEventListener('ended', ended);
   // The small window closed while only it showed: ✕ (the browser pauses the video just after) ends playing,
   // "back to tab" brings the big player back.

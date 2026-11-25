@@ -6,7 +6,7 @@
 // library filtered to it (?collection=…).
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { api, get, list, picture, session, type Group, type Hub, type Item, type Playlist } from '../api';
+import { api, get, list, picture, pref, savePref, session, type Group, type Hub, type Item, type Playlist } from '../api';
 import { fmtDur, fmtNum, plTitle } from '../format';
 import PosterRow from '../components/PosterRow.vue';
 import { CARD, cardSize, setCardSize } from '../cardSize';
@@ -429,9 +429,9 @@ onBeforeUnmount(() => { io.disconnect(); resized.disconnect(); headSized.disconn
 
 // ---- collections
 const groups = ref<Group[] | null>(null);
-// "Hide watched" (kept per browser): each collection counts what is left, and fully seen ones go to the end.
-const hideSeen = ref((() => { try { return localStorage.getItem('vue-colHideWatched') === '1'; } catch { return false; } })());
-watch(hideSeen, v => { try { localStorage.setItem('vue-colHideWatched', v ? '1' : '0'); } catch { /* none */ } });
+// "Hide watched" (kept with the account): each collection counts what is left, and fully seen ones go to the end.
+const hideSeen = ref(pref('colHideWatched', '0') === '1');
+watch(hideSeen, v => { savePref('colHideWatched', v ? '1' : '0').catch(() => {}); });
 const left = (g: Group) => g.childCount - (g.viewedLeafCount || 0);
 const shownGroups = computed(() => {
   const all = groups.value || [];
