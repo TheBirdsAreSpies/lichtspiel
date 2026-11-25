@@ -98,7 +98,7 @@ const example = computed(() => `curl -H "X-Token: <token>" ${location.origin}/li
       <p class="dim">{{ t('Example: ') }}<code>{{ example }}</code></p>
       <div v-if="tokens === null" class="skel line"></div>
       <div v-else class="table-wrap">
-        <table class="table">
+        <table class="table backups tokens">
           <tr v-for="k in tokens" :key="k.id">
             <td><code>{{ k.id }}</code></td>
             <td>{{ k.device || t('Web app') }}<span v-if="k.current" class="tag here">{{ t('this device') }}</span></td>
