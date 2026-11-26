@@ -74,7 +74,15 @@ Map<String, dynamic> _stats() {
   final title = {'id': 1, 'title': 'Ein sehr langer Filmtitel, der auf einem Telefon umbrechen muss', 'year': 2021, 'thumb': '/library/metadata/1/thumb', 'plays': 12, 'minutes': 1300.5};
   return {'days': 365, 'from': now.millisecondsSinceEpoch ~/ 1000 - 365 * 86400, 'size': plays.length, 'minutes': 15000.0, 'plays': plays,
     'shows': [{...title, 'type': 'show'}], 'movies': [{...title, 'type': 'movie', 'id': 2}], 'genres': [{'genre': 'Drama', 'plays': 200, 'minutes': 9000.0}, {'genre': 'Komödie', 'plays': 50, 'minutes': 2000.0}],
-    'users': [{'id': 1, 'username': 'anna', 'display_name': 'Anna mit einem langen Namen', 'plays': 301, 'minutes': 15000.0}]};
+    'users': [{'id': 1, 'username': 'anna', 'display_name': 'Anna mit einem langen Namen', 'plays': 301, 'minutes': 15000.0}],
+    'prev': [for (final p in plays.take(200)) [(p[0] as int) - 365 * 86400, p[2], p[3]]],
+    'cast': [{'name': 'Eine Darstellerin mit einem sehr langen Namen', 'key': 'k1', 'thumb': '/library/people/k1/thumb', 'plays': 40, 'minutes': 2000.0}, {'name': 'Ohne Bild', 'plays': 3, 'minutes': 100.0}],
+    'directors': [{'name': 'Eine Regisseurin', 'plays': 12, 'minutes': 1300.0}], 'countries': [{'name': 'Vereinigtes Königreich', 'plays': 100, 'minutes': 5000.0}],
+    'decades': [{'decade': 1990, 'plays': 20, 'minutes': 2000.0}, {'decade': 2020, 'plays': 280, 'minutes': 13000.0}],
+    'rewatched': [{...title, 'id': 3, 'type': 'episode', 'show': 'Eine Serie mit einem langen Namen', 'season': 2, 'episode': 11, 'plays': 3}],
+    'marathon': {'at': now.millisecondsSinceEpoch ~/ 1000 - 86400, 'minutes': 412.0, 'plays': 9, 'user': 'Anna mit einem langen Namen'},
+    'progress': {'done': 4, 'going': 2, 'dropped': 7, 'shows': [{...title, 'type': 'show', 'watched': 31, 'total': 62, 'user': 'Anna mit einem langen Namen'}]},
+    'library': {'movies': 3530, 'movies_seen': 1240, 'episodes': 52830, 'episodes_seen': 5283, 'shows': 310, 'shows_done': 41, 'never': [{...title, 'type': 'movie', 'added_at': 1500000000}]}};
 }
 
 http.Response _json(Object body) => http.Response.bytes(utf8.encode(jsonEncode(body)), 200, headers: {'content-type': 'application/json'});
@@ -137,8 +145,10 @@ void main() {
     testWidgets('the statistics on a $name', (tester) async {
       await _show(tester, size, StatsScreen(api: api, admin: true));
       expect(find.text('Lieblingszeit'), findsOneWidget);
+      expect(find.text('Längste Serie'), findsOneWidget);
+      expect(find.textContaining('ggü. dem Jahr davor'), findsWidgets);
       // Down to the end: every part of the page is drawn once without overflowing.
-      for (final part in ['Tageszeiten', 'Meistgeschaute Serien', 'Genres', 'Last auf dem Server nach Tageszeit']) {
+      for (final part in ['Tageszeiten', 'Meistgeschaute Serien', 'Genres', 'Am meisten gesehene Darsteller', 'Jahrzehnte', 'Mehrfach geschaut', 'Die Bibliothek', 'Last auf dem Server nach Tageszeit']) {
         await tester.scrollUntilVisible(find.text(part), 300, scrollable: find.byType(Scrollable).first);
         expect(tester.takeException(), isNull);
       }

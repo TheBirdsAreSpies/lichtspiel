@@ -15,4 +15,20 @@ void main() {
     expect(months.first.label, '11/23');
     expect(months.last.label, '11/26');
   });
+
+  test('the longest streak, the one going now, and the counts to compare with', () {
+    final now = DateTime(2026, 11, 22, 15);
+    int day(int y, int m, int d) => dayNo(DateTime(y, m, d, 21).millisecondsSinceEpoch / 1000);
+    // Three days in October, then yesterday and the day before: today has nothing yet.
+    final s = streaks([day(2026, 10, 1), day(2026, 10, 2), day(2026, 10, 2), day(2026, 10, 3), day(2026, 11, 20), day(2026, 11, 21)], now);
+    expect(s.best, 3);
+    expect(s.bestEnd, day(2026, 10, 3));
+    expect(s.cur, 2);
+    expect(streaks([day(2026, 11, 1)], now).cur, 0);
+    final at = DateTime(2026, 11, 1, 20).millisecondsSinceEpoch / 1000;
+    final t = viewTotals([[at, 'movie', 100], [at + 3600, 'episode', 40], [at + 86400, 'episode', 40]]);
+    expect(t, {'size': 3, 'minutes': 180, 'movies': 1, 'episodes': 2, 'days': 2});
+    expect(compareText(120, 100, 365), startsWith('▲ +20 %'));
+    expect(compareText(50, 100, 30), startsWith('▼ -50 %'));
+  });
 }

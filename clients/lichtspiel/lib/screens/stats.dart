@@ -3,12 +3,15 @@ import '../api.dart';
 import '../theme.dart';
 import 'dashboard.dart';
 import 'home.dart';
+import 'person.dart';
 import '../i18n.dart';
 
 /// Statistik, like the web page (#/stats): one's own viewing (an admin: everyone's or one person's)
-/// over 30 or 90 days, a year or everything: totals, per day, week or month, the times of day, the most
-/// watched shows, movies and genres; for an admin also who watches how much and the load on the server
-/// per hour of the day (from the hour averages of the last 30 days).
+/// over 30 or 90 days, a year or everything: totals (compared with the same time before), the longest
+/// streak, the average per day, the longest marathon, per day, week or month, the times of day, the most
+/// watched shows, movies, genres, actors, directors, decades and countries, what was watched more than
+/// once, how far along the shows are and how much of the library was ever watched; for an admin also who
+/// watches how much and the load on the server per hour of the day (from the hour averages of the last 30 days).
 class StatsScreen extends StatefulWidget {
   final Api api;
   final bool admin;
@@ -34,6 +37,54 @@ List<ChartBucket> statBuckets(DateTime now, int days, int span) {
     d = next;
   }
   return out;
+}
+
+/// The day of a time (seconds) in local time, as days since 1970.
+int dayNo(num at) {
+  final d = DateTime.fromMillisecondsSinceEpoch((at * 1000).toInt());
+  return DateTime.utc(d.year, d.month, d.day).millisecondsSinceEpoch ~/ 86400000;
+}
+
+/// The longest run of days one after the other with viewing (and its last day, see [dayNo]), and the run
+/// up to today (or up to yesterday, while today has nothing yet).
+({int best, int bestEnd, int cur}) streaks(Iterable<int> days, DateTime now) {
+  final s = days.toSet().toList()..sort();
+  final have = s.toSet();
+  var best = 0, bestEnd = 0, run = 0;
+  for (var i = 0; i < s.length; i++) {
+    run = i > 0 && s[i] == s[i - 1] + 1 ? run + 1 : 1;
+    if (run > best) {
+      best = run;
+      bestEnd = s[i];
+    }
+  }
+  final today = dayNo(now.millisecondsSinceEpoch / 1000);
+  var cur = 0;
+  for (var d = have.contains(today) ? today : today - 1; have.contains(d); d--) {
+    cur++;
+  }
+  return (best: best, bestEnd: bestEnd, cur: cur);
+}
+
+/// Viewings, minutes, movies, episodes and days with viewing of a list of viewings [[at, kind, minutes]].
+Map<String, num> viewTotals(List list) {
+  num minutes = 0;
+  var movies = 0, episodes = 0;
+  final days = <int>{};
+  for (final p in list) {
+    minutes += (p[2] ?? 0) as num;
+    if (p[1] == 'movie') movies++;
+    if (p[1] == 'episode') episodes++;
+    days.add(dayNo(p[0] as num));
+  }
+  return {'size': list.length, 'minutes': minutes, 'movies': movies, 'episodes': episodes, 'days': days.length};
+}
+
+/// "▲ +12 % vs. the year before".
+String compareText(num cur, num prev, int days) {
+  final p = ((cur - prev) / prev * 100).round();
+  final name = const {30: 'vs. the 30 days before', 90: 'vs. the 90 days before', 365: 'vs. the year before'}[days] ?? 'vs. the time before';
+  return '${p > 0 ? '▲ +' : p < 0 ? '▼ ' : '± '}$p % ${tr(name)}';
 }
 
 class _StatsScreenState extends State<StatsScreen> {
@@ -111,8 +162,9 @@ class _StatsScreenState extends State<StatsScreen> {
         ),
       );
 
-  Widget tile(String label, String value, [String? note]) => SizedBox(
-        width: 190,
+  /// A tile; a wide one takes two (as far as the screen has room).
+  Widget tile(String label, String value, [String? note, String? delta, bool wide = false]) => SizedBox(
+        width: wide ? (MediaQuery.sizeOf(context).width - 24).clamp(190.0, 388.0) : 190,
         child: Card(
           child: Padding(
             padding: const EdgeInsets.all(12),
@@ -120,10 +172,40 @@ class _StatsScreenState extends State<StatsScreen> {
               Text(label, style: TextStyle(color: context.dim, fontSize: 13)),
               Text(value, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600)),
               if (note != null) Text(note, style: TextStyle(color: context.faint, fontSize: 12)),
+              if (delta != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(delta, style: TextStyle(color: context.dim, fontSize: 12))),
             ]),
           ),
         ),
       );
+
+  /// A bar under a name: how much of the most in the list (or of the whole).
+  Widget meter(double frac) => Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: ClipRRect(borderRadius: BorderRadius.circular(3), child: LinearProgressIndicator(value: frac.clamp(0.0, 1.0), minHeight: 5, color: context.info, backgroundColor: context.hair)),
+      );
+
+  num val(Map x) => ((hours ? x['minutes'] : x['plays']) ?? 0) as num;
+
+  /// Names with a bar each (decades, countries, directors); `tap` opens one.
+  Widget bars(List<Map> l, String Function(Map) name, {void Function(Map)? tap}) {
+    if (l.isEmpty) return none();
+    final max = l.map(val).fold<num>(0, (a, v) => v > a ? v : a);
+    return Column(children: [
+      for (final x in l)
+        ListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          title: Text(name(x), maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: meter(max > 0 ? val(x) / max : 0),
+          trailing: Text(amount(x), style: TextStyle(fontSize: 12, color: context.dim)),
+          onTap: tap == null ? null : () => tap(x),
+        ),
+    ]);
+  }
+
+  Widget poster(Map x) => SizedBox(width: 34, height: 50, child: Image.network(api.img(x['thumb']), headers: api.auth, fit: BoxFit.cover, cacheWidth: 80, errorBuilder: (_, _, _) => Container(color: context.hair)));
+
+  void openPerson(Map p) => Navigator.push(context, MaterialPageRoute(builder: (_) => PersonScreen(api: api, keyId: '${p['key'] ?? 'byname'}', name: '${p['name'] ?? ''}')));
 
   Widget none() => Padding(padding: const EdgeInsets.all(8), child: Text(tr('No plays in this time.'), style: TextStyle(color: context.faint)));
 
@@ -219,6 +301,17 @@ class _StatsScreenState extends State<StatsScreen> {
     final best = perDay.entries.fold<MapEntry<String, double>?>(null, (m, e) => m == null || e.value > m.value ? e : m);
     final byHour = List.generate(24, (h) => grid.fold<double>(0, (a, row) => a + row[h]));
     final peak = byHour.indexOf(byHour.reduce((a, b) => a > b ? a : b));
+    // Compared with the same length of time before; the streak of days one after the other.
+    final prevList = (r['prev'] as List? ?? const []);
+    final cur = viewTotals([for (final p in plays) [p[0], p[2], p[3]]]), prev = prevList.isEmpty ? null : viewTotals(prevList);
+    String? vs(String k) => prev == null || prev[k] == 0 ? null : compareText(cur[k]!, prev[k]!, days);
+    final st = streaks(plays.map((p) => dayNo(p[0] as num)), DateTime.now());
+    final size = (r['size'] ?? 0) as num, minutes = ((r['minutes'] ?? 0) as num);
+    final marathon = r['marathon'] as Map?;
+    final progress = r['progress'] as Map?, library = r['library'] as Map?;
+    final rewatched = (r['rewatched'] as List? ?? const []).cast<Map>().toList()
+      ..sort((a, b) => ((b['plays'] ?? 0) as num).compareTo((a['plays'] ?? 0) as num) != 0 ? ((b['plays'] ?? 0) as num).compareTo((a['plays'] ?? 0) as num) : ((b['minutes'] ?? 0) as num).compareTo((a['minutes'] ?? 0) as num));
+    String epName(Map x) => x['show'] != null ? '${x['show']} · S${x['season'] ?? 0} E${x['episode'] ?? 0}' : '${x['year'] ?? ''}';
     String hh(int h) => '${h.toString().padLeft(2, '0')}:00';
     final colors = {'movie': context.info, 'episode': context.warn};
     final wide = MediaQuery.sizeOf(context).width > 900;
@@ -227,11 +320,19 @@ class _StatsScreenState extends State<StatsScreen> {
         : Column(children: [a, ?b]);
     return [
       Wrap(spacing: 8, runSpacing: 8, children: [
-        tile(tr('Watched'), dur((r['minutes'] ?? 0) as num), tr('{r} plays', {'r': r['size'] ?? 0})),
-        tile(tr('Movies'), '$movies'),
-        tile(tr('Episodes'), '$episodes'),
-        tile(tr('Days with watching'), '${perDay.length}', best == null ? null : tr('Most on {key}: {fmt}', {'key': best.key, 'fmt': fmt(best.value)})),
+        tile(tr('Watched'), dur(minutes), tr('{r} plays', {'r': size}) + (minutes >= 2880 ? ' · ${tr('{n} days nonstop', {'n': (minutes / 1440).round()})}' : ''), vs('minutes'), true),
+        tile(tr('Movies'), '$movies', null, vs('movies')),
+        tile(tr('Episodes'), '$episodes', null, vs('episodes')),
+        tile(tr('Days with watching'), '${perDay.length}', best == null ? null : tr('Most on {key}: {fmt}', {'key': best.key, 'fmt': fmt(best.value)}), vs('days')),
         if (plays.isNotEmpty) tile(tr('Favourite time'), hh(peak), tr('{hh} to {hh2}', {'hh': hh(peak), 'hh2': hh((peak + 1) % 24)})),
+        if (st.best > 0)
+          tile(tr('Longest streak'), tr('{n} days', {'n': st.best}),
+              st.cur > 1 ? tr('Now {n} days in a row', {'n': st.cur}) : tr('Up to {date}', {'date': fmtDay(DateTime.fromMillisecondsSinceEpoch(st.bestEnd * 86400000, isUtc: true))})),
+        if (size > 0) tile(tr('Per day on average'), dur(minutes / span), tr('{v} per viewing', {'v': dur(minutes / size)})),
+        if (marathon != null)
+          tile(tr('Longest marathon'), dur((marathon['minutes'] ?? 0) as num),
+              tr('{n} in a row on {date}', {'n': marathon['plays'], 'date': fmtDay(DateTime.fromMillisecondsSinceEpoch(((marathon['at'] as num) * 1000).toInt()))}) +
+                  (widget.admin && user.isEmpty && marathon['user'] != null ? ' · ${marathon['user']}' : '')),
       ]),
       const SizedBox(height: 8),
       card(tr('{hours} per {unit}', {'hours': hours ? tr('Hours watched') : tr('Plays'), 'unit': unit}), [
@@ -261,6 +362,95 @@ class _StatsScreenState extends State<StatsScreen> {
               ])
             : null,
       ),
+      pair(
+        card(tr('Actors watched most'), [
+          if (sorted(r['cast']).isEmpty) none(),
+          for (final x in sorted(r['cast']).take(10))
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: SizedBox(
+                width: 34,
+                height: 50,
+                child: Image.network(x['thumb'] != null ? api.img('${x['thumb']}') : '${x['photo'] ?? ''}', headers: x['thumb'] != null ? api.auth : null, fit: BoxFit.cover, cacheWidth: 80,
+                    errorBuilder: (_, _, _) => Container(color: context.hair, alignment: Alignment.center,
+                        child: Text('${x['name'] ?? '?'}'.split(' ').where((w) => w.isNotEmpty).map((w) => w[0]).take(2).join(), style: TextStyle(fontSize: 12, color: context.dim)))),
+              ),
+              title: Text('${x['name'] ?? '?'}', maxLines: 1, overflow: TextOverflow.ellipsis),
+              trailing: Text(amount(x), style: TextStyle(fontSize: 12, color: context.dim)),
+              onTap: () => openPerson(x),
+            ),
+        ]),
+        card(tr('Directors and creators'), [bars(sorted(r['directors']).take(10).toList(), (x) => '${x['name']}', tap: openPerson)]),
+      ),
+      pair(
+        card(tr('Decades'), [bars((r['decades'] as List? ?? const []).cast<Map>(), (x) => tr('{n}s', {'n': x['decade']}))]),
+        card(tr('Countries'), [bars(sorted(r['countries']).take(10).toList(), (x) => '${x['name']}')]),
+      ),
+      pair(
+        card(tr('Watched more than once'), [
+          if (rewatched.isEmpty) none(),
+          for (final x in rewatched.take(10))
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: poster(x),
+              title: Text('${x['title'] ?? tr('(removed)')}', maxLines: 1, overflow: TextOverflow.ellipsis),
+              subtitle: Text(epName(x), maxLines: 1, overflow: TextOverflow.ellipsis),
+              trailing: Text('${x['plays']}×', style: TextStyle(fontSize: 12, color: context.dim)),
+              onTap: () => openItem(context, api, {'ratingKey': x['id']}),
+            ),
+        ]),
+        progress == null
+            ? null
+            : card(tr('Shows'), [
+                Text(tr('{a} finished · {b} going · {c} given up', {'a': progress['done'], 'b': progress['going'], 'c': progress['dropped']}), style: TextStyle(fontSize: 12, color: context.dim)),
+                if ((progress['shows'] as List? ?? const []).isEmpty)
+                  Padding(padding: const EdgeInsets.all(8), child: Text(tr('No show is going at the moment.'), style: TextStyle(color: context.faint))),
+                for (final x in (progress['shows'] as List? ?? const []).cast<Map>())
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: poster(x),
+                    title: Text('${x['title'] ?? tr('(removed)')}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: meter(((x['watched'] ?? 0) as num) / (((x['total'] ?? 1) as num) == 0 ? 1 : (x['total'] as num))),
+                    trailing: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 110),
+                      child: Text(tr('{seen} of {all}', {'seen': x['watched'], 'all': x['total']}) + (x['user'] != null ? '\n${x['user']}' : ''),
+                          textAlign: TextAlign.end, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: context.dim)),
+                    ),
+                    onTap: () => openItem(context, api, {'ratingKey': x['id']}),
+                  ),
+              ]),
+      ),
+      if (library != null)
+        card(tr('The library'), [
+          Wrap(spacing: 24, runSpacing: 12, children: [
+            for (final (l, a, b) in [(tr('Movies'), library['movies_seen'], library['movies']), (tr('Episodes'), library['episodes_seen'], library['episodes']), (tr('Shows watched to the end'), library['shows_done'], library['shows'])])
+              SizedBox(
+                width: 220,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(l, style: TextStyle(color: context.dim, fontSize: 13)),
+                  Text('${tr('{a} of {b}', {'a': a ?? 0, 'b': b ?? 0})} · ${((b ?? 0) as num) > 0 ? (((a ?? 0) as num) / (b as num) * 100).round() : 0} %', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+                  meter(((b ?? 0) as num) > 0 ? ((a ?? 0) as num) / (b as num) : 0),
+                ]),
+              ),
+          ]),
+          if ((library['never'] as List? ?? const []).isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Text(tr('Longest in the library and never watched'), style: TextStyle(color: context.dim, fontSize: 13)),
+            for (final x in (library['never'] as List).cast<Map>())
+              ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: poster(x),
+                title: Text('${x['title'] ?? tr('(removed)')}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: x['year'] == null ? null : Text('${x['year']}'),
+                trailing: Text(tr('since {date}', {'date': fmtDay(DateTime.fromMillisecondsSinceEpoch((((x['added_at'] ?? 0) as num) * 1000).toInt()))}), style: TextStyle(fontSize: 12, color: context.dim)),
+                onTap: () => openItem(context, api, {'ratingKey': x['id']}),
+              ),
+          ],
+        ], note: widget.admin && user.isEmpty ? tr('Ever watched by anyone') : tr('Ever watched')),
       if (widget.admin)
         card(tr('Load on the server by time of day'), [
           if (cpu == null)
