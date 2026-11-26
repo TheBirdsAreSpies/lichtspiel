@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // One playlist: play all or shuffled, rename, show on home, share, delete; its titles as a list, loaded
-// page by page (a smart playlist can hold thousands of episodes), with sorting and filters. In a normal
+// page by page (a smart playlist can hold thousands of episodes), with sorting and filters (the library's
+// filter panel, counted within the playlist: ?f.genre=Drama). In a normal
 // playlist in its own order, the titles move up and down and come out again. A smart playlist's rules are
 // edited here too (SmartEditor).
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
@@ -8,12 +9,14 @@ import { useRoute, useRouter } from 'vue-router';
 import { api, get, list, picture, type Item, type Playlist } from '../api';
 import { fmtDur, fmtTime, kindName, plTitle, resumeAt } from '../format';
 import { t } from '../i18n';
+import { chipLabel, fromQuery } from '../filters';
 import { playAll, smartShuffle } from '../queue';
 import PosterCard from '../components/PosterCard.vue';
 import AskDialog from '../components/AskDialog.vue';
 import Icon from '../components/Icon.vue';
 import Modal from '../components/Modal.vue';
 import SmartEditor from '../components/SmartEditor.vue';
+import FilterButton from '../components/FilterButton.vue';
 
 const props = defineProps<{ id: string }>();
 const route = useRoute();
@@ -28,6 +31,8 @@ const sort = computed(() => str(route.query.sort));
 const type = computed(() => str(route.query.type));
 const watched = computed(() => str(route.query.watched));
 const q = ref(str(route.query.q));
+const active = computed(() => fromQuery(route.query));
+const filtered = computed(() => Object.keys(active.value).length > 0);
 const pl = ref<Playlist | null>(null);
 const items = ref<Item[]>([]);
 const total = ref<number | null>(null);
@@ -42,13 +47,16 @@ let seq = 0;
 const manual = computed(() => !!pl.value && pl.value.kind === 'manual');
 const editable = computed(() => !!pl.value && !!pl.value.editable);
 // Moving only makes sense in the playlist's own order with nothing left out.
-const reorder = computed(() => manual.value && editable.value && !sort.value && !type.value && !watched.value && !str(route.query.q));
+const reorder = computed(() => manual.value && editable.value && !sort.value && !type.value && !watched.value && !str(route.query.q) && !filtered.value);
 
 function go(change: Record<string, string>) {
-  const next: Record<string, string> = { sort: sort.value, type: type.value, watched: watched.value, q: q.value.trim(), ...change };
+  const kept = Object.fromEntries(Object.entries(active.value).map(([f, v]) => ['f.' + f, v]));
+  const next: Record<string, string> = { sort: sort.value, type: type.value, watched: watched.value, q: q.value.trim(), ...kept, ...change };
   router.replace({ query: Object.fromEntries(Object.entries(next).filter(([, v]) => v)) });
 }
 let typing = 0;
+const setFilter = (f: string, v: string) => go({ ['f.' + f]: v });
+const clearFilters = () => go(Object.fromEntries(Object.keys(active.value).map(f => ['f.' + f, ''])));
 watch(q, () => { clearTimeout(typing); typing = window.setTimeout(() => go({}), 300); });
 
 function itemsUrl(start?: number) {
@@ -56,6 +64,7 @@ function itemsUrl(start?: number) {
   if (sort.value) p.set('sort', sort.value);
   if (type.value) p.set('kind', type.value);
   if (watched.value) p.set('watched', watched.value === 'watched' ? 'true' : 'false');
+  for (const [f, v] of Object.entries(active.value)) p.set(f, v);
   const w = str(route.query.q);
   if (w) p.set('q', w);
   if (start !== undefined) { p.set('start', String(start)); p.set('size', String(PAGE)); }
@@ -150,6 +159,7 @@ const rowInfo = (it: Item) => [it.type === 'track' ? it.parentTitle : null, it.y
         <button v-if="editable && !pl.default" class="danger" @click="deleting = true">{{ t('Delete') }}</button>
       </div>
       <div class="bar-tools">
+        <FilterButton :url="`/playlists/${id}/filters${type ? '?type=' + type : ''}`" :active="active" remember-key="vue-libFilter:playlist" @set="setFilter" />
         <select :value="sort" :aria-label="t('Sort')" @change="go({ sort: ($event.target as HTMLSelectElement).value })">
           <option value="">{{ manual ? t('Playlist order') : t('Rule order') }}</option>
           <option v-for="[v, l] in SORTS" :key="v" :value="v">{{ t(l) }}</option>
@@ -166,6 +176,10 @@ const rowInfo = (it: Item) => [it.type === 'track' ? it.parentTitle : null, it.y
         </select>
         <span class="grow"></span>
         <span v-if="total !== null" class="dim">{{ t('{shown} of {all} items · {length}', { shown: total, all: pl.leafCount, length: fmtDur(pl.duration) }) }}</span>
+      </div>
+      <div v-if="filtered" class="chips">
+        <button v-for="(v, f) in active" :key="f" class="chip" :title="t('Remove this filter')" @click="setFilter(String(f), '')">{{ chipLabel(String(f), v) }} <span aria-hidden="true">×</span></button>
+        <button v-if="Object.keys(active).length > 1" class="linkbtn" @click="clearFilters">{{ t('Clear filters') }}</button>
       </div>
       <div v-if="posters" class="grid">
         <div v-for="(it, i) in items" :key="it.id">
@@ -195,7 +209,7 @@ const rowInfo = (it: Item) => [it.type === 'track' ? it.parentTitle : null, it.y
         </div>
         <div v-if="loading && !items.length" class="skel line"></div>
       </div>
-      <p v-if="total === 0" class="empty">{{ manual && !(type || watched || route.query.q) ? t('Empty. Open a movie or episode and use "Add to playlist".') : t('Nothing matches these rules right now.') }}</p>
+      <p v-if="total === 0" class="empty">{{ manual && !(type || watched || route.query.q || filtered) ? t('Empty. Open a movie or episode and use "Add to playlist".') : t('Nothing matches these rules right now.') }}</p>
       <div ref="sentinel" class="sentinel"></div>
       <AskDialog v-if="renaming" :title="t('New name')" :value="plTitle(pl)" @done="rename" />
       <SmartEditor v-if="editingRules" :pl="pl" @close="editingRules = false" @saved="reload" />

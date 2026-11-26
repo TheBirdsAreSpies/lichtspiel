@@ -79,6 +79,22 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             }).collect();
             ok(container(list, ids.len(), off, json!({"playlistID": p.id, "title": p.title, "smart": p.kind == PlaylistKind::Smart})))
         }
+        // The filters of the library menu with the values found in the playlist (?type=movie|episode; the
+        // filters of the kind it holds most of otherwise).
+        ("GET", ["playlists", pid, "filters"]) => {
+            let db = app.db.lock().unwrap();
+            let Some(p) = id(pid).and_then(|p| db.playlists.iter().find(|x| x.id == p)).filter(|p| visible_playlist(p, &user)) else { return fail(404, "No such playlist") };
+            let want = ctx.param("type").and_then(ItemKind::parse);
+            let items: Vec<&db::Item> = query::playlist_items(&db, &user, p).iter().filter_map(|i| db.items.get(i))
+                .filter(|i| want.is_none_or(|k| i.kind == k)).collect();
+            let kind = want.unwrap_or_else(|| {
+                let episodes = items.iter().filter(|i| i.kind == ItemKind::Episode).count();
+                if episodes * 2 > items.len() { ItemKind::Episode } else { ItemKind::Movie }
+            });
+            let list = query::section_filters_part(&db, user.id, &items, kind, user.admin, matches!(ctx.param("includeAdvanced"), Some("1") | Some("true")),
+                query::filter_part(ctx.param("filter"), ctx.param("values")));
+            ok(json!({"MediaContainer": {"size": list.len(), "type": kind.as_str(), "Filter": list}}))
+        }
         ("POST", ["playlists", pid, "items"]) | ("PUT", ["playlists", pid, "items"]) => {
             let ids = ids_from(ctx);
             let mut db = app.db.lock().unwrap();
