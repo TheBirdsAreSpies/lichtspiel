@@ -61,6 +61,20 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             app.save();
             ok(json!({"ok": true}))
         }
+        ("DELETE", ["api", "plugins", pid]) => {
+            if !admin { return need_admin(); }
+            let gone = app.plugins.lock().unwrap().remove(pid);
+            match gone {
+                Ok(name) => {
+                    // Its settings go too (keys, tokens): installed again, it starts afresh.
+                    app.db.lock().unwrap().plugins.remove(*pid);
+                    app.save();
+                    ok(json!({"ok": true, "name": name}))
+                }
+                Err(e) if e == "No such plugin" => fail(404, &e),
+                Err(e) => fail(500, &e),
+            }
+        }
         ("PUT", ["api", "plugins", pid, "placement"]) => {
             if !admin { return need_admin(); }
             if app.plugins.lock().unwrap().get(pid).is_none() { return fail(404, "No such plugin"); }

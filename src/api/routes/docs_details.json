@@ -4207,6 +4207,13 @@
   "example": "/api/plugins/log",
   "try": true
  },
+ "DELETE /api/plugins/{id}": {
+  "auth": "admin",
+  "returns": {
+   "ok": true,
+   "name": "Wish list"
+  }
+ },
  "PUT /api/plugins/{id}/placement": {
   "auth": "admin",
   "body": {

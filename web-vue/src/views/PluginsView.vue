@@ -54,6 +54,13 @@ async function save(p: Plugin) {
 // asking; its own files that the zip does not have (tokens, a cache) stay.
 const uploading = ref(false);
 const replacing = ref<{ data: string, name: string } | null>(null);
+// Deleting a plugin (asked first): its folder and settings go.
+const deleting = ref<Plugin | null>(null);
+async function remove() {
+  const p = deleting.value; deleting.value = null;
+  if (!p) return;
+  try { await api('DELETE', `/api/plugins/${p.id}`); say(t('“{name}” deleted', { name: p.name })); load(); loadPanels(); } catch (e) { say((e as Error).message); }
+}
 async function upload(e: Event) {
   const input = e.target as HTMLInputElement, f = input.files?.[0];
   input.value = '';
@@ -124,6 +131,7 @@ const PLACES: [string, string][] = [['sidebar', 'The left menu (a page of its ow
       <div class="actions">
         <button @click="save(p)">{{ t('Save settings') }}</button>
         <button @click="forms[p.id]?.toggle()">{{ forms[p.id]?.asJson ? t('Edit as fields') : t('Edit as JSON') }}</button>
+        <button class="danger" style="margin-left: auto" @click="deleting = p">{{ t('Delete') }}</button>
       </div>
     </section>
 
@@ -140,6 +148,10 @@ const PLACES: [string, string][] = [['sidebar', 'The left menu (a page of its ow
     <h2>{{ t('Events a plugin can listen to') }}</h2>
     <p><code v-for="e in events" :key="e" class="ev">{{ e }}</code></p>
 
+    <Modal v-if="deleting" :title="t('Delete plugin')" @close="deleting = null">
+      <p>{{ t('Delete “{name}”? Its folder and its settings are removed; one shipped with the server does not come back.', { name: deleting.name }) }}</p>
+      <template #actions><button class="danger" @click="remove">{{ t('Delete') }}</button><button @click="deleting = null">{{ t('Cancel') }}</button></template>
+    </Modal>
     <Modal v-if="replacing" :title="t('Replace plugin')" @close="replacing = null">
       <p>{{ t('“{name}” is installed already. Replace it with the uploaded one? Its settings and its own files stay.', { name: replacing.name }) }}</p>
       <template #actions><button class="primary" @click="replace">{{ t('Replace') }}</button><button @click="replacing = null">{{ t('Cancel') }}</button></template>

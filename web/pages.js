@@ -832,7 +832,11 @@ async function pluginsPage() {
           h('option', { value: v, selected: p.placement === v }, l + (v === p.suggested_placement ? ' ' + t('(suggested by the plugin)') : '')))),
           t('Everyone can still unpin it from their own menu.')) : null,
         form.el,
-        h('div', { class: 'actions' }, h('button', { onclick: async () => { try { await api('PUT', `/api/plugins/${p.id}/settings`, form.value()); toast(t('Saved')); } catch (e) { toast(e.message); } } }, t('Save settings')), form.toggle));
+        h('div', { class: 'actions' }, h('button', { onclick: async () => { try { await api('PUT', `/api/plugins/${p.id}/settings`, form.value()); toast(t('Saved')); } catch (e) { toast(e.message); } } }, t('Save settings')), form.toggle,
+          h('button', { class: 'danger', style: 'margin-left:auto', onclick: async () => {
+            if (!(await sure(t('Delete “{name}”? Its folder and its settings are removed; one shipped with the server does not come back.', { name: p.name }), { ok: t('Delete'), danger: true }))) return;
+            try { await api('DELETE', `/api/plugins/${p.id}`); toast(t('“{name}” deleted', { name: p.name })); again(); } catch (e) { toast(e.message, 5000); }
+          } }, t('Delete'))));
     }) : h('div', { class: 'empty' }, t('No plugins installed yet.')),
     h('h2', {}, t('Recent plugin activity')),
     log.log.length ? h('table', {}, log.log.slice(0, 40).map(l => h('tr', {}, h('td', { class: 'dim' }, new Date(l.at * 1000).toLocaleTimeString(I18N.lang)), h('td', {}, l.plugin), h('td', {}, l.event), h('td', { class: l.ok ? 'ok' : 'err' }, l.ok ? t('ok') : t('failed')), h('td', { class: 'dim', style: 'word-break:break-all' }, l.detail)))) : h('p', { class: 'dim' }, t('Nothing yet.')),

@@ -91,6 +91,10 @@ pub struct Manifest {
     /// ({host, port, security, user, password, from}), when one is set.
     #[serde(default)]
     pub sends_mail: bool,
+    /// The plugin looks things up at TMDB: it gets `server.tmdb_api_key`, the key from
+    /// Settings → Movie and show details, when one is set.
+    #[serde(default)]
+    pub uses_tmdb: bool,
     /// Where the panel is shown: "settings" (Settings → Account, the default), "sidebar" (a page of
     /// its own with an entry in the left menu) or "both". An admin can choose otherwise.
     #[serde(default)]
@@ -178,6 +182,22 @@ impl Plugins {
 
     pub fn get(&self, id: &str) -> Option<&Plugin> {
         self.list.iter().find(|p| p.manifest.id == id)
+    }
+
+    /// Deletes a plugin's folder (its program, settings files and tokens) and reads the folder again.
+    /// A plugin shipped with the server stays deleted: the server copies each one in only once.
+    pub fn remove(&mut self, id: &str) -> Result<String, String> {
+        let pl = self.get(id).cloned().ok_or_else(|| "No such plugin".to_string())?;
+        // Only a folder inside the plugin folder (never what a link leads to elsewhere).
+        let root = self.dir.canonicalize().map_err(|e| e.to_string())?;
+        let dir = pl.dir.canonicalize().map_err(|e| e.to_string())?;
+        if dir == root || !dir.starts_with(&root) || std::fs::symlink_metadata(&pl.dir).is_ok_and(|m| m.file_type().is_symlink()) {
+            return Err("The plugin's folder is not inside the plugin folder; delete it by hand".into());
+        }
+        std::fs::remove_dir_all(&dir).map_err(|e| format!("The plugin's folder could not be deleted: {e}"))?;
+        self.reload();
+        crate::admin::log::add(format!("Plugin {id} ({}) deleted", pl.manifest.name));
+        Ok(pl.manifest.name)
     }
 
     pub fn note(&mut self, plugin: &str, event: &str, ok: bool, detail: String) {
@@ -454,6 +474,10 @@ mod tests {
         assert!(bad(&[("plugin.json", br#"{"id": "../x", "name": "x", "command": ["a"]}"#, false)]).contains("folder name"));
         assert!(bad(&[("a/plugin.json", b"{}", false), ("b/main.py", b"", false)]).contains("no plugin.json"));
         assert!(!root.join("x").exists());
+        // Deleted: its folder (with its own files) is gone and it is no longer listed.
+        assert_eq!(p.remove("hello").ok().as_deref(), Some("Hello"));
+        assert!(!root.join("hello").exists() && p.get("hello").is_none());
+        assert_eq!(p.remove("hello").err().as_deref(), Some("No such plugin"));
         let _ = std::fs::remove_dir_all(&root);
     }
 }

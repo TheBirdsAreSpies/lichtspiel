@@ -192,6 +192,7 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
     ("POST", "/api/plugins/{id}/disable", "Admin: switch a plugin off"),
     ("PUT", "/api/plugins/{id}/settings", "Admin: plugin settings {..}"),
     ("GET", "/api/plugins/log", "Admin: recent plugin runs"),
+    ("DELETE", "/api/plugins/{id}", "Admin: delete a plugin: its folder and its settings (one shipped with the server does not come back)"),
     ("PUT", "/api/plugins/{id}/placement", "Admin: where the plugin's panel is shown {placement: settings|sidebar|both, empty = where the plugin suggests}"),
     ("GET", "/api/plugins/panels", "Switched-on plugins that give each person a panel → {panels: [{id, name, description, settings, sidebar, admins_only}]}: in Settings → Account and/or as a page in the left menu"),
     ("GET", "/api/plugins/{id}/library", "For a plugin with reads_library: every movie and episode with its files (key=… from server.library)"),
