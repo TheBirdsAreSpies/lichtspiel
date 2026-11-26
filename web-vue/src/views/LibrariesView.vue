@@ -157,18 +157,6 @@ async function addLibrary() {
     <section v-for="s in libs || []" :key="s.id" class="panel lib">
       <div class="head">
         <h2>{{ s.title }} <span class="tag">{{ kindName(s.type) }}</span><span v-if="s.scanning" class="tag smart">{{ t('scanning…') }}</span></h2>
-        <div class="more">
-          <button class="small" :title="t('More')" :aria-label="t('More')" aria-haspopup="menu" @click.stop="toggleMenu(s)">⋯</button>
-          <div v-if="menuFor === s.id" class="menu" role="menu" @click="closeMenu">
-            <button class="menu-row" role="menuitem" @click="editing = { s, name: s.title, paths: [...s.paths] }">{{ t('Edit…') }}</button>
-            <button class="menu-row" role="menuitem" @click="job(s, 'refreshMetadata')">{{ t('Refresh all metadata') }}</button>
-            <button class="menu-row" role="menuitem" @click="askTrash(s)">{{ s.trash ? t('Empty trash ({n})', { n: s.trash }) : t('Empty trash') }}</button>
-            <button class="menu-row" role="menuitem" @click="job(s, 'analyze')">{{ t('Analyze') }}</button>
-            <button class="menu-row" role="menuitem" @click="job(s, 'deepanalyze')">{{ t('Deep analysis') }}</button>
-            <button class="menu-row" role="menuitem" @click="redoing = { s, what: 'credits' }">{{ t('Detect credits again (all videos)') }}</button>
-            <button v-if="s.type === 'show'" class="menu-row" role="menuitem" @click="redoing = { s, what: 'intros' }">{{ t('Detect intros again (all seasons)') }}</button>
-          </div>
-        </div>
       </div>
       <p class="dim">
         {{ (s.type === 'show' ? t('{n} shows', { n: s.count || 0 }) + ', ' : '') + t('{n} videos · last scan {when}', { n: s.videoCount || 0, when: s.scannedAt ? fmtDateTime(s.scannedAt) : t('never') }) }}
@@ -204,6 +192,19 @@ async function addLibrary() {
         <button :title="t('Look for end credits now in the videos of this library not looked at yet (from the chapters in the files)')" @click="job(s, 'credits')">{{ t('Detect credits') }}</button>
         <button v-if="s.type === 'show'" :title="t('Compare the sound at the start of the episodes of each season not looked at yet and mark the part they share as the intro')" @click="job(s, 'intros')">{{ t('Detect intros') }}</button>
         <button @click="editing = { s, name: s.title, paths: [...s.paths] }">{{ t('Folders') }}</button>
+        <!-- (In the row of buttons, as in the classic app: at the top right it was easily missed.) -->
+        <div class="more">
+          <button :title="t('More')" :aria-label="t('More')" aria-haspopup="menu" @click.stop="toggleMenu(s)">⋯</button>
+          <div v-if="menuFor === s.id" class="menu" role="menu" @click="closeMenu">
+            <button class="menu-row" role="menuitem" @click="editing = { s, name: s.title, paths: [...s.paths] }">{{ t('Edit…') }}</button>
+            <button class="menu-row" role="menuitem" @click="job(s, 'refreshMetadata')">{{ t('Refresh all metadata') }}</button>
+            <button class="menu-row" role="menuitem" @click="askTrash(s)">{{ s.trash ? t('Empty trash ({n})', { n: s.trash }) : t('Empty trash') }}</button>
+            <button class="menu-row" role="menuitem" @click="job(s, 'analyze')">{{ t('Analyze') }}</button>
+            <button class="menu-row" role="menuitem" @click="job(s, 'deepanalyze')">{{ t('Deep analysis') }}</button>
+            <button class="menu-row" role="menuitem" @click="redoing = { s, what: 'credits' }">{{ t('Detect credits again (all videos)') }}</button>
+            <button v-if="s.type === 'show'" class="menu-row" role="menuitem" @click="redoing = { s, what: 'intros' }">{{ t('Detect intros again (all seasons)') }}</button>
+          </div>
+        </div>
         <button class="danger" @click="removing = s; typed = ''">{{ t('Remove') }}</button>
       </div>
     </section>
