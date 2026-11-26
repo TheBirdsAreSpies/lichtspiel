@@ -326,6 +326,8 @@ pub fn read(src: &Path, work: &Path) -> Result<Old, String> {
     old.parts = rows(&c, "select mi.metadata_item_id, mp.file from media_parts mp join media_items mi on mi.id = mp.media_item_id where mp.file is not null and mp.file <> ''", 2, w)
         .iter()
         .filter_map(|r| Some((int(&r[0])?, text(&r[1]))))
+        // Plex's own copies (sync, optimized versions) are no files of the library.
+        .filter(|(_, f)| !super::plex_own_copy(f))
         .collect();
     old.settings = rows(&c, "select account_id, guid, rating, view_offset, view_count, last_viewed_at from metadata_item_settings", 6, w)
         .iter()

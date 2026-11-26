@@ -28,6 +28,14 @@ pub fn plex_external_id(guid: &str, tags: &[String]) -> Option<(&'static str, St
     ["tmdb", "imdb", "tvdb"].iter().find_map(|s| found.iter().find(|(f, _)| f == s).cloned())
 }
 
+/// A copy Plex made itself: a sync or download copy in its own data folder ("…/Plex Media
+/// Server/Cache/Transcode/Sync+/…") or an optimized version ("…/Plex Versions/…"). Never a file
+/// of the library, so neither the import nor Plex sync looks for it here.
+pub fn plex_own_copy(p: &str) -> bool {
+    let k = path_key(p);
+    k.contains("/plex media server/") || k.contains("/plex versions/")
+}
+
 /// Comparable form of a path (separators and letter case don't matter).
 pub fn path_key(p: &str) -> String {
     p.replace('\\', "/").trim_end_matches('/').to_lowercase()

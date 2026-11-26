@@ -358,7 +358,9 @@ fn items(url: &str, client: &str, token: &str, s: &PlexSection, shows: &mut Hash
             let rk = m["ratingKey"].as_str().map(String::from).unwrap_or_else(|| m["ratingKey"].to_string());
             let files = m["Media"].as_array().into_iter().flatten()
                 .flat_map(|md| md["Part"].as_array().cloned().unwrap_or_default())
-                .filter_map(|p| p["file"].as_str().map(String::from)).collect();
+                .filter_map(|p| p["file"].as_str().map(String::from))
+                // Plex's own copies (sync, optimized versions) are no files of the library.
+                .filter(|f| !crate::data::migrate::plex_own_copy(f)).collect();
             out.push(PlexItem {
                 rk,
                 index: num(&m["index"]).map(|n| n as u32).filter(|_| kind == 4),

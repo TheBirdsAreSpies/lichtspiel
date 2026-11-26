@@ -23,6 +23,10 @@ fn paths() {
     assert_eq!(map_path("/volume1/video/a.mkv", &maps), "/volume1/video/a.mkv");
     assert_eq!(map_path("/volume1/video/a.mkv", &[("/volume1/video".into(), "/media".into())]), "/media/a.mkv");
     assert_eq!(path_key("C:\\Movies\\A.mkv"), path_key("c:/movies/a.mkv"));
+    // Plex's own copies are no files of the library.
+    assert!(plex_own_copy("/volume1/Plex/Library/Application Support/Plex Media Server/Cache/Transcode/Sync+/32830225/7b/114737.mp4"));
+    assert!(plex_own_copy("D:\\Filme\\Alien (1979)\\Plex Versions\\Optimized for Mobile\\Alien.mp4"));
+    assert!(!plex_own_copy("/volume1/video/Filme/Alien (1979)/Alien.mkv"));
     assert_eq!(date_to_epoch("1970-01-02 00:00:10"), Some(86410));
     assert_eq!(db_date(86400 * 365), "1971-01-01");
 }
