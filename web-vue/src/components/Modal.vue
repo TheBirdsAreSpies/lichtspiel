@@ -18,8 +18,9 @@ const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && open[open.length -
 onMounted(() => {
   open.push(me);
   document.addEventListener('keydown', esc, true);
-  // The first field gets the focus, else the box itself (so Tab stays in it).
-  const first = box.value && box.value.querySelector<HTMLElement>('input, select, textarea');
+  // The first field to type in or pick from gets the focus, else the box itself (so Tab stays in it). Not a
+  // checkbox: its focus ring looked like a mistake in a box opened with the mouse.
+  const first = box.value && box.value.querySelector<HTMLElement>('input:not([type=checkbox]):not([type=radio]), select, textarea');
   (first || box.value)?.focus();
 });
 onBeforeUnmount(() => { document.removeEventListener('keydown', esc, true); open.splice(open.indexOf(me), 1); });

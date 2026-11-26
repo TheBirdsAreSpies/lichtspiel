@@ -1771,7 +1771,7 @@ function mergeDialog(list, done) {
   const box = modal(t('Merge into one'), [
     h('p', { class: 'dim' }, t('The one you pick stays with its details. The others are left out of the lists and offered on its page as other versions to play. Taking them apart again is possible.')),
     list.map((x, i) => h('label', { class: 'row', style: 'display:flex;gap:8px;align-items:center;margin:6px 0' },
-      h('input', { type: 'radio', name: 'mainitem', checked: i === 0, onchange: () => { main = i; }, style: 'width:auto' }),
+      h('input', { type: 'radio', name: 'mainitem', checked: i === 0, onchange: () => { main = i; } }),
       h('span', {}, `${x.title}${x.year ? ' (' + x.year + ')' : ''}${x.editionTitle ? ' · ' + x.editionTitle : ''}${x.Media && x.Media[0] && x.Media[0].height ? ' · ' + x.Media[0].height + 'p' : ''}`))),
     h('div', { class: 'actions' },
       h('button', { class: 'primary', onclick: async () => {
