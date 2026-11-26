@@ -291,7 +291,7 @@ const what = (it: HistItem) => (it.type === 'episode' && it.grandparentTitle ? `
         </div>
         <div class="panel"><b>{{ t('Top users') }}</b>
           <ol v-if="hist.users.length" class="ranked">
-            <li v-for="x in hist.users" :key="x.username"><div class="grow"><b>{{ shownName(x) }}</b></div><span class="dim">{{ t('{n} viewings · {h} watched', { n: x.plays, h: watchedFor(x.minutes) }) }}</span></li>
+            <li v-for="x in hist.users" :key="x.username"><div class="grow"><b>{{ shownName(x) }}</b><div class="dim">{{ t('{n} viewings · {h} watched', { n: x.plays, h: watchedFor(x.minutes) }) }}</div></div></li>
           </ol>
           <p v-else class="dim">{{ t('No viewings in this time.') }}</p>
         </div>

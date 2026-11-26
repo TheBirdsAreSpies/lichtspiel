@@ -416,7 +416,7 @@ async function dashHistory(box) {
           h('div', { class: 'grow' }, h('a', { href: '#/item/' + x.id }, x.title || t('(removed)')), h('div', { class: 'dim' }, [x.year, x.type === 'show' ? t('Show') : null].filter(Boolean).join(' · '))),
           h('span', { class: 'dim' }, t('{n}×', { n: x.plays }))))),
       h('div', { class: 'panel' }, h('b', {}, t('Top users')),
-        ranked(r.users, x => h('li', {}, h('div', { class: 'grow' }, h('b', {}, shownName(x))), h('span', { class: 'dim' }, t('{n} viewings · {h} watched', { n: x.plays, h: fmtDur(x.minutes * 60000) || '0 min' })))))),
+        ranked(r.users, x => h('li', {}, h('div', { class: 'grow' }, h('b', {}, shownName(x)), h('div', { class: 'dim' }, t('{n} viewings · {h} watched', { n: x.plays, h: fmtDur(x.minutes * 60000) || '0 min' }))))))),
     h('div', { class: 'panel', style: 'padding:6px 12px;overflow-x:auto' }, h('b', { style: 'display:block;padding:8px 0' }, t('Latest viewings')),
       r.recent.length ? h('table', {}, h('tr', {}, [t('When'), t('User'), t('Title'), ''].map(x => h('th', {}, x))),
         r.recent.map(e => h('tr', {}, h('td', { class: 'dim' }, fmtDateTime(e.at)), h('td', {}, e.user || '?'),

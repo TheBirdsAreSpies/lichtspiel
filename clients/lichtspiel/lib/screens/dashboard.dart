@@ -497,7 +497,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 Text(tr('Top users'), style: TextStyle(fontWeight: FontWeight.w600)),
                 if (topUsers.isEmpty) Padding(padding: EdgeInsets.all(8), child: Text(tr('No plays in this time.'), style: TextStyle(color: context.faint))),
                 for (final x in topUsers)
-                  ListTile(dense: true, contentPadding: EdgeInsets.zero, title: Text('${x['display_name'] ?? x['username'] ?? '?'}'), trailing: Text(tr('{x} plays · {dur}', {'x': x['plays'], 'dur': dur(x['minutes'] ?? 0)}), style: TextStyle(fontSize: 12, color: context.dim))),
+                  ListTile(dense: true, contentPadding: EdgeInsets.zero, title: Text('${x['display_name'] ?? x['username'] ?? '?'}', maxLines: 1, overflow: TextOverflow.ellipsis), subtitle: Text(tr('{x} plays · {dur}', {'x': x['plays'], 'dur': dur(x['minutes'] ?? 0)}), style: TextStyle(fontSize: 12, color: context.dim))),
               ]),
             ),
           ),
