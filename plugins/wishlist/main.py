@@ -8,6 +8,8 @@ disc; the coming episodes of a show) come from TMDB for "Coming soon", and with 
 movies of release_country too (upcoming_movies, the best known first), each to be wished for right
 there in the calendar. When the title arrives in the library (library.item.added) the
 wish is marked as here; wishes that are here leave the list after 30 days (schedule.daily).
+What the library has already (server.library) shows as "already here" in the search and cannot
+be wished for.
 
 The wishes are kept in wishes.json in the plugin's folder.
 """
@@ -15,6 +17,7 @@ import contextlib
 import json
 import os
 import re
+import ssl
 import sys
 import time
 import unicodedata
@@ -76,6 +79,7 @@ WORDS = {
     "Radarr looks for movies; the admins see your wishes for shows.": "Radarr sucht nach Filmen; deine Serienwünsche sehen die Admins.",
     "Sonarr looks for shows; the admins see your wishes for movies.": "Sonarr sucht nach Serien; deine Filmwünsche sehen die Admins.",
     "Wished. The admins see it on the list.": "Gewünscht. Die Admins sehen es auf der Liste.",
+    "That is in the library already.": "Das ist schon in der Mediathek.",
 }
 
 
@@ -142,6 +146,68 @@ def norm(title):
     t = unicodedata.normalize("NFKD", str(title or "")).encode("ascii", "ignore").decode().lower()
     t = re.sub(r"[^a-z0-9]+", " ", t).strip()
     return re.sub(r"^(the|a|an|der|die|das) ", "", t)
+
+
+# ---------- what the library has (server.library)
+
+def fetch_library(server):
+    """The server's list of every movie and episode, or None (no address, or it does not answer)."""
+    url = str((server or {}).get("library") or "")
+    if not url:
+        return None
+    ctx = None
+    if url.startswith("https://") and urllib.parse.urlsplit(url).hostname in ("127.0.0.1", "localhost", "::1"):
+        # The server's own certificate may be made for its public name, not for 127.0.0.1.
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+    try:
+        req = urllib.request.Request(url, headers={"Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=TIMEOUT, context=ctx) as r:
+            return json.loads(r.read() or b"null") or {}
+    except (OSError, ValueError) as e:
+        log("library: %s" % e)
+        return None
+
+
+class Library:
+    """The movies and shows in the library, findable by TMDB, TheTVDB and IMDb id and by title."""
+
+    def __init__(self, listing=None):
+        self.ids = {"movie": set(), "show": set()}
+        self.names = {"movie": {}, "show": {}}
+        for it in (listing or {}).get("items") or []:
+            if it.get("version_of"):
+                continue
+            if it.get("type") == "movie":
+                kind, title = "movie", it
+            elif it.get("type") == "episode" and isinstance(it.get("show"), dict):
+                kind, title = "show", it["show"]
+            else:
+                continue
+            for k, v in (title.get("ids") or {}).items():
+                if k in ("tmdb", "tvdb", "imdb") and v:
+                    self.ids[kind].add("%s:%s" % (k, v))
+            if norm(title.get("title")):
+                self.names[kind].setdefault(norm(title["title"]), set()).add(title.get("year"))
+
+    def has(self, kind, title, year=None, tmdb=None, tvdb=None, imdb=None):
+        if any(v and "%s:%s" % (k, v) in self.ids[kind] for k, v in (("tmdb", tmdb), ("tvdb", tvdb), ("imdb", imdb))):
+            return True
+        years = self.names[kind].get(norm(title)) if norm(title) else None
+        if not years:
+            return False
+        # Without a year on either side the title alone decides (as when a title arrives).
+        try:
+            return not year or any(not y or abs(int(y) - int(year)) <= 1 for y in years)
+        except (TypeError, ValueError):
+            return False
+
+    def has_found(self, kind, found):
+        return self.has(kind, found.get("title"), found.get("year"), found.get("tmdbId"), found.get("tvdbId"), found.get("imdbId"))
+
+    def has_wish(self, w):
+        return self.has(w["kind"], w.get("title"), w.get("year"), w.get("tmdb"), w.get("tvdb"), w.get("imdb"))
 
 
 # ---------- Radarr and Sonarr
@@ -541,12 +607,21 @@ def intro(lang, settings):
     return tr(lang, "Search for a movie or show you would like to see here.") + " " + tr(lang, after), tr(lang, "Movie or show…")
 
 
-def panel(lang, settings, user, admin):
+def mark_here(wishes, library):
+    """Open wishes for what the library has already (it came some other way) are here."""
+    for w in wishes:
+        if w.get("status") != "here" and library.has_wish(w):
+            w["status"], w["here_at"], w["progress"] = "here", int(time.time()), None
+
+
+def panel(lang, settings, user, admin, library=None):
     if not source(settings, "movie") and not source(settings, "show"):
         return {"title": tr(lang, "Wish list"), "text": tr(lang, "The wish list is not set up yet: an admin enters a TMDB API key (Settings → Movie and show details), or the address and API key of Radarr and/or Sonarr in the plugin's settings.")}
     with locked():
         wishes = prune(load())
         refresh_states(settings, wishes)
+        if library is not None:
+            mark_here(wishes, library)
         save(wishes)
     shown = wishes if admin else [w for w in wishes if user in (w.get("by") or [])]
     shown.sort(key=lambda w: (w.get("status") == "here", -(w.get("at") or 0)))
@@ -564,7 +639,8 @@ def panel(lang, settings, user, admin):
     return out
 
 
-def results_panel(lang, settings, user, query, results, wishes):
+def results_panel(lang, settings, user, query, results, wishes, library=None):
+    library = library or Library()
     by_key = {w["key"]: w for w in wishes}
     items = []
     for kind, f in results:
@@ -577,10 +653,10 @@ def results_panel(lang, settings, user, query, results, wishes):
         ident = ident_of(kind, f)
         item = {"title": f.get("title") or "?", "subtitle": sub, "image": poster(f), "buttons": []}
         have = f.get("hasFile") if kind == "movie" else ((f.get("statistics") or {}).get("episodeFileCount") or 0) > 0
-        if w and user in (w.get("by") or []):
-            item["status"], item["status_kind"] = tr(lang, "wished by you"), "smart"
-        elif have or (w and w.get("status") == "here"):
+        if have or library.has_found(kind, f) or (w and w.get("status") == "here"):
             item["status"], item["status_kind"] = tr(lang, "already here"), "default"
+        elif w and user in (w.get("by") or []):
+            item["status"], item["status_kind"] = tr(lang, "wished by you"), "smart"
         else:
             if w:
                 item["status"], item["status_kind"] = status_text(lang, w), "smart"
@@ -598,7 +674,8 @@ def prune(wishes):
     return [w for w in wishes if not (w.get("status") == "here" and (w.get("here_at") or 0) < cut)]
 
 
-def wish(lang, settings, user, admin, args):
+def wish(lang, settings, user, admin, args, library=None):
+    library = library or Library()
     kind, ident = args.get("kind"), args.get("id")
     if kind not in APPS or not ident or not source(settings, kind):
         return {"error": tr(lang, "No such wish.")}
@@ -618,6 +695,8 @@ def wish(lang, settings, user, admin, args):
             found = lookup_one(settings, kind, ident, lang)
             if not found:
                 return {"error": tr(lang, "No such wish.")}
+            if library.has_found(kind, found):
+                return {"error": tr(lang, "That is in the library already.")}
             w = {"key": key, "kind": kind, "title": found.get("title") or "?", "year": found.get("year"),
                  "tmdb": found.get("tmdbId"), "tvdb": found.get("tvdbId"), "imdb": found.get("imdbId"),
                  "image": poster(found), "by": [], "at": int(time.time()), "status": "wished"}
@@ -631,7 +710,7 @@ def wish(lang, settings, user, admin, args):
         save(wishes)
     msg = tr(lang, "Wished. {app} is looking for it.", app=APPS[kind][1]) if w.get("arr_id") else tr(lang, "Wished. The admins see it on the list.")
     # (The calendar shows who wished for what: asked again now.)
-    return {"message": msg, "panel": panel(lang, settings, user, admin), "calendar_changed": True}
+    return {"message": msg, "panel": panel(lang, settings, user, admin, library), "calendar_changed": True}
 
 
 def withdraw(lang, settings, user, admin, args, everyone):
@@ -694,7 +773,8 @@ def main():
     event = msg.get("event", "")
     data = msg.get("data") or {}
     settings = msg.get("settings") or {}
-    settings = with_server_tmdb(settings, msg.get("server") or {})
+    server = msg.get("server") or {}
+    settings = with_server_tmdb(settings, server)
     if event == "library.item.added":
         print(json.dumps({"ok": True, "here": arrived(data.get("item"))}))
         return
@@ -728,16 +808,17 @@ def main():
     args = body.get("args") if isinstance(body.get("args"), dict) else {}
     try:
         if action == "panel":
-            out = panel(lang, settings, user, admin)
+            out = panel(lang, settings, user, admin, Library(fetch_library(server)))
         elif action == "search":
             query = str(body.get("query") or "").strip()[:200]
             if not may_wish(settings, admin):
                 out = {"error": tr(lang, "Only admins can wish for titles here.")}
             else:
                 results = search(settings, query, lang) if query else []
-                out = {"panel": results_panel(lang, settings, user, query, results, load())}
+                library = Library(fetch_library(server)) if results else None
+                out = {"panel": results_panel(lang, settings, user, query, results, load(), library)}
         elif action == "wish":
-            out = wish(lang, settings, user, admin, args)
+            out = wish(lang, settings, user, admin, args, Library(fetch_library(server)))
         elif action == "withdraw":
             out = withdraw(lang, settings, user, admin, args, False)
         elif action == "remove" and admin:

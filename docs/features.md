@@ -438,7 +438,8 @@ brought in from Plex; without that history the plugin's own notes of the last fo
   wished by several people goes there once. Without them (or for shows when only Radarr is set
   up, and the other way round) the titles are searched at TMDB and a wish only lands on the list — a list of requests for
   the admins, who get the title some other way. When the title arrives in the library the wish is
-  marked as here, and leaves the list 30 days later. Admins see every wish and who made it and
+  marked as here, and leaves the list 30 days later. What the library has already shows as
+  **already here** in the search and cannot be wished for (an open wish for it counts as here). Admins see every wish and who made it and
   can remove one. Settings: the TMDB key from **Settings → Movie and show details** (for searching without Radarr / Sonarr) with
   `release_country` (whose release dates and coming movies, e.g. `DE`; default `US`), `upcoming_movies`
   (how many coming movies of that country the calendar shows to wish for, 40; 0 = none), and/or `radarr_url` and

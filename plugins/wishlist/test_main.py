@@ -46,6 +46,8 @@ class Fake(BaseHTTPRequestHandler):
         q = dict(urllib.parse.parse_qsl(u.query))
         if u.path.startswith("/tmdb/"):
             return self.tmdb(u.path[len("/tmdb"):], q)
+        if u.path == "/library":
+            return self.reply(200, {"sections": [], "items": STATE.get("library", [])})
         app, path = u.path.split("/api/v3")
         app = app.strip("/")
         body = json.loads(raw or b"null")
@@ -153,7 +155,8 @@ class WishTest(unittest.TestCase):
 
     def run_plugin(self, event, data, settings=None):
         out, err = io.StringIO(), io.StringIO()
-        stdin = io.StringIO(json.dumps({"event": event, "data": data, "settings": self.settings if settings is None else settings}))
+        stdin = io.StringIO(json.dumps({"event": event, "data": data, "settings": self.settings if settings is None else settings,
+                                        "server": {"library": self.base + "/library"}}))
         with mock.patch("sys.stdin", stdin), redirect_stdout(out), redirect_stderr(err):
             main.main()
         return json.loads(out.getvalue().strip().splitlines()[-1])
@@ -265,6 +268,23 @@ class WishTest(unittest.TestCase):
         items = self.call("panel")["items"]
         self.assertEqual({i["status"] for i in items}, {"da"})
         self.assertEqual({i["status_kind"] for i in items}, {"default"})
+
+    def test_what_the_library_has_cannot_be_wished_for(self):
+        only = {"tmdb_api_key": "tk"}
+        self.call("wish", args={"kind": "show", "id": "tmdb:95396"}, settings=only)
+        STATE["library"] = [
+            {"id": 1, "type": "movie", "title": "Dune: Part Three", "year": 2026, "ids": {"tmdb": "438631"}},
+            {"id": 2, "type": "episode", "title": "Gut", "ids": {}, "show": {"title": "Severance", "year": 2022, "ids": {}}}]
+        r = self.call("search", query="Dune", settings=only)["panel"]
+        self.assertEqual((r["items"][0]["status"], r["items"][0]["buttons"]), ("schon da", []))
+        r = self.call("search", query="Severance", settings=only)["panel"]  # by its title
+        self.assertEqual((r["items"][0]["status"], r["items"][0]["buttons"]), ("schon da", []))
+        self.assertIn("schon in der Mediathek", self.call("wish", args={"kind": "movie", "id": 438631}, settings=only)["error"])
+        # The open wish for the show came some other way: here.
+        self.assertEqual([i["status"] for i in self.call("panel", settings=only)["items"]], ["da"])
+        # Without a library answer it works as before.
+        STATE["library"] = []
+        self.assertIn("message", self.call("wish", args={"kind": "movie", "id": 438631}, settings=only))
 
     def test_wishes_that_arrived_long_ago_leave_the_list(self):
         self.call("wish", args={"kind": "movie", "id": 603})
