@@ -30,6 +30,30 @@ pub fn details_retry_list(db: &Db) -> Vec<u64> {
 }
 
 
+/// How many titles the nightly refresh of the details takes at most (TMDB is asked gently).
+pub const DETAILS_REFRESH_MAX: usize = 200;
+
+/// Matched movies and shows whose online details are due again (Settings → Scheduled tasks): new ones
+/// (out in the last year, or a show still running) after a week, all others after 90 days; the longest
+/// waiting first, at most DETAILS_REFRESH_MAX. Titles taken apart from their match by hand are left alone.
+pub fn details_refresh_list(db: &Db, t: u64) -> Vec<u64> {
+    let year_ago = t.saturating_sub(365 * 86400);
+    let this_year = 1970 + (t / 31_557_600) as u32;
+    let mut due: Vec<(u64, u64)> = db.items.values()
+        .filter(|i| matches!(i.kind, ItemKind::Movie | ItemKind::Show) && i.extra.contains_key("metadata_source"))
+        .filter(|i| i.extra.get("unmatched_by_hand").and_then(|v| v.as_bool()) != Some(true) && i.version_of().is_none() && !i.is_extra())
+        .filter_map(|i| {
+            let at = i.extra.get("matched_at").and_then(|v| v.as_u64()).unwrap_or(0);
+            let out = i.extra.get("originally_available").and_then(|v| v.as_str()).and_then(crate::library::query::date_to_unix).map(|s| s as u64);
+            let new = out.map_or(i.year.is_some_and(|y| y + 1 >= this_year), |o| o >= year_ago)
+                || (i.kind == ItemKind::Show && i.extra.get("show_status").and_then(|v| v.as_str()).is_some_and(|s| s != "Ended" && s != "Canceled"));
+            let every = if new { 7 } else { 90 } * 86400;
+            (t.saturating_sub(at) >= every).then_some((at, i.id))
+        }).collect();
+    due.sort();
+    due.into_iter().take(DETAILS_REFRESH_MAX).map(|(_, id)| id).collect()
+}
+
 /// Matched movies and shows whose poster could not be downloaded: tried again after 1 hour, then 4, 16 and
 /// 64 hours and from then on once a week. Titles matched before failures were counted are asked for once when
 /// they have no poster; whether there is one online is known from then on.
@@ -302,6 +326,30 @@ mod tests {
 
     fn item(id: u64, kind: &str, extra: Value) -> Item {
         serde_json::from_value(json!({"id": id, "section_id": 1, "kind": kind, "title": "x", "sort_title": "x", "added_at": 0, "updated_at": 0, "extra": extra})).unwrap()
+    }
+
+    #[test]
+    fn the_details_of_new_titles_are_refreshed_weekly_and_of_old_ones_every_90_days() {
+        let (app, root) = test_app("details-refresh");
+        let t = 1_800_000_000; // 2027-01-15
+        let day = 86400;
+        for (id, kind, extra) in [
+            (1u64, "movie", json!({"metadata_source": "tmdb", "matched_at": t - 8 * day, "originally_available": "2026-12-01"})), // new, a week old: due
+            (2, "movie", json!({"metadata_source": "tmdb", "matched_at": t - 3 * day, "originally_available": "2026-12-01"})), // new, fresh
+            (3, "movie", json!({"metadata_source": "tmdb", "matched_at": t - 30 * day, "originally_available": "1999-03-31"})), // old, a month: not yet
+            (4, "movie", json!({"metadata_source": "tmdb", "matched_at": t - 100 * day, "originally_available": "1999-03-31"})), // old, 100 days: due
+            (5, "show", json!({"metadata_source": "tmdb", "matched_at": t - 10 * day, "originally_available": "2010-01-01", "show_status": "Returning Series"})), // running: due
+            (6, "show", json!({"metadata_source": "tmdb", "matched_at": t - 10 * day, "originally_available": "2010-01-01", "show_status": "Ended"})), // ended: not yet
+            (7, "movie", json!({"metadata_source": "tmdb", "unmatched_by_hand": true})), // taken apart by hand
+            (8, "movie", json!({})), // not matched
+            (9, "episode", json!({"metadata_source": "tmdb"})),
+        ] {
+            app.db.lock().unwrap().items.insert(id, item(id, kind, extra));
+        }
+        let list = details_refresh_list(&app.db.lock().unwrap(), t);
+        let _ = std::fs::remove_dir_all(&root);
+        // The longest waiting first.
+        assert_eq!(list, vec![4, 5, 1]);
     }
 
     #[cfg(unix)]

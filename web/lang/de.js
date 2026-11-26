@@ -1200,6 +1200,8 @@ I18N.add('de', 'Deutsch', {
     'Switched on': 'Eingeschaltet',
     'Switched off': 'Ausgeschaltet',
     'From lists': 'Aus Listen',
+    'Download the online details of movies and shows again': 'Online-Details von Filmen und Serien neu laden',
+    'Ratings, plot, pictures (also the logo) and new episodes stay up to date: titles out in the last year and shows still running once a week, all others every 90 days, at most 200 a night inside the maintenance window. What was changed or chosen by hand stays.': 'Bewertungen, Inhalt, Bilder (auch das Logo) und neue Folgen bleiben aktuell: Titel aus dem letzten Jahr und laufende Serien einmal pro Woche, alle anderen alle 90 Tage, höchstens 200 pro Nacht im Wartungsfenster. Was von Hand geändert oder gewählt wurde, bleibt.',
     'Choose from TMDB': 'Von TMDB wählen',
     'TMDB has no pictures of this kind for it.': 'TMDB hat dafür keine Bilder dieser Art.',
     'no text': 'ohne Text',

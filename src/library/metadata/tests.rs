@@ -152,6 +152,20 @@ mod coming_tests {
     }
 }
 
+#[test]
+fn the_logo_is_in_the_language_else_english_else_without_words_and_never_a_drawing() {
+    let logos = serde_json::json!([
+        {"file_path": "/fr.png", "iso_639_1": "fr", "vote_average": 9.0},
+        {"file_path": "/en.png", "iso_639_1": "en", "vote_average": 5.0},
+        {"file_path": "/de.svg", "iso_639_1": "de", "vote_average": 9.0},
+        {"file_path": "/de.png", "iso_639_1": "de", "vote_average": 2.0},
+        {"file_path": "/none.png", "iso_639_1": null, "vote_average": 8.0}]);
+    assert_eq!(best_logo(&logos, "de").as_deref(), Some("https://image.tmdb.org/t/p/w500/de.png"));
+    assert_eq!(best_logo(&logos, "es").as_deref(), Some("https://image.tmdb.org/t/p/w500/en.png"));
+    assert_eq!(best_logo(&serde_json::json!([{"file_path": "/x.svg", "iso_639_1": "en"}]), "de"), None);
+    assert_eq!(best_logo(&serde_json::Value::Null, "de"), None);
+}
+
 #[cfg(test)]
 mod count_through_tests {
     use super::*;

@@ -857,6 +857,8 @@ const deStrings = <String, String>{
   '{n} movies': '{n} Filme',
   '1 movie': '1 Film',
   'From lists': 'Aus Listen',
+  'Download the online details of movies and shows again': 'Online-Details von Filmen und Serien neu laden',
+  'New titles and running shows weekly, the others every 90 days. What was changed by hand stays.': 'Neue Titel und laufende Serien jede Woche, die anderen alle 90 Tage. Von Hand Geändertes bleibt.',
   'Choose from TMDB': 'Von TMDB wählen',
   'TMDB has no pictures of this kind for it.': 'TMDB hat dafür keine Bilder dieser Art.',
   'Film series and your own': 'Filmreihen und eigene',

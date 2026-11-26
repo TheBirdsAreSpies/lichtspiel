@@ -45,6 +45,8 @@ pub struct Details {
     pub meta: Value,
     pub poster_url: Option<String>,
     pub art_url: Option<String>,
+    /// The title as a picture (TMDB's logos: in the details' language, else English or without words).
+    pub logo_url: Option<String>,
     pub seasons: Vec<Season>,
     pub episodes: Vec<Episode>,
 }

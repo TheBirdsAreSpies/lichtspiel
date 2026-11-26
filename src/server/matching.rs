@@ -375,6 +375,7 @@ impl App {
         if !settings.meta_artwork {
             d.poster_url = None;
             d.art_url = None;
+            d.logo_url = None;
             for s in d.seasons.iter_mut() { s.poster_url = None; }
             for e in d.episodes.iter_mut() { e.still_url = None; }
         }
@@ -408,6 +409,7 @@ impl App {
         };
         let poster = got_poster(&d.poster_url, &dir, &format!("item {id} ({title})"));
         let art = got(&d.art_url, "art.jpg", &dir);
+        let logo = got(&d.logo_url, "logo.png", &dir);
         // Actor photos are kept on this server too (cast/0.jpg …), served at
         // /library/metadata/{id}/cast/{n}, so pages don't depend on other sites.
         // Actors are shared by the whole library: one photo per person
@@ -499,6 +501,10 @@ impl App {
         // 0 = nothing missing that is online; else how often in a row a poster could not be downloaded.
         let tries = it.extra.get("poster_tries").and_then(|v| v.as_u64()).unwrap_or(0);
         meta["extra"]["poster_tries"] = json!(if posters_failed > 0 { tries + 1 } else { 0 });
+        // (A logo chosen by hand is locked and stays: apply_metadata leaves locked extras alone.)
+        if let Some(l) = &logo {
+            meta["extra"]["logo"] = json!(l);
+        }
         if let Some(a) = &art {
             meta["extra"]["art"] = json!(a);
         }

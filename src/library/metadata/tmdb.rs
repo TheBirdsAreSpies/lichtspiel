@@ -92,6 +92,16 @@ pub fn tmdb_images(settings: &Settings, show: bool, id: u64, slot: &str, lang: &
     }).collect())
 }
 
+/// The logo to show: in `lang`, else English, else one without words, the best voted first; only pictures
+/// a browser shows as a photo (TMDB also has SVG drawings).
+pub(super) fn best_logo(logos: &Value, lang: &str) -> Option<String> {
+    let rank = |l: &Value| match l.as_str() { Some(x) if x == lang => 0, Some("en") => 1, None => 2, _ => 3 };
+    let mut list: Vec<&Value> = logos.as_array()?.iter().filter(|l| l["file_path"].as_str().is_some_and(|p| p.ends_with(".png") || p.ends_with(".jpg"))).collect();
+    list.retain(|l| rank(&l["iso_639_1"]) < 3);
+    list.sort_by(|a, b| rank(&a["iso_639_1"]).cmp(&rank(&b["iso_639_1"])).then(b["vote_average"].as_f64().unwrap_or(0.0).total_cmp(&a["vote_average"].as_f64().unwrap_or(0.0))));
+    tmdb_img(&list.first()?["file_path"], "w500")
+}
+
 fn tmdb_img(path: &Value, size: &str) -> Option<String> {
     path.as_str().filter(|p| !p.is_empty()).map(|p| format!("{TMDB_IMG}/{size}{p}"))
 }
@@ -195,9 +205,9 @@ pub(super) fn tmdb_fetch(settings: &Settings, kind: ItemKind, id: &str, seasons_
     let reg = region(&lang);
     let show = kind == ItemKind::Show;
     let v = if show {
-        tmdb_get(settings, &format!("/tv/{id}?language={lang}&append_to_response=aggregate_credits,content_ratings,external_ids,videos&include_video_language={}", video_langs(&lang, settings.trailers_english)))?
+        tmdb_get(settings, &format!("/tv/{id}?language={lang}&append_to_response=aggregate_credits,content_ratings,external_ids,videos,images&include_image_language={lang},en,null&include_video_language={}", video_langs(&lang, settings.trailers_english)))?
     } else {
-        tmdb_get(settings, &format!("/movie/{id}?language={lang}&append_to_response=credits,release_dates,external_ids,videos&include_video_language={}", video_langs(&lang, settings.trailers_english)))?
+        tmdb_get(settings, &format!("/movie/{id}?language={lang}&append_to_response=credits,release_dates,external_ids,videos,images&include_image_language={lang},en,null&include_video_language={}", video_langs(&lang, settings.trailers_english)))?
     };
     let mut summary = v["overview"].as_str().unwrap_or("").to_string();
     if summary.is_empty() && lang != "en" {
@@ -274,11 +284,14 @@ pub(super) fn tmdb_fetch(settings: &Settings, kind: ItemKind, id: &str, seasons_
     }
     if let Some(r) = v["runtime"].as_u64() { extra["runtime_minutes"] = json!(r); }
     if !date.is_empty() { extra["originally_available"] = json!(date); }
+    // A show still running ("Returning Series") has its details downloaded again more often.
+    if show { if let Some(st) = v["status"].as_str().filter(|s| !s.is_empty()) { extra["show_status"] = json!(st); } }
     let mut meta = json!({"title": title, "summary": summary, "tagline": v["tagline"].as_str().unwrap_or(""), "genres": genres,
         "studio": studio, "content_rating": cert, "extra": extra});
     if let Some(y) = year_of(&date) { meta["year"] = json!(y); }
     if let Some(r) = rating { meta["rating"] = json!(r); }
-    let mut d = Details { meta, poster_url: tmdb_img(&v["poster_path"], "w500"), art_url: tmdb_img(&v["backdrop_path"], "w1280"), ..Default::default() };
+    let mut d = Details { meta, poster_url: tmdb_img(&v["poster_path"], "w500"), art_url: tmdb_img(&v["backdrop_path"], "w1280"),
+        logo_url: best_logo(&v["images"]["logos"], &lang), ..Default::default() };
     // No poster in this language: TMDB often has one in English or without text.
     if d.poster_url.is_none() || d.art_url.is_none() {
         if let Ok(im) = tmdb_get(settings, &format!("/{}/{id}/images?include_image_language=en,null", if show { "tv" } else { "movie" })) {

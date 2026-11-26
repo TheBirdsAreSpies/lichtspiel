@@ -204,6 +204,10 @@ pub struct Settings {
     /// Every three days, inside the maintenance window, all libraries are read again.
     #[serde(default = "yes")]
     pub refresh_metadata: bool,
+    /// Inside the maintenance window, the online details of matched movies and shows are downloaded again
+    /// (see `details_refresh_list`): ratings, plot, pictures and new episodes stay up to date.
+    #[serde(default = "yes")]
+    pub refresh_details: bool,
     /// Show online trailers (from TMDB / Wikidata) on movie and show pages.
     #[serde(default = "yes")]
     pub trailers_online: bool,
@@ -487,6 +491,7 @@ impl Default for Settings {
             optimize_weekly: true,
             cleanup_weekly: true,
             refresh_metadata: true,
+            refresh_details: true,
             trailers_online: true,
             meta_cast: true,
             meta_artwork: true,

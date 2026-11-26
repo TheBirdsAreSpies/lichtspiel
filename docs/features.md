@@ -308,8 +308,11 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   tasks**): a backup of the library file every 3 days (to a folder of your choice, as many kept as
   you like; back up now and restore under **Maintenance**), optimizing the library file and
   clearing old cache files every week, measuring loudness, deep analysis, theme music, subtitle
-  timing, seek-bar and chapter pictures made ahead of time and reading all libraries again every 3
-  days. **Maintenance** also has the server log (kept in `server.log`, to read and download), a
+  timing, seek-bar and chapter pictures made ahead of time, reading all libraries again every 3
+  days and downloading the online details again (like Plex's periodic refresh: titles out in the
+  last year and shows still running weekly, all others every 90 days, at most 200 a night; what was
+  changed or chosen by hand stays). With TMDB the title's **logo** comes along (in the details'
+  language, else English or without words). **Maintenance** also has the server log (kept in `server.log`, to read and download), a
   report to download for troubleshooting and a copy of the library file. The activity bar at the
   top shows what runs in the background; a click lists the running job, what waits and what is
   planned, and the running job can be cancelled. **Reported problems** lists what people reported

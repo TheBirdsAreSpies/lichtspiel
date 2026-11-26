@@ -527,6 +527,13 @@ pub fn tick(app: &std::sync::Arc<App>) {
     // start (another job is running) is tried again the next minute.
     // (Not while details are being fetched, nor after the owner stopped an automatic run.)
     let details_idle = app.meta_queue.lock().unwrap().is_empty() && app.meta_busy.lock().unwrap().is_empty() && !app.auto_paused.load(std::sync::atomic::Ordering::SeqCst);
+    // The online details again, a few at a time (details_refresh_list): once a night.
+    if details_idle && s.refresh_details && s.metadata_enabled && due("details", 1) {
+        let ids = crate::server::details_refresh_list(&app.db.lock().unwrap(), now);
+        let mut q = app.meta_queue.lock().unwrap();
+        for id in ids { q.push_back((id, true)); }
+        ran.push("details");
+    }
     if details_idle && s.credits_markers_behaviour == "scheduled" && due("credits", 1) {
         let todo = app.credits_pending();
         if todo.is_empty() || app.detect_credits(todo, false, false).is_ok() { ran.push("credits"); }

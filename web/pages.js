@@ -1364,6 +1364,7 @@ async function settingsPage(tab, qs) {
       chk('sync_subtitles', t('Synchronize subtitle files with the sound'), t('Listens to the sound of a video once and moves the lines of each subtitle file next to it onto the speech, also when the file was made for another frame rate. Only moves a file when it is sure, never one whose timing was set by hand. One video per minute inside the maintenance window; files a plugin downloads are done right away. Needs ffmpeg.')),
       chk('generate_thumbnails', t('Create preview pictures'), t('Makes the pictures on the seek bar and the chapter pictures ahead of time, 2 videos per minute inside the maintenance window. Needs ffmpeg.')),
       chk('refresh_metadata', t('Read all libraries again every 3 days')),
+      chk('refresh_details', t('Download the online details of movies and shows again'), t('Ratings, plot, pictures (also the logo) and new episodes stay up to date: titles out in the last year and shows still running once a week, all others every 90 days, at most 200 a night inside the maintenance window. What was changed or chosen by hand stays.')),
     ],
     transcoder: [
       h('p', { class: tc.ffmpeg_found ? 'ok' : 'err' }, tc.ffmpeg_found ? t('ffmpeg found: {version}', { version: tc.ffmpeg_version }) : t('ffmpeg was not found. Install it (the Docker image includes it) or enter its path below; without it only browser-friendly files play.')),

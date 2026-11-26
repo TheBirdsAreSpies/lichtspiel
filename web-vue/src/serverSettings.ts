@@ -127,6 +127,7 @@ export const ROWS: Record<string, Row[]> = {
     { k: 'sync_subtitles', label: 'Synchronize subtitle files with the sound', kind: 'check', help: 'Listens to the sound of a video once and moves the lines of each subtitle file next to it onto the speech, also when the file was made for another frame rate. Only moves a file when it is sure, never one whose timing was set by hand. One video per minute inside the maintenance window; files a plugin downloads are done right away. Needs ffmpeg.' },
     { k: 'generate_thumbnails', label: 'Create preview pictures', kind: 'check', help: 'Makes the pictures on the seek bar and the chapter pictures ahead of time, 2 videos per minute inside the maintenance window. Needs ffmpeg.' },
     { k: 'refresh_metadata', label: 'Read all libraries again every 3 days', kind: 'check' },
+    { k: 'refresh_details', label: 'Download the online details of movies and shows again', kind: 'check', help: 'Ratings, plot, pictures (also the logo) and new episodes stay up to date: titles out in the last year and shows still running once a week, all others every 90 days, at most 200 a night inside the maintenance window. What was changed or chosen by hand stays.' },
   ],
   transcoder: [
     { kind: 'info', what: 'transcoder' },

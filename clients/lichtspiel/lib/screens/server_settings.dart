@@ -162,6 +162,7 @@ class _ServerSettingsScreenState extends State<ServerSettingsScreen> {
         _F('generate_thumbnails', tr('Make preview pictures'), _T.flag, help: tr('Needs ffmpeg.')),
         _F('theme_from_intros', tr('Theme music from show intros'), _T.flag, help: tr('Once per show in the maintenance window. A theme.mp3 in the folder comes first. Needs ffmpeg.')),
         _F('refresh_metadata', tr('Read all libraries again every 3 days'), _T.flag),
+        _F('refresh_details', tr('Download the online details of movies and shows again'), _T.flag, help: tr('New titles and running shows weekly, the others every 90 days. What was changed by hand stays.')),
       ]),
       'transcoder': (tr('Transcoder'), [
         _F('transcoder_quality', tr('Transcoder quality'), _T.pick, options: [('automatic', tr('Automatic')), ('speed', tr('Faster')), ('quality', tr('Better quality')), ('max', tr('Maximum (the processor glows)'))]),
