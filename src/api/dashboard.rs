@@ -288,9 +288,9 @@ pub const HISTORY_DAYS_MAX: u64 = 3660;
 ///
 /// A play is each time someone played a movie or episode for at least a minute,
 /// with the time it really ran (`open`: the ones still going). Marked watched
-/// by hand counts as a viewing without watch time, and so does one imported or
-/// taken over from Plex (the old server's history, Plex sync): every viewing that
-/// no play here led to.
+/// by hand counts as a viewing without watch time. One imported or taken over
+/// from Plex (the old server's history, Plex sync), every viewing to the end that
+/// no play here led to, counts with the title's length.
 pub fn history(db: &Db, open: &[PlaySession], days: u64, only_user: Option<u64>) -> Resp {
     struct Play {
         at: u64,
@@ -319,8 +319,10 @@ pub fn history(db: &Db, open: &[PlaySession], days: u64, only_user: Option<u64>)
     for e in &db.history {
         // Watched to the end in a play here: that play is counted already.
         if (e.manual || !played_here(e.user_id, e.item_id, e.at)) && wanted(e.at, e.user_id) {
-            // How long someone really watched is unknown here, so it adds nothing to the watch time.
-            events.push(Play { at: e.at, user: e.user_id, item: e.item_id, minutes: 0.0, manual: e.manual, live: false });
+            // Watched to the end elsewhere (Plex: the import, Plex sync) counts with the title's length.
+            // Marked watched by hand may be only ticked off: it adds nothing to the watch time.
+            let minutes = if e.manual { 0.0 } else { db.items.get(&e.item_id).map_or(0.0, |i| i.duration_ms as f64 / 60000.0) };
+            events.push(Play { at: e.at, user: e.user_id, item: e.item_id, minutes, manual: e.manual, live: false });
         }
     }
     events.sort_by_key(|e| e.at);
@@ -411,23 +413,25 @@ mod tests {
     fn plays_count_with_the_time_really_watched() {
         let (mut db, _) = setup();
         db.items.get_mut(&10).unwrap().duration_ms = 90 * 60000;
+        db.items.get_mut(&22).unwrap().duration_ms = 45 * 60000;
+        db.items.get_mut(&23).unwrap().duration_ms = 45 * 60000;
         let t = now();
-        // A recorded play adds no time of its own; only the time really watched counts.
+        // Watched to the end with no play here before it (from Plex): the movie's length.
         db.history.push(crate::data::db::PlayEvent { user_id: 1, item_id: 10, at: t - 5000, manual: false });
         assert!(db.record_session(PlaySession { user_id: 1, item_id: 10, at: t - 4000, watched_ms: 20 * 60000 }));
         // Too short: not counted.
         assert!(!db.record_session(PlaySession { user_id: 1, item_id: 22, at: t - 3000, watched_ms: 30_000 }));
         // Watched to the end during a recorded play: counted once (by the play).
         db.history.push(crate::data::db::PlayEvent { user_id: 1, item_id: 10, at: t - 3500, manual: false });
-        // Marked watched by hand: counts.
+        // Marked watched by hand: counts, without watch time.
         db.history.push(crate::data::db::PlayEvent { user_id: 1, item_id: 23, at: t - 2000, manual: true });
-        // Watched in Plex (Plex sync) after plays were recorded here: counts too, without watch time.
+        // Watched in Plex (Plex sync) after plays were recorded here: counts too, with its length.
         db.history.push(crate::data::db::PlayEvent { user_id: 1, item_id: 22, at: t - 1500, manual: false });
         let open = [PlaySession { user_id: 1, item_id: 22, at: t - 600, watched_ms: 5 * 60000 }];
         let r = history(&db, &open, 30, None);
         let v: Value = serde_json::from_slice(&{ let mut b = vec![]; std::io::Read::read_to_end(&mut r.into_reader(), &mut b).unwrap(); b }).unwrap();
         assert_eq!(v["size"], 5, "{v}");
-        assert_eq!(v["minutes"].as_f64().unwrap(), 20.0 + 5.0);
+        assert_eq!(v["minutes"].as_f64().unwrap(), 90.0 + 20.0 + 45.0 + 5.0);
         assert_eq!(v["recent"][0]["live"], true);
         assert_eq!(v["recent"][0]["minutes"].as_f64().unwrap(), 5.0);
     }

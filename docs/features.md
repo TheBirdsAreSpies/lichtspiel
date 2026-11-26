@@ -173,8 +173,8 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   how much**, and the **load on the server by time of day** (processor per hour, with the average
   streams and conversions, from the last 30 days). Counted like the dashboard's play history
   (`GET /api/stats/plays`): viewings imported from Plex or taken over by Plex sync count as
-  viewings too (without watch time, as nobody knows how long they ran), also those newer than the
-  first play here.
+  viewings too, with the title's length as watch time (watched to the end there), also those newer
+  than the first play here; one marked as watched by hand counts without watch time.
 - **Dashboard** (admins, the pulse button at the top — grey when quiet, yellow with the number
   of streams while something plays): what is playing right now — who, on which device
   ("Plex for Samsung — TV 2020", "Chrome · Windows"), local or remote with the address and
@@ -403,7 +403,7 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   `imdb-top-250` (IMDb's Top 250 through its copy on Letterboxd, as IMDb blocks programs),
   `oscar-best-picture` (Wikidata), `tmdb-popular` and `tmdb-top-rated` (100 movies each),
   `tmdb-tv-popular` and `tmdb-tv-top-rated` (100 TV shows each) and any public TMDB list by its address,
-  movies and TV shows mixed (the TMDB ones with a `tmdb_api_key` in the plugin's settings), and any public Letterboxd list or watchlist by its
+  movies and TV shows mixed (the TMDB ones with the TMDB key from **Settings → Movie and show details**), and any public Letterboxd list or watchlist by its
   address (or its boxd.it share link) — the lists are a table in the plugin's settings (a name and a source per line, the
   sources offered to pick), `libraries` by name
   (empty = every movie and TV library). Titles are found by TMDB or IMDb id, else by title and year
@@ -438,7 +438,7 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   up, and the other way round) the titles are searched at TMDB and a wish only lands on the list — a list of requests for
   the admins, who get the title some other way. When the title arrives in the library the wish is
   marked as here, and leaves the list 30 days later. Admins see every wish and who made it and
-  can remove one. Settings: `tmdb_api_key` (for searching without Radarr / Sonarr) with
+  can remove one. Settings: the TMDB key from **Settings → Movie and show details** (for searching without Radarr / Sonarr) with
   `release_country` (whose release dates and coming movies, e.g. `DE`; default `US`), `upcoming_movies`
   (how many coming movies of that country the calendar shows to wish for, 40; 0 = none), and/or `radarr_url` and
   `radarr_api_key` and/or `sonarr_url` and `sonarr_api_key` (Settings → General in Radarr / Sonarr), optionally the quality profile and root

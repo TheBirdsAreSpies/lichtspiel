@@ -98,13 +98,16 @@ const load30 = ref<Bucket[] | null>(null);
 const loadError = ref('');
 async function loadLoad() {
   try {
-    const x = await get<{ samples?: Sample[] }>('/api/dashboard/stats?range=30d');
+    const x = await get<{ samples?: Sample[], step?: number }>('/api/dashboard/stats?range=30d');
     const sum = Array.from({ length: 24 }, () => ({ cpu: 0, n: 0, streams: 0, transcodes: 0, k: 0 }));
+    // A value stands for its whole step (two hours over 30 days): it counts for each hour of it.
     for (const s of x.samples || []) {
       if (s.streams === undefined) continue;
-      const b = sum[new Date(s.at * 1000).getHours()];
-      b.k++; b.streams += s.streams || 0; b.transcodes += s.transcodes || 0;
-      if (typeof s.cpu === 'number') { b.cpu += s.cpu; b.n++; }
+      for (let o = 0; o < (x.step || 3600); o += 3600) {
+        const b = sum[new Date((s.at + o) * 1000).getHours()];
+        b.k++; b.streams += s.streams || 0; b.transcodes += s.transcodes || 0;
+        if (typeof s.cpu === 'number') { b.cpu += s.cpu; b.n++; }
+      }
     }
     load30.value = sum.some(b => b.k) ? sum.map((b, h) => ({
       label: String(h), parts: { cpu: b.n ? b.cpu / b.n : 0 },

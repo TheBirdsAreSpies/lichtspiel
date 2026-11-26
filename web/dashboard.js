@@ -587,11 +587,14 @@ async function loadByHour(box, hourName) {
   let r;
   try { r = await GET('/api/dashboard/stats?range=30d'); } catch (e) { return box.replaceChildren(h('p', { class: 'dim' }, e.message)); }
   const sum = Array.from({ length: 24 }, () => ({ cpu: 0, n: 0, streams: 0, transcodes: 0, k: 0 }));
+  // A value stands for its whole step (two hours over 30 days): it counts for each hour of it.
   for (const s of r.samples || []) {
     if (s.streams === undefined) continue;
-    const x = sum[new Date(s.at * 1000).getHours()];
-    x.k++; x.streams += s.streams || 0; x.transcodes += s.transcodes || 0;
-    if (typeof s.cpu === 'number') { x.cpu += s.cpu; x.n++; }
+    for (let o = 0; o < (r.step || 3600); o += 3600) {
+      const x = sum[new Date((s.at + o) * 1000).getHours()];
+      x.k++; x.streams += s.streams || 0; x.transcodes += s.transcodes || 0;
+      if (typeof s.cpu === 'number') { x.cpu += s.cpu; x.n++; }
+    }
   }
   if (!sum.some(x => x.k)) return box.replaceChildren(h('p', { class: 'dim' }, t('Nothing measured yet.')));
   const pctFmt = (v, full) => fmtNum(v, v && v < 10 ? 1 : 0) + (full ? ' %' : '');
