@@ -369,6 +369,49 @@ class _ImagePickerState extends State<_ImagePicker> {
     }
   }
 
+  bool get canChoose => const ['poster', 'art', 'logo'].contains(widget.slot) && const ['movie', 'show'].contains(widget.it['type']);
+
+  /// The pictures TMDB has for the title (posters, backgrounds, logos): a tap takes one (and keeps it on a refresh).
+  Future<void> fromTmdb() async {
+    final List images;
+    try {
+      final r = await widget.api.get('/library/metadata/${widget.it['ratingKey']}/images/${widget.slot}');
+      images = (r is Map ? r['images'] as List? : null) ?? const [];
+    } catch (e) {
+      return say('$e');
+    }
+    if (!mounted) return;
+    if (images.isEmpty) return say(tr('TMDB has no pictures of this kind for it.'));
+    final poster = widget.slot == 'poster';
+    final pick = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheet) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.75,
+        builder: (_, sc) => GridView.builder(
+          controller: sc,
+          padding: const EdgeInsets.all(12),
+          gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: poster ? 130 : 240, childAspectRatio: poster ? 2 / 3 : 16 / 9, crossAxisSpacing: 8, mainAxisSpacing: 8),
+          itemCount: images.length,
+          itemBuilder: (_, i) {
+            final x = images[i] as Map;
+            return InkWell(
+              onTap: () => Navigator.pop(sheet, '${x['url']}'),
+              child: Stack(fit: StackFit.expand, children: [
+                ColoredBox(color: widget.slot == 'logo' ? Colors.grey.shade700 : context.hair, child: Image.network('${x['preview']}', fit: poster ? BoxFit.cover : BoxFit.contain, errorBuilder: (_, _, _) => const SizedBox())),
+                if (x['lang'] != null)
+                  Positioned(top: 4, right: 4, child: Container(padding: const EdgeInsets.symmetric(horizontal: 5), color: Colors.black54, child: Text('${x['lang']}'.toUpperCase(), style: const TextStyle(fontSize: 11, color: Colors.white)))),
+              ]),
+            );
+          },
+        ),
+      ),
+    );
+    if (pick != null) await send({'url': pick});
+  }
+
   @override
   Widget build(BuildContext context) {
     final u = url;
@@ -386,6 +429,7 @@ class _ImagePickerState extends State<_ImagePicker> {
           Text(tr('No picture'), style: TextStyle(color: context.faint)),
         const SizedBox(height: 6),
         Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          if (canChoose) OutlinedButton(onPressed: fromTmdb, child: Text(tr('Choose from TMDB'))),
           OutlinedButton(onPressed: fromFile, child: Text(tr('From a file'))),
           ConstrainedBox(constraints: const BoxConstraints(maxWidth: 260), child: TextField(controller: addr, decoration: const InputDecoration(isDense: true, hintText: 'https://…', border: OutlineInputBorder()))),
           OutlinedButton(onPressed: () => addr.text.trim().isEmpty ? null : send({'url': addr.text.trim()}), child: Text(tr('Use the address'))),

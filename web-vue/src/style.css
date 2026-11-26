@@ -487,6 +487,13 @@ input.short, .form input.short { width: 140px; }
 .plugin-head { display: flex; gap: 6px 12px; align-items: center; flex-wrap: wrap; }
 .plugin-head b { font-size: 17px; }
 .plugin-switch { display: flex; gap: 12px; align-items: center; margin-left: auto; }
+.tmdb-pics { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; margin: 8px 0 12px; max-height: 420px; overflow: auto; }
+.tmdb-pics.art, .tmdb-pics.logo { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.tmdb-pic { position: relative; padding: 0; border: 2px solid transparent; border-radius: 6px; background: var(--panel2); cursor: pointer; overflow: hidden; }
+.tmdb-pic:hover, .tmdb-pic:focus-visible { border-color: var(--accent); }
+.tmdb-pic img, .pic .tmdb-pic img { display: block; width: 100%; height: auto; max-height: none; border-radius: 0; }
+.tmdb-pics.logo .tmdb-pic { background: #555; }
+.tmdb-pic .badge { position: absolute; top: 4px; right: 4px; }
 .plugin-group { display: flex; align-items: baseline; gap: 4px; }
 .panel.plugin-on { border-left: 3px solid #55c773; }
 .panel.plugin-off { border-left: 3px solid var(--line); }

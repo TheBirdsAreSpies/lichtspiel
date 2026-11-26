@@ -354,7 +354,8 @@ where
                         }
                         item.parent_id = parent;
                         item.index = parsed.episode;
-                        if poster.is_some() {
+                        // (A poster chosen by hand stays, also over a picture next to the file.)
+                        if poster.is_some() && !item.locked.iter().any(|l| l == "poster") {
                             item.poster = poster.clone();
                         }
                         report.updated.push(item.id);

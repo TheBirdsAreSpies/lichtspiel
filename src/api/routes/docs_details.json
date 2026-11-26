@@ -1117,6 +1117,15 @@
   },
   "example": "/library/metadata/10/image/logo"
  },
+ "GET /library/metadata/{id}/images/{slot}": {
+  "auth": "admin",
+  "returns": {
+   "images": [
+    {"preview": "https://image.tmdb.org/t/p/w342/abc.jpg", "url": "https://image.tmdb.org/t/p/original/abc.jpg", "lang": "de", "width": 2000, "height": 3000}
+   ]
+  },
+  "example": "/library/metadata/10/images/poster"
+ },
  "DELETE /library/metadata/{id}/image/{slot}": {
   "auth": "admin",
   "returns": {

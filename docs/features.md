@@ -29,7 +29,8 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
 - **Edit details** (owner; the pencil on a poster, or for several picked titles at once) — tabs
   for title, sort title, original title, dates, summary, credits and countries; tags (genres,
   labels, collections); pictures (poster, background, logo, square poster: upload or an
-  address); **Markers** (intro and credits by hand); and advanced settings per title (its details
+  address; poster, background and logo also **Choose from TMDB** out of all TMDB has, the details'
+  language first; a picture chosen by hand stays, also over one next to the file); **Markers** (intro and credits by hand); and advanced settings per title (its details
   language, credits detection). Fields changed by hand are locked against the next download.
 - **Title pages** — a banner picture, the scores with the sites' marks, your rating in half
   stars, the cast (each actor's page has the biography, birth, more photos, which open large, and

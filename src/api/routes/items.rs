@@ -68,6 +68,7 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
         ("GET", ["library", "metadata", iid, slot @ ("logo" | "square")]) => custom_image(app, &user, iid, slot),
         ("PUT", ["library", "metadata", iid, "image", slot]) => { if !admin { return need_admin(); } set_image(app, iid, slot, &ctx.body) }
         ("DELETE", ["library", "metadata", iid, "image", slot]) => { if !admin { return need_admin(); } clear_image(app, iid, slot) }
+        ("GET", ["library", "metadata", iid, "images", slot]) => { if !admin { return need_admin(); } tmdb_choices(app, iid, slot) }
         ("GET", ["library", "metadata", iid, "art"]) | ("GET", ["library", "metadata", iid, "art", _]) => art(app, &user, iid),
         ("GET", ["library", "metadata", iid, "matches"]) => {
             if !admin { return need_admin(); }

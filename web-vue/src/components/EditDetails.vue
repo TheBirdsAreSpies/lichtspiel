@@ -91,6 +91,19 @@ function upload(slot: string, e: Event) {
   if (file.size > 3 * 1024 * 1024) { note.value = t('The picture is too big (3 MB at most)'); return; }
   const r = new FileReader(); r.onload = () => sendPic(slot, { data: r.result }); r.readAsDataURL(file);
 }
+// The pictures TMDB has for the title (posters, backgrounds, logos): one click takes one (and keeps it on a refresh).
+interface Choice { preview: string, url: string, lang?: string | null, width?: number, height?: number }
+const choices = reactive<Record<string, Choice[] | string | null>>({});
+const canChoose = (slot: string) => ['poster', 'art', 'logo'].includes(slot) && (it.value?.type === 'movie' || it.value?.type === 'show');
+async function loadChoices(slot: string) {
+  choices[slot] = t('Loading…');
+  try {
+    const r = await get<{ images: Choice[] }>(`/library/metadata/${props.id}/images/${slot}`);
+    choices[slot] = r.images.length ? r.images : t('TMDB has no pictures of this kind for it.');
+  } catch (e) { choices[slot] = (e as Error).message; }
+}
+async function choose(slot: string, c: Choice) { await sendPic(slot, { url: c.url }); choices[slot] = null; }
+const choiceTip = (c: Choice) => [c.lang ? c.lang.toUpperCase() : t('no text'), c.width && c.height ? `${c.width}×${c.height}` : ''].filter(Boolean).join(' · ');
 async function removePic(slot: string) {
   try { await api('DELETE', `/library/metadata/${props.id}/image/${slot}`); missing[slot] = true; note.value = t('Picture removed'); }
   catch (e) { note.value = (e as Error).message; }
@@ -171,8 +184,15 @@ async function save() {
           <img v-if="!missing[slot]" :src="picture(url + '?v=' + (pics[slot] || it.updatedAt || 0))" alt="" @error="missing[slot] = true">
           <div v-else class="dim">{{ t('No picture') }}</div>
           <div class="actions">
+            <button v-if="canChoose(slot)" @click="loadChoices(slot)">{{ t('Choose from TMDB') }}</button>
             <label class="btn">{{ t('Upload a picture') }}<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden @change="upload(slot, $event)"></label>
             <button v-if="!missing[slot]" class="danger" @click="removePic(slot)">{{ t('Remove') }}</button>
+          </div>
+          <p v-if="typeof choices[slot] === 'string'" class="dim">{{ choices[slot] }}</p>
+          <div v-else-if="choices[slot]" class="tmdb-pics" :class="slot">
+            <button v-for="c in (choices[slot] as Choice[])" :key="c.url" class="tmdb-pic" :title="choiceTip(c)" @click="choose(slot, c)">
+              <img :src="c.preview" alt="" loading="lazy" referrerpolicy="no-referrer"><span v-if="c.lang" class="badge">{{ c.lang.toUpperCase() }}</span>
+            </button>
           </div>
           <div class="addr"><input v-model="addr[slot]" placeholder="https://…" :aria-label="t('From an address')">
             <button :disabled="!(addr[slot] || '').trim()" @click="sendPic(slot, { url: addr[slot].trim() })">{{ t('Use this address') }}</button></div>

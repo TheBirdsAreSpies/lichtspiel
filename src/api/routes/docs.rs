@@ -51,6 +51,7 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
     ("GET", "/library/metadata/{id}/logo", "The logo chosen for a title; 404 without one"),
     ("GET", "/library/metadata/{id}/square", "The square poster chosen for a title; 404 without one"),
     ("PUT", "/library/metadata/{id}/image/{slot}", "Admin: choose a picture by hand (slot: poster, art, logo or square) {data: base64, also as a data: address} or {url}"),
+    ("GET", "/library/metadata/{id}/images/{slot}", "Admin: the pictures TMDB has for a movie or show to choose from (slot: poster, art or logo): {images: [{preview, url, lang, width, height}]}, the details' language first"),
     ("DELETE", "/library/metadata/{id}/image/{slot}", "Admin: take the hand-chosen picture away again (a refresh brings the online one back)"),
     ("GET", "/library/metadata/{id}/matches", "Admin: search online details for a movie or show ?title= &year= (for Fix match)"),
     ("PUT", "/library/metadata/{id}/match", "Admin: use this online match {source: tmdb|tvmaze|wikidata, id} → plot, cast, posters, episodes"),

@@ -857,6 +857,8 @@ const deStrings = <String, String>{
   '{n} movies': '{n} Filme',
   '1 movie': '1 Film',
   'From lists': 'Aus Listen',
+  'Choose from TMDB': 'Von TMDB wählen',
+  'TMDB has no pictures of this kind for it.': 'TMDB hat dafür keine Bilder dieser Art.',
   'Film series and your own': 'Filmreihen und eigene',
   'Switched on': 'Eingeschaltet',
   '1 show': '1 Serie',

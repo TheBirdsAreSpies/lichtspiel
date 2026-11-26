@@ -296,6 +296,26 @@ pub fn set_image(app: &Arc<App>, iid: &str, slot: &str, body: &Value) -> Resp {
     ok(json!({"ok": true}))
 }
 
+/// GET /library/metadata/{id}/images/{slot}: the pictures TMDB has for the movie or show (an episode or
+/// season: its show's) to choose one from by hand (then saved as {url} with set_image).
+pub fn tmdb_choices(app: &Arc<App>, iid: &str, slot: &str) -> Resp {
+    let Some(id) = iid.parse::<u64>().ok() else { return fail(404, "Not found") };
+    let (show, tmdb, lang) = {
+        let db = app.db.lock().unwrap();
+        let mut it = db.items.get(&id);
+        // Seasons and episodes: the show's pictures.
+        while let Some(i) = it.filter(|i| matches!(i.kind, ItemKind::Season | ItemKind::Episode)) { it = i.parent_id.and_then(|p| db.items.get(&p)); }
+        let Some(it) = it.filter(|i| matches!(i.kind, ItemKind::Movie | ItemKind::Show)) else { return fail(404, "Only movies and shows have pictures at TMDB") };
+        let tmdb = it.extra.get("ids").and_then(|ids| ids.get("tmdb")).and_then(|v| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse().ok())));
+        (it.kind == ItemKind::Show, tmdb, it.extra.get("language_override").and_then(|v| v.as_str()).unwrap_or("").to_string())
+    };
+    let Some(tmdb) = tmdb else { return fail(404, "This title is not matched with TMDB") };
+    match crate::library::metadata::tmdb_images(&app.settings(), show, tmdb, slot, &lang) {
+        Ok(list) => ok(json!({"images": list})),
+        Err(e) => fail(502, &e),
+    }
+}
+
 /// Takes the hand-chosen picture away again (a refresh brings the online one back).
 pub fn clear_image(app: &Arc<App>, iid: &str, slot: &str) -> Resp {
     let Some(id) = iid.parse::<u64>().ok() else { return fail(404, "Not found") };

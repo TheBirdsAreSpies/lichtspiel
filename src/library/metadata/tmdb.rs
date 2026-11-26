@@ -66,6 +66,32 @@ pub fn person_details(settings: &Settings, key: &str, name: &str) -> Result<Valu
         "homepage": v["homepage"], "photos": photos, "credits": credits}))
 }
 
+/// The pictures TMDB has for a movie or show to choose from by hand: posters ("poster"), backgrounds
+/// ("art") or logos ("logo"), each {preview, url, lang, width, height}; those in `lang` first, then
+/// English, then those without words, the best voted first within each.
+pub fn tmdb_images(settings: &Settings, show: bool, id: u64, slot: &str, lang: &str) -> Result<Vec<Value>, String> {
+    if settings.tmdb_api_key.trim().is_empty() {
+        return Err("Add a TMDB API key in the settings to choose from its pictures".into());
+    }
+    let (key, preview) = match slot {
+        "poster" => ("posters", "w342"),
+        "art" => ("backdrops", "w780"),
+        "logo" => ("logos", "w300"),
+        _ => return Err("TMDB has no such pictures".into()),
+    };
+    let lang = if lang.len() == 2 { lang.to_string() } else { lang_of(settings) };
+    let v = tmdb_get(settings, &format!("/{}/{id}/images?include_image_language={lang},en,null", if show { "tv" } else { "movie" }))?;
+    let rank = |l: &Value| match l.as_str() { Some(x) if x == lang => 0, Some("en") => 1, None => 2, _ => 3 };
+    let mut list: Vec<&Value> = v[key].as_array().map(|a| a.iter().collect()).unwrap_or_default();
+    list.sort_by(|a, b| rank(&a["iso_639_1"]).cmp(&rank(&b["iso_639_1"]))
+        .then(b["vote_count"].as_u64().unwrap_or(0).cmp(&a["vote_count"].as_u64().unwrap_or(0)))
+        .then(b["vote_average"].as_f64().unwrap_or(0.0).total_cmp(&a["vote_average"].as_f64().unwrap_or(0.0))));
+    Ok(list.into_iter().take(60).filter_map(|p| {
+        Some(json!({"preview": tmdb_img(&p["file_path"], preview)?, "url": tmdb_img(&p["file_path"], "original")?,
+                    "lang": p["iso_639_1"], "width": p["width"], "height": p["height"]}))
+    }).collect())
+}
+
 fn tmdb_img(path: &Value, size: &str) -> Option<String> {
     path.as_str().filter(|p| !p.is_empty()).map(|p| format!("{TMDB_IMG}/{size}{p}"))
 }

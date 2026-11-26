@@ -1623,10 +1623,21 @@ function imagePicker(it, slot, url, has) {
     const r = new FileReader(); r.onload = () => send({ data: r.result }); r.readAsDataURL(f);
   } });
   const addr = h('input', { placeholder: 'https://…', style: 'width:100%' });
+  // The pictures TMDB has for the title (posters, backgrounds, logos): one click takes one (and keeps it on a refresh).
+  const choices = h('div');
+  const fromTmdb = ['poster', 'art', 'logo'].includes(slot) && (it.type === 'movie' || it.type === 'show') ? h('button', { onclick: async () => {
+    choices.replaceChildren(h('p', { class: 'dim' }, t('Loading…')));
+    let r; try { r = await GET(`/library/metadata/${it.id}/images/${slot}`); } catch (e) { return choices.replaceChildren(h('p', { class: 'err' }, e.message)); }
+    if (!r.images.length) return choices.replaceChildren(h('p', { class: 'dim' }, t('TMDB has no pictures of this kind for it.')));
+    choices.replaceChildren(h('div', { class: 'tmdb-pics ' + slot }, r.images.map(x => h('button', { class: 'tmdb-pic', title: [x.lang ? x.lang.toUpperCase() : t('no text'), x.width && x.height ? `${x.width}×${x.height}` : ''].filter(Boolean).join(' · '),
+      onclick: async () => { await send({ url: x.url }); choices.replaceChildren(); } },
+      h('img', { src: x.preview, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }), x.lang ? h('span', { class: 'badge' }, x.lang.toUpperCase()) : null))));
+  } }, t('Choose from TMDB')) : null;
   draw(has);
   return h('div', {}, show,
-    h('div', { class: 'actions', style: 'justify-content:flex-start' }, h('button', { onclick: () => file.click() }, t('Upload a picture')), file,
+    h('div', { class: 'actions', style: 'justify-content:flex-start' }, fromTmdb, h('button', { onclick: () => file.click() }, t('Upload a picture')), file,
       h('button', { class: 'danger', onclick: async () => { try { await api('DELETE', `/library/metadata/${it.id}/image/${slot}`); draw(false); toast(t('Picture removed')); } catch (e) { toast(e.message, 4000); } } }, t('Remove'))),
+    choices,
     formRow(t('From an address'), addr, null),
     h('button', { onclick: () => addr.value.trim() && send({ url: addr.value.trim() }) }, t('Use this address')));
 }
