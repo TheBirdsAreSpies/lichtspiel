@@ -274,7 +274,7 @@ class WishTest(unittest.TestCase):
                                                                      "show": {"title": "Dark", "year": None, "ids": {"tvdb": 334824}}}})
         self.assertEqual(r["here"], ["Dark"])
         items = self.call("panel")["items"]
-        self.assertEqual({i["status"] for i in items}, {"da"})
+        self.assertEqual({i["status"] for i in items}, {"in der Mediathek"})
         self.assertEqual({i["status_kind"] for i in items}, {"default"})
 
     def test_what_the_library_has_cannot_be_wished_for(self):
@@ -289,7 +289,7 @@ class WishTest(unittest.TestCase):
         self.assertEqual((r["items"][0]["status"], r["items"][0]["buttons"]), ("schon da", []))
         self.assertIn("schon in der Mediathek", self.call("wish", args={"kind": "movie", "id": 438631}, settings=only)["error"])
         # The open wish for the show came some other way: here.
-        self.assertEqual([i["status"] for i in self.call("panel", settings=only)["items"]], ["da"])
+        self.assertEqual([i["status"] for i in self.call("panel", settings=only)["items"]], ["in der Mediathek"])
         # Without a library answer it works as before.
         STATE["library"] = []
         self.assertIn("message", self.call("wish", args={"kind": "movie", "id": 438631}, settings=only))

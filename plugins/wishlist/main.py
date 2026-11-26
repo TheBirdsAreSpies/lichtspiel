@@ -57,7 +57,7 @@ WORDS = {
     "downloading {p} %": "wird geladen, {p} %",
     "downloading": "wird geladen",
     "downloaded": "heruntergeladen",
-    "here": "da",
+    "in the library": "in der Mediathek",
     "failed": "fehlgeschlagen",
     "already here": "schon da",
     "wished by you": "von dir gewünscht",
@@ -628,7 +628,7 @@ def status_text(lang, w):
     s = w.get("status") or "wished"
     if s == "downloading" and w.get("progress") is not None:
         return tr(lang, "downloading {p} %", p=w["progress"])
-    return tr(lang, s)
+    return tr(lang, "in the library" if s == "here" else s)
 
 
 def wish_item(lang, w, user, admin):

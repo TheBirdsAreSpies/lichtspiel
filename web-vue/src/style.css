@@ -515,6 +515,7 @@ code.ev { margin: 0 6px 6px 0; display: inline-block; }
 .pp-nopic { background: none; }
 .pp-item .actions { margin: 0; flex-wrap: wrap; justify-content: flex-end; }
 .pp-item .grow { flex: 1; min-width: 0; }
+.pp-item .grow .tag { margin: 0 0 0 8px; }
 .pp-item .grow .dim { overflow-wrap: anywhere; }
 /* On a phone the buttons go on a line of their own: beside the title they squeezed it to a word per line. */
 @media (max-width: 760px) { .pp-item { flex-wrap: wrap; } .pp-item .actions { flex-basis: 100%; } }
