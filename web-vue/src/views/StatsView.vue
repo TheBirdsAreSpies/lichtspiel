@@ -11,7 +11,7 @@ import HeatChart from '../components/HeatChart.vue';
 
 type Kind = 'movie' | 'episode' | 'other';
 interface Ranked { id: number, title?: string, year?: number, thumb?: string, plays: number, minutes: number, show?: string, season?: number, episode?: number }
-interface Named { name: string, plays: number, minutes: number, movies?: number, shows?: number }
+interface Named { name: string, plays: number, minutes: number, movies?: number, shows?: number, titles?: Ranked[] }
 interface Stats {
   from: number, size: number, minutes: number, plays: [number, number, Kind, number][], shows: Ranked[], movies: Ranked[],
   genres: { genre: string, plays: number, minutes: number }[], users: { id: number, username: string, display_name?: string, plays: number, minutes: number }[],
@@ -94,6 +94,9 @@ const epName = (x: Ranked) => (x.show ? `${x.show} · ${t('S{n}', { n: x.season 
 const personTo = (p: { name: string, key?: string }) => ({ path: '/person/' + encodeURIComponent(p.key || 'byname'), query: { name: p.name || '' } });
 const initials = (n: string) => (n || '?').split(' ').map(w => w[0]).slice(0, 2).join('');
 const broken = ref(new Set<string>());
+// The people whose movies and shows are open below them.
+const opened = ref(new Set<string>());
+const toggle = (k: string) => (opened.value.has(k) ? opened.value.delete(k) : opened.value.add(k));
 const rewatched = computed(() => (r.value?.rewatched || []).slice().sort((a, b) => b.plays - a.plays || b.minutes - a.minutes).slice(0, 10));
 const cover = computed(() => {
   const l = r.value?.library; if (!l) return [];
@@ -243,21 +246,43 @@ const pctFmt = (v: number, full?: boolean) => fmtNum(v, v && v < 10 ? 1 : 0) + (
       <div class="dash-cols">
         <div class="panel"><b>{{ t('Actors watched most') }}</b>
           <ol v-if="r.cast && r.cast.length" class="ranked">
-            <li v-for="x in sortBy(r.cast).slice(0, 10)" :key="x.name">
+            <template v-for="x in sortBy(r.cast).slice(0, 10)" :key="x.name">
+            <li>
               <img v-if="(x.thumb || x.photo) && !broken.has(x.name)" :src="x.thumb ? picture(x.thumb, 60) : x.photo" alt="" loading="lazy" referrerpolicy="no-referrer" @error="broken.add(x.name)">
               <div v-else class="initials">{{ initials(x.name) }}</div>
               <div class="grow"><RouterLink :to="personTo(x)">{{ x.name }}</RouterLink></div>
-              <span class="dim amount" :title="daysOf(x)"><div>{{ amount(x) }}</div><div v-if="inTitles(x)" class="titles">{{ inTitles(x) }}</div></span>
+              <span class="dim amount" :title="daysOf(x)"><div>{{ amount(x) }}</div><button v-if="inTitles(x) && x.titles && x.titles.length" class="titles" :aria-expanded="opened.has('c' + x.name)" :title="t('Show which ones')" @click="toggle('c' + x.name)">{{ inTitles(x) }} ▾</button><div v-else-if="inTitles(x)" class="titles">{{ inTitles(x) }}</div></span>
             </li>
+            <li v-if="opened.has('c' + x.name)" class="sub">
+              <ol class="ranked">
+                <li v-for="y in sortBy(x.titles)" :key="y.id">
+                  <img :src="picture(y.thumb, 60)" alt="" loading="lazy">
+                  <div class="grow"><RouterLink :to="'/item/' + y.id">{{ y.title || t('(removed)') }}</RouterLink><div class="dim">{{ y.year || '' }}</div></div>
+                  <span class="dim" :title="daysOf(y)">{{ amount(y) }}</span>
+                </li>
+              </ol>
+            </li>
+            </template>
           </ol>
           <p v-else class="dim">{{ t('No viewings in this time.') }}</p>
         </div>
         <div class="panel"><b>{{ t('Directors and creators') }}</b>
           <ol v-if="r.directors && r.directors.length" class="ranked">
-            <li v-for="x in sortBy(r.directors).slice(0, 10)" :key="x.name">
+            <template v-for="x in sortBy(r.directors).slice(0, 10)" :key="x.name">
+            <li>
               <div class="grow"><RouterLink :to="personTo(x)">{{ x.name }}</RouterLink><div class="meter"><span :style="pct(val(x) / maxOf(r.directors))"></span></div></div>
-              <span class="dim amount" :title="daysOf(x)"><div>{{ amount(x) }}</div><div v-if="inTitles(x)" class="titles">{{ inTitles(x) }}</div></span>
+              <span class="dim amount" :title="daysOf(x)"><div>{{ amount(x) }}</div><button v-if="inTitles(x) && x.titles && x.titles.length" class="titles" :aria-expanded="opened.has('d' + x.name)" :title="t('Show which ones')" @click="toggle('d' + x.name)">{{ inTitles(x) }} ▾</button><div v-else-if="inTitles(x)" class="titles">{{ inTitles(x) }}</div></span>
             </li>
+            <li v-if="opened.has('d' + x.name)" class="sub">
+              <ol class="ranked">
+                <li v-for="y in sortBy(x.titles)" :key="y.id">
+                  <img :src="picture(y.thumb, 60)" alt="" loading="lazy">
+                  <div class="grow"><RouterLink :to="'/item/' + y.id">{{ y.title || t('(removed)') }}</RouterLink><div class="dim">{{ y.year || '' }}</div></div>
+                  <span class="dim" :title="daysOf(y)">{{ amount(y) }}</span>
+                </li>
+              </ol>
+            </li>
+            </template>
           </ol>
           <p v-else class="dim">{{ t('No viewings in this time.') }}</p>
         </div>

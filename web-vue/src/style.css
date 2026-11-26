@@ -673,6 +673,11 @@ svg.viz rect.hov { fill: rgba(255, 255, 255, .04); }
 .ranked li > span { flex: none; white-space: nowrap; }
 .ranked .amount { text-align: right; }
 .ranked .amount .titles { font-size: .9em; }
+.ranked .amount button.titles { display: block; margin-left: auto; background: none; border: 0; padding: 0; color: inherit; font: inherit; font-size: .9em; cursor: pointer; text-decoration: underline dotted; }
+.ranked li.sub { display: block; padding: 0 0 6px 28px; counter-increment: none; }
+.ranked li.sub::before { content: none; }
+.ranked li.sub .ranked { margin: 0; }
+.ranked li.sub li:last-child { border-bottom: 0; }
 
 /* the API page */
 .api-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 10px 0; }

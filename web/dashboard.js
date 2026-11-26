@@ -532,7 +532,15 @@ async function statsPage() {
   const amountEl = x => h('span', { class: 'dim', title: x.minutes >= 1440 ? t('{n} days', { n: fmtNum(x.minutes / 1440, 1) }) : null }, amount(x));
   // A person: the time (or viewings) and in how many movies and shows they were.
   const inTitles = x => [x.movies ? (x.movies === 1 ? t('1 movie') : t('{n} movies', { n: x.movies })) : null, x.shows ? (x.shows === 1 ? t('1 show') : t('{n} shows', { n: x.shows })) : null].filter(Boolean).join(' · ');
-  const personAmount = x => h('span', { class: 'dim amount', title: x.minutes >= 1440 ? t('{n} days', { n: fmtNum(x.minutes / 1440, 1) }) : null }, h('div', {}, amount(x)), inTitles(x) ? h('div', { class: 'titles' }, inTitles(x)) : null);
+  // A click on the movies and shows opens which they were below the person (and closes it again).
+  const showTitles = (x, btn) => {
+    const li = btn.closest('li'), open = li.nextElementSibling;
+    if (open && open.classList.contains('sub')) { open.remove(); btn.setAttribute('aria-expanded', 'false'); return; }
+    li.after(h('li', { class: 'sub' }, h('ol', { class: 'ranked' }, sortBy(x.titles).map(titleRow))));
+    btn.setAttribute('aria-expanded', 'true');
+  };
+  const personAmount = x => h('span', { class: 'dim amount', title: x.minutes >= 1440 ? t('{n} days', { n: fmtNum(x.minutes / 1440, 1) }) : null }, h('div', {}, amount(x)),
+    inTitles(x) ? (x.titles && x.titles.length ? h('button', { class: 'titles', 'aria-expanded': 'false', title: t('Show which ones'), onclick: e => showTitles(x, e.currentTarget) }, inTitles(x) + ' ▾') : h('div', { class: 'titles' }, inTitles(x))) : null);
   const titleRow = x => h('li', {}, h('img', { src: withTok(x.thumb), alt: '', loading: 'lazy' }),
     h('div', { class: 'grow' }, h('a', { href: '#/item/' + x.id }, x.title || t('(removed)')), h('div', { class: 'dim' }, x.year ? String(x.year) : '')),
     amountEl(x));

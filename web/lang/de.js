@@ -432,6 +432,7 @@ I18N.add('de', 'Deutsch', {
     '1 show': '1 Serie',
     '1 movie': '1 Film',
     '{n} movies': '{n} Filme',
+    'Show which ones': 'Zeigen, welche',
     'Updating details': 'Details werden aktualisiert',
     '{n} left': 'noch {n}',
     '{label}: {done} of {total}': '{label}: {done} von {total}',

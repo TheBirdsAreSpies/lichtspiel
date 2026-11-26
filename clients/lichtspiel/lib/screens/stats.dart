@@ -233,11 +233,35 @@ class _StatsScreenState extends State<StatsScreen> {
     final titles = people ? inTitles(x) : '';
     Widget w = titles.isEmpty
         ? Text(amount(x), style: style)
-        : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [Text(amount(x), style: style), Text(titles, style: style.copyWith(fontSize: 11))]);
+        : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Text(amount(x), style: style),
+            // A tap on the movies and shows lists which they were.
+            (x['titles'] as List? ?? const []).isEmpty
+                ? Text(titles, style: style.copyWith(fontSize: 11))
+                : InkWell(
+                    onTap: () => showTitles(x),
+                    child: Text('$titles ▾', style: style.copyWith(fontSize: 11, decoration: TextDecoration.underline, decorationStyle: TextDecorationStyle.dotted)),
+                  ),
+          ]);
     final mins = (x['minutes'] ?? 0) as num;
     if (mins >= 1440) w = Tooltip(message: tr('{n} days', {'n': decimal((mins / 1440).toStringAsFixed(1))}), triggerMode: TooltipTriggerMode.longPress, child: w);
     return w;
   }
+
+  /// The movies and shows of a person, from below.
+  void showTitles(Map x) => showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (_) => DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.6,
+          builder: (_, sc) => ListView(controller: sc, padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), children: [
+            Text('${x['name'] ?? ''} · ${inTitles(x)}', style: const TextStyle(fontWeight: FontWeight.w600)),
+            titleList(x['titles']),
+          ]),
+        ),
+      );
 
   Widget titleList(dynamic list) {
     final l = sorted(list);

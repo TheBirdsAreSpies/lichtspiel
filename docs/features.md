@@ -173,7 +173,7 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   (▲ +12 % vs. the year before), the **longest streak** of days in a row (and the one going now),
   the average per day and per viewing, the **longest marathon** (viewings one after the other, at
   most half an hour apart), the most watched **actors** (the first ten billed) and **directors and
-  creators** (each with in how many movies and shows), **decades** and **countries** (a day's worth
+  creators** (each with in how many movies and shows; a click on those lists them), **decades** and **countries** (a day's worth
   or more of hours also in days when the pointer rests on it, held in the app), what was **watched more than once**, the **shows**
   finished, still going and given up (nothing of them for four months) with how far along the
   ones going are, and **the library**: how many of its movies and episodes were ever watched, the
