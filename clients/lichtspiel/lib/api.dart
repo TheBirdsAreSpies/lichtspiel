@@ -274,11 +274,15 @@ class Api {
     return ((r?['MediaContainer']?['Directory'] as List?) ?? const []).map((e) => (key: '${e['key']}', size: (e['size'] ?? 0) as int)).toList();
   }
 
-  /// The kinds of filter of a library with their values and counts (genre, year, age rating, unwatched, ...).
-  Future<List<Map<String, dynamic>>> filters(String sectionId, {String type = ''}) async =>
-      ((await get('/library/sections/$sectionId/filters${type.isEmpty ? '' : '?type=$type'}'))['MediaContainer']?['Filter'] as List? ?? const [])
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList();
+  /// The filters at an address such as /library/sections/1/filters?type=show (genre, year, unwatched, ...).
+  Future<List<Map<String, dynamic>>> filterList(String url) async =>
+      ((await get(url))['MediaContainer']?['Filter'] as List? ?? const []).map((e) => Map<String, dynamic>.from(e)).toList();
+
+  /// The filters of a library ([collection]: counted within it), of the watchlist or of a playlist.
+  FilterSource libraryFilters(String sectionId, {String type = '', String collection = ''}) =>
+      FilterSource(this, '/library/sections/$sectionId/filters?${query({if (type.isNotEmpty) 'type': type, if (collection.isNotEmpty) 'collection': collection})}');
+  FilterSource watchlistFilters({String type = ''}) => FilterSource(this, '/api/watchlist/filters?includeAdvanced=1${type.isEmpty ? '' : '&type=$type'}');
+  FilterSource playlistFilters(String id) => FilterSource(this, '/playlists/$id/filters?');
 
   /// An actor and everything they are in: name, photo, size and Metadata (with the role).
   Future<Map<String, dynamic>> person(String key, String name) async {
@@ -331,12 +335,6 @@ class Api {
   Future<dynamic> delete(String path) => _send('DELETE', path, null);
 
   /// Your watchlist with the library's filters; [q] as in [list].
-  /// The filters of the library menu with the values found on the watchlist.
-  Future<List<Map<String, dynamic>>> watchlistFilters({String type = ''}) async =>
-      ((await get('/api/watchlist/filters?includeAdvanced=1${type.isEmpty ? '' : '&type=$type'}'))['MediaContainer']?['Filter'] as List? ?? const [])
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList();
-
   Future<List<Map<String, dynamic>>> watchlist(Map<String, String> q) async => metadata(await get('/api/watchlist?${query(q)}'));
 
   /// "Etwas Kurzes": what fits into [minutes] (the time left counts), from what is being watched and the watchlist.
@@ -346,7 +344,9 @@ class Api {
       metadata(await get('/playlists?${query({if (owner.isNotEmpty) 'owner': owner, if (kind.isNotEmpty) 'kind': kind, if (section.isNotEmpty) 'section': section, 'sort': sort})}'));
 
   Future<Map<String, dynamic>> playlist(String id) async => metadata(await get('/playlists/$id')).first;
-  Future<List<Map<String, dynamic>>> playlistItems(String id) async => metadata(await get('/playlists/$id/items'));
+  /// A playlist's titles; [q]: the library's filters by name (genre=Drama, unwatched=true, ...).
+  Future<List<Map<String, dynamic>>> playlistItems(String id, [Map<String, String> q = const {}]) async =>
+      metadata(await get('/playlists/$id/items${q.isEmpty ? '' : '?${query(q)}'}'));
   Future<Map<String, dynamic>> createPlaylist(String title, {List<String> ids = const []}) async =>
       metadata(await post('/playlists', {'title': title, 'kind': 'manual', if (ids.isNotEmpty) 'ids': ids})).first;
   Future<bool> addToPlaylist(String id, String itemId, {List<String>? ids}) async {
@@ -414,5 +414,37 @@ class Api {
     } catch (e) {
       debugPrint('Marking as watched at $base failed: $e');
     }
+  }
+}
+
+/// The filters of one place (a library, the watchlist, a playlist), as Plex does it: first the kinds of filter
+/// (?values=0, the yes/no ones counted), the values of one kind (every actor of a large library) only when it is
+/// chosen (?filter=actor). Both are kept, and asked for again after an error.
+class FilterSource {
+  FilterSource(this.api, this.url);
+  final Api api;
+  final String url;
+  Future<List<Map<String, dynamic>>>? _kinds;
+  final Map<String, Future<List<Map>>> _values = {};
+
+  String _with(String p) => url + (url.endsWith('?') || url.endsWith('&') ? '' : '&') + p;
+
+  Future<List<Map<String, dynamic>>> kinds() => _kinds ??= api.filterList(_with('values=0'))..catchError((Object _) {
+        _kinds = null;
+        return const <Map<String, dynamic>>[];
+      });
+
+  Future<List<Map>> values(String filter) => _values[filter] ??= api.filterList(_with('filter=${Uri.encodeQueryComponent(filter)}')).then((l) {
+        final f = l.where((x) => x['filter'] == filter).firstOrNull;
+        return ((f?['values'] as List?) ?? const []).cast<Map>();
+      })..catchError((Object _) {
+        _values.remove(filter);
+        return const <Map>[];
+      });
+
+  /// Asked for in the background, so the menu opens at once.
+  void prefetch([String filter = 'genre']) {
+    kinds().ignore();
+    values(filter).ignore();
   }
 }

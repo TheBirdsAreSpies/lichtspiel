@@ -101,8 +101,8 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   playlists** the server keeps up to date (Continue Watching, Recently Added Movies, Recently
   Added Episodes, Unwatched Movies (in random order, new every hour), Favorites, Top Rated). Playlists can be filtered (kind,
   owner, title, size, shared, pinned) and sorted (title, last changed, size, length …); the
-  contents of any playlist can be filtered and sorted again (in the Vue app with the library's filter
-  panel, its values and counts taken from the playlist). Both the playlists and the contents
+  contents of any playlist can be filtered and sorted again (in the Vue app and the app with the library's
+  filter panel, its values and counts taken from the playlist). Both the playlists and the contents
   of one can be shown as a list or as posters (kept per browser).
   The **queue** (Add to queue in a "⋯" menu or for picked posters) can be looked at, reordered and
   cleared; **Smart shuffle** keeps the same show or artist from coming twice in a row.

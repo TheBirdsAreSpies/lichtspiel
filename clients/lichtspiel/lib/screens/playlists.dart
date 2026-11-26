@@ -264,6 +264,10 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
   List<Map<String, dynamic>> items = [];
   String? error;
   String watched = '', q = '';
+  /// The library's filters (genre, actor, unwatched …), applied by the server; their values come from the playlist.
+  final filters = <String, String>{};
+  late final filterSource = api.playlistFilters(widget.id);
+  int gen = 0;
 
   Api get api => widget.api;
 
@@ -271,12 +275,15 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
   void initState() {
     super.initState();
     reload();
+    filterSource.prefetch();
   }
 
   Future<void> reload() async {
+    final my = ++gen;
     try {
       final p = await api.playlist(widget.id);
-      final r = await api.playlistItems(widget.id);
+      final r = await api.playlistItems(widget.id, filters);
+      if (my != gen) return;
       if (mounted) {
         setState(() {
           pl = p;
@@ -321,7 +328,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
       if (watched == 'unwatched' && w) return false;
       return true;
     }).toList();
-    final reorder = manual && editable && q.isEmpty && watched.isEmpty;
+    final reorder = manual && editable && q.isEmpty && watched.isEmpty && filters.isEmpty;
     return Scaffold(
       appBar: AppBar(title: Text(plTitle(p)), actions: [
         PopupMenuButton<String>(
@@ -377,14 +384,48 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
               selected: {watched},
               onSelectionChanged: (s) => setState(() => watched = s.first),
             ),
+            OutlinedButton.icon(
+              onPressed: () async {
+                try {
+                  await showFilters(context, source: filterSource, filters: filters, onChanged: reload);
+                } catch (e) {
+                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorText(e))));
+                }
+                if (mounted) setState(() {});
+              },
+              icon: const Icon(Icons.filter_list),
+              label: Text(filters.isNotEmpty ? tr('Filter ({nActive})', {'nActive': filters.length}) : 'Filter'),
+            ),
             SizedBox(width: 170, child: TextField(decoration: InputDecoration(isDense: true, hintText: tr('Filter by title'), border: OutlineInputBorder()), onChanged: (v) => setState(() => q = v.trim()))),
-            Text(tr('{length} of {length2} items · {dur}', {'length': shown.length, 'length2': items.length, 'dur': _dur(p['duration'])}), style: TextStyle(color: context.dim)),
+            Text(tr('{length} of {length2} items · {dur}', {'length': shown.length, 'length2': filters.isEmpty ? items.length : (p['leafCount'] ?? items.length), 'dur': _dur(p['duration'])}), style: TextStyle(color: context.dim)),
           ]),
         ),
+        if (filters.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Wrap(spacing: 8, runSpacing: 4, children: [
+              for (final e in filters.entries)
+                InputChip(
+                  label: Text(e.value == 'true' ? filterName(e.key) : e.value == 'false' ? tr('{filterName}: no', {'filterName': filterName(e.key)}) : '${filterName(e.key)}: ${valueName(e.key, e.value)}'),
+                  onDeleted: () {
+                    filters.remove(e.key);
+                    reload();
+                  },
+                ),
+              if (filters.length > 1)
+                TextButton(
+                  onPressed: () {
+                    filters.clear();
+                    reload();
+                  },
+                  child: Text(tr('Clear filters')),
+                ),
+            ]),
+          ),
         if (p['summary'] != null && '${p['summary']}'.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: Text('${p['summary']}', style: TextStyle(color: context.dim))),
         Expanded(
           child: shown.isEmpty
-              ? Center(child: Text(manual ? tr('Empty. Open a movie or an episode and choose “Add to playlist”.') : tr('Nothing matches these rules at the moment.')))
+              ? Center(child: Text(manual && filters.isEmpty ? tr('Empty. Open a movie or an episode and choose “Add to playlist”.') : tr('Nothing matches these rules at the moment.')))
               : ListView.builder(
                   itemCount: shown.length,
                   itemBuilder: (_, n) {

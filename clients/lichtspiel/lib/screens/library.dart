@@ -105,7 +105,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
   List<({String key, int offset})> letters = [];
   double gridWidth = 0;
   bool jumping = false;
-  List<Map<String, dynamic>>? available; // the kinds of filter and their values, loaded when first opened
+  FilterSource? _filterSource; // the kinds of filter and their values, asked for soon after the library opens
+
+  /// The filters of this library and type; with a collection chosen, counted within it.
+  FilterSource get filterSource {
+    final s = widget.api.libraryFilters(sectionId, type: type, collection: filters['collection'] ?? '');
+    if (_filterSource?.url != s.url) _filterSource = s;
+    return _filterSource!;
+  }
 
   String get sectionId => '${widget.section['key']}';
   String get sectionType => '${widget.section['type']}';
@@ -343,6 +350,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   Future<void> reload() async {
     final my = ++gen;
+    filterSource.prefetch();
     setState(() {
       items.clear();
       fetched = 0;
@@ -450,7 +458,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
     sortField = t == 'season' || t == 'episode' ? 'show' : 'title';
     desc = false;
     filters.clear(); // the kinds of filter differ per type
-    available = null;
     reload();
   }
 
@@ -536,13 +543,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   Future<void> openFilters() async {
     try {
-      available ??= await widget.api.filters(sectionId, type: type);
+      await filterSource.kinds();
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorText(e))));
       return;
     }
     if (!mounted) return;
-    await showFilters(context, available: available!, filters: filters, onChanged: reload);
+    await showFilters(context, source: filterSource, filters: filters, onChanged: reload);
     if (mounted) setState(() {});
   }
 
@@ -792,28 +799,33 @@ class _LibraryScreenState extends State<LibraryScreen> {
 }
 
 /// Opens the filter menu: a dialog with two columns on a computer, a sheet from the bottom on a phone.
-Future<void> showFilters(BuildContext context, {required List<Map<String, dynamic>> available, required Map<String, String> filters, required VoidCallback onChanged}) {
+/// Opens the filter menu of [source] (its kinds of filter already asked for).
+Future<void> showFilters(BuildContext context, {required FilterSource source, required Map<String, String> filters, required VoidCallback onChanged}) async {
+  final available = await source.kinds();
+  if (!context.mounted) return;
   if (!isNarrow(context)) {
-    return showDialog(context: context, builder: (_) => FilterDialog(available: available, filters: filters, onChanged: onChanged));
+    return showDialog(context: context, builder: (_) => FilterDialog(available: available, source: source, filters: filters, onChanged: onChanged));
   }
   return showModalBottomSheet(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
-    builder: (_) => FractionallySizedBox(heightFactor: .85, child: FilterDialog(available: available, filters: filters, onChanged: onChanged, sheet: true)),
+    builder: (_) => FractionallySizedBox(heightFactor: .85, child: FilterDialog(available: available, source: source, filters: filters, onChanged: onChanged, sheet: true)),
   );
 }
 
 /// The filter menu: the kinds of filter on the left (states first, then the lists of values), the values of the
-/// chosen one with a search box on the right. Every choice applies at once, like on the web.
+/// chosen one with a search box on the right. Every choice applies at once, like on the web. The values of a
+/// kind come from [source] when it is chosen.
 class FilterDialog extends StatefulWidget {
   final List<Map<String, dynamic>> available;
+  final FilterSource source;
   final Map<String, String> filters;
   final VoidCallback onChanged;
   /// On a phone: one column, first the kinds of filter, then the values of the chosen one.
   final bool sheet;
-  const FilterDialog({super.key, required this.available, required this.filters, required this.onChanged, this.sheet = false});
+  const FilterDialog({super.key, required this.available, required this.source, required this.filters, required this.onChanged, this.sheet = false});
   @override
   State<FilterDialog> createState() => FilterDialogState();
 }
@@ -821,6 +833,21 @@ class FilterDialog extends StatefulWidget {
 class FilterDialogState extends State<FilterDialog> {
   String cur = '';
   final needle = TextEditingController();
+  final loaded = <String, List<Map>>{}; // the values of the kinds chosen so far
+  final failed = <String, String>{};
+
+  /// The values of [name]: from the list when it has them, else asked for (null while they come).
+  List<Map>? valuesOf(String name) {
+    final given = byName[name]?['values'];
+    if (given is List) return given.cast<Map>();
+    if (loaded[name] != null || failed[name] != null) return loaded[name] ?? const [];
+    widget.source.values(name).then((v) {
+      if (mounted) setState(() => loaded[name] = v);
+    }, onError: (Object e) {
+      if (mounted) setState(() => failed[name] = errorText(e));
+    });
+    return null;
+  }
 
   late final byName = {for (final f in widget.available) '${f['filter']}': f};
   late final states = [for (final k in _groupState) if (byName[k] != null) byName[k]!];
@@ -880,7 +907,9 @@ class FilterDialogState extends State<FilterDialog> {
     final f = byName[cur];
     final on = widget.filters[cur] ?? '';
     final n = needle.text.trim().toLowerCase();
-    final values = f == null ? const <Map>[] : (f['values'] as List? ?? const []).cast<Map>().where((v) => n.isEmpty || valueName(cur, '${v['value']}').toLowerCase().contains(n)).toList();
+    final all = f == null ? const <Map>[] : valuesOf(cur);
+    final values = (all ?? const <Map>[]).where((v) => n.isEmpty || valueName(cur, '${v['value']}').toLowerCase().contains(n)).toList();
+    final waiting = f != null && all == null;
     final kinds = ListView(children: [
       for (final g in [states, main, more])
         if (g.isNotEmpty) ...[...g.map(entry), const Divider(height: 1)],
@@ -904,7 +933,7 @@ class FilterDialogState extends State<FilterDialog> {
           ]),
         ),
         const Divider(height: 1),
-        Expanded(child: f == null ? kinds : valueList(f, on, values)),
+        Expanded(child: f == null ? kinds : valueList(f, on, values, waiting)),
       ]);
     }
     final size = MediaQuery.of(context).size;
@@ -918,7 +947,7 @@ class FilterDialogState extends State<FilterDialog> {
           Expanded(
             child: f == null
                 ? Center(child: Text(tr('None found.')))
-                : valueList(f, on, values),
+                : valueList(f, on, values, waiting),
           ),
         ]),
       ),
@@ -926,7 +955,7 @@ class FilterDialogState extends State<FilterDialog> {
   }
 
   /// The values of the chosen kind of filter, with a search box.
-  Widget valueList(Map<String, dynamic> f, String on, List<Map> values) => Column(children: [
+  Widget valueList(Map<String, dynamic> f, String on, List<Map> values, bool waiting) => Column(children: [
                     Padding(
                       padding: const EdgeInsets.all(8),
                       child: TextField(
@@ -936,8 +965,10 @@ class FilterDialogState extends State<FilterDialog> {
                       ),
                     ),
                     Expanded(
-                      child: values.isEmpty
-                          ? Center(child: Text(tr('None found.')))
+                      child: waiting
+                          ? const Center(child: CircularProgressIndicator())
+                          : values.isEmpty
+                          ? Center(child: Text(failed[cur] ?? tr('None found.')))
                           : ListView.builder(
                               itemCount: values.length,
                               itemBuilder: (_, i) {

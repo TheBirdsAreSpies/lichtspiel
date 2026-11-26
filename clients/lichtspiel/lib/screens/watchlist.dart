@@ -27,7 +27,12 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
   };
   String type = '', sort = '';
   final filters = <String, String>{};
-  List<Map<String, dynamic>>? available; // the filters with the values found on the watchlist (per type)
+  FilterSource? _filterSource; // the filters with the values found on the watchlist (per type)
+  FilterSource get filterSource {
+    final s = widget.api.watchlistFilters(type: type);
+    if (_filterSource?.url != s.url) _filterSource = s;
+    return _filterSource!;
+  }
   final search = TextEditingController(), from = TextEditingController(), to = TextEditingController();
   List<Map<String, dynamic>>? items;
   Object? error;
@@ -41,6 +46,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
 
   Future<void> reload() async {
     final my = ++gen;
+    filterSource.prefetch();
     setState(() => error = null);
     try {
       final r = await widget.api.watchlist({
@@ -59,13 +65,13 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
 
   Future<void> openFilters() async {
     try {
-      available ??= await widget.api.watchlistFilters(type: type);
+      await filterSource.kinds();
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorText(e))));
       return;
     }
     if (!mounted) return;
-    await showFilters(context, available: available!, filters: filters, onChanged: reload);
+    await showFilters(context, source: filterSource, filters: filters, onChanged: reload);
     if (mounted) setState(() {});
   }
 
@@ -117,7 +123,6 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
       onSelectionChanged: (s) {
         type = s.first;
         filters.clear(); // the kinds of filter differ per type
-        available = null;
         reload();
       },
     );
