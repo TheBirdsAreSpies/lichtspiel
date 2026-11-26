@@ -114,7 +114,10 @@ With `"user_panel": true` in `plugin.json` each person gets a panel of the plugi
 **Settings**. The page asks the plugin with `api.call` action `panel` and shows
 `{"title", "text", "link", "buttons": [{"label", "action", "args", "primary", "confirm"}]}`; a button
 calls its action, with its `args` (any JSON) in the body (`"danger": true` makes its
-`confirm` question red). The panel may also have a search field,
+`confirm` question red). A button with `"plugin": "<id>"` calls that other plugin's action instead
+(e.g. the wish list's `wish` from the smart collections' missing titles): only its `message` or
+`error` is shown, the panel stays, and the button only shows while that plugin is on and shows
+something to the person. The panel may also have a search field,
 `"input": {"placeholder", "action", "label", "value", "args"}`, whose action gets `{"query"}` (and
 its `args`, if it has some), and a list,
 `"items": [{"title", "subtitle", "status", "status_kind", "image", "buttons"}]` (`status_kind`
@@ -134,7 +137,10 @@ its own key that answers `GET` with every movie and episode — `{"sections": [{
 "kind", "paths"}], "items": [...]}`, each item like `library.item.added`'s `item`, a version
 merged into another with `version_of`, plus `added_at`, `last_played` (unix seconds, 0 = never),
 `watched_by` and `in_progress_by` (user names) — and `users` (every user name), so it can look
-through the whole library. Titles in the trash are left out.
+through the whole library. Titles in the trash are left out. With `&brief=1` each item only says what
+it is (`id`, `type`, `title`, `year`, `ids`, `section_id`, `version_of`, an episode's `season`,
+`episode` and `show` `{id, title, year, ids}`), without files, posters or who watched it: a fraction
+of the size, for a plugin that only matches titles.
 
 With `"sends_mail": true` the plugin gets `server.smtp`, the mail server from **Settings → General**
 (`{host, port, security, user, password, from}`), when one is set; with `"uses_tmdb": true` it gets

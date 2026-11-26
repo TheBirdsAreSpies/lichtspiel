@@ -430,8 +430,34 @@ impl App {
 
     /// Every movie and episode (versions too, extras not) with its files, and
     /// the libraries: what `GET /api/plugins/{id}/library` answers.
-    pub fn library_listing(&self) -> Value {
+    pub fn library_listing(&self) -> Value { self.library_listing_with(false) }
+
+    /// With `brief` (`?brief=1`) each item only says what it is — id, type, title, year, ids, its library,
+    /// a version's `version_of`, an episode's season, number and show — without files, streams, posters or
+    /// who watched it: a fraction of the size, for a plugin that only matches titles.
+    pub fn library_listing_with(&self, brief: bool) -> Value {
         let db = self.db.lock().unwrap();
+        if brief {
+            let ids = |i: &Item| i.extra.get("ids").cloned().unwrap_or_else(|| json!({}));
+            let sections: Vec<Value> = db.sections.iter().map(|s| json!({"id": s.id, "name": s.name, "kind": s.kind.as_str()})).collect();
+            let mut list: Vec<&Item> = db.items.values().filter(|i| matches!(i.kind, ItemKind::Movie | ItemKind::Episode) && !i.is_extra() && !i.extra.contains_key(crate::library::scanner::MISSING)).collect();
+            list.sort_unstable_by_key(|i| i.id);
+            let items: Vec<Value> = list.into_iter().map(|it| {
+                let mut o = json!({"id": it.id, "type": it.kind.as_str(), "title": it.title, "year": it.year, "ids": ids(it), "section_id": it.section_id});
+                if let Some(v) = it.version_of() { o["version_of"] = json!(v); }
+                if it.kind == ItemKind::Episode {
+                    o["episode"] = json!(it.index);
+                    if let Some(season) = it.parent_id.and_then(|p| db.items.get(&p)) {
+                        o["season"] = json!(season.index);
+                        if let Some(show) = season.parent_id.and_then(|g| db.items.get(&g)) {
+                            o["show"] = json!({"id": show.id, "title": show.title, "year": show.year, "ids": ids(show)});
+                        }
+                    }
+                }
+                o
+            }).collect();
+            return json!({"sections": sections, "items": items});
+        }
         let sections: Vec<Value> = db.sections.iter().map(|s| json!({"id": s.id, "name": s.name, "kind": s.kind.as_str(), "paths": s.paths})).collect();
         let mut ids: Vec<u64> = db.items.values().filter(|i| matches!(i.kind, ItemKind::Movie | ItemKind::Episode) && !i.is_extra() && !i.extra.contains_key(crate::library::scanner::MISSING)).map(|i| i.id).collect();
         ids.sort_unstable();

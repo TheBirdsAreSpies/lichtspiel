@@ -448,6 +448,10 @@ mod tests {
             crate::api::handlers::plugin_library(&app, &ctx, pid)
         };
         let listed = ask("doctor", &key);
+        // `?brief=1`: only what each title is, for a plugin that matches titles (smart collections).
+        let brief = app.library_listing_with(true);
+        assert_eq!((&brief["items"][0]["id"], &brief["items"][0]["type"], &brief["items"][0]["section_id"]), (&json!(7), &json!("movie"), &json!(1)));
+        assert!(brief["items"][0].get("files").is_none() && brief["items"][0].get("watched_by").is_none() && brief.get("users").is_none(), "{brief}");
         // The play history of one person, for Wrapped: what they watched, with what it is.
         app.db.lock().unwrap().record_play_at(2, 7, false, 1000);
         app.db.lock().unwrap().record_play_at(1, 7, false, 2000);

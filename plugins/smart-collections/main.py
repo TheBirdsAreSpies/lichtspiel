@@ -49,6 +49,8 @@ LOCK = os.path.join(HERE, ".collections.lock")
 PROGRESS = os.path.join(HERE, "progress.json")   # while an update started by a click runs
 PENDING = os.path.join(HERE, "pending.json")     # its result, until a call hands it to the server
 CHOICES = os.path.join(HERE, "choices.json")     # titles of lists you have under another name, or hid
+INDEX = os.path.join(HERE, "index.json")         # the library as the panel searches it, for a few minutes
+INDEX_FRESH = 600               # s: a search and a pick use the library read this long ago
 MISSING_KEPT = 2000             # the films of a list you do not have, kept to be shown
 SEARCH_SHOWN = 50               # titles of the library shown for a search
 STALE = 1200                   # a run not heard from for 20 minutes has stopped
@@ -110,7 +112,8 @@ WORDS = {
         "Such in deinen Mediatheken, auch nach Episoden, und wähl ihn aus. Er zählt dann in jeder Liste als dieser Titel und läuft an seiner Stelle in der Playlist der Liste (eine Episode kommt nur in die Playlist, nicht in die Sammlung).",
     "Title, or show and episode (e.g. Stranger Things S05E08)": "Titel, oder Serie und Episode (z. B. Stranger Things S05E08)",
     "Search": "Suchen",
-    "This one": "Dieser",
+    "Assign": "Zuordnen",
+    "Wish for it": "Wünschen",
     "Nothing found.": "Nichts gefunden.",
     "movie": "Film",
     "TV show": "Serie",
@@ -173,7 +176,9 @@ def fetch_library(server):
     address = (server or {}).get("library")
     if not address:
         raise LookupError("no library address")
-    return json.loads(get(address, "application/json"))
+    # Only what each title is (no files, streams or posters): a fraction of the whole listing. An older
+    # server ignores it and sends everything.
+    return json.loads(get(address + ("&" if "?" in address else "?") + "brief=1", "application/json"))
 
 
 # ---------------------------------------------------------------- the lists
@@ -380,7 +385,37 @@ def library_index(listing, settings):
         if ids.get("imdb"):
             by_imdb.setdefault(str(ids["imdb"]), []).append(title["id"])
         by_name.setdefault((kind, norm(title.get("title")), title.get("year")), []).append(title["id"])
+    # Searched by its words: normalised once here, not for every search.
+    for k in known.values():
+        k["n"] = " " + norm(k["label"])
     return by_tmdb, by_imdb, by_name, known
+
+
+def index_of(server, settings, fresh=False):
+    """library_index of the library, kept in index.json for a few minutes, so a search, a pick and
+    the matching after it read the library once instead of each time. `fresh` reads it anew."""
+    libs = sorted(norm(x) for x in settings.get("libraries") or [] if str(x).strip())
+    if not fresh:
+        c = read_json(INDEX, None)
+        if isinstance(c, dict) and c.get("libraries") == libs and 0 <= time.time() - c.get("at", 0) < INDEX_FRESH:
+            try:
+                def keyed(pairs):
+                    return {tuple(json.loads(k)) if k.startswith("[") else k: v for k, v in pairs.items()}
+                return keyed(c["tmdb"]), c["imdb"], keyed(c["name"]), {int(k): v for k, v in c["known"].items()}
+            except (KeyError, TypeError, ValueError, AttributeError):
+                pass
+    index = library_index(fetch_library(server), settings)
+    by_tmdb, by_imdb, by_name, known = index
+    with contextlib.suppress(OSError, TypeError, ValueError):
+        write_json(INDEX, {"at": time.time(), "libraries": libs, "tmdb": {json.dumps(list(k)): v for k, v in by_tmdb.items()},
+                           "imdb": by_imdb, "name": {json.dumps(list(k)): v for k, v in by_name.items()}, "known": known})
+    return index
+
+
+def index_age():
+    """How long ago index.json was made (s), or None."""
+    c = read_json(INDEX, None)
+    return time.time() - c.get("at", 0) if isinstance(c, dict) else None
 
 
 def titles_of(film, index):
@@ -455,8 +490,17 @@ def report_of(name, source, films, index, choices):
             chosen.append(dict(described(f), key=keys_of(f)[0], **({"label": known[got[0]]["label"]} if got else {"hidden": True})))
     # Films of the list you have, not titles: a film there twice counts once.
     return {"name": name, "source": source, "found": len(films) - len(missing) - hidden, "total": len(films) - hidden,
-            "missing": [dict(described(f), key=(keys_of(f) or [""])[0]) for f in missing[:MISSING_KEPT]], "chosen": chosen,
+            "missing": [dict(described(f), key=(keys_of(f) or [""])[0], **wish_of(f)) for f in missing[:MISSING_KEPT]], "chosen": chosen,
             "ids": ids, "playlist": playlist, "films": [compact(f) for f in films]}
+
+
+def wish_of(film):
+    """How the wish list plugin knows a title of a list, to wish for it: its "wish" action's args
+    (a movie by its TMDB id, a show as "tmdb:<id>", as in the calendar). Nothing without a TMDB id."""
+    if not str(film.get("tmdb") or "").isdigit():
+        return {}
+    show = film.get("kind") == "show"
+    return {"wish": {"kind": "show" if show else "movie", "id": "tmdb:%s" % film["tmdb"] if show else int(film["tmdb"])}}
 
 
 def described(film):
@@ -483,8 +527,7 @@ def lists_of(settings):
 def run(server, settings, progress=None):
     """Looks every list up and gives the server's answer {"collections": {name: [ids]}} and the state.
     `progress(i, n, name)` is told before each list."""
-    listing = fetch_library(server)
-    index = library_index(listing, settings)
+    index = index_of(server, settings, fresh=True)
     cache = read_json(CACHE, {})
     budget = [NEW_LOOKUPS]
     old = read_json(STATE, {})
@@ -511,7 +554,7 @@ def run(server, settings, progress=None):
     return {"collections": collections}, report
 
 
-def rematch(server, settings):
+def rematch(server, settings, index=None):
     """After a title was given by hand or hidden: the lists of the last run matched again (with the
     library as it is now, not asking the lists), and their collections for the server. None while
     another run is busy (that one, or the next, takes the choice in)."""
@@ -523,7 +566,7 @@ def rematch(server, settings):
         return None
     try:
         state = read_json(STATE, {})
-        index = library_index(fetch_library(server), settings)
+        index = index or index_of(server, settings)
         choices = read_json(CHOICES, {})
         # A finished run not yet handed over: its collections (a list taken out is emptied) go along.
         p = take_pending() or {}
@@ -682,8 +725,11 @@ def missing_panel(lang, name):
     def about(f):
         return {"name": name, "key": f.get("key"), "title": named(f)}
     # Each with a button to give it your title of it (or to hide it); a state from before has no keys.
+    # The wish list plugin's "wish" (shown when that plugin is on), for one with a TMDB id.
+    def wish(f):
+        return [{"label": tr(lang, "Wish for it"), "plugin": "wishlist", "action": "wish", "args": f["wish"]}] if isinstance(f.get("wish"), dict) else []
     items = [dict(entry(f), **({"buttons": [{"label": tr(lang, "I have it …"), "action": "pick", "args": about(f)},
-                                            {"label": tr(lang, "Hide"), "action": "hide", "args": about(f)}]} if f.get("key") else {}))
+                                            {"label": tr(lang, "Hide"), "action": "hide", "args": about(f)}] + wish(f)} if f.get("key") else {}))
              for f in films]
     # Those given by hand, last: what they are, and a way back.
     items += [dict(entry(f), status=tr(lang, "hidden") if f.get("hidden") else tr(lang, "is {label}", label=f.get("label")), status_kind="default",
@@ -696,8 +742,9 @@ def missing_panel(lang, name):
 def pick_panel(lang, args, query, known):
     """Which title of the library a title of a list is: a search in the libraries, episodes too."""
     found = search(query, known) if query else []
+    # (No link to the title's page: a tap beside the button would leave the search.)
     items = [{"title": known[i]["label"], "subtitle": tr(lang, {"movie": "movie", "show": "TV show"}.get(known[i]["type"], "episode")),
-              "href": "#/item/%d" % i, "buttons": [{"label": tr(lang, "This one"), "action": "assign", "args": dict(args, id=i)}]}
+              "buttons": [{"label": tr(lang, "Assign"), "action": "assign", "args": dict(args, id=i)}]}
              for i in found[:SEARCH_SHOWN]]
     text = tr(lang, "Search your libraries, episodes too, and pick it. It then counts as this title in every list and plays in its place in the list's playlist (an episode goes in the playlist only, not in the collection).")
     if query and not found:
@@ -713,7 +760,7 @@ def pick_panel(lang, args, query, known):
 def search(query, known):
     """The library's titles with every word of the query in their names: movies and shows first, then episodes."""
     words = norm(query).split() or [""]
-    hits = [i for i, k in known.items() if all(w in " " + norm(k["label"]) for w in words)]
+    hits = [i for i, k in known.items() if all(w in (k.get("n") or " " + norm(k["label"])) for w in words)]
     return sorted(hits, key=lambda i: (known[i]["type"] == "episode", known[i]["label"].lower()))
 
 
@@ -724,9 +771,13 @@ def choose(lang, settings, server, action, args):
     if not key:
         return {"error": "no key"}
     choices = read_json(CHOICES, {})
+    # The library is read once (or taken from a search a moment ago) for the choice and the matching after it.
+    index = index_of(server, settings)
     if action == "assign":
-        known = library_index(fetch_library(server), settings)[3]
         i = args.get("id")
+        if i not in index[3]:
+            index = index_of(server, settings, fresh=True)   # added since the search
+        known = index[3]
         if i not in known:
             return {"error": tr(lang, "This title is no longer in your libraries.")}
         choices[key] = {"title": title, "ids": [i]}
@@ -738,7 +789,7 @@ def choose(lang, settings, server, action, args):
         choices.pop(key, None)
         said = tr(lang, "“{title}” counts as missing again.", title=title)
     write_json(CHOICES, choices)
-    collections = rematch(server, settings)
+    collections = rematch(server, settings, index)
     if collections is None:
         said += " " + tr(lang, "An update is running: this counts from the next one on.")
     out = {"message": said, "panel": missing_panel(lang, str(args.get("name") or ""))}
@@ -799,7 +850,10 @@ def answer_call(data, settings, server):
         # The search starts with the list's title (without its year).
         query = str(body.get("query") or "").strip() if action == "find" else re.sub(r" \(\d{4}\)$", "", str(args.get("title") or ""))
         try:
-            known = library_index(fetch_library(server), settings)[3]
+            known = index_of(server, settings)[3]
+            # Nothing found in a library read a while ago: it may have the title since.
+            if query and not search(query, known) and (index_age() or 0) > 60:
+                known = index_of(server, settings, fresh=True)[3]
         except LookupError:
             return {"error": tr(lang, "This plugin needs a server that lets plugins read the library.")}
         except (OSError, ValueError) as e:

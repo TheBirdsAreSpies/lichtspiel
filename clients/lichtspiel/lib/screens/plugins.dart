@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../api.dart';
+import 'detail.dart';
 import 'settings.dart' show fmtDateTime;
 import '../theme.dart';
 import '../i18n.dart';
@@ -318,8 +319,9 @@ class _SettingsForm {
 }
 
 /// Plugins that give each person a panel of their own (e.g. Connect Trakt). The plugin answers "panel" with
-/// {title, text, link, buttons: [{label, action, args, primary, confirm}], items: [{title, subtitle, status, buttons}]};
-/// a button's answer may bring a new panel or ask again (poll). A file upload only goes in the web page.
+/// {title, text, link, input, buttons: [{label, action, plugin, args, primary, confirm, working}], items: [{title, subtitle, href, status, buttons}]};
+/// a button's answer may bring a new panel or ask again (poll); a button with `plugin` calls that other plugin
+/// (only its message shows, and only while it is on). A file upload only goes in the web page.
 class PluginPanels extends StatefulWidget {
   final Api api;
   const PluginPanels({super.key, required this.api});
@@ -339,19 +341,41 @@ class _PluginPanelsState extends State<PluginPanels> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(children: [for (final p in panels) _PluginPanel(key: ValueKey(p['id']), api: widget.api, id: '${p['id']}', name: '${p['name']}')]);
+  Widget build(BuildContext context) {
+    final on = {for (final p in panels) '${p['id']}'};
+    return Column(children: [for (final p in panels) _PluginPanel(key: ValueKey(p['id']), api: widget.api, id: '${p['id']}', name: '${p['name']}', on: on)]);
+  }
 }
 
 class _PluginPanel extends StatefulWidget {
   final Api api;
   final String id, name;
-  const _PluginPanel({super.key, required this.api, required this.id, required this.name});
+  final Set<String> on; // the plugins switched on that show something here
+  const _PluginPanel({super.key, required this.api, required this.id, required this.name, this.on = const {}});
   @override
   State<_PluginPanel> createState() => _PluginPanelState();
 }
 
 class _PluginPanelState extends State<_PluginPanel> {
   Map<String, dynamic>? panel;
+  final query = TextEditingController();
+  Object? busy; // the button (or the search) whose call runs
+
+  @override
+  void dispose() {
+    query.dispose();
+    super.dispose();
+  }
+
+  /// A new panel: its search field starts with the text it gives.
+  void show(Map<String, dynamic> p) {
+    panel = p;
+    final i = p['input'];
+    query.text = i is Map && i['value'] != null ? '${i['value']}' : '';
+  }
+
+  /// A button of another plugin only while that plugin is on.
+  bool shown(dynamic b) => b is Map && (b['plugin'] == null || b['plugin'] == widget.id || widget.on.contains('${b['plugin']}'));
 
   @override
   void initState() {
@@ -368,7 +392,40 @@ class _PluginPanelState extends State<_PluginPanel> {
     } catch (e) {
       p = {'title': widget.name, 'text': '$e', 'buttons': []};
     }
-    if (mounted) setState(() => panel = p);
+    if (mounted) setState(() => show(p));
+  }
+
+  /// The search field: its action gets the words (and the field's args).
+  Future<void> search() async {
+    final i = panel?['input'];
+    if (i is! Map || query.text.trim().isEmpty || busy != null) return;
+    setState(() => busy = i);
+    try {
+      final r = await call('${i['action']}', {'query': query.text.trim(), if (i['args'] != null) 'args': i['args']});
+      if (mounted) after(r);
+    } catch (e) {
+      if (mounted) _say(context, '$e');
+    } finally {
+      if (mounted) setState(() => busy = null);
+    }
+  }
+
+  /// A title linking to a page: one of the app's (#/item/42) opens it, a web page opens in the browser.
+  void open(String href) {
+    final m = RegExp(r'^#/item/(\d+)$').firstMatch(href);
+    if (m != null) {
+      Navigator.push(context, MaterialPageRoute(builder: (_) => DetailScreen(api: widget.api, id: m[1]!)));
+    } else if (RegExp(r'^https://[^\s"<>]+$').hasMatch(href)) {
+      launchUrl(Uri.parse(href), mode: LaunchMode.externalApplication);
+    }
+  }
+
+  Widget button(dynamic b, {bool small = false}) {
+    final running = identical(busy, b);
+    final label = Text(running ? '${b['working'] ?? tr('Working…')}' : '${b['label']}');
+    final child = running ? Row(mainAxisSize: MainAxisSize.min, children: [const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)), const SizedBox(width: 8), label]) : label;
+    final go = busy == null ? () => press(b) : null;
+    return !small && b['primary'] == true ? FilledButton(onPressed: go, child: child) : OutlinedButton(onPressed: go, child: child);
   }
 
   Future<void> press(Map b) async {
@@ -383,15 +440,28 @@ class _PluginPanelState extends State<_PluginPanel> {
       if (ok != true) return;
     }
     dynamic r;
+    final other = b['plugin'] != null && b['plugin'] != widget.id;
+    setState(() => busy = b);
     try {
-      r = await call('${b['action']}', b['args'] != null ? {'args': b['args']} : null);
+      final body = {'lang': I18n.lang.value, if (b['args'] != null) 'args': b['args']};
+      r = other ? await widget.api.post('/api/plugins/${Uri.encodeComponent('${b['plugin']}')}/call/${b['action']}', body) : await call('${b['action']}', b['args'] != null ? {'args': b['args']} : null);
     } catch (e) {
       if (mounted) _say(context, '$e');
       return;
+    } finally {
+      if (mounted) setState(() => busy = null);
     }
     if (!mounted) return;
+    if (other) {
+      if (r is Map && (r['error'] ?? r['message']) != null) _say(context, '${r['error'] ?? r['message']}');
+      return;
+    }
+    after(r, label: '${b['label']}');
+  }
+
+  Future<void> after(dynamic r, {String label = ''}) async {
     if (r is Map && r['poll'] != null) {
-      await showDialog(context: context, barrierDismissible: false, builder: (_) => _PollDialog(api: widget.api, id: widget.id, title: '${b['label']}', first: Map<String, dynamic>.from(r)));
+      await showDialog(context: context, barrierDismissible: false, builder: (_) => _PollDialog(api: widget.api, id: widget.id, title: label, first: Map<String, dynamic>.from(r)));
     } else if (r is Map) {
       final counts = [
         if (r['marked'] != null) tr(' {r} found in your libraries, {r2} newly marked as watched.', {'r': r['matched'], 'r2': r['marked']}),
@@ -405,7 +475,7 @@ class _PluginPanelState extends State<_PluginPanel> {
         _say(context, '${r['message'] ?? ''}$counts');
       }
       if (r['panel'] is Map) {
-        setState(() => panel = Map<String, dynamic>.from(r['panel']));
+        setState(() => show(Map<String, dynamic>.from(r['panel'])));
         return;
       }
     }
@@ -429,19 +499,40 @@ class _PluginPanelState extends State<_PluginPanel> {
                 if (p['text'] != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('${p['text']}')),
                 if (p['link'] != null)
                   TextButton(onPressed: () => launchUrl(Uri.parse('${p['link']}'), mode: LaunchMode.externalApplication), child: Text('${p['link']}')),
+                if (p['input'] is Map && p['input']['action'] != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Row(children: [
+                      Expanded(
+                        child: TextField(
+                          controller: query,
+                          textInputAction: TextInputAction.search,
+                          onSubmitted: (_) => search(),
+                          decoration: InputDecoration(hintText: '${p['input']['placeholder'] ?? ''}', isDense: true, border: const OutlineInputBorder()),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton(
+                        onPressed: busy == null ? search : null,
+                        child: identical(busy, p['input']) ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : Text('${p['input']['label'] ?? tr('Search')}'),
+                      ),
+                    ]),
+                  ),
                 if (p['upload'] != null)
                   Padding(padding: const EdgeInsets.only(top: 8), child: Text(tr('You upload the file for this in the web app (Settings → Account).'), style: TextStyle(color: context.dim))),
                 for (final it in (p['items'] as List? ?? const []))
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('${it['title'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                      it['href'] is String && (it['href'] as String).isNotEmpty
+                          ? InkWell(onTap: () => open(it['href']), child: Text('${it['title'] ?? ''}', style: TextStyle(fontWeight: FontWeight.w600, color: context.accent)))
+                          : Text('${it['title'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w600)),
                       if (it['status'] != null) Text('${it['status']}', style: TextStyle(color: it['status_kind'] == 'default' ? context.good : context.accent)),
                       if (it['subtitle'] != null) Text('${it['subtitle']}', style: TextStyle(color: context.dim)),
                       if ((it['buttons'] as List? ?? const []).isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.only(top: 4),
-                          child: Wrap(spacing: 8, runSpacing: 4, children: [for (final b in (it['buttons'] as List)) OutlinedButton(onPressed: () => press(b), child: Text('${b['label']}'))]),
+                          child: Wrap(spacing: 8, runSpacing: 4, children: [for (final b in (it['buttons'] as List)) if (shown(b)) button(b, small: true)]),
                         ),
                     ]),
                   ),
@@ -449,8 +540,7 @@ class _PluginPanelState extends State<_PluginPanel> {
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
                     child: Wrap(spacing: 8, runSpacing: 8, children: [
-                      for (final b in (p['buttons'] as List))
-                        b['primary'] == true ? FilledButton(onPressed: () => press(b), child: Text('${b['label']}')) : OutlinedButton(onPressed: () => press(b), child: Text('${b['label']}')),
+                      for (final b in (p['buttons'] as List)) if (shown(b)) button(b),
                     ]),
                   ),
               ]),

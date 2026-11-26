@@ -2,14 +2,16 @@
 // One plugin's own panel (POST /api/plugins/{id}/call/panel): a title, text, a search box, a file upload,
 // a list of entries with their buttons, and buttons. A button calls the plugin's action; its answer can
 // bring a new panel, a message, or a code to type in somewhere else, which is then asked about again
-// until it is done (a device login).
+// until it is done (a device login). A button with `plugin` calls that other plugin's action instead (e.g.
+// "Wish for it" of the wish list): only its message is shown, and the button only while that plugin is on.
 import { onBeforeUnmount, ref } from 'vue';
 import { api, picture } from '../api';
 import { lang, t } from '../i18n';
+import { panels } from '../plugins';
 import { toast } from '../toast';
 import Modal from './Modal.vue';
 
-interface Button { label: string, action: string, args?: unknown, primary?: boolean, danger?: boolean, confirm?: string, working?: string }
+interface Button { label: string, action: string, plugin?: string, args?: unknown, primary?: boolean, danger?: boolean, confirm?: string, working?: string }
 interface Entry { title?: string, subtitle?: string, href?: string, image?: string, status?: string, status_kind?: string, buttons?: Button[] }
 interface Panel {
   title?: string, text?: string, link?: string, status?: string, buttons?: Button[], items?: Entry[],
@@ -45,8 +47,17 @@ async function run(b: Button, sure = false) {
   if (b.confirm && !sure) { asking.value = b; return; }
   asking.value = null;
   busy.value = b.label;
-  try { after(await call<Answer>(b.action, b.args ? { args: b.args } : undefined), b.label); } catch (e) { toast((e as Error).message, 6000); } finally { busy.value = ''; }
+  try {
+    if (b.plugin && b.plugin !== props.id) {
+      const r = await api<Answer>('POST', `/api/plugins/${encodeURIComponent(b.plugin)}/call/${b.action}`, { lang: lang.value, ...(b.args ? { args: b.args } : {}) });
+      if (r.error) toast(r.error, 6000); else if (r.message) toast(r.message, 6000);
+      return;
+    }
+    after(await call<Answer>(b.action, b.args ? { args: b.args } : undefined), b.label);
+  } catch (e) { toast((e as Error).message, 6000); } finally { busy.value = ''; }
 }
+// Another plugin's button only while that plugin is on (and shows something to this person).
+const shown = (bs?: Button[]) => (bs || []).filter(b => !b.plugin || b.plugin === props.id || panels.list.some(x => x.id === b.plugin));
 async function search() {
   const i = p.value && p.value.input; if (!i || !query.value.trim()) return;
   busy.value = '\u0000search';
@@ -121,12 +132,12 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
             <div v-if="it.subtitle" class="dim">{{ it.subtitle }}</div>
           </div>
           <div v-if="it.buttons && it.buttons.length" class="actions">
-            <button v-for="b in it.buttons" :key="b.label" class="small" :class="{ primary: b.primary }" :disabled="!!busy" @click="run(b)">{{ busy === b.label ? b.working || t('Working…') : b.label }}</button>
+            <button v-for="b in shown(it.buttons)" :key="b.label" class="small" :class="{ primary: b.primary }" :disabled="!!busy" @click="run(b)">{{ busy === b.label ? b.working || t('Working…') : b.label }}</button>
           </div>
         </div>
       </div>
       <div v-if="p.buttons && p.buttons.length" class="actions">
-        <button v-for="b in p.buttons" :key="b.label" :class="{ primary: b.primary }" :disabled="!!busy" @click="run(b)">{{ busy === b.label ? b.working || t('Working…') : b.label }}</button>
+        <button v-for="b in shown(p.buttons)" :key="b.label" :class="{ primary: b.primary }" :disabled="!!busy" @click="run(b)">{{ busy === b.label ? b.working || t('Working…') : b.label }}</button>
       </div>
     </template>
     <Modal v-if="asking" :title="asking.confirm || ''" @close="asking = null">

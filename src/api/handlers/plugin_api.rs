@@ -49,7 +49,7 @@ pub fn plugin_library(app: &Arc<App>, ctx: &Ctx, pid: &str) -> Resp {
     let enabled = app.db.lock().unwrap().plugins.get(pid).is_some_and(|s| s.enabled);
     let given = ctx.param("key").unwrap_or("");
     match pl {
-        Some(pl) if pl.manifest.reads_library && enabled && !given.is_empty() && given == app.plugin_key(pid) => ok(app.library_listing()),
+        Some(pl) if pl.manifest.reads_library && enabled && !given.is_empty() && given == app.plugin_key(pid) => ok(app.library_listing_with(ctx.param("brief") == Some("1"))),
         _ => fail(403, "This plugin may not read the library"),
     }
 }

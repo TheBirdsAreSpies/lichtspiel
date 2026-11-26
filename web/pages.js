@@ -995,6 +995,7 @@ function traktPanel() {
 function pluginPanels(only) {
   const box = h('div');
   const call = (id, action, extra) => api('POST', `/api/plugins/${id}/call/${action}`, Object.assign({ lang: I18N.lang }, extra || {}));
+  let on = new Set(); // the plugins switched on that show something here: a button of another one needs it
   const draw = async (id, name, slot, given) => {
     let p = given;
     if (!p) { try { p = await call(id, 'panel'); } catch (e) { p = { title: name, text: e.message, buttons: [] }; } }
@@ -1012,10 +1013,13 @@ function pluginPanels(only) {
       let r;
       const label = btn ? btn.textContent : '';
       if (btn) { btn.disabled = true; btn.replaceChildren(h('span', { class: 'bspin', 'aria-hidden': 'true' }), b.working || t('Working…')); }
-      try { r = await call(id, b.action, b.args ? { args: b.args } : null); } catch (e) { if (btn) { btn.disabled = false; btn.textContent = label; } return toast(e.message, 6000); }
+      // A button with `plugin` calls that other plugin's action (e.g. the wish list's "Wish for it"): only its message shows.
+      const other = b.plugin && b.plugin !== id;
+      try { r = await call(other ? encodeURIComponent(b.plugin) : id, b.action, b.args ? { args: b.args } : null); } catch (e) { if (btn) { btn.disabled = false; btn.textContent = label; } return toast(e.message, 6000); }
+      if (other) { if (btn) { btn.disabled = false; btn.textContent = label; } return toast(r.error || r.message || '', 6000); }
       after(r, b.label);
     };
-    const buttons = (list, small) => (list || []).map(b => { const el = h('button', { class: (b.primary ? 'primary' : '') + (small ? ' small' : ''), onclick: () => run(b, el) }, b.label); return el; });
+    const buttons = (list, small) => (list || []).filter(b => !b.plugin || b.plugin === id || on.has(b.plugin)).map(b => { const el = h('button', { class: (b.primary ? 'primary' : '') + (small ? ' small' : ''), onclick: () => run(b, el) }, b.label); return el; });
     let search = null;
     if (p.input && p.input.action) {
       const q = h('input', { type: 'search', placeholder: p.input.placeholder || '', value: p.input.value || '', style: 'flex:1;min-width:0' });
@@ -1091,6 +1095,7 @@ function pluginPanels(only) {
     next(first);
   };
   GET('/api/plugins/panels').then(r => {
+    on = new Set(r.panels.map(p => p.id));
     const list = r.panels.filter(p => only ? p.id === only : p.settings);
     if (only && !list.length) return box.replaceChildren(h('div', { class: 'empty' }, t('This plugin is switched off or not shown to you.')));
     box.replaceChildren(...list.map(p => { const slot = h('div', { class: 'panel' }, h('p', { class: 'dim' }, t('Loading…'))); draw(p.id, p.name, slot); return slot; }));

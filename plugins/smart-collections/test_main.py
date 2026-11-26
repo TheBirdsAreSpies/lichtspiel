@@ -186,7 +186,7 @@ class Runs(unittest.TestCase):
         self.dir = tempfile.mkdtemp()
         self.patches = [mock.patch.object(main, n, os.path.join(self.dir, f)) for n, f in (("STATE", "state.json"), ("CACHE", "cache.json"), ("LOCK", ".lock"),
                                                                                           ("PROGRESS", "progress.json"), ("PENDING", "pending.json"),
-                                                                                          ("CHOICES", "choices.json"))]
+                                                                                          ("CHOICES", "choices.json"), ("INDEX", "index.json"))]
         self.patches.append(mock.patch.object(main, "fetch_library", lambda server: LIBRARY))
         for p in self.patches:
             p.start()
@@ -246,6 +246,9 @@ class Runs(unittest.TestCase):
             pick = m["items"][0]["buttons"][0]
             about = {"name": "Popular", "key": "tmdb:movie:1500000", "title": "Stranger Things 5: The Finale (2025)"}
             self.assertEqual(pick["args"], about)
+            # One with a TMDB id can be wished for, through the wish list plugin (one without has no such button).
+            self.assertEqual(m["items"][0]["buttons"][2], {"label": "Wünschen", "plugin": "wishlist", "action": "wish", "args": {"kind": "movie", "id": 1500000}})
+            self.assertEqual([b["action"] for b in m["items"][1]["buttons"]], ["pick", "hide", "wish"])
             # The search starts with the list's title; the show and its episodes are found by their names.
             p = call("pick", pick["args"])["panel"]
             self.assertEqual((p["input"]["value"], p["input"]["args"], p["items"]), ("Stranger Things 5: The Finale", about, []))
@@ -253,10 +256,17 @@ class Runs(unittest.TestCase):
             p = call("find", pick["args"], query="stranger things s05e08")["panel"]
             self.assertEqual([(i["title"], i["subtitle"]) for i in p["items"]],
                              [("Stranger Things – S05E08 – Kapitel acht: Zurück auf der richtigen Seite", "Episode")])
+            # A hit is no link (a tap beside its button would leave the search), its button says what it does.
+            self.assertNotIn("href", p["items"][0])
+            self.assertEqual(p["items"][0]["buttons"][0]["label"], "Zuordnen")
             self.assertEqual([i["title"] for i in call("find", pick["args"], query="stranger")["panel"]["items"]][:2],
                              ["Stranger Things (2016)", "Stranger Things – S01E01 – Kapitel eins"])
             # Picked: it counts as had in every list and plays in its place, but an episode is no title of a collection.
-            r = call("assign", p["items"][0]["buttons"][0]["args"])
+            # The library read for the search is used again: picking does not read it once more.
+            reads = []
+            with mock.patch.object(main, "fetch_library", lambda server: reads.append(1) or lib):
+                r = call("assign", p["items"][0]["buttons"][0]["args"])
+            self.assertEqual(reads, [])
             self.assertEqual(r["message"], "„Stranger Things 5: The Finale (2025)“ ist jetzt Stranger Things – S05E08 – Kapitel acht: Zurück auf der richtigen Seite.")
             self.assertEqual(r["collections"], {"Popular": [1], "Best": [5]})
             state = {x["name"]: x for x in main.read_json(main.STATE, {})["lists"]}

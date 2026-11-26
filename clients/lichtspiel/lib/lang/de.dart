@@ -1118,6 +1118,8 @@ const deStrings = <String, String>{
   'Recommended': 'Empfohlen',
   'Nothing to recommend yet. Rows appear once the library has titles.': 'Noch nichts zu empfehlen. Die Zeilen erscheinen, sobald die Mediathek Titel hat.',
 
+  'Working…': 'Läuft…',
+
   // Chromecast (cast.dart, the player)
   'Play on a TV (Chromecast)': 'Auf einem Fernseher abspielen (Chromecast)',
   'Looking for Chromecasts on the home network …': 'Suche Chromecasts im Heimnetz …',
