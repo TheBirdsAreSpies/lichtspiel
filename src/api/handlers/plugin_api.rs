@@ -9,6 +9,10 @@ pub fn plugin_list(app: &Arc<App>) -> Resp {
         let st = db.plugins.get(&pl.manifest.id).cloned().unwrap_or_default();
         let mut settings = pl.manifest.settings.clone();
         for (k, v) in &st.settings {
+            // A setting the plugin no longer has (one the server now gives it, like the mail server)
+            // stays on the page only while it holds something.
+            let empty = v.is_null() || v.as_str().is_some_and(|s| s.trim().is_empty());
+            if empty && !pl.manifest.settings.contains_key(k) { continue; }
             settings.insert(k.clone(), v.clone());
         }
         json!({"id": pl.manifest.id, "name": pl.manifest.name, "version": pl.manifest.version, "description": pl.manifest.description,

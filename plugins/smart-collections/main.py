@@ -6,7 +6,7 @@ Once a day and when an admin asks, fills collections in the movie and TV librari
   by Letterboxd: letterboxd.com/dave/list/imdb-top-250),
 - "oscar-best-picture": the winners of the Academy Award for Best Picture (Wikidata),
 - "tmdb-popular" / "tmdb-top-rated": TMDB's 100 most popular / best rated movies, and
-  "tmdb-tv-popular" / "tmdb-tv-top-rated" the same for TV shows (these need a TMDB key in the settings),
+  "tmdb-tv-popular" / "tmdb-tv-top-rated" the same for TV shows (these need the TMDB key from Settings → Movie and show details),
 - any public TMDB list by its address, movies and TV shows mixed (needs the TMDB key too),
 - any public Letterboxd list or watchlist, by its address (or its boxd.it short link).
 
@@ -80,7 +80,7 @@ WORDS = {
     "The library could not be read: {e}": "Die Mediathek konnte nicht gelesen werden: {e}",
     "This plugin needs a server that lets plugins read the library.": "Dieses Plugin braucht einen Server, der Plugins die Mediathek lesen lässt.",
     "error": "Fehler",
-    "needs a TMDB key in the settings": "braucht einen TMDB-Key in den Einstellungen",
+    "needs a TMDB key (Settings → Movie and show details)": "braucht einen TMDB-Key (Einstellungen → Film- und Seriendetails)",
     "unknown source": "unbekannte Quelle",
     "Updating the collections …": "Die Sammlungen werden aktualisiert …",
     "Updating: list {i} of {n} ({name}) …": "Wird aktualisiert: Liste {i} von {n} ({name}) …",
@@ -335,7 +335,7 @@ def films_of(source, settings, cache, budget):
     if kind in ("tmdb", "tmdb-list"):
         key = str(settings.get("tmdb_api_key") or "").strip()
         if not key:
-            raise ValueError("needs a TMDB key in the settings")
+            raise ValueError("needs a TMDB key (Settings → Movie and show details)")
         return tmdb_list(arg, key) if kind == "tmdb" else tmdb_user_list(arg, key)
     raise ValueError("unknown source")
 
@@ -843,16 +843,23 @@ def answer_call(data, settings, server):
     return {"wait": wait, "poll": {"action": "progress", "seconds": 5}}
 
 
+def with_server_tmdb(settings, server):
+    """Without a TMDB key of its own the plugin uses the server's (Settings → Movie and show details)."""
+    if str(settings.get("tmdb_api_key") or "").strip() or not str(server.get("tmdb_api_key") or "").strip():
+        return settings
+    return dict(settings, tmdb_api_key=str(server.get("tmdb_api_key")).strip())
+
+
 def main():
     # The server sends UTF-8, whatever the console code page is (Windows).
     msg = json.loads(getattr(sys.stdin, "buffer", sys.stdin).read())
+    server = msg.get("server") or {}
+    settings = with_server_tmdb(msg.get("settings") or {}, server)
     if sys.argv[1:] == ["--update"]:
-        update_in_background(msg.get("settings") or {}, msg.get("server") or {})
+        update_in_background(settings, server)
         return
     event = msg.get("event", "")
     data = msg.get("data") or {}
-    settings = msg.get("settings") or {}
-    server = msg.get("server") or {}
     if event == "api.call":
         print(json.dumps(answer_call(data, settings, server)))
         return

@@ -68,7 +68,7 @@ WORDS = {
     "Removed.": "Entfernt.",
     "No such wish.": "Diesen Wunsch gibt es nicht.",
     "{app} could not be reached: {e}": "{app} ist nicht erreichbar: {e}",
-    "The wish list is not set up yet: an admin enters a TMDB API key, or the address and API key of Radarr and/or Sonarr, in the plugin's settings.": "Die Wunschliste ist noch nicht eingerichtet: Ein Admin trägt einen TMDB-API-Key oder Adresse und API-Key von Radarr und/oder Sonarr in den Einstellungen des Plugins ein.",
+    "The wish list is not set up yet: an admin enters a TMDB API key (Settings → Movie and show details), or the address and API key of Radarr and/or Sonarr in the plugin's settings.": "Die Wunschliste ist noch nicht eingerichtet: Ein Admin trägt einen TMDB-API-Key ein (Einstellungen → Film- und Seriendetails) oder Adresse und API-Key von Radarr und/oder Sonarr in den Einstellungen des Plugins.",
     "Search for a movie or show you would like to see here.": "Such nach einem Film oder einer Serie, die du hier gern sehen würdest.",
     "Search for a movie you would like to see here.": "Such nach einem Film, den du hier gern sehen würdest.",
     "Search for a show you would like to see here.": "Such nach einer Serie, die du hier gern sehen würdest.",
@@ -543,7 +543,7 @@ def intro(lang, settings):
 
 def panel(lang, settings, user, admin):
     if not source(settings, "movie") and not source(settings, "show"):
-        return {"title": tr(lang, "Wish list"), "text": tr(lang, "The wish list is not set up yet: an admin enters a TMDB API key, or the address and API key of Radarr and/or Sonarr, in the plugin's settings.")}
+        return {"title": tr(lang, "Wish list"), "text": tr(lang, "The wish list is not set up yet: an admin enters a TMDB API key (Settings → Movie and show details), or the address and API key of Radarr and/or Sonarr in the plugin's settings.")}
     with locked():
         wishes = prune(load())
         refresh_states(settings, wishes)
@@ -681,12 +681,20 @@ def arrived(item):
     return done
 
 
+def with_server_tmdb(settings, server):
+    """Without a TMDB key of its own the plugin uses the server's (Settings → Movie and show details)."""
+    if tmdb_key(settings) or not str(server.get("tmdb_api_key") or "").strip():
+        return settings
+    return dict(settings, tmdb_api_key=str(server.get("tmdb_api_key")).strip())
+
+
 def main():
     # The server sends UTF-8, whatever the console code page is (Windows).
     msg = json.loads(getattr(sys.stdin, "buffer", sys.stdin).read())
     event = msg.get("event", "")
     data = msg.get("data") or {}
     settings = msg.get("settings") or {}
+    settings = with_server_tmdb(settings, msg.get("server") or {})
     if event == "library.item.added":
         print(json.dumps({"ok": True, "here": arrived(data.get("item"))}))
         return

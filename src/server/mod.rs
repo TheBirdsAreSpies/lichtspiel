@@ -416,6 +416,9 @@ impl App {
         if pl.manifest.sends_mail && crate::accounts::mail::ready(&s) {
             v["smtp"] = json!({"host": s.smtp_host.trim(), "port": s.smtp_port, "security": s.smtp_security, "user": s.smtp_user.trim(), "password": s.smtp_password, "from": s.smtp_from.trim()});
         }
+        if pl.manifest.uses_tmdb && !s.tmdb_api_key.trim().is_empty() {
+            v["tmdb_api_key"] = json!(s.tmdb_api_key.trim());
+        }
         v
     }
 

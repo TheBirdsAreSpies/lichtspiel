@@ -12,6 +12,10 @@ does not have (tokens, a cache) stay. At most 35 MB zipped and 200 MB unpacked; 
 password or over 4 GB (ZIP64) are not taken. A plugin runs any program it likes on the server, so only
 upload plugins you trust.
 
+**Delete** on a plugin (`DELETE /api/plugins/{id}`) removes its folder with everything in it and its
+settings. One shipped with the server does not come back on the next start or update; upload it again
+to have it back.
+
 ```json
 {
   "id": "my-plugin", "name": "My plugin", "version": "1.0",
@@ -129,6 +133,11 @@ its own key that answers `GET` with every movie and episode — `{"sections": [{
 merged into another with `version_of`, plus `added_at`, `last_played` (unix seconds, 0 = never),
 `watched_by` and `in_progress_by` (user names) — and `users` (every user name), so it can look
 through the whole library. Titles in the trash are left out.
+
+With `"sends_mail": true` the plugin gets `server.smtp`, the mail server from **Settings → General**
+(`{host, port, security, user, password, from}`), when one is set; with `"uses_tmdb": true` it gets
+`server.tmdb_api_key`, the key from **Settings → Movie and show details**, when one is set. So a plugin
+need not ask for them again.
 
 The server sends UTF-8 on standard input. On Windows, Python reads standard input in the console's
 code page, so read the bytes (`json.loads(sys.stdin.buffer.read())`) and answer with escaped JSON
