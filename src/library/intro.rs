@@ -548,7 +548,12 @@ pub fn write_cached(file: &std::path::Path, print: &[u32]) {
         let _ = std::fs::create_dir_all(d);
     }
     let bytes: Vec<u8> = print.iter().flat_map(|v| v.to_le_bytes()).collect();
-    let _ = std::fs::write(file, bytes);
+    // Written beside it first: a file cut short (disk full) would be read as a shorter print next time.
+    let tmp = file.with_extension("tmp");
+    if let Err(e) = std::fs::write(&tmp, bytes).and_then(|_| std::fs::rename(&tmp, file)) {
+        let _ = std::fs::remove_file(&tmp);
+        elog!("intro detection: the sound fingerprint could not be kept in {} ({e}); it is read again next time", file.display());
+    }
 }
 
 #[cfg(test)]

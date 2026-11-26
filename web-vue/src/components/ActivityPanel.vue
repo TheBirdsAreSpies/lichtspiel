@@ -12,7 +12,7 @@ interface Planned { n: number, mode?: string, examples: string[] }
 interface Act {
   job?: { label: string, done: number, total: number, step: number, steps: number, items: string[], more: number, eta?: number | null } | null,
   scanning: string[], details: { working: string[], total: number, queued: string[], more: number },
-  next: { credits: Planned, intros: Planned }, last?: { message?: string, ok?: boolean } | null,
+  next: { credits: Planned, intros: Planned, held?: string | null }, last?: { message?: string, ok?: boolean } | null,
 }
 const emit = defineEmits<{ close: [] }>();
 const d = ref<Act | null>(null);
@@ -24,6 +24,12 @@ async function load() {
 }
 const modes: Record<string, string> = { asap: 'as soon as possible', scheduled: 'once a day' };
 const mode = (m?: string) => (m && modes[m] ? ' · ' + t(modes[m]) : '');
+// Why what is planned does not run now (server: next.held).
+const HELD: Record<string, string> = {
+  paused: 'Paused: an automatic run was cancelled. It starts again after a restart, or with Detect intros or Detect credits on the Libraries page.',
+  job: 'Waits until the running job is done.',
+  details: 'Waits until the details are downloaded.',
+};
 const pct = (j: NonNullable<Act['job']>) => Math.floor(100 * j.done / Math.max(1, j.total));
 const head = (j: NonNullable<Act['job']>) => (j.label === 'Optimizing' ? t('{label}: {pct} %', { label: t(j.label), pct: pct(j) }) : t('{label}: {done} of {total}', { label: t(j.label), done: j.step, total: j.steps }));
 // (The bar's own click toggles the panel: the panel ignores it here.)
@@ -67,6 +73,7 @@ onBeforeUnmount(() => { clearTimeout(timer); document.removeEventListener('point
             <ul v-if="p.examples.length"><li v-for="(x, i) in p.examples" :key="i">{{ x }}</li><li v-if="p.n > p.examples.length" class="dim">{{ t('… and {n} more', { n: p.n - p.examples.length }) }}</li></ul>
           </template>
         </template>
+        <div v-if="(d.next.credits.n || d.next.intros.n) && d.next.held && HELD[d.next.held]" class="dim gap">⏸ {{ t(HELD[d.next.held]) }}</div>
         <div v-if="!d.next.credits.n && !d.next.intros.n" class="dim">{{ t('Nothing else is planned.') }}</div>
       </div>
       <div v-if="d.last && d.last.message" class="actsec">

@@ -54,7 +54,9 @@ added"). To run it now, press **Detect intros** next to a TV library on the **Li
 (API: `POST /library/sections/{id}/intros`, `POST /library/metadata/{id}/intros` for one show,
 season or episode). The library's button takes only the seasons with an episode not looked at yet
 (the same ones the activity panel lists as waiting), so it also starts an automatic run that was
-cancelled with ✕; a show's or season's menu listens to all of it again. Each TV library has **Enable intro detection** to switch it off. When fewer
+cancelled with ✕; a show's or season's menu listens to all of it again. When the waiting seasons
+don't get their turn, the activity panel says why: paused (an automatic run was cancelled; the
+server log says so too), waiting for details being downloaded, or for another running job. Each TV library has **Enable intro detection** to switch it off. When fewer
 than half of a season's episodes share an intro, the season gets none. An
 intro can also be set by hand with `PUT /library/metadata/{id}/markers` and
 `{"intro": [start ms, end ms]}`.

@@ -1424,10 +1424,17 @@ async function drawActPanel() {
       dt.total ? [h('div', { class: 'dim', style: 'margin-top:6px' }, t('Waiting ({n})', { n: dt.total })), list(dt.queued, dt.more)] : null));
   }
   const modes = { asap: t('as soon as possible'), scheduled: t('once a day') };
+  // Why it does not run now (server: /api/activity next.held).
+  const HELD = {
+    paused: 'Paused: an automatic run was cancelled. It starts again after a restart, or with Detect intros or Detect credits on the Libraries page.',
+    job: 'Waits until the running job is done.',
+    details: 'Waits until the details are downloaded.',
+  };
   const plan = [];
   const add = (n, text, mode, ex) => { if (n) plan.push(h('div', {}, text + (modes[mode] ? ' \u00B7 ' + modes[mode] : '')), ex.length ? list(ex, n - ex.length) : null); };
   add(d.next.credits.n, t('Credits detection: {n} videos waiting', { n: d.next.credits.n }), d.next.credits.mode, d.next.credits.examples);
   add(d.next.intros.n, t('Intro detection: {n} seasons waiting', { n: d.next.intros.n }), d.next.intros.mode, d.next.intros.examples);
+  if (plan.length && HELD[d.next.held]) plan.push(h('div', { class: 'dim', style: 'margin-top:6px' }, '⏸ ' + t(HELD[d.next.held])));
   blocks.push(sec(t('Planned afterwards'), plan.length ? plan : h('div', { class: 'dim' }, t('Nothing else is planned.'))));
   if (d.last && d.last.message) blocks.push(sec(t('Last result'), h('div', {}, (d.last.ok === false ? '\u26A0 ' : '\u2713 ') + t(d.last.message))));
   box.replaceChildren(h('button', { class: 'small close', title: t('Close'), onclick: () => { ACT.open = false; box.remove(); } }, '\u2715'), ...blocks);

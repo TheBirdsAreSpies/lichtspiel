@@ -112,6 +112,18 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
                 let busy: std::collections::HashSet<u64> = job_ids.iter().filter_map(|i| db.items.get(i).and_then(|e| e.parent_id)).collect();
                 intros.retain(|s| !busy.contains(s));
             }
+            // Why what is planned does not run now (background.rs starts it only when nothing else goes on):
+            // "paused" after an automatic run was cancelled, "details" while details are downloaded, "job"
+            // while another job runs. None while the detection itself runs, or nothing holds it.
+            let held = if app.auto_paused.load(std::sync::atomic::Ordering::SeqCst) {
+                Some("paused")
+            } else if running && jl != "Detecting credits" && jl != "Detecting intros" {
+                Some("job")
+            } else if !running && (!queue.is_empty() || !working.is_empty()) {
+                Some("details")
+            } else {
+                None
+            };
             let name_of = |ids: &[u64]| -> Vec<String> { ids.iter().take(SHOWN).map(|i| App::label_of(&db, *i)).collect() };
             let examples = |ids: &[u64]| -> Vec<String> { ids.iter().take(8).map(|i| App::label_of(&db, *i)).collect() };
             ok(json!({
@@ -122,6 +134,7 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
                 "next": {
                     "credits": {"n": credits.len(), "mode": db.settings.credits_markers_behaviour, "examples": examples(&credits)},
                     "intros": {"n": intros.len(), "mode": db.settings.intro_markers_behaviour, "examples": examples(&intros)},
+                    "held": held,
                 },
                 "last": app.meta_progress.lock().unwrap().last.clone(),
             }))

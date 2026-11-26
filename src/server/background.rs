@@ -201,12 +201,24 @@ pub fn start_background(app: &Arc<App>) {
     let a = app.clone();
     std::thread::spawn(move || {
         let mut imdb_retry = Instant::now();
+        let mut told_paused = false;
         loop {
             std::thread::sleep(Duration::from_secs(60));
             let due = a.settings().credits_markers_behaviour == "asap";
             // Credits and intros come last: only when no details are waiting or being fetched.
             let idle = a.meta_queue.lock().unwrap().is_empty() && a.meta_busy.lock().unwrap().is_empty() && a.job.lock().unwrap().is_none();
             let paused = a.auto_paused.load(AtomicOrdering::SeqCst);
+            // Said once when it starts holding work back, so the log shows why nothing runs.
+            if paused && !told_paused && idle {
+                let s = a.settings();
+                let waiting = (s.credits_markers_behaviour == "asap" && !a.credits_pending().is_empty())
+                    || (s.intro_markers_behaviour == "asap" && !a.intros_pending().is_empty());
+                if waiting {
+                    elog!("credits and intro detection are paused (an automatic run was cancelled): they start again after a restart or with Detect credits / Detect intros on the Libraries page");
+                    told_paused = true;
+                }
+            }
+            told_paused &= paused;
             if due && idle && !paused {
                 let pending = a.credits_pending();
                 if !pending.is_empty() {
