@@ -61,7 +61,8 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 .iconbtn.on { color: var(--accent); }
 .iconbtn.label { border-radius: 8px; padding: 6px 10px; font-size: 14px; }
 .chk { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
-.chk input { accent-color: var(--accent); width: 16px; height: 16px; }
+/* every checkbox and radio button alike (as in the classic app): the accent colour, 16 px */
+input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 16px; height: 16px; padding: 0; }
 
 /* ---------- frame */
 .top {
