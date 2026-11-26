@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Stacked bars per day or week (as in the classic dashboard): buckets with their parts, keys = [key, label,
-// colour]. A tooltip shows a bar's parts and their sum.
+// colour]. A tooltip shows a bar's parts and, with more than one, their sum.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { niceTop } from '../format';
 import { t } from '../i18n';
@@ -67,7 +67,7 @@ const tipStyle = computed(() => {
       <div v-if="tip && hov !== null" class="viztip" :style="tipStyle" role="tooltip">
         <div class="tl"><span>{{ buckets[hov].tip }}</span></div>
         <div v-for="[k, l, c] in keys" :key="k" class="tl"><i :style="{ background: c }"></i><span>{{ t(l) }}</span><b>{{ fmt(buckets[hov].parts[k] || 0, true) }}</b></div>
-        <div class="tl"><span>{{ t('Together') }}</span><b>{{ fmt(totals[hov], true) }}</b></div>
+        <div v-if="keys.length > 1" class="tl"><span>{{ t('Together') }}</span><b>{{ fmt(totals[hov], true) }}</b></div>
       </div>
     </Teleport>
   </div>

@@ -187,7 +187,7 @@ function barChart(box, { buckets, keys, fmt, height = 220 }) {
       base += v;
     });
     const hit = sv('rect', { x: L + slot * i, y: T, width: slot, height: H - T - B, fill: 'transparent' });
-    hit.addEventListener('mousemove', e => { hit.setAttribute('class', 'hov'); vizTip(e, [[null, b.tip], ...keys.map(([k, l, c]) => [c, t(l), fmt(b.parts[k] || 0, true)]), [null, t('Together'), fmt(totals[i], true)]]); });
+    hit.addEventListener('mousemove', e => { hit.setAttribute('class', 'hov'); vizTip(e, [[null, b.tip], ...keys.map(([k, l, c]) => [c, t(l), fmt(b.parts[k] || 0, true)]), ...(keys.length > 1 ? [[null, t('Together'), fmt(totals[i], true)]] : [])]); });
     hit.addEventListener('mouseleave', e => { hit.removeAttribute('class'); vizTip(e, null); });
     g.append(hit);
   });
