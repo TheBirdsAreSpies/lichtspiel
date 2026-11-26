@@ -59,7 +59,8 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
 - **The player** has its own controls: one seek bar for the whole video (also while converting
   and for movies split over files) with what is loaded, a yellow mark where the credits start
   and a **picture preview** when you point at it; back 10 s / forward 30 s, volume, the time
-  played or left and when it ends; a **subtitle menu** (with sizes; the language picked last
+  played or left, when it ends (also while paused, moving on with the clock) and the time of day
+  at the top right; a **subtitle menu** (with sizes; the language picked last
   comes back by itself) and **⚙** for quality, speed, audio track and *Play the next episode by
   itself* and a **sleep timer** (pause after 15 to 120 minutes, the sound fading out over the last
   20 s, or stop at the end of this episode or movie, at its credits when they are known; any input

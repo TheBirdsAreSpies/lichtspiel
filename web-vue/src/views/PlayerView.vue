@@ -868,13 +868,16 @@ const bufPct = computed(() => (duration.value ? Math.min(100, ((base.value + off
 const bottom = ref<HTMLElement | null>(null);
 watch(idle, () => placeCues());
 const methodName = computed(() => method.value === 'transcode' ? t('converting') : ''); // only converting is worth a word; direct and repackaged are the usual case
-// A click on the time switches to the time left (kept with the account); while it plays, the top says when it ends.
+// A click on the time switches to the time left (kept with the account). The top says when it ends, also while
+// paused (the end moves on with the clock, as in Plex), and shows the time of day at the right.
 const timeLeft = computed(() => pref('timeLeft', '0') === '1');
 const timeText = computed(() => (timeLeft.value && duration.value ? '−' + fmtTime(duration.value - now.value) : `${fmtTime(now.value)} / ${fmtTime(duration.value)}`));
 const endsAt = computed(() => {
-  if (paused.value || !duration.value) return '';
+  void sleepTick.value; // follows the clock while paused
+  if (!duration.value) return '';
   return t('ends at {time}', { time: fmtClock(new Date(Date.now() + ((duration.value - now.value) / (speed.value || 1)) * 1000)) });
 });
+const clock = computed(() => { void sleepTick.value; return fmtClock(new Date()); });
 </script>
 
 <template>
@@ -901,6 +904,7 @@ const endsAt = computed(() => {
         <div class="p-title">{{ title }}</div>
         <div class="dim">{{ subLine }}<span v-if="it && methodName"> · {{ methodName }}</span><span v-if="cast.on"> · {{ t('on {device}', { device: cast.device }) }}</span><span v-if="tg.code"> · {{ others.length ? t('together with {names}', { names: others.join(', ') }) : t('together (waiting for others)') }} · <a href="#" @click.prevent="inviting = true">{{ t('Invite more') }}</a></span><span v-if="endsAt"> · {{ endsAt }}</span><span v-if="sleepLine"> · {{ sleepLine }}</span></div>
       </div>
+      <div class="p-clock" aria-hidden="true">{{ clock }}</div>
     </div>
     <div v-if="notice" class="p-notice">{{ notice }}</div>
     <Modal v-if="inviting && tg.code" :title="t('Watch together')" @close="inviting = false" @click.stop>

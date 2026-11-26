@@ -518,9 +518,12 @@ function drawBar() {
   $('.buf', bar).style.width = Math.max(0, pct(to) - pct(from)) + '%';
   const d = duration();
   $('#ptime').textContent = P.remaining && d ? `−${fmtTime(d - now)}` : `${fmtTime(now)} / ${fmtTime(d)}`;
-  const ends = d && !isPaused() ? new Date(Date.now() + (d - now) / (castOn() ? 1 : video.playbackRate || 1) * 1000) : null;
+  // When it ends, also while paused (the end moves on with the clock, as in Plex); the time of day at the right.
+  const clock = d2 => d2.toLocaleTimeString(I18N.lang, { hour: '2-digit', minute: '2-digit', hour12: hour12() });
+  $('#pclock').textContent = clock(new Date());
+  const ends = d ? new Date(Date.now() + (d - now) / (castOn() ? 1 : video.playbackRate || 1) * 1000) : null;
   const sleep = !P.sleep ? '' : P.sleep.end ? t('stops after this title') : t('sleep timer {time}', { time: fmtTime(sleepLeft()) });
-  $('#psub').textContent = [P.subLine, ends ? t('ends at {time}', { time: ends.toLocaleTimeString(I18N.lang, { hour: '2-digit', minute: '2-digit', hour12: hour12() }) }) : '', sleep].filter(Boolean).join(' · ');
+  $('#psub').textContent = [P.subLine, ends ? t('ends at {time}', { time: clock(ends) }) : '', sleep].filter(Boolean).join(' · ');
   // "Skip credits" while the credits run.
   const inCredits = P.credits.some(c => now >= c) && now < d - 3;
   const skip = $('#pskip');
@@ -720,6 +723,8 @@ function catchUpDone() {
   play(c.then, c.at || 0, P.queue);
 }
 setInterval(() => { if (P.it && P.catchUp && !P.preroll && position() >= P.catchUp.until) catchUpDone(); }, 500);
+// While paused nothing else draws the bar: the clock and "ends at" go on.
+setInterval(() => { if (P.it && isPaused() && player.style.display === 'flex' && !bar.classList.contains('drag')) drawBar(); }, 1000);
 setInterval(() => {
   if (!P.it || !P.sleep || P.preroll) return;
   if (P.sleep.end) {

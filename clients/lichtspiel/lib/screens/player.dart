@@ -7,6 +7,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../api.dart';
 import '../clock.dart';
+import '../widgets/player_clock.dart';
 import '../widgets/poster.dart';
 import '../i18n.dart';
 
@@ -953,6 +954,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       MaterialDesktopCustomButton(icon: const Icon(Icons.arrow_back), onPressed: () => Navigator.maybePop(context)),
       Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Text(tgNames.isEmpty ? title : '$title · $tgNames', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16)))),
       if (method.isNotEmpty) Text({'direct': tr('Direct'), 'remux': tr('Remuxed'), 'transcode': tr('Converted')}[method] ?? method, style: const TextStyle(fontSize: 12, color: Colors.white60)),
+      PlayerClock(player: player),
     ];
     final theme = MaterialDesktopVideoControlsThemeData(
       topButtonBar: top,
@@ -961,6 +963,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         if (next != null) MaterialDesktopCustomButton(icon: const Icon(Icons.skip_next), onPressed: () => playNext()),
         const MaterialDesktopVolumeButton(),
         const MaterialDesktopPositionIndicator(),
+        PlayerClock(player: player, ends: true),
         if (chapters.isNotEmpty)
           StreamBuilder<Duration>(
             stream: player.stream.position,
@@ -1011,6 +1014,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       ],
       bottomButtonBar: [
         const MaterialPositionIndicator(),
+        PlayerClock(player: player, ends: true),
         const Spacer(),
         if (next != null) MaterialCustomButton(icon: const Icon(Icons.skip_next), onPressed: () => playNext()),
         if (chapters.isNotEmpty) MaterialCustomButton(icon: const Icon(Icons.list), onPressed: () => openMenu('chapters')),

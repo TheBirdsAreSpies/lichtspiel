@@ -310,6 +310,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 16
 .player.idle .p-top, .player.idle .p-bottom { opacity: 0; pointer-events: none; }
 .p-top, .p-bottom { position: absolute; left: 0; right: 0; padding: 16px 22px; transition: opacity .3s; }
 .p-top { top: 0; display: flex; gap: 12px; align-items: center; background: linear-gradient(180deg, rgba(0,0,0,.75), transparent); }
+.p-clock { margin-left: auto; flex: 0 0 auto; font-size: 18px; font-variant-numeric: tabular-nums; color: #ddd; }
 .p-title { font-size: 19px; font-weight: 700; }
 .p-bottom { bottom: 0; background: linear-gradient(0deg, rgba(0,0,0,.8), transparent); padding-top: 50px; }
 .p-controls { display: flex; align-items: center; gap: 6px; }

@@ -374,6 +374,7 @@ button.profile:hover .avatar,button.profile:focus-visible .avatar{border-color:v
 #player.idle .pskip.fresh{cursor:pointer}
 #player .ptop{top:0;display:flex;gap:14px;align-items:center;padding:14px 18px 40px;background:linear-gradient(rgba(0,0,0,.75),transparent)}
 #player .ptop .pt{min-width:0}
+#player .ptop .pclock{margin-left:auto;flex:0 0 auto;font-size:18px;font-variant-numeric:tabular-nums;color:#ddd}
 #player .ptop b{font-size:18px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #player .ptop .dim{font-size:13px;color:#bbb}
 #player .pctl{bottom:0;padding:40px 18px 10px;background:linear-gradient(transparent,rgba(0,0,0,.8))}
@@ -827,6 +828,7 @@ button.dirbtn{padding:6px 10px;font-size:15px;line-height:1;background:var(--pan
   <div class="ptop">
     <button id="pclose" class="pbtn"></button>
     <div class="pt"><b id="ptitle"></b><div class="dim"><span id="psub"></span><span id="pmethod"></span><span id="ptogether"></span></div></div>
+    <div id="pclock" class="pclock" aria-hidden="true"></div>
   </div>
   <button id="pskip" class="pskip"></button>
   <button id="pskipintro" class="pskip"></button>

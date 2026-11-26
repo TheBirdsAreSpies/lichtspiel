@@ -257,6 +257,7 @@ const deStrings = <String, String>{
   ' The video counts as watched from {at} of {len}.': ' Das Video gilt ab {at} von {len} als gesehen.',
   'Intro starts at (h:min:s)': 'Intro beginnt bei (Std:Min:Sek)',
   'Intro ends at': 'Intro endet bei',
+  'ends at {time}': 'endet um {time}',
   'Leave both empty to go back to the found intro.': 'Beide leer lassen, um zum erkannten Intro zurückzukehren.',
   'Credits start at': 'Abspann beginnt bei',
   "Leave empty to use the file's chapters again.": 'Leer lassen, um wieder die Kapitel der Datei zu verwenden.',
