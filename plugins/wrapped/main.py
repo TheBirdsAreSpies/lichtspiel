@@ -47,7 +47,7 @@ WORDS = {
     "of 1 show": "aus 1 Serie",
     "Favourite genres": "Lieblingsgenres",
     "Most watched show": "Meistgeschaute Serie",
-    "Also a lot": "Auch viel",
+    "Also watched a lot": "Auch oft geschaut",
     "Longest binge": "Längster Marathon",
     "{n} episodes in a row on {date}": "{n} Folgen am Stück am {date}",
     "{n} episodes in a row from {date}": "{n} Folgen am Stück ab dem {date}",
@@ -298,7 +298,7 @@ def panel(lang, s, user, year=None, first="", server=None):
         items.append({"title": tr(lang, "Most watched show"), "subtitle": "%s · %s" % (top, count(lang, n, "1 episode", "{n} episodes")),
                       "image": thumb(sid), "href": href(sid)})
         if len(sm["shows"]) > 1:
-            items.append({"title": tr(lang, "Also a lot"), "subtitle": ", ".join("%s (%d)" % (t, k) for t, k, _ in sm["shows"][1:]),
+            items.append({"title": tr(lang, "Also watched a lot"), "subtitle": ", ".join("%s (%d)" % (t, k) for t, k, _ in sm["shows"][1:]),
                           "image": thumb(sm["shows"][1][2])})
     n, show, sid, start, end = sm["binge"]
     if n >= 2:
