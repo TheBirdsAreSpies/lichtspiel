@@ -327,7 +327,8 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   **Lichtspiel Wrapped** shows each person their year on its page in the left menu: hours watched,
   movies and episodes, favourite genres, most watched shows, the longest binge (episodes of one
   show, each within `binge_gap_hours` of the last, default 3), the busiest month and day, and the
-  first and latest title; earlier years are a click away (four years). It counts every movie and
+  first and latest title; earlier years are a click away (every year in the server's history, so also those
+brought in from Plex; without that history the plugin's own notes of the last four years). It counts every movie and
   episode in the server's play history, also those brought in from Plex (the import, and Plex sync
   when Plex knows when it was watched) and those from before it was switched on; titles marked as
   watched by hand do not count. Plugins that read the library get that history per person from

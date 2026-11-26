@@ -7,7 +7,8 @@ person's own year: hours watched, movies and episodes, favourite genres, most wa
 binge, busiest month, and the first and last title; earlier years stay one click away.
 
 A server without that history: playback.watched notes each finished title in state.json in the
-plugin's folder, for this year and the three before it, and those notes are used.
+plugin's folder, for this year and the three before it, and those notes are used. The server's
+history goes back as far as it knows.
 """
 import collections
 import contextlib
@@ -160,12 +161,11 @@ def note(data, now=None):
 # ---------- the server's play history
 
 def server_seen(server, user):
-    """Everything the person watched to the end in the years kept, from the server; None when it cannot say."""
+    """Everything the person ever watched to the end, from the server (every year it knows); None when it cannot say."""
     address = (server or {}).get("history")
     if not address or not user:
         return None
-    since = int(time.mktime(datetime.date(datetime.date.today().year - KEEP_YEARS + 1, 1, 1).timetuple()))
-    url = address + ("&" if "?" in address else "?") + urllib.parse.urlencode({"user": user, "since": since})
+    url = address + ("&" if "?" in address else "?") + urllib.parse.urlencode({"user": user, "since": 0})
     ctx = None
     if url.startswith("https://") and urllib.parse.urlparse(url).hostname in ("127.0.0.1", "localhost", "::1"):
         # The server's own certificate may be made for its public name, not for 127.0.0.1.

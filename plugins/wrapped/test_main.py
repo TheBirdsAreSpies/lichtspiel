@@ -145,7 +145,7 @@ class WrappedTest(unittest.TestCase):
         with mock.patch.object(main.urllib.request, "urlopen", urlopen):
             p = main.panel("en", {}, "anna", server={"history": "http://127.0.0.1:1/api/plugins/wrapped/history?key=k"})
             last = main.panel("en", {}, "anna", YEAR - 1, server={"history": "http://127.0.0.1:1/api/plugins/wrapped/history?key=k"})
-        self.assertIn("key=k&user=anna&since=", asked[0])
+        self.assertIn("key=k&user=anna&since=0", asked[0])
         self.assertEqual(p["items"][0]["subtitle"], "watched · 1 episode of 1 show")
         self.assertEqual([b["label"] for b in p["buttons"]], [str(YEAR), str(YEAR - 1)])
         self.assertEqual(last["items"][0]["subtitle"], "watched · 1 movie")
