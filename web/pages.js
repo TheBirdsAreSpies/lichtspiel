@@ -2201,10 +2201,12 @@ function sectionMenu(sec, anchor) {
         } },
         // The buttons on the Libraries page take only what still waits; these look at everything again.
         { label: t('Detect credits again (all videos)'), run: async () => {
+          if (!(await sure(t('Look for the end credits of every video in “{name}” again, also of those already done? This can take a long time.', { name: sec.title }), { ok: t('Start') }))) return;
           const r = await api('POST', `/library/sections/${sec.id}/credits?all=1`);
           toast(t('Checking {n} videos for credits — progress is shown at the top', { n: r.videos }), 5000); pollActivity();
         } },
         sec.type === 'show' ? { label: t('Detect intros again (all seasons)'), run: async () => {
+          if (!(await sure(t('Listen to every season of “{name}” again, also those already done? This reads the whole sound of every episode and can take days.', { name: sec.title }), { ok: t('Start') }))) return;
           const r = await api('POST', `/library/sections/${sec.id}/intros?all=1`);
           toast(t('Listening to {n} episodes for intros — progress is shown at the top', { n: r.episodes }), 5000); pollActivity();
         } } : null,

@@ -115,6 +115,12 @@ async function emptyTrash() {
   try { const r = await api<{ removed: number }>('POST', `/library/sections/${s.id}/emptyTrash`); toast(t('{n} items taken out', { n: r.removed })); load(); }
   catch (e) { toast((e as Error).message, 5000); }
 }
+// "Detect … again" over the whole library: asked first, it can take days.
+const redoing = ref<{ s: Lib, what: 'credits' | 'intros' } | null>(null);
+const redoText = (r: { s: Lib, what: 'credits' | 'intros' }) => (r.what === 'credits'
+  ? t('Look for the end credits of every video in “{name}” again, also of those already done? This can take a long time.', { name: r.s.title })
+  : t('Listen to every season of “{name}” again, also those already done? This reads the whole sound of every episode and can take days.', { name: r.s.title }));
+function redo() { const r = redoing.value; redoing.value = null; if (r) job(r.s, r.what, true); }
 function askTrash(s: Lib) { if (s.trash) trashing.value = s; else toast(t('The trash of “{name}” is empty', { name: s.title })); }
 const removing = ref<Lib | null>(null);
 const removeTitle = (s: Lib) => t('Remove the library "{name}"? Your files stay on disk.', { name: s.title });
@@ -159,8 +165,8 @@ async function addLibrary() {
             <button class="menu-row" role="menuitem" @click="askTrash(s)">{{ s.trash ? t('Empty trash ({n})', { n: s.trash }) : t('Empty trash') }}</button>
             <button class="menu-row" role="menuitem" @click="job(s, 'analyze')">{{ t('Analyze') }}</button>
             <button class="menu-row" role="menuitem" @click="job(s, 'deepanalyze')">{{ t('Deep analysis') }}</button>
-            <button class="menu-row" role="menuitem" @click="job(s, 'credits', true)">{{ t('Detect credits again (all videos)') }}</button>
-            <button v-if="s.type === 'show'" class="menu-row" role="menuitem" @click="job(s, 'intros', true)">{{ t('Detect intros again (all seasons)') }}</button>
+            <button class="menu-row" role="menuitem" @click="redoing = { s, what: 'credits' }">{{ t('Detect credits again (all videos)') }}</button>
+            <button v-if="s.type === 'show'" class="menu-row" role="menuitem" @click="redoing = { s, what: 'intros' }">{{ t('Detect intros again (all seasons)') }}</button>
           </div>
         </div>
       </div>
@@ -256,6 +262,10 @@ async function addLibrary() {
     <Modal v-if="trashing" :title="t('Empty trash')" @close="trashing = null">
       <p>{{ t('Take {n} unavailable items out of “{name}” for good? Their watched state and details go with them.', { n: trashing.trash || 0, name: trashing.title }) }}</p>
       <template #actions><button class="danger" @click="emptyTrash">{{ t('Empty trash') }}</button><button @click="trashing = null">{{ t('Cancel') }}</button></template>
+    </Modal>
+    <Modal v-if="redoing" :title="redoing.what === 'credits' ? t('Detect credits again (all videos)') : t('Detect intros again (all seasons)')" @close="redoing = null">
+      <p>{{ redoText(redoing) }}</p>
+      <template #actions><button class="primary" @click="redo">{{ t('Start') }}</button><button @click="redoing = null">{{ t('Cancel') }}</button></template>
     </Modal>
     <Modal v-if="removing" :title="removeTitle(removing)" @close="removing = null">
       <p class="dim">{{ t('Type “{name}” to confirm.', { name: removing.title }) }}</p>
