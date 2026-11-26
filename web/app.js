@@ -1470,7 +1470,11 @@ async function pollActivity() {
         pollActivity();
       } }, t('Cancel')));
     }
-    el.replaceChildren(h('span', { class: 'spin' }), ...parts);
+    // The ring stays in place: a new one every 2.5 s started its turn again each time (it jerked instead of turning).
+    let ring = el.firstElementChild;
+    if (!ring || !ring.classList.contains('spin')) { ring = h('span', { class: 'spin' }); el.replaceChildren(ring); }
+    while (el.lastChild !== ring) el.lastChild.remove();
+    el.append(...parts);
     el.title = [...scans.map(p => scanNote(p) + (p.current ? '\n' + p.current : '')), ...scanning.filter(n => !scans.some(p => p.name === n)).map(n => t('Scanning {name}', { name: n })), st.job ? t('{label}: {done} of {total}', { label: t(st.job.label), done: st.job.done, total: st.job.total }) : '',
       st.working_on || st.queued > 0 ? t('Updating details') + (st.working_title ? ': ' + st.working_title : '') + (st.queued > 0 ? ' · ' + t('{n} left', { n: st.queued }) : '') : '',
       st.last && st.last.message ? t('Last: {msg}', { msg: t(st.last.message) }) : ''].filter(Boolean).join('\n') || t('Background work on the server');
