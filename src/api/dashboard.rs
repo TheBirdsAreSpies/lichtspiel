@@ -5,7 +5,7 @@
 use crate::data::db::{now, Db, ItemKind, PlaySession, User, SESSION_MIN_MS};
 use crate::server::*;
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 // ---------------------------------------------------------------- watchlist
@@ -479,6 +479,9 @@ pub fn stats(db: &Db, open: &[PlaySession], days: u64, only_user: Option<u64>, v
     let mut directors: HashMap<&str, (u64, f64)> = HashMap::new();
     let mut cast: HashMap<String, (u64, f64)> = HashMap::new();
     let mut who: HashMap<String, &Value> = HashMap::new();
+    // For people also the different movies and shows they are in (not each viewing).
+    let mut director_in: HashMap<&str, HashSet<u64>> = HashMap::new();
+    let mut cast_in: HashMap<String, HashSet<u64>> = HashMap::new();
     let count = |x: &mut (u64, f64), m: f64| {
         x.0 += 1;
         x.1 += m;
@@ -490,23 +493,36 @@ pub fn stats(db: &Db, open: &[PlaySession], days: u64, only_user: Option<u64>, v
         let Some(top) = top else { continue };
         for c in names_in(top.extra.get("countries")) { count(countries.entry(c).or_default(), e.minutes); }
         let made_by = if top.kind == ItemKind::Show { top.extra.get("creators").or(top.extra.get("directors")) } else { top.extra.get("directors") };
-        for d in names_in(made_by) { count(directors.entry(d).or_default(), e.minutes); }
+        for d in names_in(made_by) {
+            count(directors.entry(d).or_default(), e.minutes);
+            director_in.entry(d).or_default().insert(top.id);
+        }
         // The first ten billed: the leads, not everyone who was in it once.
         for c in top.extra.get("cast").and_then(|c| c.as_array()).into_iter().flatten().take(10) {
             let Some(name) = c["name"].as_str().filter(|n| !n.trim().is_empty()) else { continue };
             let k = crate::server::name_key(name);
             count(cast.entry(k.clone()).or_default(), e.minutes);
+            cast_in.entry(k.clone()).or_default().insert(top.id);
             who.entry(k).or_insert(c);
         }
     }
     out["decades"] = json!(decades.into_iter().map(|(d, (n, m))| json!({"decade": d, "plays": n, "minutes": round(m)})).collect::<Vec<_>>());
     let named = |l: Vec<(&str, u64, f64)>| l.into_iter().map(|(c, n, m)| json!({"name": c, "plays": n, "minutes": round(m)})).collect::<Vec<_>>();
     out["countries"] = json!(named(top_counts(&countries, 10)));
-    out["directors"] = json!(named(top_counts(&directors, 10)));
+    // How many movies and how many shows of a person were watched.
+    let titles = |ids: Option<&HashSet<u64>>| {
+        let shows = ids.into_iter().flatten().filter(|id| db.items.get(id).is_some_and(|i| i.kind == ItemKind::Show)).count();
+        (ids.map_or(0, |s| s.len()) - shows, shows)
+    };
+    out["directors"] = json!(top_counts(&directors, 10).into_iter().map(|(d, n, m)| {
+        let (movies, shows) = titles(director_in.get(d));
+        json!({"name": d, "plays": n, "minutes": round(m), "movies": movies, "shows": shows})
+    }).collect::<Vec<_>>());
     out["cast"] = json!(top_counts(&cast, 10).into_iter().filter_map(|(k, n, m)| {
         let c = who.get(&k)?;
         let key = c["key"].as_str().map(String::from).unwrap_or_else(|| crate::server::person_key(c));
-        Some(json!({"name": c["name"], "key": key, "thumb": c["thumb"], "photo": c["photo"], "plays": n, "minutes": round(m)}))
+        let (movies, shows) = titles(cast_in.get(&k));
+        Some(json!({"name": c["name"], "key": key, "thumb": c["thumb"], "photo": c["photo"], "plays": n, "minutes": round(m), "movies": movies, "shows": shows}))
     }).collect::<Vec<_>>());
 
     // The longest marathon of one person.
@@ -738,6 +754,8 @@ mod tests {
         assert_eq!(v["cast"][0]["name"], "Ann");
         assert_eq!(v["cast"][0]["key"], "k-ann");
         assert_eq!(v["cast"][0]["plays"], 4);
+        assert_eq!(v["cast"][0]["movies"], 1);
+        assert_eq!(v["cast"][0]["shows"], 1);
         assert_eq!(v["directors"].as_array().unwrap().len(), 2);
         assert_eq!(v["countries"][0]["name"], "France");
         assert_eq!(v["decades"][0]["decade"], 1990);

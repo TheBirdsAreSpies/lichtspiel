@@ -186,8 +186,9 @@ class _StatsScreenState extends State<StatsScreen> {
 
   num val(Map x) => ((hours ? x['minutes'] : x['plays']) ?? 0) as num;
 
-  /// Names with a bar each (decades, countries, directors); `tap` opens one.
-  Widget bars(List<Map> l, String Function(Map) name, {void Function(Map)? tap}) {
+  /// Names with a bar each (decades, countries, directors); `tap` opens one, `people` also says in how many
+  /// movies and shows each was.
+  Widget bars(List<Map> l, String Function(Map) name, {void Function(Map)? tap, bool people = false}) {
     if (l.isEmpty) return none();
     final max = l.map(val).fold<num>(0, (a, v) => v > a ? v : a);
     return Column(children: [
@@ -197,7 +198,7 @@ class _StatsScreenState extends State<StatsScreen> {
           contentPadding: EdgeInsets.zero,
           title: Text(name(x), maxLines: 1, overflow: TextOverflow.ellipsis),
           subtitle: meter(max > 0 ? val(x) / max : 0),
-          trailing: Text(amount(x), style: TextStyle(fontSize: 12, color: context.dim)),
+          trailing: amountText(x, people: people),
           onTap: tap == null ? null : () => tap(x),
         ),
     ]);
@@ -217,6 +218,27 @@ class _StatsScreenState extends State<StatsScreen> {
 
   String amount(Map x) => hours ? dur((x['minutes'] ?? 0) as num) : '${x['plays']}×';
 
+  /// A person: in how many movies and shows they were.
+  String inTitles(Map x) {
+    final m = (x['movies'] ?? 0) as num, s = (x['shows'] ?? 0) as num;
+    return [
+      if (m > 0) m == 1 ? tr('1 movie') : tr('{n} movies', {'n': m}),
+      if (s > 0) s == 1 ? tr('1 show') : tr('{n} shows', {'n': s}),
+    ].join(' · ');
+  }
+
+  /// The time (or viewings) at the end of a row; a day or more also in days around the clock when held.
+  Widget amountText(Map x, {bool people = false}) {
+    final style = TextStyle(fontSize: 12, color: context.dim);
+    final titles = people ? inTitles(x) : '';
+    Widget w = titles.isEmpty
+        ? Text(amount(x), style: style)
+        : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [Text(amount(x), style: style), Text(titles, style: style.copyWith(fontSize: 11))]);
+    final mins = (x['minutes'] ?? 0) as num;
+    if (mins >= 1440) w = Tooltip(message: tr('{n} days', {'n': decimal((mins / 1440).toStringAsFixed(1))}), triggerMode: TooltipTriggerMode.longPress, child: w);
+    return w;
+  }
+
   Widget titleList(dynamic list) {
     final l = sorted(list);
     if (l.isEmpty) return none();
@@ -228,7 +250,7 @@ class _StatsScreenState extends State<StatsScreen> {
           leading: SizedBox(width: 34, child: Image.network(api.img(x['thumb']), headers: api.auth, fit: BoxFit.cover, cacheWidth: 80, errorBuilder: (_, _, _) => Container(color: context.hair))),
           title: Text('${x['title'] ?? tr('(removed)')}', maxLines: 1, overflow: TextOverflow.ellipsis),
           subtitle: x['year'] == null ? null : Text('${x['year']}'),
-          trailing: Text(amount(x), style: TextStyle(fontSize: 12, color: context.dim)),
+          trailing: amountText(x),
           onTap: x['id'] == null ? null : () => openItem(context, api, {'ratingKey': x['id']}),
         ),
     ]);
@@ -351,7 +373,7 @@ class _StatsScreenState extends State<StatsScreen> {
       pair(
         card(tr('Genres'), [
           if (sorted(r['genres']).isEmpty) none(),
-          for (final g in sorted(r['genres'])) ListTile(dense: true, contentPadding: EdgeInsets.zero, title: Text('${g['genre']}'), trailing: Text(amount(g), style: TextStyle(fontSize: 12, color: context.dim))),
+          for (final g in sorted(r['genres'])) ListTile(dense: true, contentPadding: EdgeInsets.zero, title: Text('${g['genre']}'), trailing: amountText(g)),
         ]),
         widget.admin && user.isEmpty
             ? card(tr('Who watches how much'), [
@@ -377,14 +399,14 @@ class _StatsScreenState extends State<StatsScreen> {
                         child: Text('${x['name'] ?? '?'}'.split(' ').where((w) => w.isNotEmpty).map((w) => w[0]).take(2).join(), style: TextStyle(fontSize: 12, color: context.dim)))),
               ),
               title: Text('${x['name'] ?? '?'}', maxLines: 1, overflow: TextOverflow.ellipsis),
-              trailing: Text(amount(x), style: TextStyle(fontSize: 12, color: context.dim)),
+              trailing: amountText(x, people: true),
               onTap: () => openPerson(x),
             ),
         ]),
-        card(tr('Directors and creators'), [bars(sorted(r['directors']).take(10).toList(), (x) => '${x['name']}', tap: openPerson)]),
+        card(tr('Directors and creators'), [bars(sorted(r['directors']).take(10).toList(), (x) => '${x['name']}', tap: openPerson, people: true)]),
       ),
       pair(
-        card(tr('Decades'), [bars((r['decades'] as List? ?? const []).cast<Map>(), (x) => tr('{n}s', {'n': x['decade']}))]),
+        card(tr('Decades'), [bars(sorted(r['decades']), (x) => tr('{n}s', {'n': x['decade']}))]),
         card(tr('Countries'), [bars(sorted(r['countries']).take(10).toList(), (x) => '${x['name']}')]),
       ),
       pair(

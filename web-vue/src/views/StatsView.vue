@@ -11,7 +11,7 @@ import HeatChart from '../components/HeatChart.vue';
 
 type Kind = 'movie' | 'episode' | 'other';
 interface Ranked { id: number, title?: string, year?: number, thumb?: string, plays: number, minutes: number, show?: string, season?: number, episode?: number }
-interface Named { name: string, plays: number, minutes: number }
+interface Named { name: string, plays: number, minutes: number, movies?: number, shows?: number }
 interface Stats {
   from: number, size: number, minutes: number, plays: [number, number, Kind, number][], shows: Ranked[], movies: Ranked[],
   genres: { genre: string, plays: number, minutes: number }[], users: { id: number, username: string, display_name?: string, plays: number, minutes: number }[],
@@ -145,6 +145,10 @@ const view = computed(() => {
 const ranked = computed(() => (r.value ? [['Most watched shows', r.value.shows], ['Most watched movies', r.value.movies]] as [string, Ranked[]][] : []));
 const sortBy = <T extends { plays: number, minutes: number }>(l?: T[]) => (l || []).slice().sort((a, b) => (hours.value ? b.minutes - a.minutes : b.plays - a.plays));
 const amount = (x: { plays: number, minutes: number }) => (hours.value ? watchedFor(x.minutes) : t('{n}×', { n: x.plays }));
+// The time watched in days around the clock, when the pointer rests on it (a day or more).
+const daysOf = (x: { minutes: number }) => (x.minutes >= 1440 ? t('{n} days', { n: fmtNum(x.minutes / 1440, 1) }) : undefined);
+// A person: in how many movies and shows they were.
+const inTitles = (x: Named) => [x.movies ? (x.movies === 1 ? t('1 movie') : t('{n} movies', { n: x.movies })) : '', x.shows ? (x.shows === 1 ? t('1 show') : t('{n} shows', { n: x.shows })) : ''].filter(Boolean).join(' · ');
 
 // ---- the processor per hour of the day, from the hour averages of the last 30 days (owner)
 const load30 = ref<Bucket[] | null>(null);
@@ -216,7 +220,7 @@ const pctFmt = (v: number, full?: boolean) => fmtNum(v, v && v < 10 ? 1 : 0) + (
             <li v-for="x in sortBy(items)" :key="x.id">
               <img :src="picture(x.thumb, 60)" alt="" loading="lazy">
               <div class="grow"><RouterLink :to="'/item/' + x.id">{{ x.title || t('(removed)') }}</RouterLink><div class="dim">{{ x.year || '' }}</div></div>
-              <span class="dim">{{ amount(x) }}</span>
+              <span class="dim" :title="daysOf(x)">{{ amount(x) }}</span>
             </li>
           </ol>
           <p v-else class="dim">{{ t('No viewings in this time.') }}</p>
@@ -225,7 +229,7 @@ const pctFmt = (v: number, full?: boolean) => fmtNum(v, v && v < 10 ? 1 : 0) + (
       <div class="dash-cols">
         <div class="panel"><b>{{ t('Genres') }}</b>
           <ol v-if="r.genres && r.genres.length" class="ranked">
-            <li v-for="x in sortBy(r.genres)" :key="x.genre"><div class="grow">{{ x.genre }}</div><span class="dim">{{ amount(x) }}</span></li>
+            <li v-for="x in sortBy(r.genres)" :key="x.genre"><div class="grow">{{ x.genre }}</div><span class="dim" :title="daysOf(x)">{{ amount(x) }}</span></li>
           </ol>
           <p v-else class="dim">{{ t('No viewings in this time.') }}</p>
         </div>
@@ -243,7 +247,7 @@ const pctFmt = (v: number, full?: boolean) => fmtNum(v, v && v < 10 ? 1 : 0) + (
               <img v-if="(x.thumb || x.photo) && !broken.has(x.name)" :src="x.thumb ? picture(x.thumb, 60) : x.photo" alt="" loading="lazy" referrerpolicy="no-referrer" @error="broken.add(x.name)">
               <div v-else class="initials">{{ initials(x.name) }}</div>
               <div class="grow"><RouterLink :to="personTo(x)">{{ x.name }}</RouterLink></div>
-              <span class="dim">{{ amount(x) }}</span>
+              <span class="dim amount" :title="daysOf(x)"><div>{{ amount(x) }}</div><div v-if="inTitles(x)" class="titles">{{ inTitles(x) }}</div></span>
             </li>
           </ol>
           <p v-else class="dim">{{ t('No viewings in this time.') }}</p>
@@ -252,7 +256,7 @@ const pctFmt = (v: number, full?: boolean) => fmtNum(v, v && v < 10 ? 1 : 0) + (
           <ol v-if="r.directors && r.directors.length" class="ranked">
             <li v-for="x in sortBy(r.directors).slice(0, 10)" :key="x.name">
               <div class="grow"><RouterLink :to="personTo(x)">{{ x.name }}</RouterLink><div class="meter"><span :style="pct(val(x) / maxOf(r.directors))"></span></div></div>
-              <span class="dim">{{ amount(x) }}</span>
+              <span class="dim amount" :title="daysOf(x)"><div>{{ amount(x) }}</div><div v-if="inTitles(x)" class="titles">{{ inTitles(x) }}</div></span>
             </li>
           </ol>
           <p v-else class="dim">{{ t('No viewings in this time.') }}</p>
@@ -261,9 +265,9 @@ const pctFmt = (v: number, full?: boolean) => fmtNum(v, v && v < 10 ? 1 : 0) + (
       <div class="dash-cols">
         <div class="panel"><b>{{ t('Decades') }}</b>
           <ol v-if="r.decades && r.decades.length" class="ranked">
-            <li v-for="x in r.decades" :key="x.decade">
+            <li v-for="x in sortBy(r.decades)" :key="x.decade">
               <div class="grow"><div>{{ t('{n}s', { n: x.decade }) }}</div><div class="meter"><span :style="pct(val(x) / maxOf(r.decades))"></span></div></div>
-              <span class="dim">{{ amount(x) }}</span>
+              <span class="dim" :title="daysOf(x)">{{ amount(x) }}</span>
             </li>
           </ol>
           <p v-else class="dim">{{ t('No viewings in this time.') }}</p>
@@ -272,7 +276,7 @@ const pctFmt = (v: number, full?: boolean) => fmtNum(v, v && v < 10 ? 1 : 0) + (
           <ol v-if="r.countries && r.countries.length" class="ranked">
             <li v-for="x in sortBy(r.countries).slice(0, 10)" :key="x.name">
               <div class="grow"><div>{{ x.name }}</div><div class="meter"><span :style="pct(val(x) / maxOf(r.countries))"></span></div></div>
-              <span class="dim">{{ amount(x) }}</span>
+              <span class="dim" :title="daysOf(x)">{{ amount(x) }}</span>
             </li>
           </ol>
           <p v-else class="dim">{{ t('No viewings in this time.') }}</p>

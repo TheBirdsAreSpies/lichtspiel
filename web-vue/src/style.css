@@ -671,6 +671,8 @@ svg.viz rect.hov { fill: rgba(255, 255, 255, .04); }
 .ranked .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ranked .grow > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ranked li > span { flex: none; white-space: nowrap; }
+.ranked .amount { text-align: right; }
+.ranked .amount .titles { font-size: .9em; }
 
 /* the API page */
 .api-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 10px 0; }

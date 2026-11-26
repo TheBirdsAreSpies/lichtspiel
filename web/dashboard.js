@@ -528,9 +528,14 @@ async function statsPage() {
   const chart = h('div', { class: 'chart' }), heat = h('div', { class: 'chart' }), load = h('div', { class: 'chart' });
   const ranked = (list, f) => list && list.length ? h('ol', { class: 'ranked' }, list.map(f)) : h('p', { class: 'dim' }, t('No viewings in this time.'));
   const amount = x => hours ? fmtDur(x.minutes * 60000) || '0 min' : t('{n}×', { n: x.plays });
+  // The time watched, with how many days around the clock it is when the pointer rests on it (a day or more).
+  const amountEl = x => h('span', { class: 'dim', title: x.minutes >= 1440 ? t('{n} days', { n: fmtNum(x.minutes / 1440, 1) }) : null }, amount(x));
+  // A person: the time (or viewings) and in how many movies and shows they were.
+  const inTitles = x => [x.movies ? (x.movies === 1 ? t('1 movie') : t('{n} movies', { n: x.movies })) : null, x.shows ? (x.shows === 1 ? t('1 show') : t('{n} shows', { n: x.shows })) : null].filter(Boolean).join(' · ');
+  const personAmount = x => h('span', { class: 'dim amount', title: x.minutes >= 1440 ? t('{n} days', { n: fmtNum(x.minutes / 1440, 1) }) : null }, h('div', {}, amount(x)), inTitles(x) ? h('div', { class: 'titles' }, inTitles(x)) : null);
   const titleRow = x => h('li', {}, h('img', { src: withTok(x.thumb), alt: '', loading: 'lazy' }),
     h('div', { class: 'grow' }, h('a', { href: '#/item/' + x.id }, x.title || t('(removed)')), h('div', { class: 'dim' }, x.year ? String(x.year) : '')),
-    h('span', { class: 'dim' }, amount(x)));
+    amountEl(x));
   const sortBy = list => (list || []).slice().sort((a, b) => hours ? b.minutes - a.minutes : b.plays - a.plays);
   const people = S.me.admin ? (ST.people || []) : [];
   const per = t(unit);
@@ -540,9 +545,9 @@ async function statsPage() {
   const st = streaks(r.plays.map(e => dayNo(e[0])));
   const val = x => hours ? x.minutes : x.plays;
   const meter = frac => h('div', { class: 'meter' }, h('span', { style: `width:${Math.max(0, Math.min(100, frac * 100)).toFixed(1)}%` }));
-  const bars = (list, label) => {
+  const bars = (list, label, right = amountEl) => {
     const max = Math.max(1e-9, ...(list || []).map(val));
-    return list && list.length ? h('ol', { class: 'ranked' }, list.map(x => h('li', {}, h('div', { class: 'grow' }, h('div', {}, label(x)), meter(val(x) / max)), h('span', { class: 'dim' }, amount(x)))))
+    return list && list.length ? h('ol', { class: 'ranked' }, list.map(x => h('li', {}, h('div', { class: 'grow' }, h('div', {}, label(x)), meter(val(x) / max)), right(x))))
       : h('p', { class: 'dim' }, t('No viewings in this time.'));
   };
   const personLink = (p, key) => h('a', { href: `#/person/${encodeURIComponent(key || 'byname')}?name=${encodeURIComponent(p.name || '')}` }, p.name);
@@ -570,7 +575,7 @@ async function statsPage() {
       h('div', { class: 'panel' }, h('b', {}, t('Most watched shows')), ranked(sortBy(r.shows), titleRow)),
       h('div', { class: 'panel' }, h('b', {}, t('Most watched movies')), ranked(sortBy(r.movies), titleRow))),
     h('div', { class: 'dash-cols' },
-      h('div', { class: 'panel' }, h('b', {}, t('Genres')), ranked(sortBy(r.genres), x => h('li', {}, h('div', { class: 'grow' }, x.genre), h('span', { class: 'dim' }, amount(x))))),
+      h('div', { class: 'panel' }, h('b', {}, t('Genres')), ranked(sortBy(r.genres), x => h('li', {}, h('div', { class: 'grow' }, x.genre), amountEl(x)))),
       S.me.admin && !ST.user ? h('div', { class: 'panel' }, h('b', {}, t('Who watches how much')),
         ranked(sortBy(r.users), x => h('li', {}, h('div', { class: 'grow' }, h('b', {}, shownName(x))),
           h('span', { class: 'dim' }, t('{n} viewings · {h} watched', { n: x.plays, h: fmtDur(x.minutes * 60000) || '0 min' }))))) : null),
@@ -579,11 +584,11 @@ async function statsPage() {
         const src = x.thumb ? withTok(x.thumb) : x.photo;
         const initials = () => h('div', { class: 'initials' }, (x.name || '?').split(' ').map(w => w[0]).slice(0, 2).join(''));
         return h('li', {}, src ? h('img', { src, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', onerror: e => e.target.replaceWith(initials()) }) : initials(),
-          h('div', { class: 'grow' }, personLink(x, x.key)), h('span', { class: 'dim' }, amount(x)));
+          h('div', { class: 'grow' }, personLink(x, x.key)), personAmount(x));
       })),
-      h('div', { class: 'panel' }, h('b', {}, t('Directors and creators')), bars(sortBy(r.directors).slice(0, 10), x => personLink(x)))),
+      h('div', { class: 'panel' }, h('b', {}, t('Directors and creators')), bars(sortBy(r.directors).slice(0, 10), x => personLink(x), personAmount))),
     h('div', { class: 'dash-cols' },
-      h('div', { class: 'panel' }, h('b', {}, t('Decades')), bars(r.decades, x => t('{n}s', { n: x.decade }))),
+      h('div', { class: 'panel' }, h('b', {}, t('Decades')), bars(sortBy(r.decades), x => t('{n}s', { n: x.decade }))),
       h('div', { class: 'panel' }, h('b', {}, t('Countries')), bars(sortBy(r.countries).slice(0, 10), x => x.name))),
     h('div', { class: 'dash-cols' },
       h('div', { class: 'panel' }, h('b', {}, t('Watched more than once')),

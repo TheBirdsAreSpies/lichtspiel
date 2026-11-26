@@ -540,6 +540,7 @@ svg.viz rect.hov{fill:var(--hovfill)}
 .seg button.on{background:var(--panel2);color:var(--text);font-weight:600}
 .dash-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:0 16px}
 .ranked{margin:8px 0 0;padding:0;list-style:none;counter-reset:r}
+.ranked .amount{text-align:right}.ranked .amount .titles{font-size:.9em}
 .ranked li{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line);counter-increment:r;min-width:0}
 .ranked li::before{content:counter(r);color:var(--dim);width:18px;text-align:right;font-size:13px}
 .ranked li img{width:30px;height:45px;object-fit:cover;border-radius:3px;background:var(--panel2)}
