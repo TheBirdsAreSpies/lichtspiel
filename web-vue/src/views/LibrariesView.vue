@@ -70,9 +70,10 @@ async function scan(s: Lib, path?: string) {
   } catch (e) { toast((e as Error).message, 5000); }
 }
 // A job over the whole library, answered with how many it looks at.
-async function job(s: Lib, what: 'credits' | 'intros' | 'refreshMetadata' | 'analyze' | 'deepanalyze') {
+// (`all`: credits and intros of everything again, not only what still waits.)
+async function job(s: Lib, what: 'credits' | 'intros' | 'refreshMetadata' | 'analyze' | 'deepanalyze', all = false) {
   try {
-    const r = await api<{ videos?: number, episodes?: number, queued?: number }>('POST', `/library/sections/${s.id}/${what}`);
+    const r = await api<{ videos?: number, episodes?: number, queued?: number }>('POST', `/library/sections/${s.id}/${what}${all ? '?all=1' : ''}`);
     toast(what === 'credits' ? t('Checking {n} videos for credits — progress is shown at the top', { n: r.videos || 0 })
       : what === 'intros' ? t('Listening to {n} episodes for intros — progress is shown at the top', { n: r.episodes || 0 })
       : what === 'refreshMetadata' ? t('Downloading details for {n} movies and shows again — progress is shown at the top', { n: r.queued || 0 })
@@ -158,6 +159,8 @@ async function addLibrary() {
             <button class="menu-row" role="menuitem" @click="askTrash(s)">{{ s.trash ? t('Empty trash ({n})', { n: s.trash }) : t('Empty trash') }}</button>
             <button class="menu-row" role="menuitem" @click="job(s, 'analyze')">{{ t('Analyze') }}</button>
             <button class="menu-row" role="menuitem" @click="job(s, 'deepanalyze')">{{ t('Deep analysis') }}</button>
+            <button class="menu-row" role="menuitem" @click="job(s, 'credits', true)">{{ t('Detect credits again (all videos)') }}</button>
+            <button v-if="s.type === 'show'" class="menu-row" role="menuitem" @click="job(s, 'intros', true)">{{ t('Detect intros again (all seasons)') }}</button>
           </div>
         </div>
       </div>

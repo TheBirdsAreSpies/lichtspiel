@@ -935,6 +935,8 @@ I18N.add('de', 'Deutsch', {
     'Look for end credits now in the videos of this library not looked at yet (from the chapters in the files)': 'Jetzt in den noch nicht durchsuchten Videos dieser Bibliothek nach dem Abspann suchen (anhand der Kapitel in den Dateien)',
     'Checking {n} videos for credits — progress is shown at the top': '{n} Videos werden auf Abspann geprüft – der Fortschritt steht oben',
     'Detect credits': 'Abspann erkennen',
+    'Detect credits again (all videos)': 'Abspann neu erkennen (alle Videos)',
+    'Detect intros again (all seasons)': 'Intros neu erkennen (alle Staffeln)',
     'Folders of {name}': 'Ordner von {name}',
     'The library is scanned again after saving. Removing a folder takes its videos out of the library; the files stay on disk.': 'Nach dem Speichern wird die Bibliothek neu durchsucht. Entfernst du einen Ordner, verschwinden seine Videos aus der Bibliothek; die Dateien bleiben auf der Festplatte.',
     'Add folder…': 'Ordner hinzufügen …',

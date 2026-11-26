@@ -2199,6 +2199,15 @@ function sectionMenu(sec, anchor) {
           const r = await api('POST', `/library/sections/${sec.id}/analyze`);
           toast(t('Analyzing {n} videos — progress is shown at the top', { n: r.videos }), 5000); pollActivity();
         } },
+        // The buttons on the Libraries page take only what still waits; these look at everything again.
+        { label: t('Detect credits again (all videos)'), run: async () => {
+          const r = await api('POST', `/library/sections/${sec.id}/credits?all=1`);
+          toast(t('Checking {n} videos for credits — progress is shown at the top', { n: r.videos }), 5000); pollActivity();
+        } },
+        sec.type === 'show' ? { label: t('Detect intros again (all seasons)'), run: async () => {
+          const r = await api('POST', `/library/sections/${sec.id}/intros?all=1`);
+          toast(t('Listening to {n} episodes for intros — progress is shown at the top', { n: r.episodes }), 5000); pollActivity();
+        } } : null,
         '-',
         { label: t('Delete library…'), danger: true, run: () => removeSection(fresh) },
       ];

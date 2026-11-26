@@ -19,7 +19,7 @@ on "as a scheduled task" once a day. To run it now, press **Detect credits** nex
 on the **Libraries** page, or **Credits… → Detect credits again** on a movie or episode (API:
 `POST /library/sections/{id}/credits`, `POST /library/metadata/{id}/credits`). The button of a
 library takes only the videos not looked at yet; that of one movie, show or episode looks at all of
-it again. Started by hand, it also lifts the pause an automatic run cancelled with ✕ leaves. A file that fails more than 3 times is not retried automatically, and libraries with
+it again, and so does **⋯ → Detect credits again (all videos)** for a whole library (API: `?all=1`). Started by hand, it also lifts the pause an automatic run cancelled with ✕ leaves. A file that fails more than 3 times is not retried automatically, and libraries with
 "Enable credits detection" off are skipped. You can always type the time yourself under
 **Credits…** (e.g. `1:52:30`). Without a credits time, 90 % is used. **Settings → Mark videos
 as watched** offers other choices.
@@ -54,7 +54,8 @@ added"). To run it now, press **Detect intros** next to a TV library on the **Li
 (API: `POST /library/sections/{id}/intros`, `POST /library/metadata/{id}/intros` for one show,
 season or episode). The library's button takes only the seasons with an episode not looked at yet
 (the same ones the activity panel lists as waiting), so it also starts an automatic run that was
-cancelled with ✕; a show's or season's menu listens to all of it again. When the waiting seasons
+cancelled with ✕; a show's or season's menu listens to all of it again, and **⋯ → Detect intros
+again (all seasons)** the whole library (API: `?all=1`). When the waiting seasons
 don't get their turn, the activity panel says why: paused (an automatic run was cancelled; the
 server log says so too), waiting for details being downloaded, or for another running job. Each TV library has **Enable intro detection** to switch it off. When fewer
 than half of a season's episodes share an intro, the season gets none. An

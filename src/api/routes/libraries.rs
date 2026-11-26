@@ -160,9 +160,9 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
                 vec![n]
             };
             // A whole library: only what still waits (a library with credits already found is not read again);
-            // one show, season or video: all of it again.
+            // one show, season or video, or ?all=1: all of it again.
             let whole_library = ctx.path.starts_with("/library/sections/");
-            match app.detect_credits(ids, true, !whole_library) {
+            match app.detect_credits(ids, true, !whole_library || ctx.param("all") == Some("1")) {
                 Ok(total) => ok(json!({"ok": true, "videos": total})),
                 Err(e) => fail(409, &e),
             }
@@ -175,9 +175,9 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             } else {
                 vec![n]
             };
-            // As for credits: a whole library only where something still waits, one show or season all again.
+            // As for credits: a whole library only where something still waits, one show or season (or ?all=1) all again.
             let whole_library = ctx.path.starts_with("/library/sections/");
-            match app.detect_intros(ids, true, !whole_library) {
+            match app.detect_intros(ids, true, !whole_library || ctx.param("all") == Some("1")) {
                 Ok(total) => ok(json!({"ok": true, "episodes": total})),
                 Err(e) => fail(409, &e),
             }
