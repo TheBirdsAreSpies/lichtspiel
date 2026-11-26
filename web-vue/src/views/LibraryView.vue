@@ -433,9 +433,12 @@ const groups = ref<Group[] | null>(null);
 const hideSeen = ref(pref('colHideWatched', '0') === '1');
 watch(hideSeen, v => { savePref('colHideWatched', v ? '1' : '0').catch(() => {}); });
 const left = (g: Group) => g.childCount - (g.viewedLeafCount || 0);
-const shownGroups = computed(() => {
-  const all = groups.value || [];
-  return hideSeen.value ? [...all.filter(g => left(g) > 0), ...all.filter(g => left(g) <= 0)] : all;
+const ordered = (all: Group[]) => (hideSeen.value ? [...all.filter(g => left(g) > 0), ...all.filter(g => left(g) <= 0)] : all);
+// The ones a plugin fills from lists (IMDb Top 250 …) first, under a heading of their own: among the many
+// film series they were hard to find.
+const groupSets = computed(() => {
+  const all = groups.value || [], smart = all.filter(g => g.smart), rest = all.filter(g => !g.smart);
+  return smart.length ? [{ title: 'From lists', list: ordered(smart) }, { title: 'Film series and your own', list: ordered(rest) }].filter(x => x.list.length) : [{ title: '', list: ordered(rest) }];
 });
 async function loadGroups() {
   if (groups.value) return;
@@ -555,8 +558,11 @@ const unseen = (g: Group) => (left(g) > 0 ? t('{n} of {total} not seen', { n: le
       <template v-else-if="tab === 'collections'">
         <label v-if="groups && groups.length" class="chk gap"><input v-model="hideSeen" type="checkbox"> {{ t('Hide watched') }}</label>
         <div v-if="groups === null" class="grid"><div v-for="n in 12" :key="n" class="card ph"><div class="poster skel"></div></div></div>
-        <div v-else-if="groups.length" class="grid">
-          <a v-for="g in shownGroups" :key="g.title" href="#" class="card" :class="{ done: hideSeen && left(g) <= 0 }" @click.prevent="openGroup(g)">
+        <template v-else-if="groups.length">
+        <template v-for="set in groupSets" :key="set.title">
+        <h2 v-if="set.title">{{ t(set.title) }}</h2>
+        <div class="grid">
+          <a v-for="g in set.list" :key="g.title" href="#" class="card" :class="{ done: hideSeen && left(g) <= 0 }" @click.prevent="openGroup(g)">
             <div class="poster">
               <img v-if="g.thumb" :src="picture(g.thumb, 360)" loading="lazy" alt="" @load="($event.target as HTMLElement).classList.add('in')">
               <!-- Watched: all of it a tick (as a watched title), some of it a bar with how much. -->
@@ -568,6 +574,8 @@ const unseen = (g: Group) => (left(g) > 0 ? t('{n} of {total} not seen', { n: le
             <div class="s">{{ hideSeen ? unseen(g) : g.viewedLeafCount ? seenOf(g) : t('{n} items', { n: g.childCount }) }}</div>
           </a>
         </div>
+        </template>
+        </template>
         <p v-else class="empty">{{ t('No collections yet. Film series are added when details are downloaded; add your own under Edit details → Collections.') }}</p>
       </template>
       <template v-else>

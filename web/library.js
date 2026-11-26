@@ -491,12 +491,15 @@ async function sectionSubPage(sec, tab, tabs) {
     if (!list.length) return set(head, tabs, h('div', { class: 'empty' }, t('No collections yet. Film series are added when details are downloaded; add your own under Edit details → Collections.')));
     // "Hide watched" (kept per account): each collection counts and opens with only what this person has not seen;
     // the "Unwatched" chip on the opened collection takes it off there again. Fully seen collections go to the end.
-    const grid = h('div', { class: 'grid' });
+    // The ones a plugin fills from lists (IMDb Top 250 …) first, under a heading of their own: among the
+    // many film series they were hard to find.
+    const grid = h('div', {});
     const draw = () => {
       const hide = store.get('colHideWatched', '0') === '1';
       const left = d => d.childCount - (d.viewedLeafCount || 0);
-      const shown = hide ? [...list.filter(d => left(d) > 0), ...list.filter(d => left(d) <= 0)] : list;
-      grid.replaceChildren(...shown.map(d => {
+      const order = l => hide ? [...l.filter(d => left(d) > 0), ...l.filter(d => left(d) <= 0)] : l;
+      const smart = list.filter(d => d.smart), rest = list.filter(d => !d.smart);
+      const tiles = l => h('div', { class: 'grid' }, order(l).map(d => {
         const el = tile(hide ? { ...d, childCount: left(d) } : d, () => (location.hash = `#/section/${sec.id}?f.collection=${encodeURIComponent(d.title)}${hide ? '&f.unwatched=true' : ''}`));
         if (hide) {
           el.querySelector('.s').textContent = left(d) > 0 ? t('{n} of {total} not seen', { n: left(d), total: d.childCount }) : t('All seen');
@@ -504,6 +507,7 @@ async function sectionSubPage(sec, tab, tabs) {
         }
         return el;
       }));
+      grid.replaceChildren(...(smart.length ? [h('h2', {}, t('From lists')), tiles(smart), rest.length ? h('h2', {}, t('Film series and your own')) : null, rest.length ? tiles(rest) : null] : [tiles(rest)]).filter(Boolean));
     };
     const box = h('input', { type: 'checkbox', checked: store.get('colHideWatched', '0') === '1', onchange: e => { store.set('colHideWatched', e.target.checked ? '1' : '0'); draw(); } });
     draw();

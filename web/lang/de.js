@@ -1199,6 +1199,8 @@ I18N.add('de', 'Deutsch', {
     'Switch on': 'Einschalten',
     'Switched on': 'Eingeschaltet',
     'Switched off': 'Ausgeschaltet',
+    'From lists': 'Aus Listen',
+    'Film series and your own': 'Filmreihen und eigene',
     'Listens to: ': 'Reagiert auf: ',
     'Save settings': 'Einstellungen speichern',
     'Edit as JSON': 'Als JSON bearbeiten',

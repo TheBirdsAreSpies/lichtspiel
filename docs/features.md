@@ -400,7 +400,8 @@ brought in from Plex; without that history the plugin's own notes of the last fo
   without season or number, and titles for which no details were found online. Each entry links
   to its title and can be ignored; `skip_libraries` leaves libraries out by name (an anime
   library in Japanese …).
-  **Smart collections** fills collections in the movie and TV libraries from lists, once a day and on
+  **Smart collections** fills collections in the movie and TV libraries from lists (on a library's
+  **Collections** they come first, under **From lists**, and show also below the smallest size), once a day and on
   **Update now** (admins, under **Settings → Account**, with how many of each list you have; the
   update runs on in the background and shows which list it is on, and leaving the page loses nothing;
   **Show missing** lists the titles of a list you don't have, each linked to its Letterboxd, IMDb or TMDB page,

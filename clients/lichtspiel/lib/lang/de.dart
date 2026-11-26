@@ -856,6 +856,8 @@ const deStrings = <String, String>{
   '{n} shows': '{n} Serien',
   '{n} movies': '{n} Filme',
   '1 movie': '1 Film',
+  'From lists': 'Aus Listen',
+  'Film series and your own': 'Filmreihen und eigene',
   'Switched on': 'Eingeschaltet',
   '1 show': '1 Serie',
   '{n} artists': '{n} Künstler',

@@ -455,32 +455,41 @@ class _GroupsScreenState extends State<GroupsScreen> {
           if (!snap.hasData) return const Center(child: CircularProgressIndicator());
           final l = snap.data!;
           if (l.isEmpty) return Center(child: Text(coll ? tr('No collections yet. Movie series come in with the details.') : tr('No categories yet. They come from the genres.')));
-          return GridView.builder(
-            padding: const EdgeInsets.all(16),
-            gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: coll ? 170 : 260, childAspectRatio: coll ? 0.55 : 1.8, crossAxisSpacing: 12, mainAxisSpacing: 12),
-            itemCount: l.length,
-            itemBuilder: (_, i) {
-              final d = l[i];
-              final pic = '${(coll ? d['thumb'] : d['art'] ?? d['thumb']) ?? ''}';
-              final n = d['childCount'] ?? 0;
-              return InkWell(
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LibraryScreen(api: widget.api, section: widget.section, initialFilters: {coll ? 'collection' : 'genre': '${d['title']}'}))),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Expanded(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
-                      child: SizedBox.expand(
-                        child: pic.isEmpty ? ColoredBox(color: context.hair, child: Icon(Icons.collections_bookmark_outlined)) : Image.network(widget.api.img(pic), headers: widget.api.auth, fit: BoxFit.cover, cacheWidth: 600, errorBuilder: (_, _, _) => ColoredBox(color: context.hair)),
-                      ),
+          final grid = SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: coll ? 170 : 260, childAspectRatio: coll ? 0.55 : 1.8, crossAxisSpacing: 12, mainAxisSpacing: 12);
+          Widget tile(Map<String, dynamic> d) {
+            final pic = '${(coll ? d['thumb'] : d['art'] ?? d['thumb']) ?? ''}';
+            final n = d['childCount'] ?? 0;
+            return InkWell(
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LibraryScreen(api: widget.api, section: widget.section, initialFilters: {coll ? 'collection' : 'genre': '${d['title']}'}))),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: SizedBox.expand(
+                      child: pic.isEmpty ? ColoredBox(color: context.hair, child: Icon(Icons.collections_bookmark_outlined)) : Image.network(widget.api.img(pic), headers: widget.api.auth, fit: BoxFit.cover, cacheWidth: 600, errorBuilder: (_, _, _) => ColoredBox(color: context.hair)),
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Text('${d['title']}', maxLines: 1, overflow: TextOverflow.ellipsis),
-                  Text(n == 1 ? tr('1 item') : tr('{n} items', {'n': n}), style: TextStyle(fontSize: 12, color: context.dim)),
-                ]),
-              );
-            },
-          );
+                ),
+                const SizedBox(height: 4),
+                Text('${d['title']}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text(n == 1 ? tr('1 item') : tr('{n} items', {'n': n}), style: TextStyle(fontSize: 12, color: context.dim)),
+              ]),
+            );
+          }
+
+          // The collections a plugin fills from lists (IMDb Top 250 …) first, under a heading of their own:
+          // among the many film series they were hard to find.
+          final smart = l.where((d) => d['smart'] == true).toList(), rest = l.where((d) => d['smart'] != true).toList();
+          final sets = smart.isEmpty ? [('', rest)] : [(tr('From lists'), smart), if (rest.isNotEmpty) (tr('Film series and your own'), rest)];
+          return CustomScrollView(slivers: [
+            for (final (title, list) in sets) ...[
+              if (title.isNotEmpty) SliverPadding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 0), sliver: SliverToBoxAdapter(child: Text(title, style: Theme.of(context).textTheme.titleMedium))),
+              SliverPadding(
+                padding: const EdgeInsets.all(16),
+                sliver: SliverGrid(gridDelegate: grid, delegate: SliverChildBuilderDelegate((_, i) => tile(list[i]), childCount: list.length)),
+              ),
+            ],
+          ]);
         },
       ),
     );
