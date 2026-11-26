@@ -54,6 +54,20 @@ Collected on 2026-11-22.
 - **Quality check:** the Library doctor reports movies in low resolution or without a German audio
   track; with Radarr it could ask for a better version.
 
+### App: what the Vue web app has and the app not yet
+
+Collected on 2026-11-26; less important, most of it is set up once in the browser.
+
+- **Picture in picture** for the player.
+- **Edit several titles at once** (Vue's `BulkEdit.vue`; the app selects several but edits one).
+- **Sidebar:** choose which entries are pinned (`PUT /api/me/sidebar`).
+- **Own settings:** Trakt's own panel (connect, sync, `/api/trakt/*`), webhooks with a test call.
+- **Admin:** Plex sync, import from the old server, a folder picker when adding a library
+  (`/api/browse`), refreshing IMDb ratings, a test mail, uploading a plugin, the activity panel with
+  cancelling a job (`/api/activity`, `/api/job/cancel`), the API documentation page.
+- **Sign-in:** first setup of a new server, forgot / reset password, confirming another device's
+  sign-in code (`/api/link/confirm`).
+
 ### From earlier
 
 - **Smart collections:** Trakt lists, Kometa's poster overlays, and home rows for collections.
