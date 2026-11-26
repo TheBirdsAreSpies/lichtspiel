@@ -111,7 +111,7 @@ const spots = computed<Spot[]>(() => {
         <div class="dim">{{ t('Rows') }}</div>
         <div class="home-rows">
           <div v-for="(x, i) in editing.rows" :key="x.id" class="li">
-            <label class="grow"><input v-model="x.on" type="checkbox"> {{ x.title }}</label>
+            <label class="chk grow"><input v-model="x.on" type="checkbox"> {{ x.title }}</label>
             <button class="small" :title="t('Move up')" :aria-label="t('Move up')" :disabled="i === 0" @click="move(i, -1)">▲</button>
             <button class="small" :title="t('Move down')" :aria-label="t('Move down')" :disabled="i === editing.rows.length - 1" @click="move(i, 1)">▼</button>
           </div>
