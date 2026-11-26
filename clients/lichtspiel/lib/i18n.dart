@@ -60,6 +60,16 @@ class I18n {
   static final _patterns = <String, List<(RegExp, String)>>{
     'de': [
       (RegExp(r'^Too many wrong attempts; try again in (\d+) minute\(s\)$'), r'Zu viele falsche Versuche – versuch es in $1 Minute(n) noch einmal'),
+      // the server's rows with a name in them (as in web/lang/de.js)
+      (RegExp(r'^Top Movies in (.+)$'), r'Top-Filme in $1'),
+      (RegExp(r'^Top Movies with (.+)$'), r'Top-Filme mit $1'),
+      (RegExp(r'^Top Movies by (.+)$'), r'Top-Filme von $1'),
+      (RegExp(r'^More from (.+)$'), r'Mehr von $1'),
+      (RegExp(r'^More by (.+)$'), r'Mehr von $1'),
+      (RegExp(r'^More in (.+)$'), r'Mehr in $1'),
+      (RegExp(r'^More with (.+)$'), r'Mehr mit $1'),
+      (RegExp(r'^Other Editions of (.+)$'), r'Andere Editionen von $1'),
+      (RegExp(r'^Because You Watched (.+)$'), r'Weil du „$1“ geschaut hast'),
     ],
   };
 

@@ -8,6 +8,7 @@ import 'downloads.dart';
 import 'player.dart';
 import 'home.dart';
 import 'playlists.dart';
+import 'recommended.dart';
 import '../widgets/bar.dart';
 import '../theme.dart';
 import '../widgets/states.dart';
@@ -730,6 +731,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 ])
               : Text('${widget.section['title']}'),
           actions: barActions(context, labels: true, [
+        BarAction(Icons.auto_awesome_outlined, tr('Recommended'), () => Navigator.push(context, MaterialPageRoute(builder: (_) => RecommendedScreen(api: widget.api, section: widget.section)))),
         if (sectionType == 'movie' || sectionType == 'show') ...[
           BarAction(Icons.collections_bookmark_outlined, tr('Collections'), () => Navigator.push(context, MaterialPageRoute(builder: (_) => GroupsScreen(api: widget.api, section: widget.section, kind: 'collections')))),
           BarAction(Icons.category_outlined, tr('Categories'), () => Navigator.push(context, MaterialPageRoute(builder: (_) => GroupsScreen(api: widget.api, section: widget.section, kind: 'categories')))),

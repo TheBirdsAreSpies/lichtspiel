@@ -28,6 +28,14 @@ void main() {
     expect(tr('Too many wrong attempts; try again in 5 minute(s)'), 'Too many wrong attempts; try again in 5 minute(s)');
   });
 
+  test("the server's row titles are translated, also the ones with a name in them", () {
+    I18n.lang.value = 'de';
+    expect(tr('Continue Watching'), 'Weiterschauen');
+    expect(tr('Top Movies in Comedy'), 'Top-Filme in Comedy');
+    expect(tr('Because You Watched Alien'), 'Weil du „Alien“ geschaut hast');
+    expect(tr('My own playlist'), 'My own playlist');
+  });
+
   test('every German text keeps the {names} of its English one', () {
     final names = RegExp(r'\{(\w+)\}');
     for (final e in deStrings.entries) {

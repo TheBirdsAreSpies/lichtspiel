@@ -457,7 +457,7 @@ class _DetailScreenState extends State<DetailScreen> {
         ],
         for (final hub in related)
           if ((hub['Metadata'] as List?)?.isNotEmpty ?? false) ...[
-            _h('${hub['title']}'),
+            _h(tr('${hub['title']}')),
             SizedBox(
               height: 280,
               child: ListView.separated(

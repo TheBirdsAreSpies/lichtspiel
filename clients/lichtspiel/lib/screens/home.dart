@@ -184,7 +184,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _row(BuildContext context, Api api, Map<String, dynamic> hub, {bool short = false}) {
     final items = ((hub['Metadata'] as List?) ?? const []).map((e) => Map<String, dynamic>.from(e)).toList();
     if (items.isEmpty) return const SizedBox.shrink();
-    final title = Text('${hub['title']}', style: Theme.of(context).textTheme.titleMedium);
+    final title = Text(tr('${hub['title']}'), style: Theme.of(context).textTheme.titleMedium);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       short
           ? Padding(

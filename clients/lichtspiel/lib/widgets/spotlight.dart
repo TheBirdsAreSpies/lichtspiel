@@ -17,14 +17,14 @@ typedef Spot = ({Map<String, dynamic> it, String label});
 List<Spot> spotsOf(List<Map<String, dynamic>> hubs) {
   List<(Map<String, dynamic>, String)> of(String id, int n) {
     final h = hubs.where((h) => h['hubIdentifier'] == id).firstOrNull;
-    return [for (final m in ((h?['Metadata'] as List?) ?? const []).take(n)) (Map<String, dynamic>.from(m), '${h!['title']}')];
+    return [for (final m in ((h?['Metadata'] as List?) ?? const []).take(n)) (Map<String, dynamic>.from(m), tr('${h!['title']}'))];
   }
 
   final pool = [...of('continueWatching', 2), ...of('recentlyAddedMovies', 4), ...of('recentlyAddedEpisodes', 3)];
   if (pool.isEmpty) {
     for (final h in hubs) {
       for (final m in ((h['Metadata'] as List?) ?? const []).take(3)) {
-        pool.add((Map<String, dynamic>.from(m), '${h['title']}'));
+        pool.add((Map<String, dynamic>.from(m), tr('${h['title']}')));
       }
     }
   }
