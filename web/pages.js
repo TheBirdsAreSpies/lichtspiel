@@ -1041,7 +1041,7 @@ function pluginPanels(only) {
       : /^#\/[\w/-]+$/.test(it.href) ? h('a', { href: it.href }, h('b', {}, it.title || ''))
       : /^https:\/\/[^\s"<>]+$/.test(it.href) ? h('a', { href: it.href, target: '_blank', rel: 'noopener noreferrer' }, h('b', {}, it.title || ''))
       : h('b', {}, it.title || '');
-    const items = (p.items || []).length ? h('div', { class: 'pp-items' }, p.items.map(it => h('div', { class: 'pp-item' }, pics ? pic(it.image) : null,
+    const items = (p.items || []).length ? h('div', { class: 'pp-items' }, p.items.map(it => h('div', { class: 'pp-item' }, pics ? ('image' in it ? pic(it.image) : h('div', { class: 'pp-nopic' })) : null,
       h('div', { class: 'grow' }, name_(it), it.status ? h('span', { class: 'tag' + (it.status_kind ? ' ' + it.status_kind : '') }, it.status) : null,
         it.subtitle ? h('div', { class: 'dim' }, it.subtitle) : null),
       (it.buttons || []).length ? h('div', { class: 'actions' }, buttons(it.buttons, true)) : null))) : null;

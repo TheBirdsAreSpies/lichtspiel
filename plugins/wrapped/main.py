@@ -55,11 +55,11 @@ WORDS = {
     "First of the year": "Der erste im Jahr",
     "Latest": "Zuletzt",
     "Back to {year}": "Zurück zu {year}",
-    "Mondays": "montags", "Tuesdays": "dienstags", "Wednesdays": "mittwochs", "Thursdays": "donnerstags",
-    "Fridays": "freitags", "Saturdays": "samstags", "Sundays": "sonntags",
+    "Monday": "Montag", "Tuesday": "Dienstag", "Wednesday": "Mittwoch", "Thursday": "Donnerstag",
+    "Friday": "Freitag", "Saturday": "Samstag", "Sunday": "Sonntag",
     "{n} titles": "{n} Titel",
 }
-DAYS = ["Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays", "Sundays"]
+DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
 
 def tr(lang, text, **kw):

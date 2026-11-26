@@ -112,7 +112,7 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
       </form>
       <div v-if="p.items && p.items.length" class="pp-items">
         <div v-for="(it, i) in p.items" :key="i" class="pp-item">
-          <template v-if="hasPics()"><img v-if="pic(it.image)" :src="pic(it.image)" alt="" loading="lazy" referrerpolicy="no-referrer"><div v-else class="pp-noimg"></div></template>
+          <template v-if="hasPics()"><img v-if="pic(it.image)" :src="pic(it.image)" alt="" loading="lazy" referrerpolicy="no-referrer"><div v-else :class="'image' in it ? 'pp-noimg' : 'pp-nopic'"></div></template>
           <div class="grow">
             <RouterLink v-if="inApp(it.href)" :to="appLink(it.href!)"><b>{{ it.title }}</b></RouterLink>
             <a v-else-if="onWeb(it.href)" :href="it.href" target="_blank" rel="noopener noreferrer"><b>{{ it.title }}</b></a>

@@ -124,7 +124,9 @@ show at once (`{"panel": {…}}`, e.g. search results), or show a code to type i
 `{"message", "code", "link", "poll": {"action": "poll", "seconds": 5}}` — in which case the page
 calls the `poll` action every few seconds until an answer comes without `poll`. The body of these
 calls includes `lang` (the page's language). An entry may link to a page of the app with
-`"href": "#/item/42"`; a list where no entry has an `image` gets no picture column. With
+`"href": "#/item/42"`; a list where no entry has an `image` gets no picture column; in one that has it, an entry
+without `image` leaves the space empty, one whose `image` is empty or does not load shows a
+grey box. With
 `"panel_admins_only": true` only admins see the panel (the plugin still checks `data.admin`).
 
 With `"reads_library": true` in `plugin.json` the plugin gets `server.library`, an address with

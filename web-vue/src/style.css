@@ -498,7 +498,8 @@ code.ev { margin: 0 6px 6px 0; display: inline-block; }
 .pp-search input { flex: 1; min-width: 0; }
 .pp-items { display: flex; flex-direction: column; gap: 2px; margin: 12px 0; }
 .pp-item { display: flex; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
-.pp-item img, .pp-noimg { width: 46px; height: 68px; object-fit: cover; border-radius: 4px; background: var(--panel2); flex: none; }
+.pp-item img, .pp-noimg, .pp-nopic { width: 46px; height: 68px; object-fit: cover; border-radius: 4px; background: var(--panel2); flex: none; }
+.pp-nopic { background: none; }
 .pp-item .actions { margin: 0; flex-wrap: wrap; justify-content: flex-end; }
 .select { user-select: all; }
 .narrow-wide { max-width: 900px; }
