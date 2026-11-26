@@ -205,11 +205,12 @@ const userName = (id: number) => shown(users.value.find(u => u.id === id));
 </template>
 
 <style scoped>
-.row { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; }
+.row { display: flex; gap: 8px; align-items: center; margin: 0 0 6px; flex-wrap: wrap; }
 .row input:not([type=checkbox]) { flex: 1; min-width: 200px; }
 .row .token { min-width: 260px; }
 .row .num { flex: 0 0 90px; min-width: 0; width: 90px; }
-.who { min-width: 120px; }
+/* (not the user menu at the top: that one has the same class name) */
+.who { min-width: 120px; margin-left: 0; position: static; }
 .tlib { margin: 8px 0; }
 .tlib .tag { margin: 0 0 0 4px; }
 .tlib code { word-break: break-all; }
