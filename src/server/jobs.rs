@@ -422,6 +422,9 @@ impl App {
         // (episode, its intro, the episodes before it with their intro and credits)
         type Task = (File, Parts, Vec<(File, Parts)>);
         type Found = Result<Option<(u64, u64)>, String>;
+        // Specials (and a season without a number) are not searched for recaps; they count as looked at, or
+        // their season stayed "waiting" for ever and the automatic run took it again every minute.
+        let mut not_searched: Vec<u64> = vec![];
         let (tasks, sample): (Vec<Task>, Option<Vec<usize>>) = {
             let db = self.db.lock().unwrap();
             let Some(this) = db.items.get(&season) else { return true };
@@ -446,7 +449,11 @@ impl App {
             for (k, e) in eps.iter().enumerate() {
                 let Some(f) = e.file.as_ref() else { continue };
                 had_recap |= !f.recap_ms.is_empty();
-                if number == 0 || !db.intro_on(e) || (!force && !intro::recap_due(f.recap_checked, f.recap_errors)) {
+                if !db.intro_on(e) || (!force && !intro::recap_due(f.recap_checked, f.recap_errors)) {
+                    continue;
+                }
+                if number == 0 {
+                    not_searched.push(e.id);
                     continue;
                 }
                 let earlier: Vec<&Item> = if k > 0 { eps[k.saturating_sub(2)..k].to_vec() } else { last_before.into_iter().collect() };
@@ -541,6 +548,7 @@ impl App {
                 }
             }
         };
+        keep(not_searched.into_iter().map(|id| (id, Ok(None))).collect());
         match sample {
             Some(sample) => {
                 let first: Vec<&Task> = sample.iter().map(|&i| &tasks[i]).collect();
