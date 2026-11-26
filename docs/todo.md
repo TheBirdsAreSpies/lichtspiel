@@ -22,6 +22,10 @@ and conventions are in [development.md](development.md).
 - [ ] **Browser:** ticket renewal during a playback of more than 6 hours.
 - [ ] **Chromecast:** a movie played as it is and a converted one with a seek, subtitles on the TV
   (moved for the converted stream), pause / volume from the browser, and the next episode at the end.
+- [ ] **Chromecast in the app** (since 2026-11-26, only tried against a pretend TV in
+  `test/cast_test.dart`): the cast button shows up on Windows, Android and iPhone (iOS asks for the
+  local network), a movie and an episode play on the TV with a seek and a subtitle, the next
+  episode follows, **Stop casting** goes on in the app at the same place.
 - [ ] **App player:** with a quality other than "Original", a failed HLS segment does not bring up
   the error screen (see the first known problem).
 

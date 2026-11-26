@@ -6,9 +6,11 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../api.dart';
+import '../cast.dart';
 import '../clock.dart';
 import '../widgets/player_clock.dart';
 import '../widgets/poster.dart';
+import '../widgets/states.dart';
 import '../i18n.dart';
 
 const _speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
@@ -61,6 +63,8 @@ class PlayerScreen extends StatefulWidget {
   /// pause at [sleepAt], or stop at the end of the title ([sleepEnd]).
   static DateTime? sleepAt;
   static bool sleepEnd = false;
+  /// The TV the titles play on (Chromecast), kept over the titles that follow until the player closes.
+  static CastSession? tv;
   final Api api;
   final Map<String, dynamic> item;
   final List<Map<String, dynamic>> queue; // what follows (a playlist, the rest of a season, ...)
@@ -340,6 +344,341 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool restoredSub = false, ended = false;
   String method = '';
 
+  // ---- Chromecast: the TV plays, and this screen becomes its remote control (see cast.dart). As in the
+  // web app the TV fetches the file as it is, or the converted MP4 stream from the seek point on.
+
+  CastSession? get tv => PlayerScreen.tv;
+  int tvBase = 0; // ms: where the TV's converted stream starts in the title (0: the file as it is)
+  bool tvDirect = false;
+  List<Map<String, dynamic>> tvSubs = []; // the text subtitles the TV can show
+  int? tvSub; // the one it shows (an index in [tvSubs])
+  double? tvDrag; // the seek bar while it is dragged (ms)
+  Timer? tvTicker;
+  VoidCallback? tvListen, tvFinished;
+  static String? _lanBase;
+  static const _pictureSubs = ['pgs', 'dvd_sub', 'dvb_sub', 'xsub', 'vobsub', 'hdmv'];
+
+  /// Where the title is now, on the TV or here (ms).
+  int get posMs => tv != null ? tvBase + (tv!.state.value.position * 1000).round() : player.state.position.inMilliseconds;
+  bool get isPlaying => tv != null ? tv!.state.value.playing || tv!.state.value.buffering : player.state.playing;
+  bool get canCast => widget.together == null && widget.catchUp == null && it['type'] != 'track';
+
+  /// The address the TV reaches the server at: the app's own, unless that is this computer (localhost).
+  String tvAddress(String pathOrUrl) {
+    final u = widget.api.abs(pathOrUrl), b = widget.api.base;
+    final host = Uri.tryParse(b)?.host ?? '';
+    final local = host == 'localhost' || host.startsWith('127.') || host == '::1';
+    return local && _lanBase != null && u.startsWith(b) ? _lanBase! + u.substring(b.length) : u;
+  }
+
+  String subName(Map x) {
+    final parts = [for (final k in ['language', 'title']) if ('${x[k] ?? ''}'.isNotEmpty) '${x[k]}'];
+    return parts.isEmpty ? tr('Subtitles') : parts.join(' · ');
+  }
+
+  /// The cast button: the TVs found on the home network; while one plays, also "Stop casting".
+  Future<void> pickTv() async {
+    final pick = await showDialog<Object>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(tr('Play on a TV (Chromecast)')),
+        content: SizedBox(
+          width: 360,
+          child: ValueListenableBuilder<List<CastDevice>>(
+            valueListenable: CastFinder.devices,
+            builder: (_, list, _) => list.isEmpty
+                ? Row(children: [const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)), const SizedBox(width: 16), Expanded(child: Text(tr('Looking for Chromecasts on the home network …')))])
+                : Column(mainAxisSize: MainAxisSize.min, children: [
+                    for (final d in list)
+                      ListTile(
+                        leading: const Icon(Icons.tv),
+                        title: Text(d.name),
+                        trailing: tv?.device.id == d.id ? const Icon(Icons.check) : null,
+                        onTap: () => Navigator.pop(c, d),
+                      ),
+                  ]),
+          ),
+        ),
+        actions: [
+          if (tv != null) TextButton(onPressed: () => Navigator.pop(c, 'stop'), child: Text(tr('Stop casting'))),
+          TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Cancel'))),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (pick == 'stop') return stopCasting();
+    if (pick is CastDevice && pick.id != tv?.device.id) await castTo(pick);
+  }
+
+  Future<void> castTo(CastDevice d) async {
+    final at = posMs;
+    tell(tr('Connecting to {device} …', {'device': d.name}));
+    if (_lanBase == null) {
+      try {
+        final lan = '${(await widget.api.status())['lan_url'] ?? ''}';
+        if (lan.isNotEmpty) _lanBase = lan.replaceFirst(RegExp(r'/$'), '');
+      } catch (_) {}
+    }
+    final CastSession s;
+    try {
+      s = await CastSession.connect(d);
+    } catch (e) {
+      debugPrint('cast: $e');
+      tell(tr('{device} does not answer.', {'device': d.name}));
+      return;
+    }
+    if (!mounted) return s.stop();
+    final old = tv;
+    detachTv();
+    old?.stop();
+    PlayerScreen.tv = s;
+    await player.pause();
+    await player.stop();
+    attachTv();
+    await loadTv(at);
+  }
+
+  /// Follows the TV: its end, its errors, losing it (then the title goes on here), pause and play.
+  void attachTv() {
+    final s = tv!;
+    s.onFinished = tvFinished = () {
+      if (mounted) finished();
+    };
+    s.onFailed = () => tell(tr('The TV could not play this video.'));
+    s.onClosed = () {
+      if (!mounted || PlayerScreen.tv != s) return;
+      final at = tvBase + (s.state.value.position * 1000).round();
+      detachTv();
+      PlayerScreen.tv = null;
+      tell(tr('The TV stopped; the title goes on here.'));
+      load(at);
+    };
+    var last = '';
+    tvListen = () {
+      final p = s.state.value.player;
+      if (p != last && (p == 'PLAYING' || p == 'PAUSED')) {
+        last = p;
+        report(p == 'PLAYING' ? 'playing' : 'paused');
+      }
+    };
+    s.state.addListener(tvListen!);
+    tvTicker?.cancel();
+    tvTicker = Timer.periodic(const Duration(milliseconds: 500), (_) {
+      if (mounted) setState(() {});
+    });
+    // The text subtitles, the one chosen in the language the person likes.
+    final media = (it['Media'] as List?)?.isNotEmpty ?? false ? Map<String, dynamic>.from((it['Media'] as List).first) : <String, dynamic>{};
+    tvSubs = [
+      for (final x in (media['subtitles'] as List? ?? const []))
+        if (x is Map && x['key'] != null && !_pictureSubs.any((k) => '${x['codec'] ?? ''}'.toLowerCase().contains(k))) Map<String, dynamic>.from(x),
+    ];
+    if (tvSub == null && subLang.isNotEmpty) {
+      final i = tvSubs.indexWhere((x) => _sameLang('${x['language'] ?? ''}', subLang) && x['forced'] != true);
+      if (i >= 0) tvSub = i;
+    }
+    if (mounted) setState(() {});
+  }
+
+  void detachTv() {
+    final s = tv;
+    tvTicker?.cancel();
+    tvTicker = null;
+    if (s != null && tvListen != null) s.state.removeListener(tvListen!);
+    tvListen = null;
+    // Only when they are still this screen's: the next title's player may have taken the TV over already.
+    if (s != null && identical(s.onFinished, tvFinished)) s.onFinished = s.onFailed = s.onClosed = null;
+    tvFinished = null;
+  }
+
+  /// Sends the title to the TV from [atMs].
+  Future<void> loadTv(int atMs) async {
+    final s = tv;
+    if (s == null) return;
+    final media = (it['Media'] as List?)?.isNotEmpty ?? false ? Map<String, dynamic>.from((it['Media'] as List).first) : <String, dynamic>{};
+    // A Chromecast plays H.264 up to 1080p for sure.
+    var q = quality;
+    if (q == 'original' && ((media['height'] ?? 0) as num) > 1080) q = '1080p-20';
+    var at = atMs / 1000;
+    final audio = audioIdx == null ? '' : '&audio=$audioIdx';
+    try {
+      final d = Map<String, dynamic>.from(await widget.api.get('/library/metadata/$id/decision?quality=$q&offset=${at.toStringAsFixed(3)}$audio'));
+      var m = '${d['method'] ?? ''}';
+      if (audioIdx != null && m == 'direct') m = 'remux';
+      final tk = await widget.api.itemTicket(id);
+      if (!mounted || tv != s) return;
+      // A repackaged stream starts at the key frame before `at` (the server says where), a converted one at `at`.
+      final start = d['start'];
+      if (m == 'remux' && start is num && start <= at) at = start.toDouble();
+      tvDirect = m == 'direct';
+      method = m;
+      tvBase = tvDirect ? 0 : (at * 1000).round();
+      final path = tvDirect ? '/library/parts/$id/file' : '/video/transcode/$id/stream.mp4?quality=$q&offset=${at.toStringAsFixed(3)}$audio';
+      final url = '${tvAddress(path)}${path.contains('?') ? '&' : '?'}ticket=${Uri.encodeQueryComponent(tk)}'
+          '&X-Plex-Product=Chromecast&X-Plex-Device-Name=${Uri.encodeQueryComponent(s.device.name)}';
+      final thumb = '${(it['type'] == 'episode' ? it['grandparentThumb'] : null) ?? it['thumb'] ?? ''}';
+      String? image;
+      if (thumb.isNotEmpty) {
+        try {
+          image = tvAddress(await widget.api.ticketLink(thumb));
+        } catch (_) {}
+      }
+      final si = tvSub;
+      final sub = si != null && si < tvSubs.length
+          ? CastSubtitle(
+              url: tvAddress(widget.api.subtitleUrl('${tvSubs[si]['key']}', tk, extra: tvDirect ? '' : 'from=${at.toStringAsFixed(1)}')),
+              name: subName(tvSubs[si]),
+              language: '${tvSubs[si]['language'] ?? 'und'}',
+              scale: subSize / 100,
+            )
+          : null;
+      final episode = it['type'] == 'episode';
+      final ok = await s.load(
+        url: url,
+        contentType: tvDirect && '${media['container'] ?? ''}'.toLowerCase() == 'webm' ? 'video/webm' : 'video/mp4',
+        title: episode ? '${it['grandparentTitle'] ?? ''} · ${nextName(it)}' : '${it['title'] ?? ''}',
+        subtitle: episode ? '' : '${it['year'] ?? ''}',
+        image: image,
+        startS: tvDirect ? at : 0,
+        sub: sub,
+      );
+      if (!mounted) return;
+      if (ok) {
+        report('playing');
+      } else if (!s.closed) {
+        tell(tr('The TV could not play this video.'));
+      }
+      setState(() {});
+    } catch (e) {
+      tell(errorText(e));
+    }
+  }
+
+  /// A jump on the TV: in the file it seeks; a converted stream is asked for again from there.
+  void tvSeek(int ms) {
+    final dur = ((it['duration'] ?? 0) as num).toInt();
+    ms = ms.clamp(0, dur > 0 ? dur - 1000 : ms);
+    if (tvDirect) {
+      tv?.seek(ms / 1000);
+    } else {
+      loadTv(ms);
+    }
+    setState(() {});
+  }
+
+  void tvToggle() {
+    final s = tv;
+    if (s == null) return;
+    s.state.value.playing ? s.pause() : s.play();
+  }
+
+  /// Back from the TV to this screen, at the same place.
+  Future<void> stopCasting() async {
+    final s = tv;
+    if (s == null) return;
+    final at = posMs;
+    detachTv();
+    PlayerScreen.tv = null;
+    s.stop();
+    setState(() {});
+    await load(at);
+  }
+
+  /// While the TV plays: what plays where, the seek bar, play / pause, jumps, the volume, subtitles.
+  Widget tvRemote() {
+    final s = tv!;
+    final st = s.state.value;
+    final dur = ((it['duration'] ?? 0) as num).toInt();
+    final pos = posMs.clamp(0, dur > 0 ? dur : 1 << 31);
+    final art = widget.api.img('/library/metadata/${it['grandparentRatingKey'] ?? id}/art');
+    final title = it['type'] == 'episode' ? '${it['grandparentTitle'] ?? ''} · ${nextName(it)}' : '${it['title'] ?? ''}';
+    const white = Colors.white;
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.space): tvToggle,
+        const SingleActivator(LogicalKeyboardKey.arrowLeft): () => tvSeek(pos - 10000),
+        const SingleActivator(LogicalKeyboardKey.arrowRight): () => tvSeek(pos + 30000),
+        const SingleActivator(LogicalKeyboardKey.escape): () => Navigator.maybePop(context),
+      },
+      child: Focus(
+        autofocus: true,
+        child: Stack(fit: StackFit.expand, children: [
+          Opacity(opacity: .25, child: Image.network(art, headers: widget.api.auth, fit: BoxFit.cover, cacheWidth: 1280, errorBuilder: (_, _, _) => const SizedBox.shrink())),
+          SafeArea(
+            child: Column(children: [
+              Row(children: [
+                IconButton(tooltip: tr('Back'), icon: const Icon(Icons.arrow_back, color: white), onPressed: () => Navigator.maybePop(context)),
+                Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, color: white))),
+                IconButton(tooltip: tr('Play on a TV (Chromecast)'), icon: const Icon(Icons.cast_connected, color: white), onPressed: pickTv),
+              ]),
+              Expanded(
+                child: Center(
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    const Icon(Icons.cast_connected, size: 64, color: Colors.white70),
+                    const SizedBox(height: 12),
+                    Text(tr('Playing on {device}', {'device': s.device.name}), style: Theme.of(context).textTheme.titleLarge?.copyWith(color: white)),
+                    if (st.buffering) const Padding(padding: EdgeInsets.only(top: 16), child: SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))),
+                  ]),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: Column(children: [
+                  Row(children: [
+                    Text(fmtClock(tvDrag ?? pos), style: const TextStyle(color: white)),
+                    Expanded(
+                      child: Slider(
+                        value: (tvDrag ?? pos.toDouble()).clamp(0, dur > 0 ? dur.toDouble() : 1),
+                        max: dur > 0 ? dur.toDouble() : 1,
+                        onChanged: dur > 0 ? (v) => setState(() => tvDrag = v) : null,
+                        onChangeEnd: (v) {
+                          tvDrag = null;
+                          tvSeek(v.round());
+                        },
+                      ),
+                    ),
+                    Text(fmtClock(dur), style: const TextStyle(color: white)),
+                  ]),
+                  Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    IconButton(tooltip: '-10 s', iconSize: 36, color: white, icon: const Icon(Icons.replay_10), onPressed: () => tvSeek(pos - 10000)),
+                    const SizedBox(width: 16),
+                    IconButton.filled(iconSize: 48, icon: Icon(st.playing ? Icons.pause : Icons.play_arrow), onPressed: tvToggle),
+                    const SizedBox(width: 16),
+                    IconButton(tooltip: '+30 s', iconSize: 36, color: white, icon: const Icon(Icons.forward_30), onPressed: () => tvSeek(pos + 30000)),
+                    if (next != null) ...[const SizedBox(width: 16), IconButton(tooltip: tr('Next episode'), iconSize: 36, color: white, icon: const Icon(Icons.skip_next), onPressed: () => playNext())],
+                  ]),
+                  const SizedBox(height: 8),
+                  Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, children: [
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      IconButton(color: white, icon: Icon(st.muted || st.volume == 0 ? Icons.volume_off : Icons.volume_up), onPressed: () => s.setMuted(!st.muted)),
+                      SizedBox(width: 160, child: Slider(value: st.volume.clamp(0, 1), onChanged: s.setVolume)),
+                    ]),
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      if (tvSubs.isNotEmpty)
+                        PopupMenuButton<int>(
+                          tooltip: tr('Subtitles'),
+                          icon: Icon(tvSub == null ? Icons.closed_caption_off_outlined : Icons.closed_caption, color: white),
+                          onSelected: (i) {
+                            tvSub = i < 0 ? null : i;
+                            loadTv(posMs);
+                          },
+                          itemBuilder: (_) => [
+                            CheckedPopupMenuItem(value: -1, checked: tvSub == null, child: Text(tr('Off'))),
+                            for (var i = 0; i < tvSubs.length; i++) CheckedPopupMenuItem(value: i, checked: tvSub == i, child: Text(subName(tvSubs[i]))),
+                          ],
+                        ),
+                      TextButton.icon(style: TextButton.styleFrom(foregroundColor: white), icon: const Icon(Icons.close), label: Text(tr('Stop casting')), onPressed: stopCasting),
+                    ]),
+                  ]),
+                ]),
+              ),
+            ]),
+          ),
+          if (nextCard && next != null) Positioned(right: 24, bottom: 170, child: _nextCard()),
+        ]),
+      ),
+    );
+  }
+
   // ---- Zusammen schauen: everyone in the room plays the same thing at the same place.
   Timer? tgTimer;
   int tgSeq = 0;
@@ -436,6 +775,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.together == null) CastFinder.start();
     start();
   }
 
@@ -470,11 +810,21 @@ class _PlayerScreenState extends State<PlayerScreen> {
       });
       findNext();
       loadLyrics();
-      if (it['type'] == 'movie' && ((it['viewOffset'] ?? 0) as num) <= 0 && widget.together == null) await playPreroll();
+      // A TV that played the title before goes on with this one.
+      if (tv != null && (tv!.closed || !canCast)) {
+        tv!.stop();
+        PlayerScreen.tv = null;
+      }
+      if (it['type'] == 'movie' && ((it['viewOffset'] ?? 0) as num) <= 0 && widget.together == null && tv == null) await playPreroll();
       if (!mounted) return;
-      await load(((it['viewOffset'] ?? 0) as num).toInt());
+      if (tv != null) {
+        attachTv();
+        await loadTv(((it['viewOffset'] ?? 0) as num).toInt());
+      } else {
+        await load(((it['viewOffset'] ?? 0) as num).toInt());
+      }
       subs.add(player.stream.error.listen((e) async {
-        if (e.isEmpty || checkingError || error != null) return;
+        if (e.isEmpty || checkingError || error != null || tv != null) return; // (the app's own player is idle while a TV plays)
         // media_kit passes many mpv log lines on as errors, and some are not fatal (one failed HLS
         // segment, an external subtitle that does not load). While the film was playing, wait a moment:
         // if the picture keeps moving, mpv carried on and the error is ignored.
@@ -498,7 +848,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         await load(player.state.position.inMilliseconds, forceHls: true);
       }));
       subs.add(player.stream.completed.listen((c) {
-        if (c) finished();
+        if (c && tv == null) finished();
       }));
       subs.add(player.stream.tracks.listen((t) {
         if (!restoredAudio && audioLang.isNotEmpty) {
@@ -516,7 +866,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           player.setSubtitleTrack(cand);
         }
       }));
-      ticker = Timer.periodic(const Duration(seconds: 10), (_) => report(player.state.playing ? 'playing' : 'paused'));
+      ticker = Timer.periodic(const Duration(seconds: 10), (_) => report(isPlaying ? 'playing' : 'paused'));
       sleepTimer = Timer.periodic(const Duration(seconds: 1), (_) => sleepTick());
       if (widget.together != null) tgStart();
     } catch (e) {
@@ -578,13 +928,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   Future<void> report(String state) async {
     if (widget.catchUp != null) return;
-    final r = await widget.api.timeline(id, player.state.position.inMilliseconds, state);
+    final r = await widget.api.timeline(id, posMs, state);
     if (r != null && r['stopped'] == true && mounted) stoppedByOwner('${r['message'] ?? ''}');
   }
 
   void stoppedByOwner(String message) {
     ticker?.cancel();
     player.pause();
+    tv?.pause();
     showDialog(
       context: context,
       builder: (c) => AlertDialog(
@@ -655,6 +1006,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   void sleepTick() {
     if (!mounted || error != null) return;
+    // On a TV: paused when the time is up (the end of the title is handled when the TV says it ended).
+    if (tv != null) {
+      final at = PlayerScreen.sleepAt;
+      if (at != null && !DateTime.now().isBefore(at)) {
+        PlayerScreen.sleepAt = null;
+        tv!.pause();
+        tell(tr('Sleep timer: paused. Good night!'));
+      }
+      return;
+    }
     if (widget.catchUp != null) {
       if (player.state.position.inMilliseconds >= (widget.catchUp!['until'] as num)) catchUpDone();
       return;
@@ -762,7 +1123,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
     for (final s in subs) {
       s.cancel();
     }
-    if (!ended && widget.catchUp == null) widget.api.timeline(id, player.state.position.inMilliseconds, 'stopped');
+    if (!ended && widget.catchUp == null) widget.api.timeline(id, posMs, 'stopped');
+    // The TV stays on for the next title; closing the player stops it.
+    final s = tv;
+    detachTv();
+    if (!goingOn && s != null) {
+      s.stop();
+      PlayerScreen.tv = null;
+    }
+    if (widget.together == null) CastFinder.stop();
     player.dispose();
     super.dispose();
   }
@@ -954,6 +1323,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
       MaterialDesktopCustomButton(icon: const Icon(Icons.arrow_back), onPressed: () => Navigator.maybePop(context)),
       Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Text(tgNames.isEmpty ? title : '$title · $tgNames', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16)))),
       if (method.isNotEmpty) Text({'direct': tr('Direct'), 'remux': tr('Remuxed'), 'transcode': tr('Converted')}[method] ?? method, style: const TextStyle(fontSize: 12, color: Colors.white60)),
+      // The cast button, once a Chromecast is found on the home network.
+      if (canCast)
+        ValueListenableBuilder<List<CastDevice>>(
+          valueListenable: CastFinder.devices,
+          builder: (_, list, _) => list.isEmpty ? const SizedBox.shrink() : IconButton(tooltip: tr('Play on a TV (Chromecast)'), color: Colors.white, icon: const Icon(Icons.cast), onPressed: pickTv),
+        ),
       PlayerClock(player: player),
     ];
     final theme = MaterialDesktopVideoControlsThemeData(
@@ -1034,6 +1409,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 FilledButton(onPressed: () => Navigator.pop(context), child: Text(tr('Back'))),
               ]),
             )
+          : tv != null
+          ? tvRemote()
           : MaterialVideoControlsTheme(
               normal: mobile,
               fullscreen: mobile,

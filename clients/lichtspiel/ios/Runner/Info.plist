@@ -31,6 +31,11 @@
 	<!-- Finding servers on the home network (Plex-style discovery on UDP 32414) and talking to them. -->
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Lichtspiel sucht deinen Server im Heimnetz und spielt Videos von ihm ab.</string>
+	<!-- Finding Chromecasts on the home network (Bonjour). -->
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_googlecast._tcp</string>
+	</array>
 	<!-- Plain http:// to servers on the home network (IP addresses, names without a dot, *.local).
 	     The app's own requests and playback don't go through Apple's URL loading, so ATS mostly doesn't
 	     apply to them; this covers the rest (e.g. links opened by the system). NSAllowsArbitraryLoads is

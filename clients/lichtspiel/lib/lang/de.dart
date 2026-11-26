@@ -1117,4 +1117,14 @@ const deStrings = <String, String>{
   "Valentine's Day": 'Valentinstag',
   'Recommended': 'Empfohlen',
   'Nothing to recommend yet. Rows appear once the library has titles.': 'Noch nichts zu empfehlen. Die Zeilen erscheinen, sobald die Mediathek Titel hat.',
+
+  // Chromecast (cast.dart, the player)
+  'Play on a TV (Chromecast)': 'Auf einem Fernseher abspielen (Chromecast)',
+  'Looking for Chromecasts on the home network …': 'Suche Chromecasts im Heimnetz …',
+  'Stop casting': 'Streamen beenden',
+  'Connecting to {device} …': 'Verbinde mit {device} …',
+  '{device} does not answer.': '{device} antwortet nicht.',
+  'The TV could not play this video.': 'Der Fernseher konnte dieses Video nicht abspielen.',
+  'The TV stopped; the title goes on here.': 'Der Fernseher hat aufgehört – es geht hier weiter.',
+  'Playing on {device}': 'Läuft auf {device}',
 };

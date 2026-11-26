@@ -96,6 +96,12 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   trusts (or opened as localhost on the server, then the TV gets the home network address), as
   Chrome only offers casting there. The speed, night mode and volume levelling stay in the
   browser. The dashboard shows the TV as "Chromecast — <its name>".
+  **In the app** (Windows, Android, macOS, iPhone, iPad) the player has the same cast button once a
+  Chromecast is found on the home network (Bonjour, `_googlecast._tcp`), without https: the app
+  speaks the Cast protocol itself (`clients/lichtspiel/lib/cast.dart`), so it works the same on every
+  platform. The player becomes a remote control (play / pause, the seek bar, ±10 / 30 s, the volume,
+  a text subtitle, the next episode, **Stop casting**); the TV stays on for the next episode, and
+  when it is lost or another phone takes it over, the title goes on in the app.
 - **Playlists** — your own (hand-picked, drag order), **smart playlists** (rules such as
   "genre is Comedy AND year ≥ 2000 AND not watched, newest first, max 50") and six **default
   playlists** the server keeps up to date (Continue Watching, Recently Added Movies, Recently
