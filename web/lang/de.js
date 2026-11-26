@@ -1969,7 +1969,7 @@ I18N.add('de', 'Deutsch', {
     'On disc': 'Auf Disc',
     'New episodes of the shows in your libraries, looked up once a day, and what Radarr and Sonarr expect when the wish list plugin is on.': 'Neue Folgen der Serien in deinen Mediatheken, einmal am Tag nachgesehen, und was Radarr und Sonarr erwarten, wenn das Wunschlisten-Plugin an ist.',
     'Nothing is coming in the next {n} days.': 'In den nächsten {n} Tagen kommt nichts.',
-    'New episodes of the shows in your libraries, looked up once a day. With the wish list plugin on, coming movies too, to be wished for right here.': 'Neue Folgen der Serien in deinen Mediatheken, einmal am Tag nachgesehen. Ist das Wunschlisten-Plugin an, auch kommende Filme, die du dir gleich hier wünschen kannst.',
+    'New episodes of the shows in your libraries, looked up once a day. With the wish list plugin on, coming movies and shows too, to be wished for right here.': 'Neue Folgen der Serien in deinen Mediatheken, einmal am Tag nachgesehen. Ist das Wunschlisten-Plugin an, auch kommende Filme und Serien, die du dir gleich hier wünschen kannst.',
     'Wish for it': 'Wünschen',
     'Wished': 'Gewünscht',
     'Night mode on: loud parts are quieter, voices are clearer.': 'Nachtmodus an: Laute Stellen sind leiser, Stimmen deutlicher.',

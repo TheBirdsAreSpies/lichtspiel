@@ -40,7 +40,7 @@ async function wish(e: Coming) {
 <template>
   <div>
     <h1>{{ t('Calendar') }}</h1>
-    <p class="dim">{{ t('New episodes of the shows in your libraries, looked up once a day. With the wish list plugin on, coming movies too, to be wished for right here.') }}</p>
+    <p class="dim">{{ t('New episodes of the shows in your libraries, looked up once a day. With the wish list plugin on, coming movies and shows too, to be wished for right here.') }}</p>
     <p v-if="error" class="err">{{ error }}</p>
     <div v-else-if="entries === null" class="skel line"></div>
     <p v-else-if="!entries.length" class="empty">{{ t('Nothing is coming in the next {n} days.', { n: DAYS }) }}</p>

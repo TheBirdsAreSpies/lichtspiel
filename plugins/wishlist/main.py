@@ -5,7 +5,8 @@ the wishes stand (wished, downloading, downloaded, here). With Radarr / Sonarr s
 straight there, and they look for it; without them the titles are searched at TMDB and the wish
 only lands on the list, which the admins see. The release dates of such wishes (cinema, digital,
 disc; the coming episodes of a show) come from TMDB for "Coming soon", and with a TMDB key the coming
-movies of release_country too (upcoming_movies, the best known first), each to be wished for right
+movies of release_country too (upcoming_movies, the best known first) and the coming shows (new ones
+and new seasons, upcoming_shows), each to be wished for right
 there in the calendar. When the title arrives in the library (library.item.added) the
 wish is marked as here; wishes that are here leave the list after 30 days (schedule.daily).
 What the library has already (server.library) shows as "already here" in the search and cannot
@@ -373,9 +374,9 @@ def release_dates(settings, tmdb_id, country):
     return dates
 
 
-def wish_of(tmdb_id, by=None):
+def wish_of(tmdb_id, by=None, kind="movie"):
     """What a calendar entry carries to be wished for there: the args of the action "wish", and who did."""
-    return {"wish": {"kind": "movie", "id": tmdb_id}, "wished_by": list(by or [])}
+    return {"wish": {"kind": kind, "id": tmdb_id if kind == "movie" else "tmdb:%s" % tmdb_id}, "wished_by": list(by or [])}
 
 
 def tmdb_calendar(settings, start, end):
@@ -403,11 +404,72 @@ def tmdb_calendar(settings, start, end):
                 for e in tmdb(settings, "/tv/%s/season/%s" % (w["tmdb"], season)).get("episodes") or []:
                     date = str(e.get("air_date") or "")
                     if start <= date <= end:
-                        entries.append({"type": "episode", "title": w["title"], "year": w.get("year"), "season": season,
-                                        "episode": e.get("episode_number"), "name": e.get("name") or "", "date": date,
-                                        "poster": w.get("image") or ""})
+                        entries.append(dict({"type": "episode", "title": w["title"], "year": w.get("year"), "season": season,
+                                             "episode": e.get("episode_number"), "name": e.get("name") or "", "date": date,
+                                             "poster": w.get("image") or ""}, **wish_of(w["tmdb"], w.get("by"), kind="show")))
         except ArrError as e:
             log("%s: %s" % (w["title"], e))
+    return entries
+
+
+# Talk shows, news, reality and soaps: every day an episode, not what one wishes for.
+TV_LEFT_OUT = "10763|10764|10766|10767"
+
+
+def tmdb_upcoming_shows(settings, start, end, skip, library=None):
+    """The coming shows from TMDB, the best known first (at most upcoming_shows): new shows on the
+    day their first episode airs, and running ones on the day a new season starts, each to be wished
+    for. Shows in `skip` (TMDB ids: wished already) and those in the library are left out."""
+    try:
+        most = int(settings.get("upcoming_shows", 20) or 0)
+    except (TypeError, ValueError):
+        most = 20
+    if most <= 0 or not tmdb_key(settings):
+        return []
+    library = library or Library()
+    country = country_of(settings)
+    lang = COUNTRY_LANG.get(country, "en-US")
+    base = {"sort_by": "popularity.desc", "include_adult": "false", "without_genres": TV_LEFT_OUT, "language": lang}
+    entries, seen = [], set()
+
+    def add(r, season, episode, date, name=""):
+        found = tmdb_found("show", r)
+        seen.add(r["id"])
+        entries.append(dict({"type": "episode", "title": found["title"], "year": found["year"], "season": season, "episode": episode,
+                             "name": name, "date": date, "poster": found["remotePoster"]}, **wish_of(r["id"], kind="show")))
+
+    def fresh(r):
+        return r.get("id") and r["id"] not in skip and r["id"] not in seen and not library.has_found("show", tmdb_found("show", r))
+
+    # New shows: the first episode airs in the time.
+    try:
+        v = tmdb(settings, "/discover/tv", dict(base, **{"first_air_date.gte": start, "first_air_date.lte": end}))
+        for r in v.get("results") or []:
+            if len(seen) >= most:
+                break
+            date = str(r.get("first_air_date") or "")
+            if fresh(r) and start <= date <= end:
+                add(r, 1, 1, date)
+    except ArrError as e:
+        log("TMDB: %s" % e)
+    # Running shows with a new season in the time (the next episode is the first of a season).
+    try:
+        v = tmdb(settings, "/discover/tv", dict(base, **{"air_date.gte": start, "air_date.lte": end, "first_air_date.lte": start}))
+        for r in (v.get("results") or [])[:2 * most]:
+            if len(seen) >= most:
+                break
+            if not fresh(r):
+                continue
+            try:
+                nxt = tmdb(settings, "/tv/%s" % r["id"], {"language": lang}).get("next_episode_to_air") or {}
+            except ArrError as e:
+                log("%s: %s" % (r.get("name"), e))
+                continue
+            date = str(nxt.get("air_date") or "")
+            if nxt.get("episode_number") == 1 and (nxt.get("season_number") or 0) > 1 and start <= date <= end:
+                add(r, nxt["season_number"], 1, date, nxt.get("name") or "")
+    except ArrError as e:
+        log("TMDB: %s" % e)
     return entries
 
 
@@ -796,7 +858,9 @@ def main():
             arr_entries, error = [], str(e)
             log(error)
         skip = {w.get("tmdb") for w in load() if w["kind"] == "movie"} | {e.pop("tmdb", None) for e in arr_entries}
-        entries = arr_entries + entries + tmdb_upcoming(settings, start, end, skip)
+        shows_skip = {w.get("tmdb") for w in load() if w["kind"] == "show"}
+        library = Library(fetch_library(server)) if settings.get("upcoming_shows", 20) else None
+        entries = arr_entries + entries + tmdb_upcoming(settings, start, end, skip) + tmdb_upcoming_shows(settings, start, end, shows_skip, library)
         print(json.dumps({"entries": entries} if entries or not error else {"error": error}))
         return
     if event != "api.call":

@@ -249,7 +249,9 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   wished movies and the coming episodes of the wished shows, from TMDB. With a TMDB key in the plugin the
   coming movies of its `release_country` join in as well (cinema and digital releases, the best known
   `upcoming_movies` first, 40 unless changed; 0 = only the wished ones), and the calendar has a
-  **Wish for it** button on each of them; a movie that is in the library already is left out. Everyone sees the shows of their own libraries;
+  **Wish for it** button on each of them; a movie that is in the library already is left out. Coming shows too: new ones on
+  their first episode and running ones on the first episode of a new season (the best known `upcoming_shows`, 20 unless
+  changed; talk shows, news, reality and soaps left out; shows in the library left out), to be wished for the same way. Everyone sees the shows of their own libraries;
   titles from Radarr and Sonarr are not shown to people with an age limit. `GET /api/upcoming`.
 - **Users and invites** — create an invite link (valid 7 days by default, single use),
   choose which libraries the person may see and whether the server may convert video for

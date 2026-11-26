@@ -25,6 +25,8 @@ DARK = {"title": "Dark", "year": 2017, "tvdbId": 334824, "images": [{"coverType"
 
 TMDB_DUNE = {"id": 438631, "title": "Dune: Part Three", "release_date": "2026-12-18", "overview": "Paul again.", "poster_path": "/dune.jpg"}
 TMDB_ZOO = {"id": 1084242, "title": "Zoomania 2", "release_date": "2026-11-26", "overview": "", "poster_path": "/zoo.jpg"}
+TMDB_NEW_SHOW = {"id": 500, "name": "Neue Serie", "first_air_date": "2026-12-10", "overview": "", "poster_path": "/new.jpg"}
+TMDB_RUNNING = {"id": 600, "name": "Laufende Serie", "first_air_date": "2020-01-01", "overview": "", "poster_path": None}
 TMDB_SEVERANCE ={"id": 95396, "name": "Severance", "first_air_date": "2022-02-17", "overview": "Work.", "poster_path": None}
 
 
@@ -111,6 +113,12 @@ class Fake(BaseHTTPRequestHandler):
             return self.reply(200, {"results": [
                 {"iso_3166_1": "DE", "release_dates": [{"type": 3, "release_date": "2026-11-27T00:00:00.000Z"},
                                                        {"type": 5, "release_date": "2027-02-01T00:00:00.000Z"}]}]})
+        if path == "/discover/tv":
+            if "first_air_date.gte" in q:
+                return self.reply(200, {"results": [TMDB_NEW_SHOW]})
+            return self.reply(200, {"results": [TMDB_RUNNING, TMDB_SEVERANCE]})
+        if path == "/tv/600":
+            return self.reply(200, dict(TMDB_RUNNING, next_episode_to_air={"season_number": 4, "episode_number": 1, "name": "Zurück", "air_date": "2027-01-08"}))
         if path == "/tv/95396/season/3":
             return self.reply(200, {"episodes": [{"episode_number": 1, "name": "Neu", "air_date": "2026-12-05"},
                                                  {"episode_number": 2, "name": "Später", "air_date": "2027-05-01"}]})
@@ -343,13 +351,14 @@ class WishTest(unittest.TestCase):
         self.assertEqual(out["entries"][:3], [
             dict({"type": "movie", "title": "Dune: Part Three", "year": 2026, "date": "2026-11-25", "poster": poster, "note": "in cinemas"}, **wish),
             dict({"type": "movie", "title": "Dune: Part Three", "year": 2026, "date": "2027-01-15", "poster": poster, "note": "digital release"}, **wish),
-            {"type": "episode", "title": "Severance", "year": 2022, "season": 3, "episode": 1, "name": "Neu", "date": "2026-12-05", "poster": ""}])
+            {"type": "episode", "title": "Severance", "year": 2022, "season": 3, "episode": 1, "name": "Neu", "date": "2026-12-05", "poster": "",
+             "wish": {"kind": "show", "id": "tmdb:95396"}, "wished_by": ["anna"]}])
         # Once here, it is not coming any more (nor among the coming movies of the country).
         self.run_plugin("library.item.added", {"item": {"type": "movie", "title": "Dune: Part Three", "year": 2026, "ids": {"tmdb": 438631}}}, only)
-        self.assertEqual([e["title"] for e in self.run_plugin("calendar", {"start": "2026-11-21", "end": "2027-02-19"}, only)["entries"]], ["Severance", "Zoomania 2"])
+        self.assertEqual([e["title"] for e in self.run_plugin("calendar", {"start": "2026-11-21", "end": "2027-02-19"}, only)["entries"]], ["Severance", "Zoomania 2", "Neue Serie", "Laufende Serie"])
 
     def test_the_calendar_has_the_coming_movies_of_the_country_to_wish_for(self):
-        only = {"tmdb_api_key": "tk", "release_country": "de", "upcoming_movies": 40}
+        only = {"tmdb_api_key": "tk", "release_country": "de", "upcoming_movies": 40, "upcoming_shows": 0}
         out = self.run_plugin("calendar", {"start": "2026-11-21", "end": "2027-02-19"}, only)
         found = [e for e in out["entries"] if e["title"] == "Zoomania 2"]
         self.assertEqual(found, [{"type": "movie", "title": "Zoomania 2", "year": 2026, "date": "2026-11-27", "poster": "https://image.tmdb.org/t/p/w342/zoo.jpg",
@@ -365,8 +374,29 @@ class WishTest(unittest.TestCase):
         out = self.run_plugin("calendar", {"start": "2026-11-21", "end": "2027-02-19"}, dict(only, upcoming_movies=0))
         self.assertEqual({e["title"] for e in out["entries"]}, {"Dune: Part Three"})
 
+    def test_the_calendar_has_the_coming_shows_to_wish_for(self):
+        only = {"tmdb_api_key": "tk", "release_country": "DE", "upcoming_movies": 0}
+        out = self.run_plugin("calendar", {"start": "2026-11-21", "end": "2027-02-19"}, only)
+        self.assertEqual(out["entries"], [
+            {"type": "episode", "title": "Neue Serie", "year": 2026, "season": 1, "episode": 1, "name": "", "date": "2026-12-10",
+             "poster": "https://image.tmdb.org/t/p/w342/new.jpg", "wish": {"kind": "show", "id": "tmdb:500"}, "wished_by": []},
+            # A new season of a running show; Severance's next episode is not the first of a season here.
+            {"type": "episode", "title": "Laufende Serie", "year": 2020, "season": 4, "episode": 1, "name": "Zurück", "date": "2027-01-08",
+             "poster": "", "wish": {"kind": "show", "id": "tmdb:600"}, "wished_by": []}])
+        tv = [s[3] for s in SEEN if s[2] == "/discover/tv"]
+        self.assertEqual(tv[0]["without_genres"], "10763|10764|10766|10767")
+        # Wished from the calendar: then it comes as a wish (with who), not twice.
+        self.call("wish", args={"kind": "show", "id": "tmdb:600"}, settings=only)
+        out = self.run_plugin("calendar", {"start": "2026-11-21", "end": "2027-02-19"}, only)
+        self.assertEqual([e["title"] for e in out["entries"]], ["Neue Serie"])
+        # A show the library has already is left out; 0: none.
+        STATE["library"] = [{"type": "episode", "title": "Pilot", "show": {"title": "Neue Serie", "year": 2026, "ids": {"tmdb": 500}}}]
+        self.assertEqual(self.run_plugin("calendar", {"start": "2026-11-21", "end": "2027-02-19"}, only)["entries"], [])
+        STATE.pop("library")
+        self.assertEqual(self.run_plugin("calendar", {"start": "2026-11-21", "end": "2027-02-19"}, dict(only, upcoming_shows=0))["entries"], [])
+
     def test_radarr_for_movies_and_tmdb_for_shows(self):
-        mixed = {"radarr_url": self.base + "/radarr", "radarr_api_key": "rk", "tmdb_api_key": "eyJtoken"}
+        mixed = {"radarr_url": self.base + "/radarr", "radarr_api_key": "rk", "tmdb_api_key": "eyJtoken", "upcoming_shows": 0}
         self.assertIn("Radarr sucht nach Filmen", self.call("panel", settings=mixed)["text"])
         self.assertIn("Radarr sucht", self.call("wish", args={"kind": "movie", "id": 603}, settings=mixed)["message"])
         self.assertIn("Admins sehen es", self.call("wish", args={"kind": "show", "id": "tmdb:95396"}, settings=mixed)["message"])
