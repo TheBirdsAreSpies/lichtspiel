@@ -39,6 +39,14 @@ const router = useRouter();
 const TABS: [string, string][] = [['recommended', 'Recommended'], ['', 'Library'], ['collections', 'Collections'], ['playlists', 'Playlists'], ['categories', 'Categories']];
 const tab = computed(() => { const v = String(route.query.tab || ''); return TABS.some(x => x[0] === v) ? v : ''; });
 const collection = computed(() => (typeof route.query.collection === 'string' ? route.query.collection : ''));
+// The filter panel's lists and counts: within the collection when one is open.
+const filtersUrl = computed(() => {
+  const p = new URLSearchParams();
+  if (extra.value.type) p.set('type', extra.value.type);
+  if (collection.value) p.set('collection', collection.value);
+  const q = p.toString();
+  return `/library/sections/${props.id}/filters${q ? '?' + q : ''}`;
+});
 const section = computed(() => session.sections.find(s => String(s.id) === props.id));
 const kept = (() => { try { return JSON.parse(localStorage.getItem('vue-lib:' + props.id) || '{}'); } catch { return {}; } })();
 const sort = ref<string>((() => { const [f, d] = String(kept.sort || 'title:asc').split(':'); const g = OLD_SORT[f] || f; return SORT_FIELDS.some(x => x[0] === g) ? g + ':' + (d || 'asc') : 'title:asc'; })());
@@ -493,7 +501,7 @@ const unseen = (g: Group) => (left(g) > 0 ? t('{n} of {total} not seen', { n: le
         <select v-if="section.type === 'music'" :value="extra.type || ''" :aria-label="t('Show')" @change="setExtra('type', ($event.target as HTMLSelectElement).value)">
           <option value="">{{ t('Artists') }}</option><option value="album">{{ t('Albums') }}</option><option value="track">{{ t('Songs') }}</option>
         </select>
-        <FilterButton :url="`/library/sections/${id}/filters${extra.type ? '?type=' + extra.type : ''}`" :active="active" :remember-key="'vue-libFilter:' + id" :advanced="rules.length" @set="setFilter" @advanced="advancedOpen = true" />
+        <FilterButton :url="filtersUrl" :active="active" :remember-key="'vue-libFilter:' + id" :advanced="rules.length" @set="setFilter" @advanced="advancedOpen = true" />
         <select v-model="sortField" :aria-label="t('Sort')" :title="t('Sort')">
           <option v-for="[v, l] in sortFields" :key="v" :value="v">{{ t(l) }}</option>
         </select>

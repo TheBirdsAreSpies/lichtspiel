@@ -787,7 +787,7 @@ fn return_rules_in(rules: &mut Vec<Rule>, field: &str, v: &str) {
 /// For a library page: every filter offered for this kind of
 /// item, with the values found and how many items have each.
 pub fn section_filters(db: &Db, user_id: u64, items: &[&Item], kind: ItemKind, owner: bool, advanced: bool) -> Vec<Value> {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, HashMap};
     let label = |f: &'static str| -> &'static str { ITEM_FIELDS.iter().find(|x| x.0 == f).map(|x| x.2).unwrap_or(f) };
     let mut out = vec![];
     // The filters that look at the episodes below a show are looked up in an index made once;
@@ -797,32 +797,46 @@ pub fn section_filters(db: &Db, user_id: u64, items: &[&Item], kind: ItemKind, o
         if (!owner && OWNER_FILTERS.contains(f)) || (!advanced && ADVANCED_FILTERS.contains(f)) {
             continue;
         }
-        let mut counts: BTreeMap<String, (String, usize)> = BTreeMap::new();
+        // Counted by the value in lower case (one key per value, sorted once at the end): a large movie library
+        // has tens of thousands of actors, and three copies of each name per title made the panel slow to open.
+        let mut counts: HashMap<String, (String, usize, u64)> = HashMap::new();
+        let mut nums: BTreeMap<i64, (String, usize)> = BTreeMap::new();
         let mut is_bool = false;
         let mut yes = 0;
-        for it in items {
+        for (row, it) in items.iter().enumerate() {
+            let row = row as u64 + 1;
             match field_ix(db, ix.as_ref(), user_id, it, f) {
                 FieldValue::Bool(b) => {
                     is_bool = true;
                     yes += b as usize;
                 }
                 FieldValue::Num(Some(n)) => {
-                    let e = counts.entry(format!("{n:012.0}")).or_insert((format!("{n}"), 0));
-                    e.1 += 1;
+                    nums.entry(n.round() as i64).or_insert_with(|| (format!("{n}"), 0)).1 += 1;
                 }
                 FieldValue::Num(None) => {}
                 FieldValue::Text(vals) => {
-                    let mut seen = std::collections::HashSet::new();
-                    for v in vals.into_iter().map(|v| v.trim().to_string()).filter(|v| !v.is_empty()) {
-                        if seen.insert(v.to_lowercase()) {
-                            let e = counts.entry(v.to_lowercase()).or_insert((v, 0));
+                    for v in vals {
+                        let v = v.trim();
+                        if v.is_empty() {
+                            continue;
+                        }
+                        // The last row that counted it: the same value twice on one title counts once.
+                        let e = counts.entry(v.to_lowercase()).or_insert_with(|| (v.to_string(), 0, 0));
+                        if e.2 != row {
+                            e.2 = row;
                             e.1 += 1;
                         }
                     }
                 }
             }
         }
-        let mut values: Vec<(String, usize)> = counts.into_values().collect();
+        let mut values: Vec<(String, usize)> = if nums.is_empty() {
+            let mut keyed: Vec<(String, (String, usize, u64))> = counts.into_iter().collect();
+            keyed.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+            keyed.into_iter().map(|(_, (v, n, _))| (v, n)).collect()
+        } else {
+            nums.into_values().collect()
+        };
         if *f == "year" || *f == "decade" {
             values.reverse();
         }

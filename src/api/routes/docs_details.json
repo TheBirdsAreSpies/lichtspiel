@@ -725,7 +725,8 @@
   "auth": "user",
   "params": {
    "type": "show, season or episode: that kind's filters",
-   "includeAdvanced": "1: also duplicates and the owner's fields"
+   "includeAdvanced": "1: also duplicates and the owner's fields",
+   "collection": "A collection's name: the values and counts of its titles only"
   },
   "returns": {
    "MediaContainer": {

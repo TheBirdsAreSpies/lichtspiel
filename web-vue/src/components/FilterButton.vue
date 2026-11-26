@@ -3,7 +3,7 @@
 // "Unwatched" switches at once), the values of the chosen kind on the right, with a search box.
 // Emits set(filter, value); an empty value takes the filter off. With `advanced` (the number of advanced
 // rules on), the panel ends with "Advanced filters…", which emits advanced.
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { t } from '../i18n';
 import { filterName, loadFilters, MAIN, STATE, valueName, type Filter } from '../filters';
 import Icon from './Icon.vue';
@@ -11,7 +11,8 @@ import Icon from './Icon.vue';
 const props = defineProps<{ url: string, active: Record<string, string>, rememberKey: string, advanced?: number }>();
 const emit = defineEmits<{ set: [string, string], advanced: [] }>();
 const open = ref(false);
-const filters = ref<Filter[] | null>(null);
+// Not deeply reactive: a large library's list has tens of thousands of values, and only whole answers come in.
+const filters = shallowRef<Filter[] | null>(null);
 const error = ref('');
 const cur = ref((() => { try { return localStorage.getItem(props.rememberKey) || ''; } catch { return ''; } })());
 const needle = ref('');
@@ -28,8 +29,14 @@ async function toggle() {
   error.value = '';
   try { filters.value = await loadFilters(props.url); } catch (e) { error.value = (e as Error).message; }
 }
-// A new address (another kind in a show library) asks again.
-watch(() => props.url, () => { filters.value = null; if (open.value) { open.value = false; toggle(); } });
+// A new address (another kind in a show library, a collection) asks again. The list is asked for soon after
+// the page opens, so it is there when the panel is opened.
+let early = 0;
+watch(() => props.url, (u, old) => {
+  if (old !== undefined) { filters.value = null; if (open.value) { open.value = false; toggle(); } }
+  clearTimeout(early);
+  early = window.setTimeout(() => { loadFilters(u).catch(() => { /* asked again on opening */ }); }, 400);
+}, { immediate: true });
 
 const byName = computed(() => Object.fromEntries((filters.value || []).map(f => [f.filter, f])));
 const groups = computed(() => {
@@ -61,7 +68,7 @@ const outside = (e: Event) => { if (open.value && root.value && !root.value.cont
 const esc = (e: KeyboardEvent) => { if (open.value && e.key === 'Escape') { e.stopPropagation(); open.value = false; } };
 document.addEventListener('pointerdown', outside, true);
 document.addEventListener('keydown', esc, true);
-onBeforeUnmount(() => { document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', esc, true); });
+onBeforeUnmount(() => { clearTimeout(early); document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', esc, true); });
 </script>
 
 <template>

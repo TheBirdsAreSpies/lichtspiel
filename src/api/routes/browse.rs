@@ -80,7 +80,12 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
                 SectionKind::Other => ItemKind::Video,
                 SectionKind::Music => ItemKind::Artist,
             });
-            let items: Vec<&db::Item> = db.items.values().filter(|i| i.section_id == sid && i.kind == kind).collect();
+            let mut items: Vec<&db::Item> = db.items.values().filter(|i| i.section_id == sid && i.kind == kind).collect();
+            // ?collection=…: counted within that collection (its page), not the whole library.
+            if let Some(c) = ctx.param("collection").filter(|c| !c.is_empty()) {
+                let rule = [db::Rule { field: "collection".into(), op: "is".into(), value: json!(c) }];
+                items.retain(|i| query::matches_all(&db, None, user.id, i, &rule, true));
+            }
             // Labels and folders only for the owner; duplicates only with ?includeAdvanced=1.
             let advanced = matches!(ctx.param("includeAdvanced"), Some("1") | Some("true"));
             let list = query::section_filters(&db, user.id, &items, kind, user.admin, advanced);

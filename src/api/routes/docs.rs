@@ -41,7 +41,7 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
     ("GET", "/library/sections/{id}/collections", "The library's collections, each with its size, how many of them you have seen (viewedLeafCount), smart when a plugin fills it from a list, a picture and the address of its items"),
     ("GET", "/library/sections/{id}/categories", "The library's categories (one per genre) with a picture and size"),
     ("GET", "/library/metadata/{id}/related", "Rows for a movie or show page: Other Editions, Related Movies/Shows, More by <first director>, More with <first two actors> (?count=, default 6)"),
-    ("GET", "/library/sections/{id}/filters", "Every filter the library page offers (?type=show|season|episode), with the values found and counts (labels and folders for the owner only; duplicates with ?includeAdvanced=1); use them in /all as field=value (several: a,b)"),
+    ("GET", "/library/sections/{id}/filters", "Every filter the library page offers (?type=show|season|episode, ?collection= for one collection's titles), with the values found and counts (labels and folders for the owner only; duplicates with ?includeAdvanced=1); use them in /all as field=value (several: a,b)"),
     ("GET", "/library/metadata/{id}", "One movie, show, season or episode with media details"),
     ("PUT", "/library/metadata/{id}", "Admin: edit {language_override, credits_detection (on/off/empty = library), title, sort_title, summary, year, genres, rating, content_rating, tagline, studio, original_title, originally_available, directors, writers, producers, countries, labels, collections, edition}"),
     ("GET", "/library/metadata/{id}/children", "Seasons of a show, episodes of a season"),
