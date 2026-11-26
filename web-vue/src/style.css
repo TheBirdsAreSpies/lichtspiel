@@ -507,6 +507,10 @@ code.ev { margin: 0 6px 6px 0; display: inline-block; }
 .pp-item img, .pp-noimg, .pp-nopic { width: 46px; height: 68px; object-fit: cover; border-radius: 4px; background: var(--panel2); flex: none; }
 .pp-nopic { background: none; }
 .pp-item .actions { margin: 0; flex-wrap: wrap; justify-content: flex-end; }
+.pp-item .grow { flex: 1; min-width: 0; }
+.pp-item .grow .dim { overflow-wrap: anywhere; }
+/* On a phone the buttons go on a line of their own: beside the title they squeezed it to a word per line. */
+@media (max-width: 760px) { .pp-item { flex-wrap: wrap; } .pp-item .actions { flex-basis: 100%; } }
 .select { user-select: all; }
 .narrow-wide { max-width: 900px; }
 .set-search { width: 260px; max-width: 100%; padding: 7px 12px; }
