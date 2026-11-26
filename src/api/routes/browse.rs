@@ -88,7 +88,7 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             }
             // Labels and folders only for the owner; duplicates only with ?includeAdvanced=1.
             let advanced = matches!(ctx.param("includeAdvanced"), Some("1") | Some("true"));
-            let list = query::section_filters(&db, user.id, &items, kind, user.admin, advanced);
+            let list = query::section_filters_part(&db, user.id, &items, kind, user.admin, advanced, query::filter_part(ctx.param("filter"), ctx.param("values")));
             ok(json!({"MediaContainer": {"size": list.len(), "type": kind.as_str(), "Filter": list}}))
         }
         _ => { *hit = false; fail(404, "") }

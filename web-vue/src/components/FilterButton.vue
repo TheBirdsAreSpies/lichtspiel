@@ -3,9 +3,11 @@
 // "Unwatched" switches at once), the values of the chosen kind on the right, with a search box.
 // Emits set(filter, value); an empty value takes the filter off. With `advanced` (the number of advanced
 // rules on), the panel ends with "Advanced filters…", which emits advanced.
+// As in Plex, the panel opens with the kinds only; the values of a kind (every actor of a large library)
+// are asked for when it is chosen.
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { t } from '../i18n';
-import { filterName, loadFilters, MAIN, STATE, valueName, type Filter } from '../filters';
+import { filterName, loadKinds, loadValues, MAIN, STATE, valueName, type Filter, type FilterValue } from '../filters';
 import Icon from './Icon.vue';
 
 const props = defineProps<{ url: string, active: Record<string, string>, rememberKey: string, advanced?: number }>();
@@ -27,15 +29,18 @@ async function toggle() {
   const x = root.value ? root.value.getBoundingClientRect().left : 0;
   shift.value = innerWidth > 760 ? Math.min(0, Math.max(8 - x, innerWidth - 620 - x)) : 0;
   error.value = '';
-  try { filters.value = await loadFilters(props.url); } catch (e) { error.value = (e as Error).message; }
+  try { filters.value = await loadKinds(props.url); } catch (e) { error.value = (e as Error).message; }
 }
-// A new address (another kind in a show library, a collection) asks again. The list is asked for soon after
-// the page opens, so it is there when the panel is opened.
+// A new address (another kind in a show library, a collection) asks again. The kinds (and the values of the
+// kind chosen last) are asked for soon after the page opens, so they are there when the panel is opened.
 let early = 0;
 watch(() => props.url, (u, old) => {
   if (old !== undefined) { filters.value = null; if (open.value) { open.value = false; toggle(); } }
   clearTimeout(early);
-  early = window.setTimeout(() => { loadFilters(u).catch(() => { /* asked again on opening */ }); }, 400);
+  early = window.setTimeout(() => {
+    loadKinds(u).catch(() => { /* asked again on opening */ });
+    loadValues(u, cur.value || 'genre').catch(() => { /* asked again on opening */ });
+  }, 400);
 }, { immediate: true });
 
 const byName = computed(() => Object.fromEntries((filters.value || []).map(f => [f.filter, f])));
@@ -50,10 +55,22 @@ const chosen = computed<Filter | null>(() => {
   if (f && f.type !== 'boolean') return f;
   return groups.value.flat().find(x => x.type !== 'boolean') || null;
 });
+// The values of the chosen kind, asked for when it is chosen (null while they come).
+const values = shallowRef<FilterValue[] | null>(null);
+const valuesError = ref('');
+watch(() => open.value && chosen.value ? props.url + ' ' + chosen.value.filter : '', async key => {
+  values.value = null; valuesError.value = '';
+  if (!key || !chosen.value) return;
+  const f = chosen.value;
+  try {
+    const v = await loadValues(props.url, f.filter);
+    if (open.value && chosen.value?.filter === f.filter) values.value = v;
+  } catch (e) { valuesError.value = (e as Error).message; }
+});
 const shown = computed(() => {
-  const f = chosen.value; if (!f) return { vals: [], more: 0 };
+  const f = chosen.value; if (!f || !values.value) return { vals: [], more: 0 };
   const w = needle.value.trim().toLowerCase();
-  const all = f.values.filter(x => !w || valueName(f.filter, x.value).toLowerCase().includes(w));
+  const all = values.value.filter(x => !w || valueName(f.filter, x.value).toLowerCase().includes(w));
   return { vals: all.slice(0, LIMIT), more: Math.max(0, all.length - LIMIT) };
 });
 function pick(f: Filter) {
@@ -97,7 +114,9 @@ onBeforeUnmount(() => { clearTimeout(early); document.removeEventListener('point
         <div class="fp-right">
           <template v-if="chosen">
             <input v-model="needle" type="search" class="full" :placeholder="t('Search {name}…', { name: filterName(chosen.filter) })">
-            <div class="fp-values">
+            <p v-if="valuesError" class="err pad">{{ valuesError }}</p>
+            <div v-else-if="!values" class="dim pad">{{ t('Loading…') }}</div>
+            <div v-else class="fp-values">
               <button v-for="x in shown.vals" :key="x.value" class="fp-val" :class="{ on: active[chosen.filter] === x.value }" @click="choose(chosen, x.value)">
                 <span>{{ valueName(chosen.filter, x.value) }}</span><small class="dim">{{ x.count }}</small>
               </button>

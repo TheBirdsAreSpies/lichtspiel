@@ -119,7 +119,8 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             let kind = ctx.param("type").and_then(ItemKind::parse);
             let ids = crate::api::dashboard::watchlist_ids(&db, &user, "", kind);
             let items: Vec<&db::Item> = ids.iter().filter_map(|i| db.items.get(i)).collect();
-            let list = query::section_filters(&db, user.id, &items, kind.unwrap_or(ItemKind::Movie), user.admin, matches!(ctx.param("includeAdvanced"), Some("1") | Some("true")));
+            let list = query::section_filters_part(&db, user.id, &items, kind.unwrap_or(ItemKind::Movie), user.admin, matches!(ctx.param("includeAdvanced"), Some("1") | Some("true")),
+                query::filter_part(ctx.param("filter"), ctx.param("values")));
             ok(json!({"MediaContainer": {"size": list.len(), "Filter": list}}))
         }
         ("POST", ["api", "watchlist"]) => {

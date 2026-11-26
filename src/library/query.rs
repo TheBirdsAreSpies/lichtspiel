@@ -784,17 +784,56 @@ fn return_rules_in(rules: &mut Vec<Rule>, field: &str, v: &str) {
     rules.push(Rule { field: field.into(), op: "in".into(), value: Value::String(v.into()) });
 }
 
+/// Which part of a library's filters is asked for.
+#[derive(Clone, Copy, PartialEq)]
+pub enum FilterPart<'a> {
+    /// Every filter with all its values.
+    All,
+    /// Every filter, the yes/no ones counted, the others without values (`"values": null`): what the panel
+    /// needs to open, as Plex does it; the values of one come with [`FilterPart::One`] when it is chosen.
+    Kinds,
+    /// Only this filter, with its values.
+    One(&'a str),
+}
+
+/// The part of the filters an address asks for: ?filter=genre for one, ?values=0 for the kinds only.
+pub fn filter_part<'a>(filter: Option<&'a str>, values: Option<&str>) -> FilterPart<'a> {
+    match (filter.filter(|f| !f.is_empty()), values) {
+        (Some(f), _) => FilterPart::One(f),
+        (None, Some("0") | Some("false")) => FilterPart::Kinds,
+        _ => FilterPart::All,
+    }
+}
+
 /// For a library page: every filter offered for this kind of
 /// item, with the values found and how many items have each.
 pub fn section_filters(db: &Db, user_id: u64, items: &[&Item], kind: ItemKind, owner: bool, advanced: bool) -> Vec<Value> {
+    section_filters_part(db, user_id, items, kind, owner, advanced, FilterPart::All)
+}
+
+/// Like [`section_filters`], only the part asked for.
+pub fn section_filters_part(db: &Db, user_id: u64, items: &[&Item], kind: ItemKind, owner: bool, advanced: bool, part: FilterPart) -> Vec<Value> {
     use std::collections::{BTreeMap, HashMap};
     let label = |f: &'static str| -> &'static str { ITEM_FIELDS.iter().find(|x| x.0 == f).map(|x| x.2).unwrap_or(f) };
+    let is_bool_field = |f: &str| ITEM_FIELDS.iter().any(|x| x.0 == f && x.1 == "bool");
+    let wanted = |f: &str| match part { FilterPart::One(o) => o == f, _ => true };
     let mut out = vec![];
     // The filters that look at the episodes below a show are looked up in an index made once;
     // searching the whole library for every show took seconds.
-    let ix = filters_for(kind).iter().any(|f| LEAF_FIELDS.contains(f)).then(|| Index::build(db));
+    let ix = filters_for(kind).iter().any(|f| LEAF_FIELDS.contains(f) && wanted(f)).then(|| Index::build(db));
     for f in filters_for(kind) {
-        if (!owner && OWNER_FILTERS.contains(f)) || (!advanced && ADVANCED_FILTERS.contains(f)) {
+        if (!owner && OWNER_FILTERS.contains(f)) || (!advanced && ADVANCED_FILTERS.contains(f)) || !wanted(f) {
+            continue;
+        }
+        if part == FilterPart::Kinds && !is_bool_field(f) {
+            out.push(serde_json::json!({
+                "filter": f,
+                "title": label(f),
+                "type": if *f == "decade" || *f == "year" { "integer" } else { "string" },
+                "advanced": ADVANCED_FILTERS.contains(f),
+                "count": null,
+                "values": null,
+            }));
             continue;
         }
         // Counted by the value in lower case (one key per value, sorted once at the end): a large movie library
@@ -1103,6 +1142,14 @@ mod tests {
         assert_eq!(res["values"][0]["value"], "4k");
         assert_eq!(res["values"][1]["count"], 2);
         assert_eq!(f.iter().find(|x| x["filter"] == "hdr").unwrap()["count"], 1);
+        // The panel opens with the kinds only (yes/no ones counted); one kind's values come when chosen.
+        let kinds = section_filters_part(&db, 1, &all, ItemKind::Movie, true, true, FilterPart::Kinds);
+        assert_eq!(kinds.len(), MOVIE_FILTERS.len());
+        assert!(kinds.iter().find(|x| x["filter"] == "video_resolution").unwrap()["values"].is_null());
+        assert_eq!(kinds.iter().find(|x| x["filter"] == "hdr").unwrap()["count"], 1);
+        let one = section_filters_part(&db, 1, &all, ItemKind::Movie, true, true, FilterPart::One("video_resolution"));
+        assert_eq!(one.len(), 1);
+        assert_eq!(one[0]["values"], res["values"]);
         assert_eq!(edition_of("Film {Edition-Extended}.mkv"), "Extended");
         assert_eq!(resolution_name(1920, 800), "1080");
         assert_eq!(resolution_name(2048, 858), "2k");

@@ -7,7 +7,7 @@ import { langName } from './format';
 import { t } from './i18n';
 
 export interface FilterValue { value: string, count: number }
-export interface Filter { filter: string, type: string, count?: number | null, values: FilterValue[], advanced?: boolean }
+export interface Filter { filter: string, type: string, count?: number | null, values: FilterValue[] | null, advanced?: boolean }
 
 const NAMES: Record<string, string> = { genre: 'Genre', year: 'Year', decade: 'Decade', content_rating: 'Age rating', collection: 'Collection', director: 'Director',
   actor: 'Actor', writer: 'Writer', producer: 'Producer', country: 'Country', studio: 'Studio', network: 'Network', video_resolution: 'Resolution', hdr: 'HDR',
@@ -40,6 +40,14 @@ export function fromQuery(q: Record<string, unknown>): Record<string, string> {
   for (const [k, v] of Object.entries(q)) if (k.startsWith('f.') && typeof v === 'string' && v) out[k.slice(2)] = v;
   return out;
 }
+
+const withParam = (url: string, p: string) => url + (url.includes('?') ? '&' : '?') + p;
+/** The kinds of filter for the panel to open with (?values=0): yes/no ones counted, the others without values,
+ * as Plex does it. A large library's values (every actor) come only for the kind chosen: {@link loadValues}. */
+export const loadKinds = (url: string) => loadFilters(withParam(url, 'values=0'));
+/** One kind's values and counts (?filter=genre). */
+export const loadValues = (url: string, filter: string) =>
+  loadFilters(withParam(url, 'filter=' + encodeURIComponent(filter))).then(l => l.find(f => f.filter === filter)?.values || []);
 
 interface Cached { at: number, p: Promise<Filter[]>, done?: Filter[] }
 const cache = new Map<string, Cached>();

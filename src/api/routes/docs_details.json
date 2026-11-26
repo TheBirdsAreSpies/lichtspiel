@@ -726,7 +726,9 @@
   "params": {
    "type": "show, season or episode: that kind's filters",
    "includeAdvanced": "1: also duplicates and the owner's fields",
-   "collection": "A collection's name: the values and counts of its titles only"
+   "collection": "A collection's name: the values and counts of its titles only",
+   "values": "0: every filter, the yes/no ones counted, the others with \"values\": null (quick, for opening a filter menu)",
+   "filter": "One filter's name (genre, actor …): only that filter, with its values"
   },
   "returns": {
    "MediaContainer": {
@@ -2447,7 +2449,9 @@
   "auth": "user",
   "params": {
    "type": "movie, show, season or episode",
-   "includeAdvanced": "1: the advanced fields too"
+   "includeAdvanced": "1: the advanced fields too",
+   "values": "0: the filters without their values (yes/no ones counted)",
+   "filter": "One filter's name: only that filter, with its values"
   },
   "returns": {
    "MediaContainer": {
