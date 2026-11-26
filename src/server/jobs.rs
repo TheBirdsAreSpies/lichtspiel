@@ -621,6 +621,22 @@ impl App {
     }
 
 
+    /// What waits for credits detection (videos) and intro detection (seasons), for the activity panel. Both
+    /// go through the whole library, and the open panel asks every few seconds: counted again only after
+    /// 20 seconds, or at once when a job starts or ends (what is planned changes then).
+    pub fn pending_for_panel(&self) -> (Vec<u64>, Vec<u64>) {
+        let job = self.job.lock().unwrap().as_ref().map(|j| j.0.clone()).unwrap_or_default();
+        if let Some((at, j, credits, intros)) = self.pending_seen.lock().unwrap().as_ref() {
+            if *j == job && at.elapsed() < Duration::from_secs(20) {
+                return (credits.clone(), intros.clone());
+            }
+        }
+        let (credits, intros) = (self.credits_pending(), self.intros_pending());
+        *self.pending_seen.lock().unwrap() = Some((std::time::Instant::now(), job, credits.clone(), intros.clone()));
+        (credits, intros)
+    }
+
+
     /// IMDb ratings from IMDb's own ratings file, for every movie and show with
     /// an IMDb id. The file is downloaded again when it is a week old.
     pub fn update_imdb_ratings(self: &Arc<Self>, force: bool) -> Result<String, String> {

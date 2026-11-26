@@ -169,6 +169,9 @@ pub struct App {
     pub job_yield: AtomicBool,
     /// What the running job works through, in order (its label, the names, the ids): for the activity panel.
     pub job_items: Mutex<(String, Vec<String>, Vec<u64>)>,
+    /// What waits for credits and intro detection as the activity panel last counted it (when, for which
+    /// running job, the videos, the seasons): `pending_for_panel`.
+    pub pending_seen: Mutex<Option<(std::time::Instant, String, Vec<u64>, Vec<u64>)>>,
     /// The running job (label, total) and how far it was when (the last ten minutes): its pace, for the time
     /// left (`job_eta`).
     pub job_pace: Mutex<Option<(String, usize, std::collections::VecDeque<(std::time::Instant, usize)>)>>,
@@ -286,6 +289,7 @@ impl App {
             auto_paused: AtomicBool::new(false),
             job_yield: AtomicBool::new(false),
             job_items: Mutex::new((String::new(), vec![], vec![])),
+            pending_seen: Mutex::new(None),
             job_pace: Mutex::new(None),
             stats: Default::default(),
             upcoming: Mutex::new(crate::connect::upcoming::Store::load(data_dir)),

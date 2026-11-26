@@ -100,8 +100,7 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             let queue: Vec<u64> = app.meta_queue.lock().unwrap().iter().map(|q| q.0).collect();
             let working: Vec<u64> = app.meta_busy.lock().unwrap().clone();
             let scanning_ids = app.scanning.lock().unwrap().clone();
-            let mut credits = app.credits_pending();
-            let mut intros = app.intros_pending();
+            let (mut credits, mut intros) = app.pending_for_panel();
             let db = app.db.lock().unwrap();
             // "Planned afterwards" leaves out what the running job is already on: an automatic run takes every
             // waiting season (or video) at its start, which would otherwise be counted twice.
