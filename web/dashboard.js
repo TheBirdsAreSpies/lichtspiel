@@ -268,8 +268,8 @@ function diskTile(d) {
   el.title = disks.map(x => fmtPct(x.free_percent) + ' — ' + line(x) + '\n' + x.paths.join('\n')).join('\n\n');
   return el;
 }
-function tile(label, value, note, spark) {
-  return h('div', { class: 'tile' }, h('div', { class: 'dim lbl' }, label), h('div', { class: 'val' }, value), note ? h('div', { class: 'dim note' }, note) : null, spark || null);
+function tile(label, value, note, spark, cls) {
+  return h('div', { class: 'tile' + (cls ? ' ' + cls : '') }, h('div', { class: 'dim lbl' }, label), h('div', { class: 'val' }, value), note ? h('div', { class: 'dim note' }, note) : null, spark || null);
 }
 
 async function dashboardPage() {
@@ -534,6 +534,19 @@ async function statsPage() {
   const sortBy = list => (list || []).slice().sort((a, b) => hours ? b.minutes - a.minutes : b.plays - a.plays);
   const people = S.me.admin ? (ST.people || []) : [];
   const per = t(unit);
+  // Compared with the same length of time before, a streak of days one after the other.
+  const cur = viewTotals(r.plays.map(e => [e[0], e[2], e[3]])), prev = r.prev && r.prev.length ? viewTotals(r.prev) : null;
+  const vs = k => prev && prev[k] ? delta(cur[k], prev[k], ST.days) : null;
+  const st = streaks(r.plays.map(e => dayNo(e[0])));
+  const val = x => hours ? x.minutes : x.plays;
+  const meter = frac => h('div', { class: 'meter' }, h('span', { style: `width:${Math.max(0, Math.min(100, frac * 100)).toFixed(1)}%` }));
+  const bars = (list, label) => {
+    const max = Math.max(1e-9, ...(list || []).map(val));
+    return list && list.length ? h('ol', { class: 'ranked' }, list.map(x => h('li', {}, h('div', { class: 'grow' }, h('div', {}, label(x)), meter(val(x) / max)), h('span', { class: 'dim' }, amount(x)))))
+      : h('p', { class: 'dim' }, t('No viewings in this time.'));
+  };
+  const personLink = (p, key) => h('a', { href: `#/person/${encodeURIComponent(key || 'byname')}?name=${encodeURIComponent(p.name || '')}` }, p.name);
+  const epName = x => x.show ? `${x.show} · ${t('S{n}', { n: x.season || 0 })} ${t('E{n}', { n: x.episode || 0 })}` : (x.year ? String(x.year) : '');
   set(
     h('div', { class: 'dash-head' }, h('h1', {}, t('Statistics')),
       h('div', { class: 'hist-tools' },
@@ -542,11 +555,15 @@ async function statsPage() {
         people.length ? h('select', { 'aria-label': t('User'), onchange: e => { ST.user = e.target.value; statsPage(); } }, h('option', { value: '' }, t('Everyone')),
           people.map(u => h('option', { value: u.id, selected: String(u.id) === String(ST.user) }, shownName(u)))) : null)),
     h('div', { class: 'tiles fit' },
-      tile(t('Watched'), watchedTotal(r.minutes), watchedNote(r.minutes, r.size)),
-      tile(t('Movies'), fmtNum(movies, 0)),
-      tile(t('Episodes'), fmtNum(episodes, 0)),
-      tile(t('Days with viewing'), fmtNum(days.size, 0), best ? t('Most on {date}: {v}', { date: new Date(best[0]).toLocaleDateString(I18N.lang), v: fmt(best[1], true) }) : null),
-      r.plays.length ? tile(t('Favourite time'), hourName(peak), t('{a} to {b}', { a: hourName(peak), b: hourName((peak + 1) % 24) })) : null),
+      tile(t('Watched'), fmtDur(r.minutes * 60000) || '0 min', watchedNote(r.minutes, r.size), vs('minutes'), 'wide'),
+      tile(t('Movies'), fmtNum(movies, 0), null, vs('movies')),
+      tile(t('Episodes'), fmtNum(episodes, 0), null, vs('episodes')),
+      tile(t('Days with viewing'), fmtNum(days.size, 0), best ? t('Most on {date}: {v}', { date: new Date(best[0]).toLocaleDateString(I18N.lang), v: fmt(best[1], true) }) : null, vs('days')),
+      r.plays.length ? tile(t('Favourite time'), hourName(peak), t('{a} to {b}', { a: hourName(peak), b: hourName((peak + 1) % 24) })) : null,
+      st.best ? tile(t('Longest streak'), t('{n} days', { n: fmtNum(st.best, 0) }), st.cur > 1 ? t('Now {n} days in a row', { n: st.cur }) : t('Up to {date}', { date: dayDate(st.bestEnd) })) : null,
+      r.size ? tile(t('Per day on average'), fmtDur(r.minutes / span * 60000) || '0 min', t('{v} per viewing', { v: fmtDur(r.minutes / r.size * 60000) || '0 min' })) : null,
+      r.marathon ? tile(t('Longest marathon'), fmtDur(r.marathon.minutes * 60000), t('{n} in a row on {date}', { n: r.marathon.plays, date: new Date(r.marathon.at * 1000).toLocaleDateString(I18N.lang) })
+        + (S.me.admin && !ST.user && r.marathon.user ? ' · ' + r.marathon.user : '')) : null),
     h('div', { class: 'panel' }, h('div', { class: 'ch-title' }, h('b', {}, hours ? t('Hours watched per {unit}', { unit: per }) : t('Viewings per {unit}', { unit: per }))), chart),
     h('div', { class: 'panel' }, h('div', { class: 'ch-title' }, h('b', {}, t('Times of day')), h('span', { class: 'dim' }, hours ? t('Hours watched') : t('Viewings'))), heat),
     h('div', { class: 'dash-cols' },
@@ -557,14 +574,68 @@ async function statsPage() {
       S.me.admin && !ST.user ? h('div', { class: 'panel' }, h('b', {}, t('Who watches how much')),
         ranked(sortBy(r.users), x => h('li', {}, h('div', { class: 'grow' }, h('b', {}, shownName(x))),
           h('span', { class: 'dim' }, t('{n} viewings · {h} watched', { n: x.plays, h: fmtDur(x.minutes * 60000) || '0 min' }))))) : null),
+    h('div', { class: 'dash-cols' },
+      h('div', { class: 'panel' }, h('b', {}, t('Actors watched most')), ranked(sortBy(r.cast).slice(0, 10), x => {
+        const src = x.thumb ? withTok(x.thumb) : x.photo;
+        const initials = () => h('div', { class: 'initials' }, (x.name || '?').split(' ').map(w => w[0]).slice(0, 2).join(''));
+        return h('li', {}, src ? h('img', { src, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', onerror: e => e.target.replaceWith(initials()) }) : initials(),
+          h('div', { class: 'grow' }, personLink(x, x.key)), h('span', { class: 'dim' }, amount(x)));
+      })),
+      h('div', { class: 'panel' }, h('b', {}, t('Directors and creators')), bars(sortBy(r.directors).slice(0, 10), x => personLink(x)))),
+    h('div', { class: 'dash-cols' },
+      h('div', { class: 'panel' }, h('b', {}, t('Decades')), bars(r.decades, x => t('{n}s', { n: x.decade }))),
+      h('div', { class: 'panel' }, h('b', {}, t('Countries')), bars(sortBy(r.countries).slice(0, 10), x => x.name))),
+    h('div', { class: 'dash-cols' },
+      h('div', { class: 'panel' }, h('b', {}, t('Watched more than once')),
+        ranked((r.rewatched || []).slice().sort((a, b) => b.plays - a.plays || b.minutes - a.minutes).slice(0, 10), x => h('li', {}, h('img', { src: withTok(x.thumb), alt: '', loading: 'lazy' }),
+          h('div', { class: 'grow' }, h('a', { href: '#/item/' + x.id }, x.title || t('(removed)')), h('div', { class: 'dim' }, epName(x))),
+          h('span', { class: 'dim' }, t('{n}×', { n: x.plays }))))),
+      r.progress ? h('div', { class: 'panel' }, h('div', { class: 'ch-title' }, h('b', {}, t('Shows')),
+        h('span', { class: 'dim' }, t('{a} finished · {b} going · {c} given up', { a: fmtNum(r.progress.done, 0), b: fmtNum(r.progress.going, 0), c: fmtNum(r.progress.dropped, 0) }))),
+        r.progress.shows.length ? h('ol', { class: 'ranked' }, r.progress.shows.map(x => h('li', {}, h('img', { src: withTok(x.thumb), alt: '', loading: 'lazy' }),
+          h('div', { class: 'grow' }, h('a', { href: '#/item/' + x.id }, x.title || t('(removed)')), meter(x.watched / x.total)),
+          h('span', { class: 'dim' }, t('{seen}/{all} watched', { seen: x.watched, all: x.total }) + (x.user ? ' · ' + x.user : '')))))
+          : h('p', { class: 'dim' }, t('No show is going at the moment.'))) : null),
+    r.library ? h('div', { class: 'panel' }, h('div', { class: 'ch-title' }, h('b', {}, t('The library')), h('span', { class: 'dim' }, S.me.admin && !ST.user ? t('Ever watched by anyone') : t('Ever watched'))),
+      h('div', { class: 'cover' }, [[t('Movies'), r.library.movies_seen, r.library.movies], [t('Episodes'), r.library.episodes_seen, r.library.episodes], [t('Shows watched to the end'), r.library.shows_done, r.library.shows]]
+        .map(([l, a, b]) => h('div', {}, h('div', { class: 'dim' }, l), h('div', { class: 'num' }, t('{a} of {b}', { a: fmtNum(a, 0), b: fmtNum(b, 0) }), h('span', { class: 'dim' }, ` · ${fmtNum(b ? a / b * 100 : 0, 0)} %`)), meter(b ? a / b : 0)))),
+      r.library.never.length ? [h('div', { class: 'dim', style: 'margin-top:16px' }, t('Longest in the library and never watched')),
+        h('ol', { class: 'ranked' }, r.library.never.map(x => h('li', {}, h('img', { src: withTok(x.thumb), alt: '', loading: 'lazy' }),
+          h('div', { class: 'grow' }, h('a', { href: '#/item/' + x.id }, x.title || t('(removed)')), h('div', { class: 'dim' }, x.year ? String(x.year) : '')),
+          h('span', { class: 'dim' }, t('since {date}', { date: new Date(x.added_at * 1000).toLocaleDateString(I18N.lang) })))))] : null) : null,
     S.me.admin ? h('div', { class: 'panel' }, h('div', { class: 'ch-title' }, h('b', {}, t('Load on the server by time of day')), h('span', { class: 'dim' }, t('Average of the last 30 days'))), load) : null);
   barChart(chart, { buckets, keys: KINDS, fmt });
   heatChart(heat, grid, fmt);
   if (S.me.admin) loadByHour(load, hourName);
 }
-// A big total in whole hours only ("8,972 hours", not "8972 h 32 min", which wraps in its tile), and how
-// many days around the clock that is.
-const watchedTotal = mins => mins >= 6000 ? t('{n} hours', { n: fmtNum(Math.round(mins / 60), 0) }) : fmtDur(mins * 60000) || '0 min';
+// The day of a time (seconds) in this browser's calendar, as days since 1970, and back to a date.
+const dayNo = at => { const d = new Date(at * 1000); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000; };
+const dayDate = n => new Date(n * 86400000).toLocaleDateString(I18N.lang, { timeZone: 'UTC' });
+// The longest run of days one after the other with viewing (and its last day), and the run up to today
+// (or up to yesterday, while today has nothing yet).
+function streaks(nums) {
+  const s = [...new Set(nums)].sort((a, b) => a - b), have = new Set(s);
+  let best = 0, bestEnd = 0, run = 0;
+  s.forEach((d, i) => { run = i && d === s[i - 1] + 1 ? run + 1 : 1; if (run > best) { best = run; bestEnd = d; } });
+  const today = dayNo(Date.now() / 1000);
+  let cur = 0;
+  for (let d = have.has(today) ? today : today - 1; have.has(d); d--) cur++;
+  return { best, bestEnd, cur };
+}
+// Viewings, minutes, movies, episodes and days with viewing of a list of viewings [[at, kind, minutes]].
+function viewTotals(list) {
+  let minutes = 0, movies = 0, episodes = 0;
+  const ds = new Set();
+  for (const [at, kind, m] of list) { minutes += m; if (kind === 'movie') movies++; else if (kind === 'episode') episodes++; ds.add(dayNo(at)); }
+  return { size: list.length, minutes, movies, episodes, days: ds.size };
+}
+// "▲ +12 % vs. the year before".
+const PREV_NAME = { 30: 'vs. the 30 days before', 90: 'vs. the 90 days before', 365: 'vs. the year before' };
+function delta(cur, prev, days) {
+  const p = Math.round((cur - prev) / prev * 100);
+  return h('div', { class: 'dim delta' }, `${p > 0 ? '▲ +' : p < 0 ? '▼ ' : '± '}${fmtNum(p, 0)} % ${t(PREV_NAME[days] || 'vs. the time before')}`);
+}
+// The viewings, and how many days around the clock the time watched is.
 const watchedNote = (mins, n) => t('{n} viewings', { n: fmtNum(n, 0) }) + (mins >= 2880 ? ' · ' + t('{n} days nonstop', { n: fmtNum(Math.round(mins / 1440), 0) }) : '');
 // Weekdays (rows) by hours (columns): the stronger the colour, the more.
 function heatChart(box, grid, fmt) {

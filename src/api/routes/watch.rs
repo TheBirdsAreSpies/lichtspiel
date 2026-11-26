@@ -205,7 +205,7 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             let only = if user.admin { ctx.num("user") } else { Some(user.id) };
             let open: Vec<crate::data::db::PlaySession> = app.playing.lock().unwrap().values().filter(|p| p.session_at > 0).map(|p| p.session()).collect();
             let db = app.db.lock().unwrap();
-            crate::api::dashboard::history(&db, &open, ctx.num("days").unwrap_or(365), only)
+            crate::api::dashboard::stats(&db, &open, ctx.num("days").unwrap_or(365), only, user)
         }
         _ => { *hit = false; fail(404, "") }
     })

@@ -169,7 +169,14 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   over 30 or 90 days, a year or everything: time watched, movies, episodes, days with viewing and
   the busiest one, your favourite time, a chart per day, week or month (movies and episodes
   stacked), **times of day** as a grid of weekdays by hours, and the most watched shows, movies
-  and genres, as viewings or hours. An admin sees everyone's (or picks one person), **who watches
+  and genres, as viewings or hours. Besides: each count **compared with the same time before**
+  (▲ +12 % vs. the year before), the **longest streak** of days in a row (and the one going now),
+  the average per day and per viewing, the **longest marathon** (viewings one after the other, at
+  most half an hour apart), the most watched **actors** (the first ten billed) and **directors and
+  creators**, **decades** and **countries**, what was **watched more than once**, the **shows**
+  finished, still going and given up (nothing of them for four months) with how far along the
+  ones going are, and **the library**: how many of its movies and episodes were ever watched, the
+  shows watched to the end and the movies there longest without anyone watching them. An admin sees everyone's (or picks one person), **who watches
   how much**, and the **load on the server by time of day** (processor per hour, with the average
   streams and conversions, from the last 30 days). Counted like the dashboard's play history
   (`GET /api/stats/plays`): viewings imported from Plex or taken over by Plex sync count as

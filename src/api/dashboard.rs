@@ -292,16 +292,21 @@ pub const HISTORY_DAYS_MAX: u64 = 3660;
 /// from Plex (the old server's history, Plex sync), every viewing to the end that
 /// no play here led to, counts with the title's length.
 pub fn history(db: &Db, open: &[PlaySession], days: u64, only_user: Option<u64>) -> Resp {
-    struct Play {
-        at: u64,
-        user: u64,
-        item: u64,
-        minutes: f64,
-        manual: bool,
-        live: bool,
-    }
-    let days = days.clamp(1, HISTORY_DAYS_MAX);
-    let from = now().saturating_sub(days * 86400);
+    ok(history_json(db, open, days, only_user))
+}
+
+/// One viewing counted for the statistics.
+struct Play {
+    at: u64,
+    user: u64,
+    item: u64,
+    minutes: f64,
+    manual: bool,
+    live: bool,
+}
+
+/// The viewings from `from` up to (not including) `to`, oldest first; see `history`.
+fn viewings(db: &Db, open: &[PlaySession], from: u64, to: u64, only_user: Option<u64>) -> Vec<Play> {
     // When each person started playing each title here (closed and open plays).
     let mut started: HashMap<(u64, u64), Vec<u64>> = HashMap::new();
     for s in db.sessions.iter().chain(open) {
@@ -309,7 +314,7 @@ pub fn history(db: &Db, open: &[PlaySession], days: u64, only_user: Option<u64>)
     }
     // A viewing that came from a play here: one of the title by the same person started up to a day before.
     let played_here = |user: u64, item: u64, at: u64| started.get(&(user, item)).is_some_and(|v| v.iter().any(|&a| a <= at + 60 && a + 86400 >= at));
-    let wanted = |at: u64, user: u64| at >= from && only_user.is_none_or(|u| user == u);
+    let wanted = |at: u64, user: u64| at >= from && at < to && only_user.is_none_or(|u| user == u);
     let mut events: Vec<Play> = vec![];
     for (s, live) in db.sessions.iter().map(|s| (s, false)).chain(open.iter().filter(|s| s.watched_ms >= SESSION_MIN_MS).map(|s| (s, true))) {
         if wanted(s.at, s.user_id) {
@@ -326,6 +331,13 @@ pub fn history(db: &Db, open: &[PlaySession], days: u64, only_user: Option<u64>)
         }
     }
     events.sort_by_key(|e| e.at);
+    events
+}
+
+fn history_json(db: &Db, open: &[PlaySession], days: u64, only_user: Option<u64>) -> Value {
+    let days = days.clamp(1, HISTORY_DAYS_MAX);
+    let from = now().saturating_sub(days * 86400);
+    let events = viewings(db, open, from, u64::MAX, only_user);
     let round = |m: f64| (m * 10.0).round() / 10.0;
     let plays: Vec<Value> = events.iter().map(|e| json!([e.at, e.user, kind_name(db, e.item), round(e.minutes)])).collect();
     let mut by_user: HashMap<u64, (u64, f64)> = HashMap::new();
@@ -374,8 +386,235 @@ pub fn history(db: &Db, open: &[PlaySession], days: u64, only_user: Option<u64>)
             "user": db.user(e.user).map(|u| u.display_name()), "item": crate::api::actions::brief(db.items.get(&e.item), e.item, db)}))
         .collect();
     let total_minutes = events.iter().fold(0.0, |n, e| n + e.minutes);
-    ok(json!({"days": days, "from": from, "size": plays.len(), "minutes": round(total_minutes),
-        "plays": plays, "users": users, "titles": titles, "shows": shows, "movies": movies, "genres": genres, "recent": recent}))
+    json!({"days": days, "from": from, "size": plays.len(), "minutes": round(total_minutes),
+        "plays": plays, "users": users, "titles": titles, "shows": shows, "movies": movies, "genres": genres, "recent": recent})
+}
+
+/// Names in a list of the online details: plain names (directors, countries) or people ({"name", …}).
+fn names_in(v: Option<&Value>) -> Vec<&str> {
+    v.and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().or(x["name"].as_str())).filter(|n| !n.trim().is_empty()).collect()).unwrap_or_default()
+}
+
+/// The top entries of a count (key → viewings, minutes): the most watched by time and the most watched by
+/// viewings (the page sorts by what it shows), by time first.
+fn top_counts<K: Clone + Eq + std::hash::Hash + Ord>(m: &HashMap<K, (u64, f64)>, n: usize) -> Vec<(K, u64, f64)> {
+    let mut v: Vec<(K, u64, f64)> = m.iter().map(|(k, &(p, mi))| (k.clone(), p, mi)).collect();
+    v.sort_by(|a, b| b.2.total_cmp(&a.2).then(b.1.cmp(&a.1)).then(a.0.cmp(&b.0)));
+    let mut out: Vec<(K, u64, f64)> = v.iter().take(n).cloned().collect();
+    v.sort_by(|a, b| b.1.cmp(&a.1).then(b.2.total_cmp(&a.2)).then(a.0.cmp(&b.0)));
+    for x in v.into_iter().take(n) {
+        if !out.iter().any(|o| o.0 == x.0) { out.push(x); }
+    }
+    out
+}
+
+/// A show not finished is given up when nothing of it was watched for this long.
+const DROPPED_AFTER: u64 = 120 * 86400;
+
+/// GET /api/stats/plays?days=365&user=: the statistics page. Everything of `history` (for `only_user`, or
+/// everyone), and besides:
+/// - `prev`: the viewings in the same length of time before ([[at, kind, minutes]]; not for "everything"),
+///   to compare with;
+/// - `rewatched`: movies and episodes one person watched more than once in the time (`plays`: the most
+///   times by one person);
+/// - `decades`, `countries`, `cast`, `directors`: what was watched by when it came out, where it was made,
+///   who is in it (the first ten billed) and who made it (for a show its creators), of the show for an episode;
+/// - `marathon`: the longest run of one person's viewings one after the other (at most half an hour between
+///   the end of one and the start of the next);
+/// - `progress`: of the shows watched in the time (per person), how many are finished, still going or given
+///   up (nothing of them for four months), and the ones still going;
+/// - `library`: how much of the library (what the one person, or else `viewer`, may see) was ever watched
+///   (by that person, or by anyone), and the movies there the longest without being watched.
+pub fn stats(db: &Db, open: &[PlaySession], days: u64, only_user: Option<u64>, viewer: &User) -> Resp {
+    let mut out = history_json(db, open, days, only_user);
+    let days = days.clamp(1, HISTORY_DAYS_MAX);
+    let t = now();
+    let from = t.saturating_sub(days * 86400);
+    let events = viewings(db, open, from, u64::MAX, only_user);
+    let round = |m: f64| (m * 10.0).round() / 10.0;
+    if days < HISTORY_DAYS_MAX {
+        let before = viewings(db, open, from.saturating_sub(days * 86400), from, only_user);
+        out["prev"] = json!(before.iter().map(|e| json!([e.at, kind_name(db, e.item), round(e.minutes)])).collect::<Vec<_>>());
+    }
+    let item_json = |id: u64| {
+        let it = db.items.get(&id);
+        let mut o = json!({"id": id, "title": it.map(|i| i.title.clone()), "type": it.map(|i| i.kind.as_str()), "year": it.and_then(|i| i.year)});
+        // An episode: its show (and the show's poster), season and episode.
+        let top = top_of(db, id);
+        let pic = if top != id && it.is_some_and(|i| i.kind == ItemKind::Episode) {
+            o["show"] = json!(db.items.get(&top).map(|s| s.title.clone()));
+            o["season"] = json!(it.and_then(|i| i.parent_id).and_then(|p| db.items.get(&p)).and_then(|s| s.index));
+            o["episode"] = json!(it.and_then(|i| i.index));
+            top
+        } else {
+            id
+        };
+        o["thumb"] = json!(format!("/library/metadata/{}/thumb?v={}", pic, db.items.get(&pic).map(|i| i.updated_at).unwrap_or(0)));
+        o
+    };
+
+    // Watched more than once by one person (ticked off by hand does not count).
+    let mut times: HashMap<(u64, u64), (u64, f64)> = HashMap::new();
+    for e in events.iter().filter(|e| !e.manual) {
+        let x = times.entry((e.user, e.item)).or_default();
+        x.0 += 1;
+        x.1 += e.minutes;
+    }
+    let mut again: HashMap<u64, (u64, f64)> = HashMap::new();
+    for (&(_, item), &(n, m)) in times.iter().filter(|x| x.1 .0 > 1) {
+        let x = again.entry(item).or_default();
+        x.0 = x.0.max(n);
+        x.1 += m;
+    }
+    out["rewatched"] = json!(top_counts(&again, 10).into_iter().map(|(id, n, m)| {
+        let mut o = item_json(id);
+        o["plays"] = json!(n);
+        o["minutes"] = json!(round(m));
+        o
+    }).collect::<Vec<_>>());
+
+    // By decade, country and people: each viewing counts once for each.
+    let mut decades: BTreeMap<u32, (u64, f64)> = BTreeMap::new();
+    let mut countries: HashMap<&str, (u64, f64)> = HashMap::new();
+    let mut directors: HashMap<&str, (u64, f64)> = HashMap::new();
+    let mut cast: HashMap<String, (u64, f64)> = HashMap::new();
+    let mut who: HashMap<String, &Value> = HashMap::new();
+    let count = |x: &mut (u64, f64), m: f64| {
+        x.0 += 1;
+        x.1 += m;
+    };
+    for e in &events {
+        let top = db.items.get(&top_of(db, e.item));
+        let year = db.items.get(&e.item).and_then(|i| i.year).or(top.and_then(|i| i.year));
+        if let Some(y) = year.filter(|y| *y > 1800) { count(decades.entry(y / 10 * 10).or_default(), e.minutes); }
+        let Some(top) = top else { continue };
+        for c in names_in(top.extra.get("countries")) { count(countries.entry(c).or_default(), e.minutes); }
+        let made_by = if top.kind == ItemKind::Show { top.extra.get("creators").or(top.extra.get("directors")) } else { top.extra.get("directors") };
+        for d in names_in(made_by) { count(directors.entry(d).or_default(), e.minutes); }
+        // The first ten billed: the leads, not everyone who was in it once.
+        for c in top.extra.get("cast").and_then(|c| c.as_array()).into_iter().flatten().take(10) {
+            let Some(name) = c["name"].as_str().filter(|n| !n.trim().is_empty()) else { continue };
+            let k = crate::server::name_key(name);
+            count(cast.entry(k.clone()).or_default(), e.minutes);
+            who.entry(k).or_insert(c);
+        }
+    }
+    out["decades"] = json!(decades.into_iter().map(|(d, (n, m))| json!({"decade": d, "plays": n, "minutes": round(m)})).collect::<Vec<_>>());
+    let named = |l: Vec<(&str, u64, f64)>| l.into_iter().map(|(c, n, m)| json!({"name": c, "plays": n, "minutes": round(m)})).collect::<Vec<_>>();
+    out["countries"] = json!(named(top_counts(&countries, 10)));
+    out["directors"] = json!(named(top_counts(&directors, 10)));
+    out["cast"] = json!(top_counts(&cast, 10).into_iter().filter_map(|(k, n, m)| {
+        let c = who.get(&k)?;
+        let key = c["key"].as_str().map(String::from).unwrap_or_else(|| crate::server::person_key(c));
+        Some(json!({"name": c["name"], "key": key, "thumb": c["thumb"], "photo": c["photo"], "plays": n, "minutes": round(m)}))
+    }).collect::<Vec<_>>());
+
+    // The longest marathon of one person.
+    let mut by_user: BTreeMap<u64, Vec<&Play>> = BTreeMap::new();
+    for e in events.iter().filter(|e| !e.manual && e.minutes > 0.0) { by_user.entry(e.user).or_default().push(e); }
+    let mut best: Option<(u64, u64, f64, u64)> = None; // person, start, minutes, viewings
+    for (&u, list) in &by_user {
+        let (mut start, mut end, mut mins, mut n) = (0u64, 0u64, 0.0f64, 0u64);
+        for e in list {
+            let stop = e.at + (e.minutes * 60.0) as u64;
+            if n > 0 && e.at <= end + 1800 {
+                mins += e.minutes;
+                n += 1;
+                end = end.max(stop);
+            } else {
+                (start, end, mins, n) = (e.at, stop, e.minutes, 1);
+            }
+            if n > 1 && best.is_none_or(|b| mins > b.2) { best = Some((u, start, mins, n)); }
+        }
+    }
+    if let Some((u, at, m, n)) = best {
+        out["marathon"] = json!({"at": at, "minutes": round(m), "plays": n, "user": db.user(u).map(|u| u.display_name())});
+    }
+
+    // How far along the shows watched in the time are, for each person who watched them.
+    let kids = db.children_of_all();
+    let missing = |i: &crate::data::db::Item| i.extra.contains_key(crate::library::scanner::MISSING);
+    let mut episodes_of: HashMap<u64, Vec<u64>> = HashMap::new();
+    let mut eps_of = |show: u64| -> Vec<u64> {
+        episodes_of.entry(show).or_insert_with(|| {
+            let mut v = vec![];
+            for s in kids.get(&show).into_iter().flatten() {
+                if s.kind == ItemKind::Episode && !missing(s) { v.push(s.id); }
+                // Specials (season 0) are left out: a show is finished without them.
+                if s.kind == ItemKind::Season && s.index != Some(0) {
+                    v.extend(kids.get(&s.id).into_iter().flatten().filter(|e| e.kind == ItemKind::Episode && !missing(e)).map(|e| e.id));
+                }
+            }
+            v
+        }).clone()
+    };
+    // Each person and show, with when they last played it.
+    let mut pairs: BTreeMap<(u64, u64), u64> = BTreeMap::new();
+    for e in &events {
+        let top = top_of(db, e.item);
+        if top != e.item && db.items.get(&top).is_some_and(|i| i.kind == ItemKind::Show) {
+            let x = pairs.entry((e.user, top)).or_default();
+            *x = (*x).max(e.at);
+        }
+    }
+    let (mut done, mut going, mut dropped) = (0u64, 0u64, 0u64);
+    let mut still: Vec<(u64, Value)> = vec![];
+    for ((u, show), played) in pairs {
+        let eps = eps_of(show);
+        if eps.is_empty() { continue; }
+        let (mut seen, mut last) = (0usize, played);
+        for id in &eps {
+            let v = db.view(u, *id);
+            if v.view_count > 0 { seen += 1; }
+            last = last.max(v.last_viewed_at);
+        }
+        if seen >= eps.len() {
+            done += 1;
+        } else if last + DROPPED_AFTER < t {
+            dropped += 1;
+        } else {
+            going += 1;
+            let mut o = item_json(show);
+            o["watched"] = json!(seen);
+            o["total"] = json!(eps.len());
+            if only_user.is_none() { o["user"] = json!(db.user(u).map(|u| u.display_name())); }
+            still.push((last, o));
+        }
+    }
+    still.sort_by(|a, b| b.0.cmp(&a.0));
+    out["progress"] = json!({"done": done, "going": going, "dropped": dropped, "shows": still.into_iter().take(10).map(|x| x.1).collect::<Vec<_>>()});
+
+    // The library the one person may see (everyone: the viewer), and what of it was ever watched.
+    let person = only_user.and_then(|u| db.user(u)).unwrap_or(viewer);
+    let people: Vec<u64> = match only_user { Some(u) => vec![u], None => db.users.iter().map(|u| u.id).collect() };
+    let seen = |id: u64| people.iter().any(|&u| db.view(u, id).view_count > 0);
+    let (mut movies, mut movies_seen, mut eps, mut eps_seen) = (0u64, 0u64, 0u64, 0u64);
+    let mut never: Vec<&crate::data::db::Item> = vec![];
+    for i in db.items.values().filter(|i| matches!(i.kind, ItemKind::Movie | ItemKind::Episode) && !i.hidden() && !missing(i) && db.can_see_item(person, i)) {
+        let w = seen(i.id);
+        if i.kind == ItemKind::Movie {
+            movies += 1;
+            if w { movies_seen += 1; } else { never.push(i); }
+        } else {
+            eps += 1;
+            if w { eps_seen += 1; }
+        }
+    }
+    let (mut shows, mut shows_done) = (0u64, 0u64);
+    for i in db.items.values().filter(|i| i.kind == ItemKind::Show && db.can_see_item(person, i)) {
+        let e = eps_of(i.id);
+        if e.is_empty() { continue; }
+        shows += 1;
+        if e.iter().all(|&id| seen(id)) { shows_done += 1; }
+    }
+    never.sort_by_key(|i| (i.added_at, i.id));
+    out["library"] = json!({"movies": movies, "movies_seen": movies_seen, "episodes": eps, "episodes_seen": eps_seen, "shows": shows, "shows_done": shows_done,
+        "never": never.into_iter().take(8).map(|i| {
+            let mut o = item_json(i.id);
+            o["added_at"] = json!(i.added_at);
+            o
+        }).collect::<Vec<_>>()});
+    ok(out)
 }
 
 /// GET /api/dashboard/stats?range=realtime|12h|24h|7d|30d|90d|365d|all: bandwidth
@@ -473,6 +712,58 @@ mod tests {
         assert_eq!(v["genres"][0]["genre"], "Drama");
         assert_eq!(v["genres"][0]["minutes"].as_f64().unwrap(), 140.0);
         assert_eq!(v["genres"][1]["genre"], "Comedy");
+    }
+
+    #[test]
+    fn the_statistics_page_compares_counts_people_and_progress() {
+        let (mut db, user) = setup();
+        db.items.get_mut(&10).unwrap().year = Some(1994);
+        db.items.get_mut(&10).unwrap().extra = json!({"countries": ["France"], "directors": ["Dee"], "cast": [{"name": "Ann", "key": "k-ann"}]}).as_object().unwrap().clone();
+        db.items.get_mut(&20).unwrap().year = Some(2008);
+        db.items.get_mut(&20).unwrap().extra = json!({"creators": ["Cy"], "cast": [{"name": "Ann", "key": "k-ann"}, {"name": "Bob"}]}).as_object().unwrap().clone();
+        let t = now();
+        // The month before: the movie. This month: episode 23, 22 right after it (a marathon), 22 once more, the movie.
+        assert!(db.record_session(PlaySession { user_id: 1, item_id: 10, at: t - 40 * 86400, watched_ms: 90 * 60000 }));
+        for (item, at) in [(22, 10_000), (23, 10_000 + 45 * 60 + 600), (22, 5000), (10, 3000)] {
+            assert!(db.record_session(PlaySession { user_id: 1, item_id: item, at: t - at, watched_ms: 40 * 60000 }));
+        }
+        let r = stats(&db, &[], 30, None, &user);
+        let v: Value = serde_json::from_slice(&{ let mut b = vec![]; std::io::Read::read_to_end(&mut r.into_reader(), &mut b).unwrap(); b }).unwrap();
+        assert_eq!(v["size"], 4, "{v}");
+        assert_eq!(v["prev"].as_array().unwrap().len(), 1);
+        assert_eq!(v["rewatched"][0]["id"], 22);
+        assert_eq!(v["rewatched"][0]["plays"], 2);
+        assert_eq!(v["rewatched"][0]["show"], "t20");
+        // Ann is in the movie and the show: every viewing.
+        assert_eq!(v["cast"][0]["name"], "Ann");
+        assert_eq!(v["cast"][0]["key"], "k-ann");
+        assert_eq!(v["cast"][0]["plays"], 4);
+        assert_eq!(v["directors"].as_array().unwrap().len(), 2);
+        assert_eq!(v["countries"][0]["name"], "France");
+        assert_eq!(v["decades"][0]["decade"], 1990);
+        assert_eq!(v["decades"][1]["decade"], 2000);
+        assert_eq!(v["decades"][1]["plays"], 3);
+        assert_eq!(v["marathon"]["plays"], 2);
+        assert_eq!(v["marathon"]["minutes"].as_f64().unwrap(), 80.0);
+        // Nothing marked watched yet: the show is going (played just now), nothing of the library is seen.
+        assert_eq!(v["progress"]["going"], 1);
+        assert_eq!(v["progress"]["shows"][0]["watched"], 0);
+        assert_eq!(v["library"]["movies"], 1);
+        assert_eq!(v["library"]["movies_seen"], 0);
+        assert_eq!(v["library"]["never"][0]["id"], 10);
+        db.view_mut(1, 22).view_count = 1;
+        db.view_mut(1, 22).last_viewed_at = t;
+        let v: Value = serde_json::from_slice(&{ let mut b = vec![]; std::io::Read::read_to_end(&mut stats(&db, &[], 30, None, &user).into_reader(), &mut b).unwrap(); b }).unwrap();
+        assert_eq!(v["progress"]["going"], 1, "{v}");
+        assert_eq!(v["progress"]["shows"][0]["watched"], 1);
+        assert_eq!(v["progress"]["shows"][0]["total"], 2);
+        db.view_mut(1, 23).view_count = 1;
+        db.view_mut(1, 10).view_count = 1;
+        let v: Value = serde_json::from_slice(&{ let mut b = vec![]; std::io::Read::read_to_end(&mut stats(&db, &[], 3660, Some(1), &user).into_reader(), &mut b).unwrap(); b }).unwrap();
+        assert_eq!(v["progress"]["done"], 1, "{v}");
+        assert!(v["prev"].is_null(), "everything: nothing to compare with");
+        assert_eq!(v["library"]["episodes_seen"], 2);
+        assert_eq!(v["library"]["shows_done"], 1);
     }
 
     #[test]
