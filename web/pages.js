@@ -808,6 +808,36 @@ function pluginUpload(done) {
   return h('span', {}, button, file, ' ', busy);
 }
 
+// One plugin on the plugins page: switched on with a green edge, switched off greyed with its settings folded away.
+function pluginPanel(p, again) {
+  const form = pluginSettingsForm(p.settings, p.defaults, p.setting_choices);
+  const rest = h('div', {},
+    h('div', {}, t('Listens to: '), p.hooks.map(x => h('span', { class: 'tag' }, x))),
+    p.user_panel ? formRow(t('Shown in'), h('select', { onchange: async e => {
+      try { await api('PUT', `/api/plugins/${p.id}/placement`, { placement: e.target.value === p.suggested_placement ? '' : e.target.value }); toast(t('Saved')); refreshPluginNav(); } catch (x) { toast(x.message, 5000); }
+    } }, [['sidebar', t('The left menu (a page of its own)')], ['settings', t('Settings → Account')], ['both', t('Both')]].map(([v, l]) =>
+      h('option', { value: v, selected: p.placement === v }, l + (v === p.suggested_placement ? ' ' + t('(suggested by the plugin)') : '')))),
+      t('Everyone can still unpin it from their own menu.')) : null,
+    form.el,
+    h('div', { class: 'actions' }, h('button', { onclick: async () => { try { await api('PUT', `/api/plugins/${p.id}/settings`, form.value()); toast(t('Saved')); } catch (e) { toast(e.message); } } }, t('Save settings')), form.toggle,
+      h('button', { class: 'danger', style: 'margin-left:auto', onclick: async () => {
+        if (!(await sure(t('Delete “{name}”? Its folder and its settings are removed; one shipped with the server does not come back.', { name: p.name }), { ok: t('Delete'), danger: true }))) return;
+        try { await api('DELETE', `/api/plugins/${p.id}`); toast(t('“{name}” deleted', { name: p.name })); again(); } catch (e) { toast(e.message, 5000); }
+      } }, t('Delete'))));
+  rest.hidden = !p.enabled;
+  const more = p.enabled ? null : h('button', { 'aria-expanded': 'false', onclick: e => {
+    rest.hidden = !rest.hidden;
+    e.currentTarget.setAttribute('aria-expanded', String(!rest.hidden));
+    e.currentTarget.textContent = t('Settings') + (rest.hidden ? ' ▾' : ' ▴');
+  } }, t('Settings') + ' ▾');
+  return h('div', { class: 'panel ' + (p.enabled ? 'plugin-on' : 'plugin-off') },
+    // On a phone the parts go on more lines instead of squeezing each other letter by letter.
+    h('div', { style: 'display:flex;gap:6px 12px;align-items:center;flex-wrap:wrap' }, h('b', { class: 'plugin-name' }, p.name), h('span', { class: 'dim nowrap' }, 'v' + (p.version || '?')), p.author ? h('span', { class: 'dim nowrap' }, t('by {name}', { name: p.author })) : null,
+      h('span', { style: 'display:flex;gap:12px;align-items:center;margin-left:auto' },
+        h('span', { class: 'plugin-state' }, p.enabled ? '● ' + t('on') : '○ ' + t('off')), more,
+        h('button', { class: p.enabled ? '' : 'primary', onclick: async () => { await api('POST', `/api/plugins/${p.id}/${p.enabled ? 'disable' : 'enable'}`); again(); } }, p.enabled ? t('Switch off') : t('Switch on')))),
+    h('p', {}, p.description), rest);
+}
 async function pluginsPage() {
   markNav('plugins');
   const [r, log] = await Promise.all([GET('/api/plugins'), GET('/api/plugins/log')]);
@@ -817,26 +847,10 @@ async function pluginsPage() {
     h('p', { class: 'dim' }, t('Plugins add features: fill in movie details, send notifications, react to playback, add their own API actions. Put each plugin in its own folder inside '), h('code', {}, r.folder), t(' with a '), h('code', {}, 'plugin.json'), t(' file, then press Reload, or upload the folder as a .zip. Any language works (Python, shell, Node …).')),
     h('div', { class: 'actions' }, h('button', { onclick: async () => { const x = await api('POST', '/api/plugins/reload'); toast(t('{n} plugin(s) found', { n: x.count })); again(); } }, t('Reload plugins')), pluginUpload(again)),
     r.errors.length ? h('div', { class: 'panel', style: 'color:var(--red)' }, r.errors.map(e => h('div', {}, e))) : null,
-    r.plugins.length ? r.plugins.map(p => {
-      const form = pluginSettingsForm(p.settings, p.defaults, p.setting_choices);
-      return h('div', { class: 'panel' },
-        // On a phone the parts go on more lines instead of squeezing each other letter by letter.
-        h('div', { style: 'display:flex;gap:6px 12px;align-items:center;flex-wrap:wrap' }, h('b', { style: 'font-size:17px' }, p.name), h('span', { class: 'dim nowrap' }, 'v' + (p.version || '?')), p.author ? h('span', { class: 'dim nowrap' }, t('by {name}', { name: p.author })) : null,
-          h('span', { style: 'display:flex;gap:12px;align-items:center;margin-left:auto' },
-            h('span', { class: 'nowrap ' + (p.enabled ? 'ok' : 'dim') }, p.enabled ? t('on') : t('off')),
-            h('button', { class: p.enabled ? '' : 'primary', onclick: async () => { await api('POST', `/api/plugins/${p.id}/${p.enabled ? 'disable' : 'enable'}`); again(); } }, p.enabled ? t('Switch off') : t('Switch on')))),
-        h('p', {}, p.description), h('div', {}, t('Listens to: '), p.hooks.map(x => h('span', { class: 'tag' }, x))),
-        p.user_panel ? formRow(t('Shown in'), h('select', { onchange: async e => {
-          try { await api('PUT', `/api/plugins/${p.id}/placement`, { placement: e.target.value === p.suggested_placement ? '' : e.target.value }); toast(t('Saved')); refreshPluginNav(); } catch (x) { toast(x.message, 5000); }
-        } }, [['sidebar', t('The left menu (a page of its own)')], ['settings', t('Settings → Account')], ['both', t('Both')]].map(([v, l]) =>
-          h('option', { value: v, selected: p.placement === v }, l + (v === p.suggested_placement ? ' ' + t('(suggested by the plugin)') : '')))),
-          t('Everyone can still unpin it from their own menu.')) : null,
-        form.el,
-        h('div', { class: 'actions' }, h('button', { onclick: async () => { try { await api('PUT', `/api/plugins/${p.id}/settings`, form.value()); toast(t('Saved')); } catch (e) { toast(e.message); } } }, t('Save settings')), form.toggle,
-          h('button', { class: 'danger', style: 'margin-left:auto', onclick: async () => {
-            if (!(await sure(t('Delete “{name}”? Its folder and its settings are removed; one shipped with the server does not come back.', { name: p.name }), { ok: t('Delete'), danger: true }))) return;
-            try { await api('DELETE', `/api/plugins/${p.id}`); toast(t('“{name}” deleted', { name: p.name })); again(); } catch (e) { toast(e.message, 5000); }
-          } }, t('Delete'))));
+    // The ones switched on first, then the ones switched off (greyed, their settings folded away).
+    r.plugins.length ? [[true, t('Switched on')], [false, t('Switched off')]].map(([on, title]) => {
+      const list = r.plugins.filter(p => !!p.enabled === on);
+      return list.length ? [h('h2', { class: 'plugin-group' }, title, h('span', { class: 'dim' }, ` · ${list.length}`)), list.map(p => pluginPanel(p, again))] : null;
     }) : h('div', { class: 'empty' }, t('No plugins installed yet.')),
     h('h2', {}, t('Recent plugin activity')),
     log.log.length ? h('table', {}, log.log.slice(0, 40).map(l => h('tr', {}, h('td', { class: 'dim' }, new Date(l.at * 1000).toLocaleTimeString(I18N.lang)), h('td', {}, l.plugin), h('td', {}, l.event), h('td', { class: l.ok ? 'ok' : 'err' }, l.ok ? t('ok') : t('failed')), h('td', { class: 'dim', style: 'word-break:break-all' }, l.detail)))) : h('p', { class: 'dim' }, t('Nothing yet.')),

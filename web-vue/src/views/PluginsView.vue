@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Plugins (owner): each installed plugin with its switch, where its page shows, and its settings;
 // reload the plugin folder, upload a plugin as a .zip; what the plugins did lately and the events they hear.
-import { onMounted, ref, shallowReactive } from 'vue';
+import { computed, onMounted, reactive, ref, shallowReactive } from 'vue';
 import { api, ApiError, get } from '../api';
 import { lang, t } from '../i18n';
 import Modal from '../components/Modal.vue';
@@ -27,6 +27,11 @@ function say(text: string) { note.value = text; clearTimeout(noteTimer); noteTim
 // Each plugin's form (not made reactive itself: they are components).
 const forms = shallowReactive<Record<string, InstanceType<typeof PluginSettings>>>({});
 const rev = ref(0); // drawn again (forms too) after a change
+// The ones switched on first, then the ones switched off (greyed, their settings folded away until opened).
+const groups = computed(() => ([[true, 'Switched on'], [false, 'Switched off']] as [boolean, string][])
+  .map(([on, title]) => ({ on, title, list: (plugins.value || []).filter(p => p.enabled === on) })).filter(g => g.list.length));
+const unfolded = reactive(new Set<string>());
+const fold = (id: string) => (unfolded.has(id) ? unfolded.delete(id) : unfolded.add(id));
 
 async function load() {
   try {
@@ -106,15 +111,19 @@ const PLACES: [string, string][] = [['sidebar', 'The left menu (a page of its ow
 
     <div v-if="plugins === null" class="skel line"></div>
     <p v-else-if="!plugins.length" class="empty">{{ t('No plugins installed yet.') }}</p>
-    <section v-for="p in plugins" :key="p.id + ':' + rev" class="panel">
+    <template v-for="g in groups" :key="g.title">
+    <h2 class="plugin-group">{{ t(g.title) }}<span class="dim"> · {{ g.list.length }}</span></h2>
+    <section v-for="p in g.list" :key="p.id + ':' + rev" class="panel" :class="p.enabled ? 'plugin-on' : 'plugin-off'">
       <div class="plugin-head">
         <b>{{ p.name }}</b><span class="dim nowrap">v{{ p.version || '?' }}</span><span v-if="p.author" class="dim nowrap">{{ t('by {name}', { name: p.author }) }}</span>
         <span class="plugin-switch">
-          <span class="nowrap" :class="p.enabled ? 'ok' : 'dim'">{{ p.enabled ? t('on') : t('off') }}</span>
+          <span class="plugin-state">{{ p.enabled ? '● ' + t('on') : '○ ' + t('off') }}</span>
+          <button v-if="!p.enabled" :aria-expanded="unfolded.has(p.id)" @click="fold(p.id)">{{ t('Settings') }} {{ unfolded.has(p.id) ? '▴' : '▾' }}</button>
           <button :class="{ primary: !p.enabled }" @click="toggle(p)">{{ p.enabled ? t('Switch off') : t('Switch on') }}</button>
         </span>
       </div>
       <p>{{ p.description }}</p>
+      <div v-show="p.enabled || unfolded.has(p.id)">
       <div>{{ t('Listens to: ') }}<span v-for="x in p.hooks" :key="x" class="tag">{{ x }}</span></div>
       <div v-if="p.user_panel" class="form gap-top">
         <label :for="'pl-' + p.id">{{ t('Shown in') }}</label>
@@ -133,7 +142,9 @@ const PLACES: [string, string][] = [['sidebar', 'The left menu (a page of its ow
         <button @click="forms[p.id]?.toggle()">{{ forms[p.id]?.asJson ? t('Edit as fields') : t('Edit as JSON') }}</button>
         <button class="danger" style="margin-left: auto" @click="deleting = p">{{ t('Delete') }}</button>
       </div>
+      </div>
     </section>
+    </template>
 
     <h2>{{ t('Recent plugin activity') }}</h2>
     <p v-if="!log.length" class="dim">{{ t('Nothing yet.') }}</p>

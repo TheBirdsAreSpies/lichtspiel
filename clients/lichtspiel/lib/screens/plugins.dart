@@ -95,7 +95,15 @@ class _PluginsScreenState extends State<PluginsScreen> {
                   for (final e in (d['errors'] as List? ?? const [])) Padding(padding: const EdgeInsets.only(top: 8), child: Text('$e', style: TextStyle(color: context.bad))),
                   const SizedBox(height: 8),
                   if (plugins.isEmpty) Padding(padding: EdgeInsets.all(32), child: Center(child: Text(tr('No plugins installed yet.')))),
-                  for (final p in plugins) _plugin(p),
+                  // The ones switched on first, then the ones switched off (greyed, their settings folded away).
+                  for (final (on, title) in [(true, tr('Switched on')), (false, tr('Switched off'))])
+                    if (plugins.any((p) => (p['enabled'] == true) == on)) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(0, 12, 0, 8),
+                        child: Text('$title · ${plugins.where((p) => (p['enabled'] == true) == on).length}', style: Theme.of(context).textTheme.titleMedium),
+                      ),
+                      for (final p in plugins.where((p) => (p['enabled'] == true) == on)) _plugin(p),
+                    ],
                   const SizedBox(height: 16),
                   Text(tr('Recent plugin activity'), style: Theme.of(context).textTheme.titleMedium),
                   if (log.isEmpty) Text(tr('Nothing yet.'), style: TextStyle(color: context.faint)),
@@ -142,23 +150,42 @@ class _PluginsScreenState extends State<PluginsScreen> {
     );
   }
 
+  /// Switched-off plugins whose settings are open.
+  final unfolded = <String>{};
+
   Widget _plugin(Map<String, dynamic> p) {
     final on = p['enabled'] == true;
     final id = '${p['id']}';
+    final open = on || unfolded.contains(id);
+    final edge = on ? context.good : context.hair;
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
+      clipBehavior: Clip.antiAlias,
+      child: Container(
+        decoration: BoxDecoration(border: Border(left: BorderSide(color: edge, width: 3))),
         padding: const EdgeInsets.all(14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Expanded(child: Text('${p['name']}  v${p['version'] ?? '?'}${p['author'] != null ? tr('  of {p}', {'p': p['author']}) : ''}', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16))),
-            Text(on ? tr('on') : tr('off'), style: TextStyle(color: on ? context.good : context.faint)),
+            Expanded(child: Text('${p['name']}  v${p['version'] ?? '?'}${p['author'] != null ? tr('  of {p}', {'p': p['author']}) : ''}', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16, color: on ? null : context.dim))),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+              decoration: BoxDecoration(color: on ? context.good.withValues(alpha: 0.15) : context.hair, borderRadius: BorderRadius.circular(10)),
+              child: Text(on ? '● ${tr('on')}' : '○ ${tr('off')}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: on ? context.good : context.dim)),
+            ),
             const SizedBox(width: 8),
             on
                 ? OutlinedButton(onPressed: () => run(() => widget.api.post('/api/plugins/$id/disable')), child: Text(tr('Switch off')))
                 : FilledButton(onPressed: () => run(() => widget.api.post('/api/plugins/$id/enable')), child: Text(tr('Switch on'))),
           ]),
-          if ('${p['description'] ?? ''}'.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text('${p['description']}')),
+          if ('${p['description'] ?? ''}'.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text('${p['description']}', style: on ? null : TextStyle(color: context.dim))),
+          if (!on)
+            TextButton.icon(
+              style: TextButton.styleFrom(padding: EdgeInsets.zero, visualDensity: VisualDensity.compact),
+              onPressed: () => setState(() => open ? unfolded.remove(id) : unfolded.add(id)),
+              icon: Icon(open ? Icons.expand_less : Icons.expand_more, size: 18),
+              label: Text(tr('Settings')),
+            ),
+          if (open) ...[
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Wrap(spacing: 6, runSpacing: 4, children: [for (final h in (p['hooks'] as List? ?? const [])) Chip(label: Text('$h', style: const TextStyle(fontSize: 11)), visualDensity: VisualDensity.compact)]),
@@ -191,6 +218,7 @@ class _PluginsScreenState extends State<PluginsScreen> {
               child: Text(forms[id]!.asJson ? tr('Edit as fields') : tr('Edit as JSON')),
             ),
           ]),
+          ],
         ]),
       ),
     );

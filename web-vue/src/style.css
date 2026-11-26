@@ -487,6 +487,12 @@ input.short, .form input.short { width: 140px; }
 .plugin-head { display: flex; gap: 6px 12px; align-items: center; flex-wrap: wrap; }
 .plugin-head b { font-size: 17px; }
 .plugin-switch { display: flex; gap: 12px; align-items: center; margin-left: auto; }
+.plugin-group { display: flex; align-items: baseline; gap: 4px; }
+.panel.plugin-on { border-left: 3px solid #55c773; }
+.panel.plugin-off { border-left: 3px solid var(--line); }
+.plugin-off .plugin-head b, .plugin-off > p { color: var(--dim); }
+.plugin-state { white-space: nowrap; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 10px; background: var(--panel2); color: var(--dim); }
+.plugin-on .plugin-state { background: color-mix(in srgb, #55c773 16%, var(--panel)); color: #3fae5c; }
 .mono, textarea.mono { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
 .form textarea { width: 100%; padding: 8px 10px; }
 .break { word-break: break-all; }

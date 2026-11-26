@@ -1197,6 +1197,8 @@ I18N.add('de', 'Deutsch', {
     'by {name}': 'von {name}',
     'Switch off': 'Ausschalten',
     'Switch on': 'Einschalten',
+    'Switched on': 'Eingeschaltet',
+    'Switched off': 'Ausgeschaltet',
     'Listens to: ': 'Reagiert auf: ',
     'Save settings': 'Einstellungen speichern',
     'Edit as JSON': 'Als JSON bearbeiten',
