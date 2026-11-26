@@ -29,19 +29,30 @@ export function useStagger(router: Router) {
     stop();
     const main = document.querySelector('.main'); if (!main) return;
     done = new WeakSet<Element>();
-    let n = 0;
-    const take = (c: Element) => {
-      if (done.has(c)) return;
-      done.add(c);
-      if (!inView(c.getBoundingClientRect())) return;
-      fadeIn(c, 60 + Math.min(n++ * STEP, LAST));
-    };
+    // The cards one look brings (all of a page Vue draws at once) are counted first and spread evenly, as in
+    // the classic app: with many the steps get shorter. (Each card's delay capped on its own let the first
+    // 32 come one by one and all the others at once.) Cards drawn later go on after those on their way.
+    let t0 = 0, last = 0;
     const mine = new MutationObserver(records => {
+      const seen: Element[] = [];
+      const take = (c: Element) => {
+        if (done.has(c)) return;
+        done.add(c);
+        if (inView(c.getBoundingClientRect())) seen.push(c);
+      };
       for (const rec of records) for (const node of rec.addedNodes) {
         if (!(node instanceof Element)) continue;
         if (node.matches('.card:not(.ph)')) take(node);
         node.querySelectorAll('.card:not(.ph)').forEach(take);
       }
+      if (!seen.length) return;
+      const now = performance.now();
+      if (!t0) t0 = now;
+      const from = Math.max(60, last - now);
+      const room = Math.max(300, LAST + 60 - (now - t0) - from);
+      const step = Math.min(STEP, room / seen.length);
+      seen.forEach((c, i) => fadeIn(c, from + i * step));
+      last = now + from + seen.length * step;
     });
     watching = mine;
     mine.observe(main, { childList: true, subtree: true });
@@ -56,6 +67,6 @@ export function cardsIn(box: Element, opening = false) {
   const cards = [...box.querySelectorAll('.card')].filter(c => !done.has(c));
   const seen = cards.filter(c => inView(c.getBoundingClientRect()));
   cards.forEach(c => done.add(c));
-  const step = Math.min(STEP, LAST / seen.length);
+  const step = Math.min(STEP, LAST / (seen.length || 1));
   seen.forEach((c, i) => fadeIn(c, i * step));
 }
