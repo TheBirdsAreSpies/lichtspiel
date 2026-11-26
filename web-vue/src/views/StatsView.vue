@@ -45,9 +45,13 @@ onMounted(() => {
 });
 
 const hours = computed(() => metric.value === 'hours');
-const fmt = (v: number, full?: boolean) => (hours.value ? fmtNum(v, v && v < 10 ? 1 : 0) + (full ? ' h' : '') : fmtNum(Math.round(v * 100) / 100, v % 1 ? 1 : 0));
+const fmt = (v: number, full?: boolean) => (hours.value ? fmtNum(v, v && v < 10 ? 1 : 0) + (full ? ' h' : '') : fmtNum(Math.round(v * 100) / 100, v % 1 ? 1 : 0));
 const shownName = (u: { username: string, display_name?: string }) => u.display_name || u.username || '?';
 const watchedFor = (mins: number) => fmtDur(mins * 60000) || '0 min';
+// A big total in whole hours only ("8,972 hours", not "8972 h 32 min", which wraps in its tile), and how
+// many days around the clock that is.
+const watchedTotal = (mins: number) => (mins >= 6000 ? t('{n} hours', { n: fmtNum(Math.round(mins / 60), 0) }) : watchedFor(mins));
+const watchedNote = (mins: number, n: number) => t('{n} viewings', { n: fmtNum(n, 0) }) + (mins >= 2880 ? ' · ' + t('{n} days nonstop', { n: fmtNum(Math.round(mins / 1440), 0) }) : '');
 const hourName = (h: number) => new Date(2024, 0, 1, h).toLocaleTimeString(lang.value, { hour: '2-digit', minute: '2-digit', hour12: hour12() });
 
 // Per day, per week beyond 90 days, per month beyond a year (counted in this browser's time zone).
@@ -132,8 +136,8 @@ const pctFmt = (v: number, full?: boolean) => fmtNum(v, v && v < 10 ? 1 : 0) + (
     <p v-if="error" class="err">{{ error }}</p>
     <div v-else-if="!r || !view" class="skel line"></div>
     <template v-else>
-      <div class="tiles">
-        <div class="tile"><div class="dim lbl">{{ t('Watched') }}</div><div class="val">{{ watchedFor(r.minutes) }}</div><div class="dim note">{{ t('{n} viewings', { n: r.size }) }}</div></div>
+      <div class="tiles fit">
+        <div class="tile"><div class="dim lbl">{{ t('Watched') }}</div><div class="val">{{ watchedTotal(r.minutes) }}</div><div class="dim note">{{ watchedNote(r.minutes, r.size) }}</div></div>
         <div class="tile"><div class="dim lbl">{{ t('Movies') }}</div><div class="val">{{ fmtNum(view.movies, 0) }}</div></div>
         <div class="tile"><div class="dim lbl">{{ t('Episodes') }}</div><div class="val">{{ fmtNum(view.episodes, 0) }}</div></div>
         <div class="tile"><div class="dim lbl">{{ t('Days with viewing') }}</div><div class="val">{{ fmtNum(view.daysWith, 0) }}</div>

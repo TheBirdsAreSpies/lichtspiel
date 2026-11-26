@@ -1873,6 +1873,7 @@ I18N.add('de', 'Deutsch', {
     'Everything': 'Alles',
     'Days with viewing': 'Tage mit Schauen',
     'Most on {date}: {v}': 'Am meisten am {date}: {v}',
+    '{n} days nonstop': '{n} Tage am Stück',
     'Favourite time': 'Lieblingszeit',
     '{a} to {b}': '{a} bis {b}',
     'Times of day': 'Tageszeiten',

@@ -394,7 +394,7 @@ async function dashHistory(box) {
     b.parts[kind] += hours ? mins / 60 : 1;
   }
   const users = (DB.data && DB.data.users) || [];
-  const fmt = (v, full) => hours ? fmtNum(v, v && v < 10 ? 1 : 0) + (full ? ' h' : '') : fmtNum(Math.round(v * 100) / 100, v % 1 ? 1 : 0);
+  const fmt = (v, full) => hours ? fmtNum(v, v && v < 10 ? 1 : 0) + (full ? ' h' : '') : fmtNum(Math.round(v * 100) / 100, v % 1 ? 1 : 0);
   const seg = (vals, cur, pick) => h('div', { class: 'seg' }, vals.map(([v, l]) => h('button', { class: 'small' + (cur === v ? ' on' : ''), onclick: () => { pick(v); dashHistory(box); } }, l)));
   const chart = h('div', { class: 'chart' });
   const ranked = (list, f) => list.length ? h('ol', { class: 'ranked' }, list.map(f)) : h('p', { class: 'dim' }, t('No viewings in this time.'));
@@ -491,7 +491,7 @@ async function statsPage() {
   try { r = await GET(q); } catch (e) { return set(h('div', { class: 'empty' }, e.message)); }
   const hours = ST.metric === 'hours';
   const add = e => hours ? e[3] / 60 : 1;
-  const fmt = (v, full) => hours ? fmtNum(v, v && v < 10 ? 1 : 0) + (full ? ' h' : '') : fmtNum(Math.round(v * 100) / 100, v % 1 ? 1 : 0);
+  const fmt = (v, full) => hours ? fmtNum(v, v && v < 10 ? 1 : 0) + (full ? ' h' : '') : fmtNum(Math.round(v * 100) / 100, v % 1 ? 1 : 0);
   const seg = (vals, cur, pick) => h('div', { class: 'seg' }, vals.map(([v, l]) => h('button', { class: 'small' + (cur === v ? ' on' : ''), onclick: () => { pick(v); statsPage(); } }, t(l))));
   // Per day, per week beyond 90 days, per month beyond a year (counted in this browser's time zone).
   const first = r.plays.length ? r.plays[0][0] : r.from;
@@ -541,8 +541,8 @@ async function statsPage() {
         seg([['plays', 'Viewings'], ['hours', 'Hours']], ST.metric, v => (ST.metric = v)),
         people.length ? h('select', { 'aria-label': t('User'), onchange: e => { ST.user = e.target.value; statsPage(); } }, h('option', { value: '' }, t('Everyone')),
           people.map(u => h('option', { value: u.id, selected: String(u.id) === String(ST.user) }, shownName(u)))) : null)),
-    h('div', { class: 'tiles' },
-      tile(t('Watched'), fmtDur(r.minutes * 60000) || '0 min', t('{n} viewings', { n: r.size })),
+    h('div', { class: 'tiles fit' },
+      tile(t('Watched'), watchedTotal(r.minutes), watchedNote(r.minutes, r.size)),
       tile(t('Movies'), fmtNum(movies, 0)),
       tile(t('Episodes'), fmtNum(episodes, 0)),
       tile(t('Days with viewing'), fmtNum(days.size, 0), best ? t('Most on {date}: {v}', { date: new Date(best[0]).toLocaleDateString(I18N.lang), v: fmt(best[1], true) }) : null),
@@ -562,6 +562,10 @@ async function statsPage() {
   heatChart(heat, grid, fmt);
   if (S.me.admin) loadByHour(load, hourName);
 }
+// A big total in whole hours only ("8,972 hours", not "8972 h 32 min", which wraps in its tile), and how
+// many days around the clock that is.
+const watchedTotal = mins => mins >= 6000 ? t('{n} hours', { n: fmtNum(Math.round(mins / 60), 0) }) : fmtDur(mins * 60000) || '0 min';
+const watchedNote = (mins, n) => t('{n} viewings', { n: fmtNum(n, 0) }) + (mins >= 2880 ? ' · ' + t('{n} days nonstop', { n: fmtNum(Math.round(mins / 1440), 0) }) : '');
 // Weekdays (rows) by hours (columns): the stronger the colour, the more.
 function heatChart(box, grid, fmt) {
   const W = Math.max(320, box.clientWidth || 700), L = 44, T = 4, B = 22, cw = (W - L) / 24, ch = Math.min(28, Math.max(16, cw * 0.8)), H = T + ch * 7 + B;
