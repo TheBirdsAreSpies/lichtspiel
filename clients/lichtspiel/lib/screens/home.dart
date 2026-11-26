@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../api.dart';
 import '../widgets/bar.dart';
 import '../widgets/pick.dart';
 import '../widgets/poster.dart';
+import '../widgets/spotlight.dart';
 import '../widgets/states.dart';
 import 'calendar.dart';
 import 'detail.dart';
@@ -39,12 +41,24 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
-  // "Coming soon" from its own address; an older server without it gives an empty row.
+  // "Coming soon" from its own address; an older server without it gives an empty row. The account's
+  // settings say whether the banner is wanted (switched off in the web app's "Edit home": no banner).
   Future<List<dynamic>> load() => Future.wait([
         widget.api.hubs(),
         widget.api.sections(),
         widget.api.upcoming().catchError((_) => <Map<String, dynamic>>[]),
+        widget.api.get('/api/me').then(_bannerWanted).catchError((_) => true),
       ]);
+
+  static bool _bannerWanted(dynamic me) {
+    final v = me is Map && me['prefs'] is Map ? me['prefs']['homeLayout'] : null;
+    try {
+      final m = v is String ? jsonDecode(v) : v;
+      return !(m is Map && m['banner'] == false);
+    } catch (_) {
+      return true;
+    }
+  }
 
   Future<void> reload() async {
     setState(() => data = load());
@@ -135,6 +149,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 final hubs = snap.data![0] as List<Map<String, dynamic>>;
                 final sections = snap.data![1] as List<Map<String, dynamic>>;
                 final coming = snap.data![2] as List<Map<String, dynamic>>;
+                final spots = snap.data![3] == true ? spotsOf(hubs) : const <Spot>[];
                 // After continue watching and the watchlist, like in the web app.
                 final comingAt = hubs.indexWhere((h) => !['continueWatching', 'watchlist'].contains(h['hubIdentifier']));
                 final before = comingAt < 0 ? hubs : hubs.sublist(0, comingAt), after = comingAt < 0 ? const <Map<String, dynamic>>[] : hubs.sublist(comingAt);
@@ -142,7 +157,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 final shortOn = hubs.where((h) => ['continueWatching', 'watchlist'].contains(h['hubIdentifier']) && ((h['Metadata'] as List?) ?? const []).isNotEmpty).firstOrNull;
                 return RefreshIndicator(
                   onRefresh: reload,
-                  child: ListView(padding: const EdgeInsets.symmetric(vertical: 12), children: [
+                  child: ListView(padding: EdgeInsets.only(top: spots.isEmpty ? 12 : 0, bottom: 12), children: [
+                    if (spots.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 12), child: Spotlight(api: api, spots: spots)),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       child: Wrap(spacing: 8, runSpacing: 8, children: [

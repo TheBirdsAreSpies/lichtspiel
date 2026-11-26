@@ -16,7 +16,9 @@ String minutesText(num ms) {
   return m >= 60 ? '${m ~/ 60} h ${m % 60} min' : '$m min';
 }
 
-Future<void> _playNext(BuildContext context, Api api, Map<String, dynamic> it) async {
+/// Plays [it]; a show or season plays its next episode: one begun and not finished, else the first not
+/// watched, else the first.
+Future<void> playNext(BuildContext context, Api api, Map<String, dynamic> it) async {
   Map<String, dynamic> e = it;
   if (it['type'] == 'show' || it['type'] == 'season') {
     final List<Map<String, dynamic>> leaves;
@@ -27,7 +29,8 @@ Future<void> _playNext(BuildContext context, Api api, Map<String, dynamic> it) a
       return;
     }
     if (leaves.isEmpty) return;
-    e = leaves.firstWhere((x) => ((x['viewCount'] ?? 0) as num) == 0, orElse: () => leaves.first);
+    num n(Map x, String k) => (x[k] ?? 0) as num;
+    e = leaves.firstWhere((x) => n(x, 'viewOffset') > 0 && n(x, 'viewCount') == 0, orElse: () => leaves.firstWhere((x) => n(x, 'viewCount') == 0, orElse: () => leaves.first));
   }
   if (context.mounted) await Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerScreen(api: api, item: e)));
 }
@@ -85,7 +88,7 @@ Future<void> randomDialog(BuildContext context, Api api, Map<String, dynamic> it
             FilledButton.icon(
               onPressed: () {
                 Navigator.pop(ctx);
-                _playNext(context, api, it);
+                playNext(context, api, it);
               },
               icon: const Icon(Icons.play_arrow),
               label: Text(type == 'show' || type == 'season' ? tr('Next episode') : off >= 1000 ? tr('Resume') : tr('Play')),
