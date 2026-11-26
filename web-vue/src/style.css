@@ -468,6 +468,10 @@ a.person:hover b { color: var(--accent); }
 .form input:not([type=color]):not([type=checkbox]):not([type=radio]), .form select { width: 100%; max-width: 360px; }
 .form .val { display: flex; flex-direction: column; align-items: flex-start; }
 .hint { font-size: 13px; margin: 4px 0 0; max-width: 520px; }
+/* a slider with its value beside it (Settings → Account: the length of the animations) */
+.ms-row { display: flex; align-items: center; gap: 12px; max-width: 360px; min-height: 38px; }
+.form .ms-row input { flex: 1; width: auto; }
+.ms-row span { min-width: 64px; }
 .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 80; background: var(--panel2); border: 1px solid var(--line); padding: 10px 18px; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
 /* (Sideways only, when a table really is too wide; never a scroll bar for a pixel of height.) */
 .table-wrap { overflow-x: auto; overflow-y: hidden; margin-bottom: 24px; }

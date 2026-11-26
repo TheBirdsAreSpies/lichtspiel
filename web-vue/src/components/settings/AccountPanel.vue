@@ -4,6 +4,7 @@
 import { ref } from 'vue';
 import { api, get, pref, savePref, session, type Me } from '../../api';
 import { applyLook } from '../../look';
+import { MOTION_MS, motionMs } from '../../motion';
 import { stopTheme } from '../../theme';
 import { toast } from '../../toast';
 import { lang, packs, setLang, t } from '../../i18n';
@@ -49,7 +50,13 @@ const ROWS: { key: string, def: string, label: string, opts: [string, string][],
   { key: 'themeLoop', def: '1', label: 'Theme music repeats', opts: [['1', 'Over and over'], ['0', 'Once']], help: 'Over and over: until you leave the page or start playing. Once: it stops at its end.' },
   { key: 'splitSeasons', def: '0', label: 'Split long seasons', opts: [['0', 'No'], ['1', 'Yes']], help: 'Seasons of more than 40 episodes show in parts (1–25, 26–50 …) instead of on one long page.' },
   { key: 'rememberTab', def: '0', label: 'Remember the last page', opts: [['0', 'No'], ['1', 'Yes']], help: 'When the app is opened without an address, it continues where you left off.' },
+  { key: 'motion', def: '1', label: 'Animations', opts: [['1', 'On'], ['0', 'Off']], help: 'When a page opens, its posters come in one after the other. Saved with your account; off as well when the device asks for less motion.' },
 ];
+// How long the animations take: shown while the slider moves, saved once it is let go.
+const ms = ref(motionMs());
+async function saveMs() {
+  try { await savePref('motionMs', String(ms.value)); toast(t('Saved')); } catch (e) { toast((e as Error).message); }
+}
 const vals = ref<Record<string, string>>(Object.fromEntries(ROWS.map(x => [x.key, pref(x.key, x.def)])));
 async function setRow(key: string, value: string) {
   vals.value = { ...vals.value, [key]: value };
@@ -129,6 +136,16 @@ async function disable() {
             <option v-for="[v, l] in row.opts" :key="v" :value="v">{{ t(l) }}</option>
           </select>
           <p class="dim hint">{{ t(row.help) }}</p>
+        </div>
+      </template>
+      <template v-if="vals.motion !== '0'">
+        <label for="s-motionMs">{{ t('Length of the animations') }}</label>
+        <div>
+          <div class="ms-row">
+            <input id="s-motionMs" v-model.number="ms" type="range" :min="MOTION_MS.min" :max="MOTION_MS.max" step="20" @change="saveMs">
+            <span class="dim">{{ t('{n} ms', { n: ms }) }}</span>
+          </div>
+          <p class="dim hint">{{ t('How long a poster takes to come in (320 ms as standard).') }}</p>
         </div>
       </template>
     </div>

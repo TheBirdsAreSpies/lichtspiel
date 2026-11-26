@@ -1141,6 +1141,13 @@ async function settingsPage(tab, qs) {
     const pref = (key, def, label, opts, help, after) => formRow(label, h('select', { onchange: e => { store.set(key, e.target.value); if (after) after(); toast(t('Saved')); } },
       opts.map(([v, l]) => h('option', { value: v, selected: store.get(key, def) === String(v) }, l))), help);
     const langs = [['', t('Not set')], ...['en', 'de', 'fr', 'es', 'it', 'pt', 'nl', 'sv', 'da', 'no', 'fi', 'pl', 'ru', 'tr', 'ja', 'ko', 'zh'].map(c => [c, langName(c)])];
+    // How long the animations take: a slider, saved once it is let go.
+    const msOut = h('span', { class: 'dim', style: 'min-width:64px' }, t('{n} ms', { n: motionMs() }));
+    const msRow = formRow(t('Length of the animations'), h('div', { style: 'display:flex;align-items:center;gap:12px' },
+      h('input', { type: 'range', min: MOTION_MS.min, max: MOTION_MS.max, step: 20, value: motionMs(), 'aria-label': t('Length of the animations'), style: 'flex:1',
+        oninput: e => { msOut.textContent = t('{n} ms', { n: e.target.value }); },
+        onchange: e => { store.set('motionMs', e.target.value); toast(t('Saved')); } }), msOut), t('How long a poster takes to come in (320 ms as standard).'));
+    msRow.style.display = store.get('motion', '1') === '0' ? 'none' : '';
     const color = h('input', { type: 'color', value: store.get('subColor', '#ffffff'), onchange: e => { store.set('subColor', e.target.value); applySubStyle(); toast(t('Saved')); } });
     return set(h('h1', {}, t('Settings')), nav(tab),
       h('div', { class: 'panel' }, h('h2', { style: 'margin-top:0' }, t('Web')),
@@ -1152,7 +1159,9 @@ async function settingsPage(tab, qs) {
         pref('levelVolume', '0', t('Level the volume'), [['0', t('No')], ['1', t('Yes')]], t('Quiet and loud videos are brought to a similar loudness. Works for videos the server has measured (Settings → Scheduled tasks).')),
         pref('themeMusic', '1', t('Play theme music'), [['0', t('No')], ['1', t('Yes')]], t('Plays theme music quietly on a movie’s or show’s page: a theme.mp3 from its folder, or for shows the music cut from the intro. Browsers may need one click on the page first.'), () => { if (store.get('themeMusic', '1') !== '1') stopTheme(); }),
         pref('themeLoop', '1', t('Theme music repeats'), [['1', t('Over and over')], ['0', t('Once')]], t('Over and over: until you leave the page or start playing. Once: it stops at its end.'), () => { if (THEME.audio) THEME.audio.loop = store.get('themeLoop', '1') === '1'; }),
-        pref('rememberTab', '0', t('Remember the last page'), [['0', t('No')], ['1', t('Yes')]], t('When the app is opened without an address, it continues where you left off.'))),
+        pref('rememberTab', '0', t('Remember the last page'), [['0', t('No')], ['1', t('Yes')]], t('When the app is opened without an address, it continues where you left off.')),
+        pref('motion', '1', t('Animations'), [['1', t('On')], ['0', t('Off')]], t('When a page opens, its posters come in one after the other. Saved with your account; off as well when the device asks for less motion.'), () => { msRow.style.display = store.get('motion', '1') === '0' ? 'none' : ''; }),
+        msRow),
       h('div', { class: 'panel' }, h('h2', { style: 'margin-top:0' }, t('Quality')),
         pref('quality', 'original', t('Video quality'), QUALITIES, t('The quality used when a video starts; you can still change it in the player. Saved with your account.'), () => { P.quality = store.get('quality', 'original'); }),
         pref('keepSmall', '1', t('Play smaller videos in original quality'), [['1', t('Yes')], ['0', t('No')]], t('A video that is not bigger than the chosen quality is not converted.')),

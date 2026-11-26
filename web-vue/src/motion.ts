@@ -5,13 +5,21 @@
 // drawn), so it is never seen first and then made to come in again. A page that draws its posters a moment
 // later (a library waiting for its first titles, its empty cards replaced by real ones) gets it then: cards
 // are watched for 1.5 seconds after opening, and each card only once.
+// Settings → Account: "Animations" off, or how long they take ("motionMs", as in the classic app); the steps
+// between the cards scale along.
 import type { Router } from 'vue-router';
+import { pref } from './api';
 
-const calm = () => !window.matchMedia || matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const MOTION_MS = { min: 100, max: 1000, def: 320 };
+export const motionMs = () => Math.max(MOTION_MS.min, Math.min(MOTION_MS.max, Number(pref('motionMs')) || MOTION_MS.def));
+const calm = () => pref('motion', '1') === '0' || !window.matchMedia || matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fadeIn = (el: Element, delay: number) => el.animate([{ opacity: 0, transform: 'translateY(14px)', offset: 0 }],
-  { duration: 320, delay, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
-/** The last one starts within this many ms, however many cards a big screen shows. */
-const LAST = 900, STEP = 28;
+  { duration: motionMs(), delay, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
+/** The last one starts within this many ms (at the standard length), however many cards a big screen shows. */
+const LAST_ = 900, STEP_ = 28;
+let LAST = LAST_, STEP = STEP_;
+/** Read the chosen length when a page opens. */
+function pace() { const f = motionMs() / MOTION_MS.def; LAST = LAST_ * f; STEP = STEP_ * f; }
 
 let back = false;
 let watching: MutationObserver | null = null;
@@ -28,6 +36,7 @@ export function useStagger(router: Router) {
     if (failure || wasBack || calm() || to.path === from.path && JSON.stringify(to.query) === JSON.stringify(from.query)) return;
     stop();
     const main = document.querySelector('.main'); if (!main) return;
+    pace();
     done = new WeakSet<Element>();
     // The cards one look brings (all of a page Vue draws at once) are counted first and spread evenly, as in
     // the classic app: with many the steps get shorter. (Each card's delay capped on its own let the first
@@ -64,6 +73,7 @@ export function useStagger(router: Router) {
  *  same way, those that did so already stay as they are. opening: the page's first list, not moved on going back. */
 export function cardsIn(box: Element, opening = false) {
   if (calm() || (opening && cameBack)) return;
+  pace();
   const cards = [...box.querySelectorAll('.card')].filter(c => !done.has(c));
   const seen = cards.filter(c => inView(c.getBoundingClientRect()));
   cards.forEach(c => done.add(c));

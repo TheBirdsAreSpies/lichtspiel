@@ -75,11 +75,15 @@ function set(...kids) {
 // A new page fades in; a poster clicked in a list grows into the poster of the title's page while the rest
 // of that page fades in beside it. Only on a change of page (MOTION.enter, set on hashchange), never when a
 // page is drawn again in place after a change on it, and not at all when the system asks for less motion.
+// Settings → Web: "Animations" off, or how long they take ("motionMs", 320 ms as it was; the rest scales along).
 const MOTION = { enter: 0, from: null };
 window.addEventListener('hashchange', () => { MOTION.enter = Date.now(); });
-const calm = () => !window.matchMedia || matchMedia('(prefers-reduced-motion: reduce)').matches;
+const MOTION_MS = { min: 100, max: 1000, def: 320 };
+const motionMs = () => Math.max(MOTION_MS.min, Math.min(MOTION_MS.max, Number(store.get('motionMs', MOTION_MS.def)) || MOTION_MS.def));
+const slow = () => motionMs() / MOTION_MS.def;
+const calm = () => store.get('motion', '1') === '0' || !window.matchMedia || matchMedia('(prefers-reduced-motion: reduce)').matches;
 // From transparent to whatever the element has (the page's backdrop is only faintly visible, for one).
-const fadeIn = (el, delay = 0, shift = '') => el && el.animate([{ opacity: 0, transform: shift || 'none', offset: 0 }], { duration: 320, delay, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
+const fadeIn = (el, delay = 0, shift = '') => el && el.animate([{ opacity: 0, transform: shift || 'none', offset: 0 }], { duration: motionMs(), delay: delay * slow(), easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
 function motion() {
   if (!MOTION.enter) return;
   // Grey placeholders first: the page that replaces them is still the new page and gets the motion.
@@ -92,13 +96,13 @@ function motion() {
   if (!skel) MOTION.from = null;
   const b = to && to.getBoundingClientRect(), a = from && from.rect;
   if (!to || !a.width || !b.width) {
-    main().animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
+    main().animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 * slow(), easing: 'ease-out' });
     if (!skel && !MOTION.back) { MOTION.stagger = Date.now(); stagger(); }
     return;
   }
   to.style.zIndex = 5;
   to.animate([{ transformOrigin: 'top left', transform: `translate(${a.left - b.left}px,${a.top - b.top}px) scale(${a.width / b.width},${a.height / b.height})`, borderRadius: '8px' },
-    { transformOrigin: 'top left', transform: 'none' }], { duration: 440, easing: 'cubic-bezier(.2,.8,.2,1)' }).onfinish = () => { to.style.zIndex = ''; };
+    { transformOrigin: 'top left', transform: 'none' }], { duration: 440 * slow(), easing: 'cubic-bezier(.2,.8,.2,1)' }).onfinish = () => { to.style.zIndex = ''; };
   for (const el of main().children) if (!el.contains(to) && !el.matches('img.hero')) fadeIn(el, 120);
   fadeIn(to.parentNode.querySelector('.info'), 60, 'translateX(18px)');
 }
@@ -1789,7 +1793,7 @@ const CLIENT_CODECS = (() => {
 // Audio, subtitle and watched-mark settings follow the account from browser to browser: they are kept on the
 // server too (POST /api/me/prefs); at start the server's values win, and values only this browser has go up once.
 const SYNCED = ['audioLang', 'subLang', 'subMode', 'subPrefLang', 'subSdh', 'subForced', 'subSize', 'subColor', 'subBg', 'subLift', 'burnSubs', 'watchedMark',
-  'theme', 'accent', 'timeFormat', 'cardSize', 'dlQuality', 'navMore', 'quality', 'directPlay', 'keepSmall', 'levelVolume', 'themeMusic', 'rememberTab', 'autoNext', 'timeLeft', 'speed', 'homeLayout', 'nightMode', 'colHideWatched'];
+  'theme', 'accent', 'timeFormat', 'cardSize', 'dlQuality', 'navMore', 'quality', 'directPlay', 'keepSmall', 'levelVolume', 'themeMusic', 'rememberTab', 'autoNext', 'timeLeft', 'speed', 'homeLayout', 'nightMode', 'colHideWatched', 'motion', 'motionMs'];
 let prefQueue = {}, prefTimer = null;
 function syncPref(k, v) {
   if (!S.me) return;
