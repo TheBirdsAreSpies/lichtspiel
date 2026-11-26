@@ -210,7 +210,7 @@ pub fn start_background(app: &Arc<App>) {
             if due && idle && !paused {
                 let pending = a.credits_pending();
                 if !pending.is_empty() {
-                    let _ = a.detect_credits(pending, false);
+                    let _ = a.detect_credits(pending, false, false);
                     continue;
                 }
             }
@@ -219,7 +219,7 @@ pub fn start_background(app: &Arc<App>) {
             if intro_due && idle && !paused {
                 let pending = a.intros_pending();
                 if !pending.is_empty() {
-                    let _ = a.detect_intros(pending, false);
+                    let _ = a.detect_intros(pending, false, false);
                     continue;
                 }
             }

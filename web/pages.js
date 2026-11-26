@@ -290,10 +290,10 @@ async function librariesPage() {
               catch (er) { toast(er.message); }
             })))),
       h('button', { onclick: async () => { await api('POST', `/library/sections/${s.id}/refresh`); toast(t('Scanning {name}', { name: s.title })); refreshList(2); pollActivity(); } }, t('Scan now')),
-      h('button', { title: t('Look for end credits in every video of this library now (from the chapters in the files)'), onclick: async () => {
+      h('button', { title: t('Look for end credits now in the videos of this library not looked at yet (from the chapters in the files)'), onclick: async () => {
         try { const r = await api('POST', `/library/sections/${s.id}/credits`); toast(t('Checking {n} videos for credits — progress is shown at the top', { n: r.videos }), 5000); pollActivity(); } catch (er) { toast(er.message, 6000); }
       } }, t('Detect credits')),
-      s.type === 'show' ? h('button', { title: t('Compare the sound at the start of the episodes of each season and mark the part they share as the intro'), onclick: async () => {
+      s.type === 'show' ? h('button', { title: t('Compare the sound at the start of the episodes of each season not looked at yet and mark the part they share as the intro'), onclick: async () => {
         try { const r = await api('POST', `/library/sections/${s.id}/intros`); toast(t('Listening to {n} episodes for intros — progress is shown at the top', { n: r.episodes }), 5000); pollActivity(); } catch (er) { toast(er.message, 6000); }
       } }, t('Detect intros')) : null,
       h('button', { onclick: () => foldersDialog(s) }, t('Folders')),

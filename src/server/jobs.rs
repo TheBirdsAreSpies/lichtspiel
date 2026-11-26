@@ -8,8 +8,10 @@ impl App {
     /// "Credits" first, else the picture of the last part of the video. It skips libraries with
     /// credits detection off and, unless `force`, files that are already up to
     /// date or failed more than 3 times. Returns how many videos it will check.
-    pub fn detect_credits(self: &Arc<Self>, ids: Vec<u64>, force: bool) -> Result<usize, String> {
-        if force {
+    /// `manual`: started by hand (lifts the pause a cancelled automatic run left, and does not give way to
+    /// details); `force`: every video again, also those already looked at.
+    pub fn detect_credits(self: &Arc<Self>, ids: Vec<u64>, manual: bool, force: bool) -> Result<usize, String> {
+        if manual {
             self.auto_paused.store(false, AtomicOrdering::SeqCst);
         }
         let mut job = self.job.lock().unwrap();
@@ -51,7 +53,7 @@ impl App {
         *job = Some(("Detecting credits".into(), 0, total));
         self.job_cancel.store(false, AtomicOrdering::SeqCst);
         self.job_yield.store(false, AtomicOrdering::SeqCst);
-        self.job_auto.store(!force, AtomicOrdering::SeqCst);
+        self.job_auto.store(!manual, AtomicOrdering::SeqCst);
         drop(job);
         self.set_job_items("Detecting credits", &files.iter().map(|f| f.0).collect::<Vec<_>>());
         let app = self.clone();
@@ -218,8 +220,10 @@ impl App {
     }
 
 
-    pub fn detect_intros(self: &Arc<Self>, ids: Vec<u64>, force: bool) -> Result<usize, String> {
-        if force {
+    /// `manual` and `force` as for detect_credits: `force` listens to every season again (and looks at every
+    /// episode for a recap), else only seasons with an episode still waiting.
+    pub fn detect_intros(self: &Arc<Self>, ids: Vec<u64>, manual: bool, force: bool) -> Result<usize, String> {
+        if manual {
             self.auto_paused.store(false, AtomicOrdering::SeqCst);
         }
         use crate::library::intro;
@@ -272,7 +276,7 @@ impl App {
         *job = Some(("Detecting intros".into(), 0, total));
         self.job_cancel.store(false, AtomicOrdering::SeqCst);
         self.job_yield.store(false, AtomicOrdering::SeqCst);
-        self.job_auto.store(!force, AtomicOrdering::SeqCst);
+        self.job_auto.store(!manual, AtomicOrdering::SeqCst);
         drop(job);
         self.set_job_items("Detecting intros", &seasons.iter().flat_map(|s| s.1.iter().map(|e| e.0)).collect::<Vec<_>>());
         let app = self.clone();

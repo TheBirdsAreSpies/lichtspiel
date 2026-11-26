@@ -192,8 +192,8 @@ async function addLibrary() {
       </div>
       <div class="actions">
         <button @click="scan(s)">{{ t('Scan now') }}</button>
-        <button :title="t('Look for end credits in every video of this library now (from the chapters in the files)')" @click="job(s, 'credits')">{{ t('Detect credits') }}</button>
-        <button v-if="s.type === 'show'" :title="t('Compare the sound at the start of the episodes of each season and mark the part they share as the intro')" @click="job(s, 'intros')">{{ t('Detect intros') }}</button>
+        <button :title="t('Look for end credits now in the videos of this library not looked at yet (from the chapters in the files)')" @click="job(s, 'credits')">{{ t('Detect credits') }}</button>
+        <button v-if="s.type === 'show'" :title="t('Compare the sound at the start of the episodes of each season not looked at yet and mark the part they share as the intro')" @click="job(s, 'intros')">{{ t('Detect intros') }}</button>
         <button @click="editing = { s, name: s.title, paths: [...s.paths] }">{{ t('Folders') }}</button>
         <button class="danger" @click="removing = s; typed = ''">{{ t('Remove') }}</button>
       </div>

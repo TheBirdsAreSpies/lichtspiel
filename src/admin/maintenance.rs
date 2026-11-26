@@ -529,11 +529,11 @@ pub fn tick(app: &std::sync::Arc<App>) {
     let details_idle = app.meta_queue.lock().unwrap().is_empty() && app.meta_busy.lock().unwrap().is_empty() && !app.auto_paused.load(std::sync::atomic::Ordering::SeqCst);
     if details_idle && s.credits_markers_behaviour == "scheduled" && due("credits", 1) {
         let todo = app.credits_pending();
-        if todo.is_empty() || app.detect_credits(todo, false).is_ok() { ran.push("credits"); }
+        if todo.is_empty() || app.detect_credits(todo, false, false).is_ok() { ran.push("credits"); }
     }
     if details_idle && s.intro_markers_behaviour == "scheduled" && due("intros", 1) {
         let todo = app.intros_pending();
-        if todo.is_empty() || app.detect_intros(todo, false).is_ok() { ran.push("intros"); }
+        if todo.is_empty() || app.detect_intros(todo, false, false).is_ok() { ran.push("intros"); }
     }
     if s.analyze_loudness { analyze_loudness(app, 5); }
     if s.deep_analysis { deep_analysis(app, 1); }

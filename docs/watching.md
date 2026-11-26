@@ -17,7 +17,9 @@ Credits detection runs by itself: with **Settings → Generate credits video mar
 scheduled task and when media is added" (the default) new files are checked within a minute;
 on "as a scheduled task" once a day. To run it now, press **Detect credits** next to a library
 on the **Libraries** page, or **Credits… → Detect credits again** on a movie or episode (API:
-`POST /library/sections/{id}/credits`, `POST /library/metadata/{id}/credits`). A file that fails more than 3 times is not retried automatically, and libraries with
+`POST /library/sections/{id}/credits`, `POST /library/metadata/{id}/credits`). The button of a
+library takes only the videos not looked at yet; that of one movie, show or episode looks at all of
+it again. Started by hand, it also lifts the pause an automatic run cancelled with ✕ leaves. A file that fails more than 3 times is not retried automatically, and libraries with
 "Enable credits detection" off are skipped. You can always type the time yourself under
 **Credits…** (e.g. `1:52:30`). Without a credits time, 90 % is used. **Settings → Mark videos
 as watched** offers other choices.
@@ -50,7 +52,9 @@ It needs at least two episodes of a season, and runs by itself like credits dete
 (**Settings → Generate intro video markers**, default "as a scheduled task and when media is
 added"). To run it now, press **Detect intros** next to a TV library on the **Libraries** page
 (API: `POST /library/sections/{id}/intros`, `POST /library/metadata/{id}/intros` for one show,
-season or episode). Each TV library has **Enable intro detection** to switch it off. When fewer
+season or episode). The library's button takes only the seasons with an episode not looked at yet
+(the same ones the activity panel lists as waiting), so it also starts an automatic run that was
+cancelled with ✕; a show's or season's menu listens to all of it again. Each TV library has **Enable intro detection** to switch it off. When fewer
 than half of a season's episodes share an intro, the season gets none. An
 intro can also be set by hand with `PUT /library/metadata/{id}/markers` and
 `{"intro": [start ms, end ms]}`.
@@ -71,7 +75,7 @@ intro prints), so the first run over a large library takes a while; it runs with
 and is switched on and off with it. To be quicker it reads several episodes at a time, of DTS sound
 only the core, and an automatic run first tries two episodes of a season of more than four: when
 neither has a recap (and no episode of the season had one), the season counts as done, as a show
-either has "previously on" or not. Detecting intros by hand (the Libraries page, or a show's or season's menu) looks
+either has "previously on" or not. Detecting intros again for one show or season (its menu) looks
 at every episode.
 
 ## What happened so far
