@@ -11,6 +11,7 @@ import { t } from '../i18n';
 import { toast } from '../toast';
 import AccessDialog from './AccessDialog.vue';
 import Icon from './Icon.vue';
+import Modal from './Modal.vue';
 
 // section: a library (its tools, for the owner); navKey: an entry of the left menu (pin or unpin it, for everyone).
 const props = defineProps<{ section?: Section, navKey?: string }>();
@@ -59,6 +60,20 @@ const refreshAll = () => run(async () => {
   const r = await api<{ queued?: number }>('POST', `/library/sections/${s().id}/refreshMetadata`);
   toast(t('Downloading details for {n} movies and shows again — progress is shown at the top', { n: r.queued || 0 }), 5000); poke();
 });
+// "Detect … again" over the whole library (as on the libraries page): asked first, it can take days.
+const redoing = ref<'credits' | 'intros' | null>(null);
+const redoText = () => (redoing.value === 'credits'
+  ? t('Look for the end credits of every video in “{name}” again, also of those already done? This can take a long time.', { name: s().title })
+  : t('Listen to every season of “{name}” again, also those already done? This reads the whole sound of every episode and can take days.', { name: s().title }));
+const redo = () => {
+  const what = redoing.value; redoing.value = null;
+  if (what) run(async () => {
+    const r = await api<{ videos?: number, episodes?: number }>('POST', `/library/sections/${s().id}/${what}?all=1`);
+    toast(what === 'credits' ? t('Checking {n} videos for credits — progress is shown at the top', { n: r.videos || 0 })
+      : t('Listening to {n} episodes for intros — progress is shown at the top', { n: r.episodes || 0 }), 5000);
+    poke();
+  });
+};
 const analyze = (deep: boolean) => run(async () => {
   const r = await api<{ videos?: number }>('POST', `/library/sections/${s().id}/${deep ? 'deepanalyze' : 'analyze'}`);
   toast(t('Analyzing {n} videos — progress is shown at the top', { n: r.videos || 0 }), 5000); poke();
@@ -74,6 +89,8 @@ const analyze = (deep: boolean) => run(async () => {
       <button class="menu-row" role="menuitem" @click="refreshAll">{{ t('Refresh all metadata') }}</button>
       <button class="menu-row" role="menuitem" @click="analyze(false)">{{ t('Analyze') }}</button>
       <button class="menu-row" role="menuitem" @click="analyze(true)">{{ t('Deep analysis') }}</button>
+      <button class="menu-row" role="menuitem" @click="close(); redoing = 'credits'">{{ t('Detect credits again (all videos)') }}</button>
+      <button v-if="section?.type === 'show'" class="menu-row" role="menuitem" @click="close(); redoing = 'intros'">{{ t('Detect intros again (all seasons)') }}</button>
       <hr>
       <button class="menu-row" role="menuitem" @click="close(); access = true">{{ t('Grant access…') }}</button>
       <button class="menu-row" role="menuitem" @click="close(); router.push('/libraries')">{{ t('Manage library') }}</button>
@@ -85,4 +102,8 @@ const analyze = (deep: boolean) => run(async () => {
     </div>
   </Teleport>
   <AccessDialog v-if="access && section" :section="section.id" @close="access = false" />
+  <Modal v-if="redoing && section" :title="redoing === 'credits' ? t('Detect credits again (all videos)') : t('Detect intros again (all seasons)')" @close="redoing = null">
+    <p>{{ redoText() }}</p>
+    <template #actions><button class="primary" @click="redo">{{ t('Start') }}</button><button @click="redoing = null">{{ t('Cancel') }}</button></template>
+  </Modal>
 </template>
