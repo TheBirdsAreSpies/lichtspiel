@@ -14,6 +14,7 @@ import contextlib
 import datetime
 import json
 import os
+import random
 import ssl
 import sys
 import time
@@ -248,6 +249,13 @@ def thumb(ident):
     return "/library/metadata/%s/thumb" % ident if ident else ""
 
 
+def poster(entries):
+    """The picture of one of these titles, picked at random (an episode shows its show's)."""
+    ids = [e.get("show_id") if e["type"] == "episode" else e.get("id") for e in entries]
+    ids = [i for i in ids if i]
+    return thumb(random.choice(ids)) if ids else ""
+
+
 def first_name(data):
     """The first word of the person's full name; empty when they gave none (user_name is then the user name)."""
     shown = str(data.get("user_name") or "").strip()
@@ -281,15 +289,17 @@ def panel(lang, s, user, year=None, first="", server=None):
         parts.append(count(lang, sm["movies"], "1 movie", "{n} movies"))
     if sm["episodes"]:
         parts.append(count(lang, sm["episodes"], "1 episode", "{n} episodes") + " " + count(lang, sm["show_count"], "of 1 show", "of {n} shows"))
-    items = [{"title": hours_text(lang, sm["minutes"]), "subtitle": tr(lang, "watched") + " · " + ", ".join(parts)}]
+    items = [{"title": hours_text(lang, sm["minutes"]), "subtitle": tr(lang, "watched") + " · " + ", ".join(parts), "image": poster(seen)}]
     if sm["genres"]:
-        items.append({"title": tr(lang, "Favourite genres"), "subtitle": ", ".join(sm["genres"])})
+        items.append({"title": tr(lang, "Favourite genres"), "subtitle": ", ".join(sm["genres"]),
+                      "image": poster([e for e in seen if sm["genres"][0] in (e.get("genres") or [])])})
     if sm["shows"]:
         top, n, sid = sm["shows"][0]
         items.append({"title": tr(lang, "Most watched show"), "subtitle": "%s · %s" % (top, count(lang, n, "1 episode", "{n} episodes")),
                       "image": thumb(sid), "href": href(sid)})
         if len(sm["shows"]) > 1:
-            items.append({"title": tr(lang, "Also a lot"), "subtitle": ", ".join("%s (%d)" % (t, k) for t, k, _ in sm["shows"][1:])})
+            items.append({"title": tr(lang, "Also a lot"), "subtitle": ", ".join("%s (%d)" % (t, k) for t, k, _ in sm["shows"][1:]),
+                          "image": thumb(sm["shows"][1][2])})
     n, show, sid, start, end = sm["binge"]
     if n >= 2:
         same_day = datetime.date.fromtimestamp(start) == datetime.date.fromtimestamp(end)
@@ -298,10 +308,12 @@ def panel(lang, s, user, year=None, first="", server=None):
                       "image": thumb(sid), "href": href(sid)})
     if sm["month"]:
         month, minutes = sm["month"]
-        items.append({"title": tr(lang, "Busiest month"), "subtitle": "%s · %s" % (MONTHS["de" if de(lang) else "en"][month - 1], hours_text(lang, minutes))})
+        items.append({"title": tr(lang, "Busiest month"), "subtitle": "%s · %s" % (MONTHS["de" if de(lang) else "en"][month - 1], hours_text(lang, minutes)),
+                      "image": poster([e for e in seen if datetime.date.fromtimestamp(e["at"]).month == month])})
     if sm["day"] and len(seen) >= 5:
         day, k = sm["day"]
-        items.append({"title": tr(lang, "Favourite day"), "subtitle": "%s · %s" % (tr(lang, DAYS[day]), tr(lang, "{n} titles", n=k))})
+        items.append({"title": tr(lang, "Favourite day"), "subtitle": "%s · %s" % (tr(lang, DAYS[day]), tr(lang, "{n} titles", n=k)),
+                      "image": poster([e for e in seen if datetime.date.fromtimestamp(e["at"]).weekday() == day])})
     for key, name in (("first", "First of the year"), ("last", "Latest")):
         e = sm[key]
         if e and (key == "first" or sm["first"] is not sm["last"]):

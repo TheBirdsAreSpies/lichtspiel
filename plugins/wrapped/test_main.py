@@ -80,6 +80,12 @@ class WrappedTest(unittest.TestCase):
         self.assertEqual(items["Also a lot"]["subtitle"], "Dark (3)")
         self.assertEqual(items["Longest binge"]["subtitle"], "Lost · 5 episodes in a row on 7 March")
         self.assertEqual(items["Busiest month"]["subtitle"], "March · 5 hours")
+        # Every entry has a picture: one of the titles it is about.
+        self.assertIn(first["image"], ["/library/metadata/%d/thumb" % i for i in (1, 2, 7, 8)])
+        self.assertEqual(items["Busiest month"]["image"], "/library/metadata/7/thumb")
+        self.assertIn(items["Favourite genres"]["image"], ["/library/metadata/%d/thumb" % i for i in (1, 7, 8)])
+        self.assertEqual(items["Also a lot"]["image"], "/library/metadata/8/thumb")
+        self.assertTrue(all(i["image"] for i in p["items"]))
         self.assertEqual(items["First of the year"]["subtitle"], "Heat (1995) · 3 January")
         self.assertEqual(items["Latest"]["subtitle"], "Dark · S01E03 · 2 April")
 
