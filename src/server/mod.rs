@@ -470,7 +470,7 @@ impl App {
         let db = self.db.lock().unwrap();
         let uid = db.users.iter().find(|u| u.username.eq_ignore_ascii_case(user))?.id;
         let mut items: HashMap<u64, Value> = HashMap::new();
-        let plays: Vec<Value> = db.history.iter().filter(|e| e.user_id == uid && e.at >= since)
+        let plays: Vec<Value> = db.counted_history().into_iter().filter(|e| e.user_id == uid && e.at >= since)
             .filter(|e| db.items.get(&e.item_id).is_some_and(|i| matches!(i.kind, ItemKind::Movie | ItemKind::Episode)))
             .map(|e| json!({"at": e.at, "manual": e.manual, "item": items.entry(e.item_id).or_insert_with(|| brief_in(&db, e.item_id)).clone()}))
             .collect();

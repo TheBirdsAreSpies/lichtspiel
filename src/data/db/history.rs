@@ -99,3 +99,21 @@ pub struct ProblemReport {
     #[serde(default)]
     pub resolved: bool,
 }
+
+impl Db {
+    /// The viewings in the play history that count: one watched to the end (not marked by hand)
+    /// sooner after the one before of the same title by the same person than the title is long
+    /// is that same viewing told twice (Plex's history has such pairs, from two devices or
+    /// accounts) and is left out. Marked by hand always counts.
+    pub fn counted_history(&self) -> Vec<&PlayEvent> {
+        let mut last: std::collections::HashMap<(u64, u64), u64> = Default::default();
+        self.history.iter().filter(|e| {
+            if e.manual { return true; }
+            let len = self.items.get(&e.item_id).map_or(0, |i| i.duration_ms / 1000);
+            let key = (e.user_id, e.item_id);
+            let again = last.get(&key).is_some_and(|&a| e.at >= a && e.at - a < len);
+            if !again { last.insert(key, e.at); }
+            !again
+        }).collect()
+    }
+}

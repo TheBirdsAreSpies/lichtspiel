@@ -316,7 +316,7 @@ pub fn history(db: &Db, open: &[PlaySession], days: u64, only_user: Option<u64>)
             events.push(Play { at: s.at, user: s.user_id, item: s.item_id, minutes: s.watched_ms as f64 / 60000.0, manual: false, live });
         }
     }
-    for e in &db.history {
+    for e in db.counted_history() {
         // Watched to the end in a play here: that play is counted already.
         if (e.manual || !played_here(e.user_id, e.item_id, e.at)) && wanted(e.at, e.user_id) {
             // Watched to the end elsewhere (Plex: the import, Plex sync) counts with the title's length.
@@ -434,6 +434,23 @@ mod tests {
         assert_eq!(v["minutes"].as_f64().unwrap(), 90.0 + 20.0 + 45.0 + 5.0);
         assert_eq!(v["recent"][0]["live"], true);
         assert_eq!(v["recent"][0]["minutes"].as_f64().unwrap(), 5.0);
+    }
+
+    #[test]
+    fn a_viewing_from_plex_told_twice_counts_once() {
+        let (mut db, _) = setup();
+        db.items.get_mut(&10).unwrap().duration_ms = 120 * 60000;
+        let t = now();
+        // Plex's history: 00:04, then 22:21 and 23:59 (98 minutes apart, the movie runs 120).
+        for at in [t - 86000, t - 7000, t - 1120] {
+            db.history.push(crate::data::db::PlayEvent { user_id: 1, item_id: 10, at, manual: false });
+        }
+        // Marked by hand right after: counts all the same.
+        db.history.push(crate::data::db::PlayEvent { user_id: 1, item_id: 10, at: t - 1000, manual: true });
+        let r = history(&db, &[], 30, None);
+        let v: Value = serde_json::from_slice(&{ let mut b = vec![]; std::io::Read::read_to_end(&mut r.into_reader(), &mut b).unwrap(); b }).unwrap();
+        assert_eq!(v["size"], 3, "{v}");
+        assert_eq!(v["minutes"].as_f64().unwrap(), 240.0);
     }
 
     #[test]
