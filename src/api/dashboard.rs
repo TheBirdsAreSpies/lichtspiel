@@ -288,8 +288,9 @@ pub const HISTORY_DAYS_MAX: u64 = 3660;
 ///
 /// A play is each time someone played a movie or episode for at least a minute,
 /// with the time it really ran (`open`: the ones still going). Marked watched
-/// by hand (or imported) counts as a play of the whole length; viewings from
-/// before plays were recorded count as before.
+/// by hand counts as a viewing without watch time, and so does one imported or
+/// taken over from Plex (the old server's history, Plex sync): every viewing that
+/// no play here led to.
 pub fn history(db: &Db, open: &[PlaySession], days: u64, only_user: Option<u64>) -> Resp {
     struct Play {
         at: u64,
@@ -301,7 +302,13 @@ pub fn history(db: &Db, open: &[PlaySession], days: u64, only_user: Option<u64>)
     }
     let days = days.clamp(1, HISTORY_DAYS_MAX);
     let from = now().saturating_sub(days * 86400);
-    let since = db.sessions.first().map(|s| s.at).into_iter().chain(open.iter().map(|s| s.at)).min().unwrap_or(u64::MAX);
+    // When each person started playing each title here (closed and open plays).
+    let mut started: HashMap<(u64, u64), Vec<u64>> = HashMap::new();
+    for s in db.sessions.iter().chain(open) {
+        started.entry((s.user_id, s.item_id)).or_default().push(s.at);
+    }
+    // A viewing that came from a play here: one of the title by the same person started up to a day before.
+    let played_here = |user: u64, item: u64, at: u64| started.get(&(user, item)).is_some_and(|v| v.iter().any(|&a| a <= at + 60 && a + 86400 >= at));
     let wanted = |at: u64, user: u64| at >= from && only_user.is_none_or(|u| user == u);
     let mut events: Vec<Play> = vec![];
     for (s, live) in db.sessions.iter().map(|s| (s, false)).chain(open.iter().filter(|s| s.watched_ms >= SESSION_MIN_MS).map(|s| (s, true))) {
@@ -310,8 +317,8 @@ pub fn history(db: &Db, open: &[PlaySession], days: u64, only_user: Option<u64>)
         }
     }
     for e in &db.history {
-        // Watched to the end while plays were recorded: that play is counted already.
-        if (e.manual || e.at < since) && wanted(e.at, e.user_id) {
+        // Watched to the end in a play here: that play is counted already.
+        if (e.manual || !played_here(e.user_id, e.item_id, e.at)) && wanted(e.at, e.user_id) {
             // How long someone really watched is unknown here, so it adds nothing to the watch time.
             events.push(Play { at: e.at, user: e.user_id, item: e.item_id, minutes: 0.0, manual: e.manual, live: false });
         }
@@ -414,10 +421,12 @@ mod tests {
         db.history.push(crate::data::db::PlayEvent { user_id: 1, item_id: 10, at: t - 3500, manual: false });
         // Marked watched by hand: counts.
         db.history.push(crate::data::db::PlayEvent { user_id: 1, item_id: 23, at: t - 2000, manual: true });
+        // Watched in Plex (Plex sync) after plays were recorded here: counts too, without watch time.
+        db.history.push(crate::data::db::PlayEvent { user_id: 1, item_id: 22, at: t - 1500, manual: false });
         let open = [PlaySession { user_id: 1, item_id: 22, at: t - 600, watched_ms: 5 * 60000 }];
         let r = history(&db, &open, 30, None);
         let v: Value = serde_json::from_slice(&{ let mut b = vec![]; std::io::Read::read_to_end(&mut r.into_reader(), &mut b).unwrap(); b }).unwrap();
-        assert_eq!(v["size"], 4, "{v}");
+        assert_eq!(v["size"], 5, "{v}");
         assert_eq!(v["minutes"].as_f64().unwrap(), 20.0 + 5.0);
         assert_eq!(v["recent"][0]["live"], true);
         assert_eq!(v["recent"][0]["minutes"].as_f64().unwrap(), 5.0);

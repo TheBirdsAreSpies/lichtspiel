@@ -172,7 +172,9 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   and genres, as viewings or hours. An admin sees everyone's (or picks one person), **who watches
   how much**, and the **load on the server by time of day** (processor per hour, with the average
   streams and conversions, from the last 30 days). Counted like the dashboard's play history
-  (`GET /api/stats/plays`).
+  (`GET /api/stats/plays`): viewings imported from Plex or taken over by Plex sync count as
+  viewings too (without watch time, as nobody knows how long they ran), also those newer than the
+  first play here.
 - **Dashboard** (admins, the pulse button at the top — grey when quiet, yellow with the number
   of streams while something plays): what is playing right now — who, on which device
   ("Plex for Samsung — TV 2020", "Chrome · Windows"), local or remote with the address and
@@ -271,7 +273,9 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   directly, without an invite (name and password chosen by the admin).
 - **Appearance** — light, dark or OLED (pure black), following the device by default, and an
   accent colour (rose, amber, blue, green, red, violet), changed on the spot from the user menu at
-  the top; 12- or 24-hour time; *Remember the last page*. These and the player's settings are kept
+  the top; 12- or 24-hour time; *Remember the last page*; *Animations* (posters coming in one after
+  the other when a page opens) on or off, and how long they take (100–1000 ms, a slider; off as
+  well when the device asks for less motion). These and the player's settings are kept
   with the account, so they follow you to another browser. Admins can search all settings (and
   plugins) from the box on the settings page.
 - **Outside the home network** — a limit on how many videos one person plays at once from
