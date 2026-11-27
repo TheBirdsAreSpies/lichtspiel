@@ -189,7 +189,7 @@ async function save() {
             <button v-if="!missing[slot]" class="danger" @click="removePic(slot)">{{ t('Remove') }}</button>
           </div>
           <p v-if="typeof choices[slot] === 'string'" class="dim">{{ choices[slot] }}</p>
-          <div v-else-if="choices[slot]" class="tmdb-pics" :class="slot">
+          <div v-else-if="choices[slot]" class="tmdb-pics" :class="'pick-' + slot">
             <button v-for="c in (choices[slot] as Choice[])" :key="c.url" class="tmdb-pic" :title="choiceTip(c)" @click="choose(slot, c)">
               <img :src="c.preview" alt="" referrerpolicy="no-referrer" @error="($event.target as HTMLElement).parentElement?.classList.add('broken')"><span v-if="c.lang" class="badge">{{ c.lang.toUpperCase() }}</span>
             </button>

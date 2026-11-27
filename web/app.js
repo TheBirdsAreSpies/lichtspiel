@@ -1631,7 +1631,7 @@ function imagePicker(it, slot, url, has) {
     choices.replaceChildren(h('p', { class: 'dim' }, t('Loading…')));
     let r; try { r = await GET(`/library/metadata/${it.id}/images/${slot}`); } catch (e) { return choices.replaceChildren(h('p', { class: 'err' }, e.message)); }
     if (!r.images.length) return choices.replaceChildren(h('p', { class: 'dim' }, t('TMDB has no pictures of this kind for it.')));
-    choices.replaceChildren(h('div', { class: 'tmdb-pics ' + slot }, r.images.map(x => h('button', { class: 'tmdb-pic', title: [x.lang ? x.lang.toUpperCase() : t('no text'), x.width && x.height ? `${x.width}×${x.height}` : ''].filter(Boolean).join(' · '),
+    choices.replaceChildren(h('div', { class: 'tmdb-pics pick-' + slot }, r.images.map(x => h('button', { class: 'tmdb-pic', title: [x.lang ? x.lang.toUpperCase() : t('no text'), x.width && x.height ? `${x.width}×${x.height}` : ''].filter(Boolean).join(' · '),
       onclick: async () => { await send({ url: x.url }); choices.replaceChildren(); } },
       h('img', { src: x.preview, alt: '', referrerpolicy: 'no-referrer', onerror: e => e.target.parentElement.classList.add('broken') }), x.lang ? h('span', { class: 'badge' }, x.lang.toUpperCase()) : null))));
   } }, t('Choose from TMDB')) : null;
