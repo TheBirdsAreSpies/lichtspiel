@@ -16,6 +16,7 @@ import 'settings.dart';
 import 'stats.dart';
 import 'watchlist.dart';
 import '../i18n.dart';
+import '../remote.dart';
 
 /// The icon of a library by its kind.
 IconData sectionIcon(Object? type) => switch ('$type') {
@@ -54,6 +55,8 @@ class _AppShellState extends State<AppShell> {
         setState(() => Poster.admin = admin = m['admin'] == true);
       }
       if (mounted && m is Map && m['admin'] == true) Activity.start(widget.api);
+      // "Play on …": this app waits for orders once the server answers.
+      if (mounted) RemotePlayer.start(context, widget.api);
     }).catchError((_) {});
     TogetherInvites.start(context, widget.api);
   }
@@ -62,6 +65,7 @@ class _AppShellState extends State<AppShell> {
   void dispose() {
     Activity.stop();
     TogetherInvites.stop();
+    RemotePlayer.stop();
     super.dispose();
   }
 

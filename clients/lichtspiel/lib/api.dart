@@ -166,10 +166,10 @@ class Api {
   /// only a body that stops coming (no bytes for as long) is aborted the same way.
   /// [slow]: a GET that waits for the server's online lookups gets [slowTimeout] like a change.
   /// Network failures become an [ApiError] with status 0 and a German message.
-  Future<dynamic> _send(String method, String path, Object? body, {bool slow = false}) async {
+  Future<dynamic> _send(String method, String path, Object? body, {bool slow = false, Duration? wait}) async {
     final url = Uri.parse('$base$path');
     final stop = Completer<void>();
-    final limit = method == 'GET' && !slow ? timeout : slowTimeout;
+    final limit = wait ?? (method == 'GET' && !slow ? timeout : slowTimeout);
     void abort() { if (!stop.isCompleted) stop.complete(); }
     final timer = Timer(limit, abort);
     Timer? idle;
@@ -217,7 +217,8 @@ class Api {
     return body;
   }
 
-  Future<dynamic> get(String path, {bool slow = false}) => _send('GET', path, null, slow: slow);
+  /// [wait]: how long the answer may take instead of the usual (a long wait for an order: [RemotePlayer]).
+  Future<dynamic> get(String path, {bool slow = false, Duration? wait}) => _send('GET', path, null, slow: slow, wait: wait);
 
   Future<dynamic> post(String path, [Object? body]) => _send('POST', path, body);
 

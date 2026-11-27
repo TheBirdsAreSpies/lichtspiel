@@ -1129,4 +1129,11 @@ const deStrings = <String, String>{
   'The TV could not play this video.': 'Der Fernseher konnte dieses Video nicht abspielen.',
   'The TV stopped; the title goes on here.': 'Der Fernseher hat aufgehört – es geht hier weiter.',
   'Playing on {device}': 'Läuft auf {device}',
+  'Play on …': 'Abspielen auf …',
+  '{by} started “{title}”.': '{by} hat „{title}“ gestartet.',
+  'No other device found. Open Lichtspiel on the TV, signed in with your account; it is listed while the app is open.':
+      'Kein anderes Gerät gefunden. Öffne Lichtspiel auf dem Fernseher, angemeldet mit deinem Konto; es steht hier, solange die App offen ist.',
+  'This player is not reachable any more. Is the app open on it?': 'Dieses Gerät ist nicht mehr erreichbar. Ist die App dort offen?',
+  'You may not start anything on this player': 'Auf diesem Gerät darfst du nichts starten',
+  "The player's account may not see this title": 'Das Konto auf diesem Gerät darf diesen Titel nicht sehen',
 };

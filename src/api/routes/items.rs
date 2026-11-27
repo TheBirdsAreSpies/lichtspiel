@@ -261,6 +261,9 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
         ("DELETE", ["api", "together", code, "invite"]) => crate::api::actions::together_decline(&user, code),
         ("POST", ["api", "together", code]) | ("PUT", ["api", "together", code]) => crate::api::actions::together_update(app, ctx, &user, code),
         ("DELETE", ["api", "together", code]) => crate::api::actions::together_leave(&user, code),
+        ("GET", ["api", "players"]) => crate::api::players::list(app, ctx, &user),
+        ("GET", ["api", "players", "wait"]) => crate::api::players::wait(ctx, &user),
+        ("POST", ["api", "players", pid, "play"]) => crate::api::players::play(app, ctx, &user, pid),
         _ => { *hit = false; fail(404, "") }
     })
 }

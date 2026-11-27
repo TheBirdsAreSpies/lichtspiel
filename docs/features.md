@@ -102,6 +102,15 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   platform. The player becomes a remote control (play / pause, the seek bar, ±10 / 30 s, the volume,
   a text subtitle, the next episode, **Stop casting**); the TV stays on for the next episode, and
   when it is lost or another phone takes it over, the title goes on in the app.
+- **Play on …** — start a movie or an episode from the phone on another device that runs the app,
+  such as the app on a Fire TV: **Play on …** on a title's page in the app, or in the "⋯" menu in
+  the web app (a show or season: its first unwatched episode). Every app is such a player while it
+  is open and in front; it waits for orders at the server (`GET /api/players/wait`), so it works in
+  the home network and from outside alike, without Bonjour. The list shows the device's name from
+  its settings (on a Fire TV "Fabians Fire TV"), and only your own devices; a home profile also
+  sees those of the other home profiles. The device opens the player there and resumes where its
+  account left off; whatever was open on it is closed. Unlike Chromecast, the phone is not a remote control afterwards: the TV is
+  operated with its own remote.
 - **Playlists** — your own (hand-picked, drag order), **smart playlists** (rules such as
   "genre is Comedy AND year ≥ 2000 AND not watched, newest first, max 50") and six **default
   playlists** the server keeps up to date (Continue Watching, Recently Added Movies, Recently

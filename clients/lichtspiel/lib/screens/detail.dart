@@ -15,6 +15,7 @@ import '../theme.dart';
 import '../widgets/bar.dart';
 import '../widgets/states.dart';
 import '../i18n.dart';
+import '../remote.dart';
 
 
 String fmtMs(int ms) {
@@ -294,6 +295,9 @@ class _DetailScreenState extends State<DetailScreen> {
         if (playable && off > 0) FilledButton.icon(onPressed: () => play(item), icon: const Icon(Icons.play_arrow), label: Text(tr('Resume at {fmtClock}', {'fmtClock': fmtClock(off)}))),
         if (playable && off > 0) OutlinedButton(onPressed: () => play({...item, 'viewOffset': 0}), child: Text(tr('From the start'))),
         if (playable && off == 0) FilledButton.icon(onPressed: () => play(item), icon: const Icon(Icons.play_arrow), label: Text(tr('Play'))),
+        // On another device of yours (the TV): it resumes there where you left off.
+        if (playable && item['missing'] != true && type != 'clip')
+          OutlinedButton.icon(onPressed: () => playOnDialog(context, api, versioned(item)), icon: const Icon(Icons.connected_tv), label: Text(tr('Play on …'))),
         // After a long break: the last minutes of the episode before, then this one.
         if (playable && item['catchUp'] is Map) catchUpButton(item, Map<String, dynamic>.from(item['catchUp'] as Map)),
         if (playable && (item['Media'] as List? ?? const []).length > 1)

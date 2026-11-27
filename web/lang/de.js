@@ -1463,6 +1463,11 @@ I18N.add('de', 'Deutsch', {
     'transcoding was asked for': 'eine Umwandlung wurde angefordert',
     // the "…" menu on posters
     'Watch together': 'Gemeinsam ansehen',
+    'Play on …': 'Abspielen auf …',
+    'No other device found. Open Lichtspiel on the TV, signed in with your account; it is listed while the app is open.': 'Kein anderes Gerät gefunden. Öffne Lichtspiel auf dem Fernseher, angemeldet mit deinem Konto; es steht hier, solange die App offen ist.',
+    'This player is not reachable any more. Is the app open on it?': 'Dieses Gerät ist nicht mehr erreichbar. Ist die App dort offen?',
+    'You may not start anything on this player': 'Auf diesem Gerät darfst du nichts starten',
+    'The player\'s account may not see this title': 'Das Konto auf diesem Gerät darf diesen Titel nicht sehen',
     'Share': 'Teilen',
     'Add to queue': 'Zur Warteschlange hinzufügen',
     'Markers': 'Marker',

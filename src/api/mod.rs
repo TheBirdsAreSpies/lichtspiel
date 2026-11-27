@@ -6,3 +6,4 @@ pub(crate) mod actions;
 pub(crate) mod dashboard;
 pub(crate) mod related;
 pub(crate) mod mcp;
+pub(crate) mod players;

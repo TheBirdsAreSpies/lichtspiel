@@ -9,6 +9,7 @@ import { poke } from '../activity';
 import { fmtDateTime, fmtDur, fmtNum, fmtSize, isPlayable, isWatched, seasonTitle } from '../format';
 import AddToDialog from './AddToDialog.vue';
 import TogetherDialog from './TogetherDialog.vue';
+import PlayOnDialog from './PlayOnDialog.vue';
 import DownloadDialog from './DownloadDialog.vue';
 import EditDetails from './EditDetails.vue';
 import ReportDialog from './ReportDialog.vue';
@@ -75,7 +76,7 @@ async function openAt(el: HTMLElement, toggle = false) {
 }
 defineExpose({ openAt });
 onBeforeUnmount(close);
-type Box = '' | 'edit' | 'addto' | 'together' | 'download' | 'report' | 'share' | 'match' | 'optimize' | 'access' | 'history' | 'info' | 'delete' | 'unmatch';
+type Box = '' | 'edit' | 'addto' | 'together' | 'playon' | 'download' | 'report' | 'share' | 'match' | 'optimize' | 'access' | 'history' | 'info' | 'delete' | 'unmatch';
 const box = ref<Box>('');
 function pick(b: Box | (() => void)) {
   close();
@@ -244,6 +245,7 @@ async function remove() {
         <hr>
       </template>
       <button v-if="isPlayable(it) || it.type === 'show' || it.type === 'season'" class="menu-row" role="menuitem" @click="pick('together')">{{ t('Watch together') }}</button>
+      <button v-if="(isPlayable(it) || it.type === 'show' || it.type === 'season') && it.type !== 'clip' && !it.missing" class="menu-row" role="menuitem" @click="pick('playon')">{{ t('Play on …') }}</button>
       <button class="menu-row" role="menuitem" @click="share">{{ t('Share') }}</button>
       <button v-if="it.type !== 'clip' && !it.missing" class="menu-row" role="menuitem" @click="pick(() => addToQueue(it))">{{ t('Add to queue') }}</button>
       <button v-if="cont" class="menu-row" role="menuitem" @click="pick(uncontinue)">{{ t('Remove from Continue Watching') }}</button>
@@ -276,6 +278,7 @@ async function remove() {
     </div>
     </Teleport>
     <TogetherDialog v-if="box === 'together'" :item="it" @close="box = ''" />
+    <PlayOnDialog v-if="box === 'playon'" :item="it" @close="box = ''" />
     <AddToDialog v-if="box === 'addto'" :item="it" @close="box = ''" @changed="emit('changed')" />
     <DownloadDialog v-if="box === 'download'" :item="it" @close="box = ''" />
     <EditDetails v-if="box === 'edit'" :id="it.id" @close="box = ''" @saved="emit('changed')" />

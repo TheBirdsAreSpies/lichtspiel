@@ -1936,6 +1936,46 @@
   "example": "/api/together/invites",
   "try": true
  },
+ "GET /api/players": {
+  "auth": "user",
+  "params": {
+   "self": "The asking app's own player id, left out of the list"
+  },
+  "returns": {
+   "players": [
+    {"id": "3f9c2a1e-8b7d-4c11-9e0a-5d6f7a8b9c0d", "name": "Fire TV Wohnzimmer", "product": "Fire TV", "user": "Fabian", "mine": true}
+   ]
+  },
+  "example": "/api/players",
+  "try": true
+ },
+ "GET /api/players/wait": {
+  "auth": "user",
+  "params": {
+   "id": "The app's player id (letters, digits and dashes, made once by the app)",
+   "name": "The name shown in the list (e.g. Fire TV Wohnzimmer)",
+   "product": "What kind of device (Fire TV, Android, Windows …)",
+   "wait": "Seconds to wait at most (25 and less)"
+  },
+  "returns": {
+   "orders": [
+    {"action": "play", "item": 1234, "by": "Fabian", "title": "Arrival"}
+   ]
+  },
+  "example": "/api/players/wait?id=test-player&name=Test&wait=1"
+ },
+ "POST /api/players/{id}/play": {
+  "auth": "user",
+  "body": {
+   "item": 1234,
+   "offset": 0
+  },
+  "returns": {
+   "ok": true,
+   "player": "Fire TV Wohnzimmer"
+  },
+  "example": "/api/players/3f9c2a1e-8b7d-4c11-9e0a-5d6f7a8b9c0d/play"
+ },
  "GET /library/metadata/{id}/decision": {
   "auth": "user",
   "params": {
