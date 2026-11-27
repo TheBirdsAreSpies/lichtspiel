@@ -807,6 +807,7 @@ pub fn filter_part<'a>(filter: Option<&'a str>, values: Option<&str>) -> FilterP
 
 /// For a library page: every filter offered for this kind of
 /// item, with the values found and how many items have each.
+#[cfg(test)]
 pub fn section_filters(db: &Db, user_id: u64, items: &[&Item], kind: ItemKind, owner: bool, advanced: bool) -> Vec<Value> {
     section_filters_part(db, user_id, items, kind, owner, advanced, FilterPart::All)
 }

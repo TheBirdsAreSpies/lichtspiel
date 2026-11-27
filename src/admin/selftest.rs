@@ -761,10 +761,14 @@ pub fn run(out: &Path) -> bool {
         let fl = c.get(&format!("/library/sections/{film_sid}/filters?includeAdvanced=1")).json();
         let flist = fl["MediaContainer"]["Filter"].as_array().cloned().unwrap_or_default();
         let has_value = |f: &str, v: &str| flist.iter().any(|x| x["filter"] == f && x["values"].as_array().is_some_and(|a| a.iter().any(|y| y["value"] == v)));
+        let filters_with = |q: &str| c.get(&format!("/library/sections/{film_sid}/filters?includeAdvanced=1&{q}")).json()["MediaContainer"]["Filter"].as_array().cloned().unwrap_or_default();
         let found = |q: &str| c.get(&format!("/library/sections/{film_sid}/all?{q}")).json()["MediaContainer"]["Metadata"].as_array().is_some_and(|a| a.iter().any(|x| x["id"].as_u64() == Some(fid)));
         let filters_ok = flist.len() == crate::library::query::MOVIE_FILTERS.len() && has_value("collection", "Saga Box") && has_value("country", "France")
             && has_value("producer", "Pro Ducer") && has_value("decade", "2000") && found("collection=Saga%20Box") && found("producer=Pro%20Ducer")
-            && found("country=France") && found("decade=2000") && !found("decade=1990") && found("director=Dee%20Rector") && found("actor=Bob%20Second")
+            && found("country=France") && found("decade=2000") && !found("decade=1990")
+            // The values are counted on what the other filters leave; a filter that is on keeps its other values.
+            && filters_with("decade=1990").iter().all(|x| x["filter"] != "country" || x["values"].as_array().is_some_and(|a| a.iter().all(|y| y["value"] != "France")))
+            && filters_with("decade=1990").iter().any(|x| x["filter"] == "decade" && x["values"].as_array().is_some_and(|a| a.iter().any(|y| y["value"] == "2000"))) && found("director=Dee%20Rector") && found("actor=Bob%20Second")
             // The library's Collections and Categories pages, its Playlists page and the rows under a movie.
             && c.get(&format!("/library/sections/{film_sid}/collections")).json()["MediaContainer"]["Metadata"][0]["title"] == "Saga Box"
             && c.get(&format!("/library/sections/{film_sid}/categories")).json()["MediaContainer"]["Metadata"][0]["title"] == "Drama"

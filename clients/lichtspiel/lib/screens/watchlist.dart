@@ -29,7 +29,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
   final filters = <String, String>{};
   FilterSource? _filterSource; // the filters with the values found on the watchlist (per type)
   FilterSource get filterSource {
-    final s = widget.api.watchlistFilters(type: type);
+    final s = widget.api.watchlistFilters(q);
     if (_filterSource?.url != s.url) _filterSource = s;
     return _filterSource!;
   }
@@ -44,19 +44,22 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
     reload();
   }
 
-  Future<void> reload() async {
-    final my = ++gen;
-    filterSource.prefetch();
-    setState(() => error = null);
-    try {
-      final r = await widget.api.watchlist({
+  /// What the list is asked for with (the filter menu counts on the same).
+  Map<String, String> get q => {
         if (type.isNotEmpty) 'type': type,
         if (sort.isNotEmpty) 'sort': sort,
         if (from.text.trim().isNotEmpty) 'year>': from.text.trim(),
         if (to.text.trim().isNotEmpty) 'year<': to.text.trim(),
         if (search.text.trim().isNotEmpty) 'q': search.text.trim(),
         ...filters,
-      });
+      };
+
+  Future<void> reload() async {
+    final my = ++gen;
+    filterSource.prefetch();
+    setState(() => error = null);
+    try {
+      final r = await widget.api.watchlist(q);
       if (mounted && my == gen) setState(() => items = r);
     } catch (e) {
       if (mounted && my == gen) setState(() => error = e);
@@ -71,7 +74,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
       return;
     }
     if (!mounted) return;
-    await showFilters(context, source: filterSource, filters: filters, onChanged: reload);
+    await showFilters(context, source: () => filterSource, filters: filters, onChanged: reload);
     if (mounted) setState(() {});
   }
 

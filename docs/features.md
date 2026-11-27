@@ -142,6 +142,9 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   subtitle format, audio channels, audio and subtitle language, edition, label, folder and
   duplicates. They sit in one **Filter ▾** menu on a library page: each
   opens its values with how many items have them, yes/no filters switch on and off, and the
+  values and counts follow the filters that are on: with **Unwatched** on, **Director** lists only
+  the directors with something unwatched, counted that way (a filter that is on keeps its own other
+  values, to switch to one of them). The same in the watchlist and in playlists. The
   active ones show as chips (click one to remove it). Labels and folder are
   only for the owner and duplicates sits apart at the end as the advanced filter. Labels, collections and edition can be set
   under **Edit details**.

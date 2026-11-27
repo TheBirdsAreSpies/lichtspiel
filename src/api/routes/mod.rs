@@ -84,8 +84,18 @@ fn section_ids(db: &db::Db, user: &db::User, sid: u64, sec: &db::Section, ctx: &
 /// Keeps the items that match the filters in the address: the simple ones (`genre=…`, `year>=…`), the
 /// advanced rules and the title search. Library pages and the watchlist use the same.
 fn narrow(db: &db::Db, user: &db::User, ids: Vec<u64>, ctx: &Ctx) -> Vec<u64> {
-    let params: Vec<(String, String)> = ctx.params.iter().filter(|(k, _)| k != "rules" && k != "rmatch" && k != "type").cloned().collect();
-    let rules: Vec<db::Rule> = query::rules_from_params(&params).into_iter().filter(|r| r.field != "kind").collect();
+    narrow_but(db, user, ids, ctx, None)
+}
+
+/// The simple filters in the address (`genre=…`, `unwatched=true`, `year>=…`) as rules.
+fn address_rules(ctx: &Ctx) -> Vec<db::Rule> {
+    let params: Vec<(String, String)> = ctx.params.iter().filter(|(k, _)| !matches!(k.as_str(), "rules" | "rmatch" | "type" | "values")).cloned().collect();
+    query::rules_from_params(&params).into_iter().filter(|r| r.field != "kind").collect()
+}
+
+/// Like [`narrow`], with the simple filter on the field `skip` left out.
+fn narrow_but(db: &db::Db, user: &db::User, ids: Vec<u64>, ctx: &Ctx, skip: Option<&str>) -> Vec<u64> {
+    let rules: Vec<db::Rule> = address_rules(ctx).into_iter().filter(|r| Some(r.field.as_str()) != skip).collect();
     let any = ctx.param("match") == Some("any");
     let advanced: Vec<db::Rule> = ctx.param("rules").and_then(|r| serde_json::from_str::<Vec<db::Rule>>(r).ok()).unwrap_or_default();
     let adv_any = ctx.param("rmatch") == Some("any");
@@ -96,6 +106,29 @@ fn narrow(db: &db::Db, user: &db::User, ids: Vec<u64>, ctx: &Ctx) -> Vec<u64> {
             && query::matches_all(db, ix.as_ref(), user.id, i, &advanced, !adv_any)
             && text.as_ref().is_none_or(|t| i.title.to_lowercase().contains(t))))
         .collect()
+}
+
+/// The filters of a page with the values counted on what the filters in the address leave (the same ones as
+/// /all takes), so that with "Unwatched" on, the directors are those with something unwatched. A filter that
+/// is on is counted without itself, so its other values stay there to be chosen instead.
+fn filters_left(db: &db::Db, user: &db::User, items: &[&db::Item], kind: ItemKind, ctx: &Ctx) -> Vec<Value> {
+    let advanced = matches!(ctx.param("includeAdvanced"), Some("1") | Some("true"));
+    let part = query::filter_part(ctx.param("filter"), ctx.param("values"));
+    let ids: Vec<u64> = items.iter().map(|i| i.id).collect();
+    let of = |ids: Vec<u64>| -> Vec<&db::Item> { ids.iter().filter_map(|i| db.items.get(i)).collect() };
+    let left = of(narrow_but(db, user, ids.clone(), ctx, None));
+    let mut list = query::section_filters_part(db, user.id, &left, kind, user.admin, advanced, part);
+    let on: Vec<String> = address_rules(ctx).into_iter().map(|r| r.field).collect();
+    for entry in list.iter_mut() {
+        let Some(f) = entry["filter"].as_str().map(str::to_string) else { continue };
+        // Without values (only the kinds asked for), only the yes/no ones have something to count.
+        if !on.contains(&f) || (part == query::FilterPart::Kinds && entry["values"].is_null()) { continue; }
+        let own = of(narrow_but(db, user, ids.clone(), ctx, Some(&f)));
+        if let Some(e) = query::section_filters_part(db, user.id, &own, kind, user.admin, advanced, query::FilterPart::One(&f)).into_iter().next() {
+            *entry = e;
+        }
+    }
+    list
 }
 
 fn list_resp(db: &db::Db, user: &db::User, ids: &[u64], hub: &str) -> Resp {

@@ -73,8 +73,8 @@ document.addEventListener('click', e => {
 
 // The filter menu of the library pages (also used by the watchlist): the button, the panel with the kinds of filter and their
 // values, the advanced rules and the chips of what is on. st holds the state (f.<name> = value, rules, rmatch), go() applies it.
-// The lists of filter values cover the whole library whatever is filtered, so they are fetched once a
-// minute at most (and ahead of the click) instead of on every page and every change of a filter.
+// The lists of filter values count what the other filters leave (a filter that is on keeps its other values);
+// each choice of filters is fetched once a minute at most, and ahead of the click.
 const FILTER_CACHE = new Map();
 function cachedFilters(url) {
   const hit = FILTER_CACHE.get(url);
@@ -254,7 +254,7 @@ async function sectionPage(id, qs) {
     return dropBtn(cur[1], () => opts.map(([v, l]) => ({ label: l, checked: st[key] === v, run: () => { st[key] = v; if (key === 'type') { st.sort = ''; st.rules = ''; for (const k of Object.keys(st)) if (k.startsWith('f.')) delete st[k]; } go(); } })), { title, on: key !== 'sort' && !!st[key] });
   };
   const {filterBtn, chips, closePanel} = filterUI({ st, go, advRules, lastKey: 'libFilterField:' + sec.type + ':' + (st.type || ''), prefetch: true,
-    loadFilters: () => cachedFilters(`/library/sections/${id}/filters?includeAdvanced=1${st.type ? '&type=' + st.type : ''}`) });
+    loadFilters: () => cachedFilters(`/library/sections/${id}/filters?includeAdvanced=1&${filterQuery()}`) });
   const text = (key, ph, w) => h('input', { placeholder: ph, value: st[key], style: `width:${w}px`, onchange: e => { st[key] = e.target.value.trim(); go(); } });
   // ----- sorting: the field and its direction
   const sortFields = (st.type === 'season' || st.type === 'episode' ? [['show', 'TV show']] : []).concat(SORT_FIELDS);

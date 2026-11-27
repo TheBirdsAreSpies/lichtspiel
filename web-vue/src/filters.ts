@@ -1,5 +1,6 @@
 // Library filters (GET /library/sections/{id}/filters): their names, how a value is shown, and how they sit
-// in an address (?f.genre=Drama). The values cover the whole library (or the collection) whatever is filtered.
+// in an address (?f.genre=Drama). The values and counts are those of what the other filters leave (the panel's
+// address carries them); a filter that is on keeps its other values.
 // Asked for once a minute at most; an older answer is shown at once while a new one is fetched, since a large
 // library's list (every actor) takes a moment on the server.
 import { get, list } from './api';

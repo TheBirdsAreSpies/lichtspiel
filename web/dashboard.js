@@ -36,7 +36,7 @@ async function watchlistPage(qs) {
   const any = st.type || st.q || st.from || st.to || st.rules || Object.keys(st).some(k => k.startsWith('f.') && st[k]);
   const advRules = (() => { try { return st.rules ? JSON.parse(st.rules) : []; } catch (e) { return []; } })();
   const { filterBtn, chips, closePanel } = filterUI({ st, go, advRules, lastKey: 'libFilterField:watchlist:' + (st.type || ''),
-    loadFilters: async () => (await GET(`/api/watchlist/filters?includeAdvanced=1${st.type ? '&type=' + st.type : ''}`)).MediaContainer.Filter });
+    loadFilters: async () => (await GET(`/api/watchlist/filters?includeAdvanced=1&${q}`)).MediaContainer.Filter });
   window.addEventListener('hashchange', closePanel, { once: true });
   const num = (key, ph, w) => h('input', { placeholder: ph, value: st[key], style: `width:${w}px`, onchange: e => { st[key] = e.target.value.trim(); go(); } });
   const tabs = [['', t('All')], ['movie', t('Movies')], ['show', t('Shows')], ['episode', t('Episodes')]];

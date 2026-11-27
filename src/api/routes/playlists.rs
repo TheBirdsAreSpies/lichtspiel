@@ -91,8 +91,7 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
                 let episodes = items.iter().filter(|i| i.kind == ItemKind::Episode).count();
                 if episodes * 2 > items.len() { ItemKind::Episode } else { ItemKind::Movie }
             });
-            let list = query::section_filters_part(&db, user.id, &items, kind, user.admin, matches!(ctx.param("includeAdvanced"), Some("1") | Some("true")),
-                query::filter_part(ctx.param("filter"), ctx.param("values")));
+            let list = filters_left(&db, &user, &items, kind, ctx);
             ok(json!({"MediaContainer": {"size": list.len(), "type": kind.as_str(), "Filter": list}}))
         }
         ("POST", ["playlists", pid, "items"]) | ("PUT", ["playlists", pid, "items"]) => {

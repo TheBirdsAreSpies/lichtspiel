@@ -80,15 +80,11 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
                 SectionKind::Other => ItemKind::Video,
                 SectionKind::Music => ItemKind::Artist,
             });
-            let mut items: Vec<&db::Item> = db.items.values().filter(|i| i.section_id == sid && i.kind == kind).collect();
-            // ?collection=…: counted within that collection (its page), not the whole library.
-            if let Some(c) = ctx.param("collection").filter(|c| !c.is_empty()) {
-                let rule = [db::Rule { field: "collection".into(), op: "is".into(), value: json!(c) }];
-                items.retain(|i| query::matches_all(&db, None, user.id, i, &rule, true));
-            }
-            // Labels and folders only for the owner; duplicates only with ?includeAdvanced=1.
-            let advanced = matches!(ctx.param("includeAdvanced"), Some("1") | Some("true"));
-            let list = query::section_filters_part(&db, user.id, &items, kind, user.admin, advanced, query::filter_part(ctx.param("filter"), ctx.param("values")));
+            let items: Vec<&db::Item> = db.items.values().filter(|i| i.section_id == sid && i.kind == kind).collect();
+            // Counted on what the filters in the address leave, as /all takes them (?collection=… for one
+            // collection's page, ?unwatched=true, ?genre=…); labels and folders only for the owner,
+            // duplicates only with ?includeAdvanced=1.
+            let list = filters_left(&db, &user, &items, kind, ctx);
             ok(json!({"MediaContainer": {"size": list.len(), "type": kind.as_str(), "Filter": list}}))
         }
         _ => { *hit = false; fail(404, "") }

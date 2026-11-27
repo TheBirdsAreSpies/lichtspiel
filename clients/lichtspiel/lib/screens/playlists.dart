@@ -266,7 +266,12 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
   String watched = '', q = '';
   /// The library's filters (genre, actor, unwatched …), applied by the server; their values come from the playlist.
   final filters = <String, String>{};
-  late final filterSource = api.playlistFilters(widget.id);
+  FilterSource? _filterSource; // the values counted on what the filters on now leave
+  FilterSource get filterSource {
+    final s = api.playlistFilters(widget.id, filters);
+    if (_filterSource?.url != s.url) _filterSource = s;
+    return _filterSource!;
+  }
   int gen = 0;
 
   Api get api => widget.api;
@@ -387,7 +392,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
             OutlinedButton.icon(
               onPressed: () async {
                 try {
-                  await showFilters(context, source: filterSource, filters: filters, onChanged: reload);
+                  await showFilters(context, source: () => filterSource, filters: filters, onChanged: reload);
                 } catch (e) {
                   if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorText(e))));
                 }

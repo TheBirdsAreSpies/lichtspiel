@@ -59,14 +59,20 @@ const setFilter = (f: string, v: string) => go({ ['f.' + f]: v });
 const clearFilters = () => go(Object.fromEntries(Object.keys(active.value).map(f => ['f.' + f, ''])));
 watch(q, () => { clearTimeout(typing); typing = window.setTimeout(() => go({}), 300); });
 
-function itemsUrl(start?: number) {
+/** The filters as a query (the list and the filter panel's counts use it). */
+function filterParams() {
   const p = new URLSearchParams();
-  if (sort.value) p.set('sort', sort.value);
   if (type.value) p.set('kind', type.value);
   if (watched.value) p.set('watched', watched.value === 'watched' ? 'true' : 'false');
   for (const [f, v] of Object.entries(active.value)) p.set(f, v);
   const w = str(route.query.q);
   if (w) p.set('q', w);
+  return p;
+}
+const filtersUrl = computed(() => `/playlists/${props.id}/filters?${filterParams()}`);
+function itemsUrl(start?: number) {
+  const p = filterParams();
+  if (sort.value) p.set('sort', sort.value);
   if (start !== undefined) { p.set('start', String(start)); p.set('size', String(PAGE)); }
   return `/playlists/${props.id}/items?${p}`;
 }
@@ -159,7 +165,7 @@ const rowInfo = (it: Item) => [it.type === 'track' ? it.parentTitle : null, it.y
         <button v-if="editable && !pl.default" class="danger" @click="deleting = true">{{ t('Delete') }}</button>
       </div>
       <div class="bar-tools">
-        <FilterButton :url="`/playlists/${id}/filters${type ? '?type=' + type : ''}`" :active="active" remember-key="vue-libFilter:playlist" @set="setFilter" />
+        <FilterButton :url="filtersUrl" :active="active" remember-key="vue-libFilter:playlist" @set="setFilter" />
         <select :value="sort" :aria-label="t('Sort')" @change="go({ sort: ($event.target as HTMLSelectElement).value })">
           <option value="">{{ manual ? t('Playlist order') : t('Rule order') }}</option>
           <option v-for="[v, l] in SORTS" :key="v" :value="v">{{ t(l) }}</option>

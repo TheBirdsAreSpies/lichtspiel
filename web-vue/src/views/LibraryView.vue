@@ -39,12 +39,10 @@ const router = useRouter();
 const TABS: [string, string][] = [['recommended', 'Recommended'], ['', 'Library'], ['collections', 'Collections'], ['playlists', 'Playlists'], ['categories', 'Categories']];
 const tab = computed(() => { const v = String(route.query.tab || ''); return TABS.some(x => x[0] === v) ? v : ''; });
 const collection = computed(() => (typeof route.query.collection === 'string' ? route.query.collection : ''));
-// The filter panel's lists and counts: within the collection when one is open.
+// The filter panel's lists and counts: on what the filters on now leave (within the collection when one is open),
+// so with "Unwatched" on only the directors with something unwatched are there.
 const filtersUrl = computed(() => {
-  const p = new URLSearchParams();
-  if (extra.value.type) p.set('type', extra.value.type);
-  if (collection.value) p.set('collection', collection.value);
-  const q = p.toString();
+  const q = filterParams().toString();
   return `/library/sections/${props.id}/filters${q ? '?' + q : ''}`;
 });
 const section = computed(() => session.sections.find(s => String(s.id) === props.id));

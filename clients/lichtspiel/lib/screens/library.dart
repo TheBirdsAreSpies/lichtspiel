@@ -108,9 +108,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
   bool jumping = false;
   FilterSource? _filterSource; // the kinds of filter and their values, asked for soon after the library opens
 
-  /// The filters of this library and type; with a collection chosen, counted within it.
+  /// The filters of this library and type, counted on what the filters on now leave.
   FilterSource get filterSource {
-    final s = widget.api.libraryFilters(sectionId, type: type, collection: filters['collection'] ?? '');
+    final s = widget.api.libraryFilters(sectionId, q);
     if (_filterSource?.url != s.url) _filterSource = s;
     return _filterSource!;
   }
@@ -550,7 +550,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       return;
     }
     if (!mounted) return;
-    await showFilters(context, source: filterSource, filters: filters, onChanged: reload);
+    await showFilters(context, source: () => filterSource, filters: filters, onChanged: reload);
     if (mounted) setState(() {});
   }
 
@@ -801,9 +801,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
 }
 
 /// Opens the filter menu: a dialog with two columns on a computer, a sheet from the bottom on a phone.
-/// Opens the filter menu of [source] (its kinds of filter already asked for).
-Future<void> showFilters(BuildContext context, {required FilterSource source, required Map<String, String> filters, required VoidCallback onChanged}) async {
-  final available = await source.kinds();
+/// Opens the filter menu of [source] (its kinds of filter already asked for). [source] gives the filters for what
+/// is chosen now: after a change the menu counts again on what the filters leave.
+Future<void> showFilters(BuildContext context, {required FilterSource Function() source, required Map<String, String> filters, required VoidCallback onChanged}) async {
+  final available = await source().kinds();
   if (!context.mounted) return;
   if (!isNarrow(context)) {
     return showDialog(context: context, builder: (_) => FilterDialog(available: available, source: source, filters: filters, onChanged: onChanged));
@@ -819,10 +820,11 @@ Future<void> showFilters(BuildContext context, {required FilterSource source, re
 
 /// The filter menu: the kinds of filter on the left (states first, then the lists of values), the values of the
 /// chosen one with a search box on the right. Every choice applies at once, like on the web. The values of a
-/// kind come from [source] when it is chosen.
+/// kind come from [source] when it is chosen; after a change they are asked for again, counted on what the
+/// filters on now leave.
 class FilterDialog extends StatefulWidget {
   final List<Map<String, dynamic>> available;
-  final FilterSource source;
+  final FilterSource Function() source;
   final Map<String, String> filters;
   final VoidCallback onChanged;
   /// On a phone: one column, first the kinds of filter, then the values of the chosen one.
@@ -843,18 +845,36 @@ class FilterDialogState extends State<FilterDialog> {
     final given = byName[name]?['values'];
     if (given is List) return given.cast<Map>();
     if (loaded[name] != null || failed[name] != null) return loaded[name] ?? const [];
-    widget.source.values(name).then((v) {
-      if (mounted) setState(() => loaded[name] = v);
+    final src = widget.source();
+    src.values(name).then((v) {
+      if (mounted && widget.source() == src) setState(() => loaded[name] = v);
     }, onError: (Object e) {
       if (mounted) setState(() => failed[name] = errorText(e));
     });
     return null;
   }
 
-  late final byName = {for (final f in widget.available) '${f['filter']}': f};
-  late final states = [for (final k in _groupState) if (byName[k] != null) byName[k]!];
-  late final main = [for (final k in _groupMain) if (byName[k] != null) byName[k]!];
-  late final more = [for (final f in widget.available) if (!states.contains(f) && !main.contains(f)) f];
+  late var available = widget.available;
+  Map<String, Map<String, dynamic>> get byName => {for (final f in available) '${f['filter']}': f};
+  List<Map<String, dynamic>> get states => [for (final k in _groupState) if (byName[k] != null) byName[k]!];
+  List<Map<String, dynamic>> get main => [for (final k in _groupMain) if (byName[k] != null) byName[k]!];
+  List<Map<String, dynamic>> get more {
+    final taken = {..._groupState, ..._groupMain};
+    return [for (final f in available) if (!taken.contains(f['filter'])) f];
+  }
+
+  /// After a change: the list is asked for again, and the menu counts on what the filters leave now.
+  void changed() {
+    widget.onChanged();
+    final src = widget.source();
+    setState(() {
+      loaded.clear();
+      failed.clear();
+    });
+    src.kinds().then((a) {
+      if (mounted && widget.source() == src && a.isNotEmpty) setState(() => available = a);
+    }, onError: (Object _) {});
+  }
 
   @override
   void initState() {
@@ -877,7 +897,7 @@ class FilterDialogState extends State<FilterDialog> {
         widget.filters[f] = v;
       }
     });
-    widget.onChanged();
+    changed();
   }
 
   Widget entry(Map<String, dynamic> f) {
@@ -927,7 +947,7 @@ class FilterDialogState extends State<FilterDialog> {
               TextButton(
                 onPressed: () {
                   setState(widget.filters.clear);
-                  widget.onChanged();
+                  changed();
                 },
                 child: Text(tr('Clear all')),
               ),

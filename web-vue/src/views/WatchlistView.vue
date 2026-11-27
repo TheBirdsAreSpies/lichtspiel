@@ -51,16 +51,22 @@ let typing = 0;
 watch(q, () => { clearTimeout(typing); typing = window.setTimeout(() => go({}), 300); });
 
 let seq = 0;
-async function load() {
+/** The filters as a query (the list and the filter panel's counts use it). */
+function filterParams() {
   const p = new URLSearchParams();
   for (const [f, v] of Object.entries(active.value)) p.set(f, v);
   if (type.value) p.set('type', type.value);
-  if (sort.value) p.set('sort', sort.value);
   if (from.value) p.set('year>', from.value);
   if (to.value) p.set('year<', to.value);
   if (rules.value.length) { p.set('rules', rulesText.value); if (rmatch.value) p.set('rmatch', 'any'); }
   const w = str(route.query.q);
   if (w) p.set('q', w);
+  return p;
+}
+const filtersUrl = computed(() => '/api/watchlist/filters?' + filterParams());
+async function load() {
+  const p = filterParams();
+  if (sort.value) p.set('sort', sort.value);
   const mine = ++seq;
   error.value = '';
   try {
@@ -97,7 +103,7 @@ watch(() => route.query, () => { clearPicks(); load(); }, { immediate: true });
         <button v-for="[v, l] in TABS" :key="v" :class="{ on: type === v }" @click="go({ type: v })">{{ t(l) }}</button>
       </div>
       <span class="grow"></span>
-      <FilterButton :url="'/api/watchlist/filters' + (type ? '?type=' + type : '')" :active="active" remember-key="vue-libFilter:watchlist" :advanced="rules.length" @set="setFilter" @advanced="advancedOpen = true" />
+      <FilterButton :url="filtersUrl" :active="active" remember-key="vue-libFilter:watchlist" :advanced="rules.length" @set="setFilter" @advanced="advancedOpen = true" />
       <button class="toolsmore" :class="{ on: from || to || q }" :aria-expanded="moreOpen" @click="moreOpen = !moreOpen">{{ t('More') }} {{ moreOpen ? '▴' : '▾' }}</button>
       <input :value="from" type="number" min="1800" max="2200" class="year opt" :placeholder="t('Year from')" :aria-label="t('Year from')" @change="go({ from: value($event) })">
       <input :value="to" type="number" min="1800" max="2200" class="year opt" :placeholder="t('Year to')" :aria-label="t('Year to')" @change="go({ to: value($event) })">
