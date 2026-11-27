@@ -19,6 +19,7 @@ import { toast } from '../toast';
 import Icon from './Icon.vue';
 import Modal from './Modal.vue';
 import AccessDialog from './AccessDialog.vue';
+import { codecsQuery } from '../codecs';
 
 // card: the menu of a poster (its small "⋯", the menu put on the page so the card does not cut it off),
 // with what the title's page has as buttons first: select, watchlist, add to …, watched or not.
@@ -87,7 +88,7 @@ const decision = ref('');
 async function loadDecision() {
   decision.value = '…';
   try {
-    const d = await get<{ method: string, reasons?: string[] }>(`/library/metadata/${it.value.id}/decision`);
+    const d = await get<{ method: string, reasons?: string[] }>(`/library/metadata/${it.value.id}/decision${codecsQuery()}`);
     const words: Record<string, string> = { direct: t('Plays the original file directly'), remux: t('Repackaged on the fly (picture untouched)'), transcode: t('Converted on the fly') };
     decision.value = (words[d.method] || d.method) + ((d.reasons || []).length ? ' — ' + (d.reasons || []).map(x => t(x)).join('; ') : '');
   } catch { decision.value = ''; }

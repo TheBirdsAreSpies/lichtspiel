@@ -1328,7 +1328,7 @@ async function itemPage(id) {
   if (relatedP) relatedP.then(r => relatedBox.replaceChildren(...((r && r.MediaContainer.Hub) || []).flatMap(hb => row(hb.title, hb.Metadata || []) || [])));
   if (m) {
     try {
-      const d = await GET(`/library/metadata/${id}/decision`);
+      const d = await GET(`/library/metadata/${id}/decision${CLIENT_CODECS ? '?videoCodecs=' + CLIENT_CODECS : ''}`);
       const words = { direct: t('Plays the original file directly'), remux: t('Repackaged on the fly (picture untouched)'), transcode: t('Converted on the fly') };
       $('#decision').textContent = words[d.method] + (d.reasons.length ? ' — ' + d.reasons.map(r => t(r)).join('; ') : '');
     } catch (e) { /* ignore */ }

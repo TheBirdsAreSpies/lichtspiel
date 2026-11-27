@@ -5,6 +5,7 @@ import { computed, ref, watch } from 'vue';
 import { get, type Item, type Media } from '../api';
 import { fmtNum, fmtSize, langName } from '../format';
 import { t } from '../i18n';
+import { codecsQuery } from '../codecs';
 
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const props = defineProps<{ item: Item, media: Media, playId: number }>();
@@ -29,7 +30,7 @@ const decision = ref('…');
 async function loadDecision() {
   decision.value = '…';
   try {
-    const d = await get<{ method: string, reasons?: string[] }>(`/library/metadata/${props.playId}/decision`);
+    const d = await get<{ method: string, reasons?: string[] }>(`/library/metadata/${props.playId}/decision${codecsQuery()}`);
     const words: Record<string, string> = { direct: t('Plays the original file directly'), remux: t('Repackaged on the fly (picture untouched)'), transcode: t('Converted on the fly') };
     decision.value = (words[d.method] || d.method) + ((d.reasons || []).length ? ' — ' + (d.reasons || []).map(x => t(x)).join('; ') : '');
   } catch { decision.value = ''; }

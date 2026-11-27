@@ -26,6 +26,7 @@ import { tg, tgLeave, tgSend, type Room } from '../together';
 import Modal from '../components/Modal.vue';
 import TogetherPeople from '../components/TogetherPeople.vue';
 import { cast, castHooks, castLoad, castMute, castPause, castPick, castSeek, castStop, castToggle, castUrl, castVolume, initCast } from '../cast';
+import { CLIENT_CODECS } from '../codecs';
 
 const props = defineProps<{ id: string, query: LocationQuery }>();
 // The address the player was opened with (kept while it plays on in the small window on other pages).
@@ -153,10 +154,7 @@ function mediaSession(i: Item) {
 const subName = (s: Subtitle, i: number) => [s.language ? langName(s.language) : '', s.title, s.forced ? t('forced') : '', s.sdh ? 'SDH' : '', !s.language && s.file ? s.file : ''].filter(Boolean).join(' · ') || t('Subtitles {n}', { n: i + 1 });
 const audioName = (a: Stream) => [a.language ? langName(a.language) : '', String(a.codec || '').toUpperCase(), a.channels === 6 ? '5.1' : a.channels === 8 ? '7.1' : a.channels === 2 ? t('Stereo') : '', a.title || ''].filter(Boolean).join(' · ');
 
-const CODECS = (() => {
-  const v = document.createElement('video'), ok = (type: string) => { try { return !!v.canPlayType(type); } catch { return false; } };
-  return [ok('video/mp4; codecs="hvc1.1.6.L153.B0"') ? 'hevc' : '', ok('video/webm; codecs="vp9"') ? 'vp9' : '', ok('video/mp4; codecs="av01.0.08M.08"') ? 'av1' : ''].filter(Boolean).join(',');
-})();
+const CODECS = CLIENT_CODECS;
 
 /** Loads the video at `at` seconds (a converted stream: asks for a new one starting there). */
 async function load(at: number) {
