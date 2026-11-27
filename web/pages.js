@@ -1558,14 +1558,22 @@ async function personPage(key, qs) {
     ].filter(Boolean).map(x => h('div', {}, x)));
     bio.textContent = d.biography || '';
     const mine = d.credits.filter(c => c.item), others = d.credits.filter(c => !c.item);
+    // A title you don't have opens on TMDB, IMDb (a search: the credits carry no IMDb id) or Letterboxd (movies only).
+    const away = c => {
+      const links = [['TMDB', `https://www.themoviedb.org/${c.type === 'show' ? 'tv' : 'movie'}/${c.tmdb_id}`],
+        ['IMDb', `https://www.imdb.com/find/?s=tt&q=${encodeURIComponent([c.title, c.year].filter(Boolean).join(' '))}`],
+        ...(c.type === 'show' ? [] : [['Letterboxd', `https://letterboxd.com/tmdb/${c.tmdb_id}/`]])];
+      const m = modal([c.title, c.year].filter(Boolean).join(' · '), [h('p', { class: 'dim' }, t('Not in your libraries')),
+        h('div', { class: 'actions', style: 'justify-content:flex-start' }, ...links.map(([l, u]) => h('a', { class: 'btn', href: u, target: '_blank', rel: 'noreferrer', onclick: () => m.remove() }, l + ' ↗')))]);
+    };
     const card = c => c.item
       ? h('div', {}, posterCard(c.item), c.role ? h('div', { class: 'dim', style: 'font-size:12px;margin-top:2px' }, c.role) : null)
-      : h('div', { class: 'card', style: 'opacity:.55', title: t('Not in your libraries') },
+      : h('div', { class: 'card', style: 'opacity:.55;cursor:pointer', title: t('Not in your libraries'), role: 'button', tabindex: 0, onclick: () => away(c), onkeydown: e => { if (e.key === 'Enter') away(c); } },
           h('div', { class: 'poster' }, c.poster ? h('img', { src: c.poster, loading: 'lazy', alt: '', referrerpolicy: 'no-referrer' }) : null),
           h('div', { class: 't', title: c.title }, c.title), h('div', { class: 's' }, [c.year, c.role].filter(Boolean).join(' · ')));
     const row = c => {
       const img = c.item ? withTok(c.item.thumb) : c.poster;
-      const title = c.item ? h('a', { href: '#/item/' + c.item.id }, h('b', {}, c.title)) : h('b', {}, c.title);
+      const title = c.item ? h('a', { href: '#/item/' + c.item.id }, h('b', {}, c.title)) : h('a', { href: '#', onclick: e => { e.preventDefault(); away(c); } }, h('b', {}, c.title));
       return h('div', { class: 'li', style: c.item ? '' : 'opacity:.6' },
         img ? h('img', { src: img, loading: 'lazy', alt: '', referrerpolicy: 'no-referrer' }) : h('div', { style: 'width:44px;height:66px' }),
         h('div', { class: 'grow' }, title, h('div', { class: 'dim' }, [c.year, c.type === 'show' ? t('Show') : t('Movie'), c.role].filter(Boolean).join(' · '))),

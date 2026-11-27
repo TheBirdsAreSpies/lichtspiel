@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../api.dart';
 import '../widgets/poster.dart';
 import 'home.dart';
@@ -23,6 +24,34 @@ class _PersonScreenState extends State<PersonScreen> {
   static String day(String? iso) {
     final d = DateTime.tryParse(iso ?? '');
     return d == null ? '' : fmtDay(d);
+  }
+
+  /// A title you don't have opens on TMDB, IMDb (a search: the credits carry no IMDb id) or Letterboxd (movies only).
+  Future<void> away(Map<String, dynamic> c) async {
+    final show = c['type'] == 'show';
+    final q = Uri.encodeQueryComponent([c['title'], c['year']].where((x) => x != null && '$x'.isNotEmpty).join(' '));
+    final links = {
+      'TMDB': 'https://www.themoviedb.org/${show ? 'tv' : 'movie'}/${c['tmdb_id']}',
+      'IMDb': 'https://www.imdb.com/find/?s=tt&q=$q',
+      if (!show) 'Letterboxd': 'https://letterboxd.com/tmdb/${c['tmdb_id']}/',
+    };
+    final url = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            title: Text([c['title'], c['year']].where((x) => x != null && '$x'.isNotEmpty).join(' · '), style: const TextStyle(fontWeight: FontWeight.w600)),
+            subtitle: Text(tr('Not in your libraries')),
+          ),
+          for (final l in links.entries) ListTile(leading: const Icon(Icons.open_in_new), title: Text(l.key), onTap: () => Navigator.pop(sheet, l.value)),
+        ]),
+      ),
+    );
+    if (url == null) return;
+    if (!await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication) && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('The link could not be opened'))));
+    }
   }
 
   /// Biography, birth, photos and filmography from TMDB, below the library part.
@@ -84,7 +113,7 @@ class _PersonScreenState extends State<PersonScreen> {
                   title: Text('${c['title']}', style: TextStyle(color: c['item'] != null ? null : context.dim)),
                   subtitle: Text([c['year'], c['type'] == 'show' ? tr('Show') : tr('Movie'), c['role']].where((x) => x != null && '$x'.isNotEmpty).join(' · ')),
                   trailing: Text(c['item'] != null ? tr('In your libraries') : tr('Not in your libraries'), style: TextStyle(fontSize: 12, color: context.faint)),
-                  onTap: c['item'] == null ? null : () => openItem(context, widget.api, Map<String, dynamic>.from(c['item'])),
+                  onTap: c['item'] == null ? () => away(c) : () => openItem(context, widget.api, Map<String, dynamic>.from(c['item'])),
                 )
             else
             Wrap(spacing: 12, runSpacing: 16, children: [
@@ -96,7 +125,9 @@ class _PersonScreenState extends State<PersonScreen> {
                           Poster(api: widget.api, item: Map<String, dynamic>.from(c['item']), onTap: () => openItem(context, widget.api, Map<String, dynamic>.from(c['item']))),
                           if ('${c['role'] ?? ''}'.isNotEmpty) Text('${c['role']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: context.faint)),
                         ])
-                      : Opacity(
+                      : InkWell(
+                          onTap: () => away(c),
+                          child: Opacity(
                           opacity: .55,
                           child: Tooltip(
                             message: tr('Not in your libraries'),
@@ -113,6 +144,7 @@ class _PersonScreenState extends State<PersonScreen> {
                               Text([c['year'], c['role']].where((x) => x != null && '$x'.isNotEmpty).join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: context.faint)),
                             ]),
                           ),
+                        ),
                         ),
                 ),
             ]),

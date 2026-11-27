@@ -34,7 +34,7 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   language, credits detection). Fields changed by hand are locked against the next download.
 - **Title pages** — a banner picture, the scores with the sites' marks, your rating in half
   stars, the cast (each actor's page has the biography, birth, more photos, which open large, and
-  the filmography as a list or grid, marking what is in your libraries), every audio track with
+  the filmography as a list or grid, marking what is in your libraries; a title you do not have opens on TMDB, IMDb or Letterboxd), every audio track with
   language, codec and channels, readable file info, a **chapters** row with pictures, extras and
   trailers, links to IMDb, TMDB, Letterboxd, Wikipedia …, the edition (`{edition-…}`, also under
   the poster) and for a movie the other films of its **series**; at the end of a film the next

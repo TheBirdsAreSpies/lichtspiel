@@ -62,6 +62,13 @@ const facts = computed(() => {
 const credits = computed(() => { const c = (details.value && details.value.credits) || []; return [...c.filter(x => x.item), ...c.filter(x => !x.item)]; });
 const step = (d: number) => { if (big.value !== null) big.value += d; };
 const mine = computed(() => credits.value.filter(c => c.item).length);
+// A title you don't have opens on TMDB, IMDb (a search: the credits carry no IMDb id) or Letterboxd (movies only).
+const away = ref<Credit | null>(null);
+const awayLinks = (c: Credit) => [
+  { label: 'TMDB', url: `https://www.themoviedb.org/${c.type === 'show' ? 'tv' : 'movie'}/${c.tmdb_id}` },
+  { label: 'IMDb', url: `https://www.imdb.com/find/?s=tt&q=${encodeURIComponent([c.title, c.year].filter(Boolean).join(' '))}` },
+  ...(c.type === 'show' ? [] : [{ label: 'Letterboxd', url: `https://letterboxd.com/tmdb/${c.tmdb_id}/` }]),
+];
 </script>
 
 <template>
@@ -109,11 +116,11 @@ const mine = computed(() => credits.value.filter(c => c.item).length);
           </div>
           <div v-if="asList" class="episodes">
             <div v-for="c in credits" :key="c.type + c.tmdb_id" class="ep li" :class="{ faded: !c.item }">
-              <component :is="c.item ? 'RouterLink' : 'div'" :to="c.item ? '/item/' + c.item.id : undefined" class="li-thumb tall">
+              <component :is="c.item ? 'RouterLink' : 'div'" :to="c.item ? '/item/' + c.item.id : undefined" class="li-thumb tall" :class="{ away: !c.item }" @click="c.item || (away = c)">
                 <img v-if="c.item ? c.item.thumb : c.poster" :src="c.item ? picture(c.item.thumb, 120) : c.poster" loading="lazy" alt="" referrerpolicy="no-referrer">
               </component>
               <div class="grow">
-                <RouterLink v-if="c.item" :to="'/item/' + c.item.id"><b>{{ c.title }}</b></RouterLink><b v-else>{{ c.title }}</b>
+                <RouterLink v-if="c.item" :to="'/item/' + c.item.id"><b>{{ c.title }}</b></RouterLink><a v-else href="#" @click.prevent="away = c"><b>{{ c.title }}</b></a>
                 <div class="dim">{{ [c.year, c.type === 'show' ? t('Show') : t('Movie'), c.role].filter(Boolean).join(' · ') }}</div>
               </div>
               <span class="dim">{{ c.item ? t('In your libraries') : t('Not in your libraries') }}</span>
@@ -122,7 +129,7 @@ const mine = computed(() => credits.value.filter(c => c.item).length);
           <div v-else class="grid">
             <template v-for="c in credits" :key="c.type + c.tmdb_id">
               <div v-if="c.item"><PosterCard :item="c.item" /><div v-if="c.role" class="dim role">{{ c.role }}</div></div>
-              <div v-else class="card faded" :title="t('Not in your libraries')">
+              <div v-else class="card faded away" :title="t('Not in your libraries')" role="button" tabindex="0" @click="away = c" @keydown.enter="away = c">
                 <div class="poster"><img v-if="c.poster" :src="c.poster" class="in" loading="lazy" alt="" referrerpolicy="no-referrer"></div>
                 <div class="t" :title="c.title">{{ c.title }}</div>
                 <div class="s">{{ [c.year, c.role].filter(Boolean).join(' · ') }}</div>
@@ -137,6 +144,13 @@ const mine = computed(() => credits.value.filter(c => c.item).length);
       </template>
       <p v-else-if="detailsNote" class="dim note">{{ detailsNote }}</p>
 
+      <Modal v-if="away" :title="[away.title, away.year].filter(Boolean).join(' · ')" @close="away = null">
+        <p class="dim">{{ t('Not in your libraries') }}</p>
+        <template #actions>
+          <a v-for="l in awayLinks(away)" :key="l.label" class="btn" :href="l.url" target="_blank" rel="noreferrer" @click="away = null">{{ l.label }} ↗</a>
+          <button @click="away = null">{{ t('Close') }}</button>
+        </template>
+      </Modal>
       <Modal v-if="big !== null && details" :title="person.name" @close="big = null">
         <img :src="details.photos[big].full" class="photo-big" alt="" referrerpolicy="no-referrer">
         <template #actions>
