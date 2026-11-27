@@ -15,7 +15,7 @@ export interface Item {
   duration?: number, viewOffset?: number, viewCount?: number, leafCount?: number, viewedLeafCount?: number,
   index?: number, parentIndex?: number, parentTitle?: string, grandparentTitle?: string, parentRatingKey?: string,
   grandparentRatingKey?: string, grandparentThumb?: string, genres?: string[], contentRating?: string, rating?: number,
-  studio?: string, editionTitle?: string, missing?: boolean, librarySectionID?: number, squareThumb?: string, role?: string, favorite?: boolean, watchlist?: boolean, updatedAt?: number,
+  studio?: string, editionTitle?: string, missing?: boolean, librarySectionID?: number, squareThumb?: string, clearLogo?: string, role?: string, favorite?: boolean, watchlist?: boolean, updatedAt?: number,
   /** An album: album, ep, single, live, compilation or soundtrack. */
   releaseType?: string,
   /** Scores by source ("imdb": 7.4, "metacritic": 67 …), the release day, your stars (0–10) and when it was added and last played (Unix seconds). */

@@ -99,7 +99,9 @@ async function play(it, startAt, queue, together, small, catchUp) {
   hideNext(); closePlayerMenu();
   $('#pkeys').style.display = 'none';
   const ep = it.type === 'episode', song = it.type === 'track';
-  $('#ptitle').textContent = ep ? it.grandparentTitle : it.title;
+  // The movie's or show's logo, when it has one, instead of its name (a show without one: the name).
+  const name = ep ? it.grandparentTitle : it.title, logo = ep ? (it.grandparentRatingKey ? `/library/metadata/${it.grandparentRatingKey}/logo` : '') : it.type === 'movie' ? it.clearLogo || '' : '';
+  $('#ptitle').replaceChildren(logo ? h('img', { src: withTok(logo), alt: name, title: name, onerror: e => e.target.replaceWith(name) }) : name);
   P.subLine = ep ? `${P.catchUp ? t('What happened so far') + ' · ' : ''}${t('S{n}', { n: it.parentIndex })}${t('E{n}', { n: it.index })} · ${it.title}` : song ? [it.grandparentTitle, it.parentTitle].filter(Boolean).join(' · ') : (it.year ? String(it.year) : '');
   // A song has no picture: the cover stays on the screen.
   video.poster = song ? withTok(it.thumb) : '';

@@ -1368,12 +1368,31 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
     );
   }
 
+  /// The top bar's title: the movie's or show's logo, when it has one, instead of its name (the episode after it);
+  /// a show without one, or a logo that does not load: the name.
+  Widget _titleBar(String title) {
+    const style = TextStyle(fontSize: 16);
+    final full = Text(tgNames.isEmpty ? title : '$title · $tgNames', maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
+    final ep = it['type'] == 'episode', show = it['grandparentRatingKey'];
+    final logo = ep ? (show != null && widget.catchUp == null ? '/library/metadata/$show/logo' : '') : it['type'] == 'movie' ? '${it['clearLogo'] ?? ''}' : '';
+    if (logo.isEmpty) return full;
+    final rest = [if (ep) 'S${it['parentIndex'] ?? 0}E${it['index'] ?? 0} · ${it['title']}', if (tgNames.isNotEmpty) tgNames].join(' · ');
+    return LayoutBuilder(builder: (_, box) => Row(children: [
+      ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: 36, maxWidth: (box.maxWidth * .5).clamp(80, 260)),
+        child: Image.network(widget.api.img(logo), headers: widget.api.auth, fit: BoxFit.contain, alignment: Alignment.centerLeft,
+            semanticLabel: ep ? '${it['grandparentTitle'] ?? ''}' : '${it['title'] ?? ''}', errorBuilder: (_, _, _) => full),
+      ),
+      if (rest.isNotEmpty) Flexible(child: Padding(padding: const EdgeInsets.only(left: 10), child: Text(rest, maxLines: 1, overflow: TextOverflow.ellipsis, style: style))),
+    ]));
+  }
+
   @override
   Widget build(BuildContext context) {
     final title = it['type'] == 'episode' ? '${widget.catchUp != null ? tr('Previously on ·') : ''}${it['grandparentTitle'] ?? ''} · S${it['parentIndex'] ?? 0}E${it['index'] ?? 0} · ${it['title']}' : '${it['title'] ?? widget.item['title'] ?? ''}';
     final top = <Widget>[
       MaterialDesktopCustomButton(icon: const Icon(Icons.arrow_back), onPressed: () => Navigator.maybePop(context)),
-      Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Text(tgNames.isEmpty ? title : '$title · $tgNames', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16)))),
+      Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: _titleBar(title))),
       if (method.isNotEmpty) Text({'direct': tr('Direct'), 'remux': tr('Remuxed'), 'transcode': tr('Converted')}[method] ?? method, style: const TextStyle(fontSize: 12, color: Colors.white60)),
       // The cast button, once a Chromecast is found on the home network.
       if (canCast)

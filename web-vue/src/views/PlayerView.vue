@@ -99,6 +99,14 @@ const parts = computed(() => ((media.value && media.value.Part) || []).map(x => 
 const split = computed(() => parts.value.length > 1 && parts.value.every(d => d > 0));
 const partStart = (n: number) => parts.value.slice(0, n).reduce((a, b) => a + b, 0);
 const title = computed(() => (it.value ? (it.value.type === 'episode' ? it.value.grandparentTitle : it.value.title) : ''));
+// The movie's or show's logo, when it has one, instead of its name (a show without one: the name).
+const logoBroken = ref(false);
+const titleLogo = computed(() => {
+  const i = it.value; if (!i || logoBroken.value) return '';
+  const url = i.type === 'episode' ? (i.grandparentRatingKey ? `/library/metadata/${i.grandparentRatingKey}/logo` : '') : i.type === 'movie' ? i.clearLogo || '' : '';
+  return url ? picture(url) : '';
+});
+watch(() => it.value && it.value.id, () => { logoBroken.value = false; });
 const subLine = computed(() => {
   const i = it.value; if (!i) return '';
   return i.type === 'episode' ? `${catchUp ? t('What happened so far') + ' · ' : ''}${t('S{n}', { n: i.parentIndex || 0 })}${t('E{n}', { n: i.index || 0 })} · ${i.title}`
@@ -899,7 +907,7 @@ const clock = computed(() => { void sleepTick.value; return fmtClock(new Date())
     <div class="p-top">
       <button class="iconbtn" :title="t('Close (Esc)')" :aria-label="t('Close (Esc)')" @click="close"><Icon name="back" /></button>
       <div>
-        <div class="p-title">{{ title }}</div>
+        <div class="p-title"><img v-if="titleLogo" :src="titleLogo" :alt="title" :title="title" @error="logoBroken = true"><template v-else>{{ title }}</template></div>
         <div class="dim">{{ subLine }}<span v-if="it && methodName"> · {{ methodName }}</span><span v-if="cast.on"> · {{ t('on {device}', { device: cast.device }) }}</span><span v-if="tg.code"> · {{ others.length ? t('together with {names}', { names: others.join(', ') }) : t('together (waiting for others)') }} · <a href="#" @click.prevent="inviting = true">{{ t('Invite more') }}</a></span><span v-if="endsAt"> · {{ endsAt }}</span><span v-if="sleepLine"> · {{ sleepLine }}</span></div>
       </div>
       <div class="p-clock" aria-hidden="true">{{ clock }}</div>

@@ -34,6 +34,9 @@ html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.
 a { color: inherit; text-decoration: none; }
 a:hover { color: var(--text); }
 h1 { font-size: 28px; margin: 0 0 12px; line-height: 1.2; }
+/* A title's logo instead of its name (title page), as high as the classic page's. */
+h1.title-logo { margin-bottom: 4px; }
+h1.title-logo img { display: block; max-height: 96px; max-width: 100%; object-fit: contain; }
 h2 { font-size: 19px; margin: 0; }
 p { margin: 8px 0; }
 .dim { color: var(--dim); }
@@ -312,6 +315,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 16
 .p-top { top: 0; display: flex; gap: 12px; align-items: center; background: linear-gradient(180deg, rgba(0,0,0,.75), transparent); }
 .p-clock { margin-left: auto; flex: 0 0 auto; font-size: 18px; font-variant-numeric: tabular-nums; color: #ddd; }
 .p-title { font-size: 19px; font-weight: 700; }
+.p-title img { display: block; max-height: 44px; max-width: min(320px, 50vw); object-fit: contain; margin-bottom: 2px; }
 .p-bottom { bottom: 0; background: linear-gradient(0deg, rgba(0,0,0,.8), transparent); padding-top: 50px; }
 .p-controls { display: flex; align-items: center; gap: 6px; }
 .p-controls .time { font-variant-numeric: tabular-nums; margin-left: 8px; font-size: 14px; }
