@@ -12,6 +12,7 @@ import '../widgets/player_clock.dart';
 import '../widgets/poster.dart';
 import '../widgets/states.dart';
 import '../i18n.dart';
+import '../remote.dart';
 
 const _speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 /// The server's names (QUALITIES in src/playback/transcode.rs); also offered in Settings.
@@ -88,7 +89,7 @@ bool _sameLang(String? track, String want) {
   return t == w || t == _iso3[w] || (w == 'de' && t == 'ger') || (w == 'fr' && t == 'fre') || (w == 'zh' && t == 'chi') || (w == 'nl' && t == 'dut');
 }
 
-class _PlayerScreenState extends State<PlayerScreen> {
+class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
   final player = Player();
   late final VideoController controller = VideoController(player);
   final subs = <StreamSubscription>[];
@@ -869,6 +870,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       ticker = Timer.periodic(const Duration(seconds: 10), (_) => report(isPlaying ? 'playing' : 'paused'));
       sleepTimer = Timer.periodic(const Duration(seconds: 1), (_) => sleepTick());
       if (widget.together != null) tgStart();
+      RemotePlayer.attach(this); // a phone can control it ("Remote control")
     } catch (e) {
       if (mounted) setState(() => error = '$e');
     }
@@ -1105,8 +1107,58 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
+  // ---------------------------------------------------------------- remote control from another device
+
+  @override
+  Map<String, dynamic>? remoteState() {
+    if (!mounted || it.isEmpty) return null;
+    final ep = it['type'] == 'episode';
+    final own = player.state.duration.inMilliseconds;
+    final n = next;
+    return {
+      'item': id,
+      'title': ep ? '${it['grandparentTitle'] ?? it['title']}' : '${it['title']}',
+      'subtitle': ep ? 'S${it['parentIndex'] ?? 0}E${it['index'] ?? 0} · ${it['title']}' : '${it['year'] ?? ''}',
+      'position': posMs,
+      'duration': tv == null && own > 0 ? own : ((it['duration'] ?? 0) as num).toInt(),
+      'paused': !isPlaying,
+      'volume': player.state.volume.round(),
+      'next': n == null ? null : nextName(n),
+      'thumb': ep ? it['grandparentThumb'] ?? it['thumb'] : it['thumb'],
+    };
+  }
+
+  @override
+  void remoteCommand(String action, num? value) {
+    if (!mounted) return;
+    final v = value?.toInt() ?? 0;
+    final s = tv;
+    switch (action) {
+      case 'pause':
+        s != null ? s.pause() : player.pause();
+      case 'resume':
+        s != null ? s.play() : player.play();
+      case 'toggle':
+        s != null ? tvToggle() : player.playOrPause();
+      case 'seek' || 'skip':
+        final to = (action == 'skip' ? posMs + v : v).clamp(0, 1 << 40);
+        s != null ? tvSeek(to) : player.seek(Duration(milliseconds: to));
+      case 'next':
+        playNext();
+      case 'stop':
+        // Closes what is open over the player (a menu) and the player itself.
+        final route = ModalRoute.of(context);
+        final nav = Navigator.of(context);
+        if (route != null) nav.popUntil((r) => r == route);
+        nav.maybePop();
+      case 'volume':
+        player.setVolume(v.clamp(0, 100).toDouble());
+    }
+  }
+
   @override
   void dispose() {
+    RemotePlayer.detach(this);
     tgTimer?.cancel();
     if (widget.together != null && !tgSwitching) widget.api.delete('/api/together/${widget.together}').catchError((_) {});
     ticker?.cancel();

@@ -13,6 +13,7 @@ import { cardSize } from './cardSize';
 import { checkInvites, declineInvite, invites } from './together';
 import { activity, cancelJob, poke } from './activity';
 import Modal from './components/Modal.vue';
+import PlayOnDialog from './components/PlayOnDialog.vue';
 import { applyLook } from './look';
 import SideList from './components/SideList.vue';
 import QueueChip from './components/QueueChip.vue';
@@ -75,6 +76,7 @@ function toClassic() {
 }
 // Signing out asks first; switching user goes straight to the sign-in (with the home profiles).
 const askOut = ref(false);
+const remoteOpen = ref(false); // "Remote control": the TV or another device with the app open
 // The look, as under Settings → Account (kept with the account).
 const LOOKS: [string, string][] = [['system', 'System'], ['light', 'Light'], ['dark', 'Dark'], ['oled', 'OLED (pure black)']];
 const ACCENTS: [string, string][] = [['rose', 'Rose'], ['amber', 'Amber'], ['blue', 'Blue'], ['green', 'Green'], ['red', 'Red'], ['violet', 'Violet']];
@@ -158,6 +160,7 @@ const playingLabel =computed(() => (activity.playing ? t('Dashboard · {n} playi
           <hr>
           <RouterLink class="menu-row" to="/settings" @click="menuOpen = false">{{ t('Settings') }}</RouterLink>
           <RouterLink class="menu-row" to="/settings/devices" @click="menuOpen = false">{{ t('Sign in a device') }}</RouterLink>
+          <button class="menu-row" role="menuitem" @click="menuOpen = false; remoteOpen = true">{{ t('Remote control') }}</button>
           <a class="menu-row" href="/" @click.prevent="toClassic">{{ t('Classic web app') }}</a>
           <hr>
           <button class="menu-row" role="menuitem" @click="menuOpen = false; out()">{{ t('Switch user') }}</button>
@@ -198,6 +201,7 @@ const playingLabel =computed(() => (activity.playing ? t('Dashboard · {n} playi
   <!-- (Keyed by the title: the next episode is a new player.) -->
   <PlayerView v-if="playing.id && session.me" :id="playing.id" :key="playing.id" :query="playing.query" />
   <div v-if="toastState.text" :key="toastState.n" class="toast" role="status">{{ toastState.text }}<button v-if="toastState.action" class="small toast-act" @click="toastRun">{{ toastState.action.label }}</button></div>
+  <PlayOnDialog v-if="remoteOpen" @close="remoteOpen = false" />
   <Modal v-if="invites.shown" :title="t('Watch together')" @close="invites.shown = null">
     <p>{{ t('{by} asks you to watch “{title}” together.', { by: invites.shown.by, title: invites.shown.title }) }}</p>
     <p v-if="invites.shown.members.some(n => n !== invites.shown!.by)" class="dim">{{ t('Also there: {names}', { names: invites.shown.members.filter(n => n !== invites.shown!.by).join(', ') }) }}</p>

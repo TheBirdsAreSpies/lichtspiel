@@ -1,17 +1,25 @@
 <script setup lang="ts">
 // "Play on …": the Lichtspiel apps of yours that are open right now (the Fire TV, a computer); choosing one
-// starts the title there, where you left off (a show or season: its first unwatched episode).
-import { ref } from 'vue';
+// starts the title there, where you left off (a show or season: its first unwatched episode). Then, or with
+// "Remote control" beside a device that plays something, the dialog becomes its remote control.
+import { onUnmounted, ref } from 'vue';
 import { api, get, list, type Item } from '../api';
+import { fmtTime } from '../format';
 import { t } from '../i18n';
 import { toast } from '../toast';
 import Modal from './Modal.vue';
 
-type Player = { id: string; name: string; product: string; user: string; mine: boolean };
-const props = defineProps<{ item: Item }>();
+type Player = { id: string; name: string; product: string; user: string; mine: boolean; playing?: string | null };
+type State = { title?: string; subtitle?: string; position?: number; duration?: number; paused?: boolean; volume?: number; next?: string | null };
+const props = defineProps<{ item?: Item }>();
 const emit = defineEmits<{ close: [] }>();
 const players = ref<Player[] | null>(null);
 const error = ref('');
+const remote = ref<Player | null>(null);
+const state = ref<State | null>(null);
+const online = ref(true);
+const drag = ref<number | null>(null);
+let timer = 0;
 
 (async () => {
   try { players.value = (await api<{ players: Player[] }>('GET', '/api/players')).players || []; }
@@ -19,6 +27,7 @@ const error = ref('');
 })();
 
 async function play(p: Player) {
+  if (!props.item) { control(p); return; }
   try {
     const i = props.item;
     const leaves = ['show', 'season'].includes(i.type) ? list<Item>(await get(`/library/metadata/${i.id}/allLeaves`)) : [i];
@@ -26,22 +35,89 @@ async function play(p: Player) {
     if (!target) { toast(t('Nothing to play')); return; }
     await api('POST', `/api/players/${encodeURIComponent(p.id)}/play`, { item: target.id });
     toast(t('Playing on {device}', { device: p.name }));
-    emit('close');
+    control(p);
   } catch (e) { toast((e as Error).message); }
 }
+
+/** The remote control for [p]: asks every second what it plays. */
+function control(p: Player) {
+  remote.value = p;
+  poll();
+  clearInterval(timer);
+  timer = window.setInterval(poll, 1000);
+}
+let asking = false;
+async function poll() {
+  const p = remote.value;
+  if (!p || asking) return;
+  asking = true;
+  try {
+    const r = await api<{ online: boolean; state: State | null }>('GET', `/api/players/${encodeURIComponent(p.id)}`);
+    online.value = r.online;
+    state.value = r.state;
+  } catch (e) { error.value = (e as Error).message; }
+  finally { asking = false; }
+}
+onUnmounted(() => clearInterval(timer));
+function back() { clearInterval(timer); remote.value = null; state.value = null; }
+
+async function send(action: string, value?: number) {
+  const s = state.value;
+  if (s) {
+    if (action === 'toggle') s.paused = !s.paused;
+    if (action === 'seek') s.position = value;
+    if (action === 'skip') s.position = Math.max(0, (s.position || 0) + (value || 0));
+    if (action === 'volume') s.volume = value;
+  }
+  try { await api('POST', `/api/players/${encodeURIComponent(remote.value!.id)}/command`, { action, value }); }
+  catch (e) { toast((e as Error).message); }
+}
+function seekEnd(e: Event) { drag.value = null; send('seek', Number((e.target as HTMLInputElement).value)); }
 </script>
 
 <template>
-  <Modal :title="t('Play on …')" @close="emit('close')">
+  <Modal :title="remote ? remote.name : item ? t('Play on …') : t('Remote control')" @close="emit('close')">
     <p v-if="error" class="err">{{ error }}</p>
-    <p v-else-if="!players" class="dim">{{ t('Loading…') }}</p>
-    <p v-else-if="!players.length" class="dim">{{ t('No other device found. Open Lichtspiel on the TV, signed in with your account; it is listed while the app is open.') }}</p>
-    <div v-else class="players">
-      <button v-for="p in players" :key="p.id" class="menu-row" @click="play(p)">
-        <b>{{ p.name }}</b> <span class="dim">{{ p.mine ? p.product : p.product + ' · ' + p.user }}</span>
-      </button>
-    </div>
+    <template v-if="remote">
+      <p v-if="!online" class="dim">{{ t('{device} is not reachable any more. Is the app open on it?', { device: remote.name }) }}</p>
+      <p v-else-if="!state" class="dim">{{ t('Nothing is playing on {device}.', { device: remote.name }) }}</p>
+      <div v-else class="remote">
+        <h3>{{ state.title }}</h3>
+        <p v-if="state.subtitle" class="dim">{{ state.subtitle }}</p>
+        <template v-if="state.duration">
+          <input type="range" class="full" min="0" :max="state.duration" :value="drag ?? state.position ?? 0"
+            :aria-label="t('Position')" @input="drag = Number(($event.target as HTMLInputElement).value)" @change="seekEnd">
+          <div class="times dim"><span>{{ fmtTime((drag ?? state.position ?? 0) / 1000) }}</span><span>-{{ fmtTime((state.duration - (drag ?? state.position ?? 0)) / 1000) }}</span></div>
+        </template>
+        <div class="buttons">
+          <button :title="'-10 s'" @click="send('skip', -10000)">↺ 10</button>
+          <button class="primary big" :title="state.paused ? t('Play') : t('Pause')" @click="send('toggle')">{{ state.paused ? '▶' : '❚❚' }}</button>
+          <button :title="'+30 s'" @click="send('skip', 30000)">30 ↻</button>
+        </div>
+        <label class="vol dim">{{ t('Volume') }}
+          <input type="range" min="0" max="100" :value="state.volume ?? 100" @change="send('volume', Number(($event.target as HTMLInputElement).value))">
+        </label>
+        <div class="buttons">
+          <button v-if="state.next" @click="send('next')">⏭ {{ t('Next: {title}', { title: state.next }) }}</button>
+          <button @click="send('stop')">■ {{ t('Stop') }}</button>
+        </div>
+      </div>
+    </template>
+    <template v-else>
+      <p v-if="!players && !error" class="dim">{{ t('Loading…') }}</p>
+      <p v-else-if="players && !players.length" class="dim">{{ t('No other device found. Open Lichtspiel on the TV, signed in with your account; it is listed while the app is open.') }}</p>
+      <div v-else-if="players" class="players">
+        <div v-for="p in players" :key="p.id" class="player">
+          <button class="menu-row" @click="play(p)">
+            <b>{{ p.name }}</b> <span class="dim">{{ p.mine ? p.product : p.product + ' · ' + p.user }}</span>
+            <span v-if="p.playing" class="dim playing">{{ t('plays “{title}”', { title: p.playing }) }}</span>
+          </button>
+          <button v-if="item && p.playing" :title="t('Remote control')" @click="control(p)">{{ t('Remote control') }}</button>
+        </div>
+      </div>
+    </template>
     <template #actions>
+      <button v-if="remote && players?.length" @click="back">{{ t('Back') }}</button>
       <button @click="emit('close')">{{ t('Close') }}</button>
     </template>
   </Modal>
@@ -49,5 +125,14 @@ async function play(p: Player) {
 
 <style scoped>
 .players { display: flex; flex-direction: column; gap: 4px; }
-.players .menu-row { text-align: left; display: flex; gap: 8px; align-items: baseline; }
+.player { display: flex; gap: 6px; align-items: stretch; }
+.player .menu-row { flex: 1; text-align: left; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.playing { flex-basis: 100%; }
+.remote { display: flex; flex-direction: column; gap: 10px; text-align: center; }
+.remote h3 { margin: 0; }
+.remote p { margin: 0; }
+.times { display: flex; justify-content: space-between; font-size: 0.85em; }
+.buttons { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; align-items: center; }
+.big { font-size: 1.4em; min-width: 3.2em; }
+.vol { display: flex; gap: 8px; align-items: center; justify-content: center; }
 </style>

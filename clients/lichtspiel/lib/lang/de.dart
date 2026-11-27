@@ -1136,4 +1136,11 @@ const deStrings = <String, String>{
   'This player is not reachable any more. Is the app open on it?': 'Dieses Gerät ist nicht mehr erreichbar. Ist die App dort offen?',
   'You may not start anything on this player': 'Auf diesem Gerät darfst du nichts starten',
   "The player's account may not see this title": 'Das Konto auf diesem Gerät darf diesen Titel nicht sehen',
+  'Remote control': 'Fernbedienung',
+  'Control what plays on your TV or another device': 'Steuern, was auf deinem Fernseher oder einem anderen Gerät läuft',
+  'plays “{title}”': 'spielt „{title}“',
+  'Pause': 'Pause',
+  'Next: {title}': 'Weiter: {title}',
+  '{device} is not reachable any more. Is the app open on it?': '{device} ist nicht mehr erreichbar. Ist die App dort offen?',
+  'Nothing is playing on {device}.': 'Auf {device} läuft gerade nichts.',
 };

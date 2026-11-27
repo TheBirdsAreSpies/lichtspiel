@@ -1976,6 +1976,42 @@
   },
   "example": "/api/players/3f9c2a1e-8b7d-4c11-9e0a-5d6f7a8b9c0d/play"
  },
+ "GET /api/players/{id}": {
+  "auth": "user",
+  "returns": {
+   "id": "3f9c2a1e-8b7d-4c11-9e0a-5d6f7a8b9c0d",
+   "name": "Fire TV Wohnzimmer",
+   "product": "Fire TV",
+   "online": true,
+   "state": {"item": "1234", "title": "Arrival", "subtitle": "2016", "position": 1830000, "duration": 6960000, "paused": false, "volume": 100, "next": null}
+  },
+  "example": "/api/players/3f9c2a1e-8b7d-4c11-9e0a-5d6f7a8b9c0d"
+ },
+ "POST /api/players/{id}/command": {
+  "auth": "user",
+  "body": {
+   "action": "skip",
+   "value": -10000
+  },
+  "returns": {
+   "ok": true
+  },
+  "example": "/api/players/3f9c2a1e-8b7d-4c11-9e0a-5d6f7a8b9c0d/command"
+ },
+ "POST /api/players/state": {
+  "auth": "user",
+  "params": {
+   "id": "The app's own player id"
+  },
+  "body": {
+   "state": {"item": "1234", "title": "Arrival", "subtitle": "2016", "position": 1830000, "duration": 6960000, "paused": false, "volume": 100, "next": null}
+  },
+  "returns": {
+   "ok": true,
+   "watched": true
+  },
+  "example": "/api/players/state?id=test-player"
+ },
  "GET /library/metadata/{id}/decision": {
   "auth": "user",
   "params": {

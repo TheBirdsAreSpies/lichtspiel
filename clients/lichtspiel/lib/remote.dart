@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 import 'i18n.dart';
 import 'screens/player.dart';
+import 'clock.dart';
 import 'theme.dart';
 import 'widgets/states.dart';
 
@@ -99,7 +100,13 @@ class RemotePlayer {
         if (run != _run) return;
         final orders = r is Map ? r['orders'] as List? ?? const [] : const [];
         for (final o in orders) {
-          if (o is Map && o['action'] == 'play') await _play(api, Map<String, dynamic>.from(o));
+          if (o is! Map) continue;
+          if (o['action'] == 'play') {
+            await _play(api, Map<String, dynamic>.from(o));
+          } else {
+            _target?.remoteCommand('${o['action']}', o['value'] is num ? o['value'] as num : null);
+            Timer(const Duration(milliseconds: 400), report); // the phone sees the result at once
+          }
         }
         // An empty answer that came at once (a proxy in between, an odd server): not asking again in a tight loop.
         if (orders.isEmpty && took.elapsed < const Duration(seconds: 5)) await _pause(const Duration(seconds: 5));
@@ -140,20 +147,92 @@ class RemotePlayer {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('{by} started “{title}”.', {'by': order['by'], 'title': order['title']}))));
     nav.push(MaterialPageRoute(builder: (_) => PlayerScreen(api: api, item: item)));
   }
+
+  // ---------------------------------------------------------------- what the open player tells the remote control
+
+  static RemoteTarget? _target;
+  static Timer? _stateTimer;
+  static bool _watched = false;
+  static int _quiet = 0;
+
+  /// The player in front: from now on its state is reported, and the remote control's orders go to it.
+  static void attach(RemoteTarget t) {
+    _target = t;
+    _stateTimer?.cancel();
+    _stateTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      // Every second while a remote control looks, else every 15 seconds (so the list shows what plays).
+      if (_watched || ++_quiet >= 15) report();
+    });
+    report();
+  }
+
+  /// The player closed: nothing plays here any more (unless another player took over already).
+  static void detach(RemoteTarget t) {
+    if (_target != t) return;
+    _target = null;
+    _stateTimer?.cancel();
+    _stateTimer = null;
+    _send(null);
+  }
+
+  static void report() {
+    _quiet = 0;
+    _send(_target?.remoteState());
+  }
+
+  static Future<void> _send(Map<String, dynamic>? state) async {
+    final api = _api, me = _id;
+    if (api == null || me == null) return;
+    try {
+      final r = await api.post('/api/players/state?${Api.query({'id': me})}', {'state': state});
+      _watched = r is Map && r['watched'] == true;
+    } catch (_) {
+      _watched = false;
+    }
+  }
 }
 
-/// The players the signed-in person can start [item] on; choosing one starts it there (where it was left off).
+/// What the open player offers a remote control (the player screen).
+abstract class RemoteTarget {
+  /// {item, title, subtitle, position, duration, paused, volume, next, thumb} or null.
+  Map<String, dynamic>? remoteState();
+  /// pause, resume, toggle, seek (to [value] ms), skip (by [value] ms), next, stop, volume (0–100).
+  void remoteCommand(String action, num? value);
+}
+
+/// The players the signed-in person can start [item] on; choosing one starts it there (where it was left off)
+/// and opens the remote control for it.
 Future<void> playOnDialog(BuildContext context, Api api, Map<String, dynamic> item) async {
   final key = '${item['ratingKey'] ?? item['id']}';
+  await _choosePlayer(context, api, tr('Play on …'), remoteButton: true, onPick: (p) async {
+    try {
+      await api.post('/api/players/${p['id']}/play', {'item': key});
+      if (context.mounted) openRemote(context, api, p);
+    } catch (e) {
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorText(e))));
+    }
+  });
+}
+
+/// "Remote control" in the More menu: pick a device, then control what it plays.
+Future<void> remoteControlDialog(BuildContext context, Api api) =>
+    _choosePlayer(context, api, tr('Remote control'), onPick: (p) async => openRemote(context, api, p));
+
+void openRemote(BuildContext context, Api api, Map<String, dynamic> p) =>
+    Navigator.push(context, MaterialPageRoute(builder: (_) => RemoteControlScreen(api: api, id: '${p['id']}', name: '${p['name']}')));
+
+/// Lets the person pick one of their devices with the app open; [onPick] gets it. [remoteButton]: a remote
+/// control button beside the ones that play something.
+Future<void> _choosePlayer(BuildContext context, Api api, String title, {required Future<void> Function(Map<String, dynamic> p) onPick, bool remoteButton = false}) async {
   final me = await RemotePlayer.id();
   if (!context.mounted) return;
   await showDialog(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: Text(tr('Play on …')),
+      title: Text(title),
       contentPadding: const EdgeInsets.fromLTRB(8, 16, 8, 0),
       content: SizedBox(
-        width: 360,
+        width: 380,
         child: FutureBuilder(
           future: api.get('/api/players?${Api.query({'self': me})}'),
           builder: (ctx, snap) {
@@ -171,16 +250,24 @@ Future<void> playOnDialog(BuildContext context, Api api, Map<String, dynamic> it
                 ListTile(
                   leading: Icon(_icon('${p['product']}')),
                   title: Text('${p['name']}'),
-                  subtitle: Text(p['mine'] == true ? '${p['product']}' : '${p['product']} · ${p['user']}'),
-                  onTap: () async {
+                  subtitle: Text([
+                    p['mine'] == true ? '${p['product']}' : '${p['product']} · ${p['user']}',
+                    if (p['playing'] != null) tr('plays “{title}”', {'title': p['playing']}),
+                  ].join('\n')),
+                  isThreeLine: p['playing'] != null,
+                  trailing: remoteButton && p['playing'] != null
+                      ? IconButton(
+                          tooltip: tr('Remote control'),
+                          icon: const Icon(Icons.settings_remote_outlined),
+                          onPressed: () {
+                            Navigator.pop(ctx);
+                            openRemote(context, api, p);
+                          },
+                        )
+                      : null,
+                  onTap: () {
                     Navigator.pop(ctx);
-                    final messenger = ScaffoldMessenger.of(context);
-                    try {
-                      await api.post('/api/players/${p['id']}/play', {'item': key});
-                      messenger.showSnackBar(SnackBar(content: Text(tr('Playing on {device}', {'device': p['name']}))));
-                    } catch (e) {
-                      messenger.showSnackBar(SnackBar(content: Text(errorText(e))));
-                    }
+                    onPick(p);
                   },
                 ),
             ]);
@@ -198,3 +285,155 @@ IconData _icon(String product) => switch (product) {
       'Web' => Icons.public,
       _ => Icons.computer,
     };
+
+/// The phone as the remote control of another device: what it plays, the seek bar, play / pause, ±10 / 30 s,
+/// the next episode, the volume and stop. Asks the server every second (GET /api/players/{id}).
+class RemoteControlScreen extends StatefulWidget {
+  final Api api;
+  final String id, name;
+  const RemoteControlScreen({super.key, required this.api, required this.id, required this.name});
+  @override
+  State<RemoteControlScreen> createState() => _RemoteControlScreenState();
+}
+
+class _RemoteControlScreenState extends State<RemoteControlScreen> {
+  Map<String, dynamic>? state;
+  bool online = true, loaded = false, _asking = false;
+  Object? error;
+  Timer? timer;
+  double? dragPos, dragVol; // while a slider is held, the answers don't move it
+
+  @override
+  void initState() {
+    super.initState();
+    poll();
+    timer = Timer.periodic(const Duration(seconds: 1), (_) => poll());
+  }
+
+  @override
+  void dispose() {
+    timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> poll() async {
+    if (_asking) return;
+    _asking = true;
+    try {
+      final r = await widget.api.get('/api/players/${Uri.encodeComponent(widget.id)}');
+      if (!mounted) return;
+      setState(() {
+        loaded = true;
+        error = null;
+        online = r['online'] == true;
+        state = r['state'] is Map ? Map<String, dynamic>.from(r['state']) : null;
+      });
+    } catch (e) {
+      if (mounted) setState(() => error = e);
+    } finally {
+      _asking = false;
+    }
+  }
+
+  Future<void> send(String action, [num? value]) async {
+    final s = state;
+    // Shown at once; the next answer says how it really is.
+    if (s != null) {
+      setState(() {
+        if (action == 'toggle') s['paused'] = s['paused'] != true;
+        if (action == 'seek') s['position'] = value;
+        if (action == 'skip') s['position'] = max(0, ((s['position'] ?? 0) as num) + (value ?? 0));
+        if (action == 'volume') s['volume'] = value;
+      });
+    }
+    try {
+      await widget.api.post('/api/players/${Uri.encodeComponent(widget.id)}/command', {'action': action, 'value': ?value});
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorText(e))));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.name)),
+      body: SafeArea(child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 520), child: Padding(padding: const EdgeInsets.all(20), child: body())))),
+    );
+  }
+
+  Widget message(IconData icon, String text) => Column(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, size: 64, color: context.faint),
+        const SizedBox(height: 12),
+        Text(text, textAlign: TextAlign.center, style: TextStyle(color: context.dim)),
+      ]);
+
+  Widget body() {
+    if (!loaded && error == null) return const CircularProgressIndicator();
+    if (!loaded) return message(Icons.error_outline, errorText(error!));
+    if (!online) return message(Icons.tv_off_outlined, tr('{device} is not reachable any more. Is the app open on it?', {'device': widget.name}));
+    final s = state;
+    if (s == null) return message(Icons.tv, tr('Nothing is playing on {device}.', {'device': widget.name}));
+    final dur = ((s['duration'] ?? 0) as num).toDouble();
+    final pos = (dragPos ?? ((s['position'] ?? 0) as num).toDouble()).clamp(0.0, dur > 0 ? dur : 0.0);
+    final paused = s['paused'] == true;
+    final vol = (dragVol ?? ((s['volume'] ?? 100) as num).toDouble()).clamp(0.0, 100.0);
+    final img = widget.api.img('${s['thumb'] ?? ''}');
+    return SingleChildScrollView(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        if (img.isNotEmpty)
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: Image.network(img, headers: widget.api.headersFor(img), height: 220, fit: BoxFit.contain, errorBuilder: (_, _, _) => const SizedBox.shrink()),
+          ),
+        const SizedBox(height: 16),
+        Text('${s['title'] ?? ''}', textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleLarge),
+        if ('${s['subtitle'] ?? ''}'.isNotEmpty) Text('${s['subtitle']}', textAlign: TextAlign.center, style: TextStyle(color: context.dim)),
+        const SizedBox(height: 16),
+        if (dur > 0) ...[
+          Slider(
+            value: pos,
+            max: dur,
+            onChanged: (v) => setState(() => dragPos = v),
+            onChangeEnd: (v) {
+              dragPos = null;
+              send('seek', v.round());
+            },
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text(fmtClock(pos)), Text('-${fmtClock(dur - pos)}')]),
+          ),
+        ],
+        const SizedBox(height: 8),
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          IconButton(tooltip: '-10 s', iconSize: 40, icon: const Icon(Icons.replay_10), onPressed: () => send('skip', -10000)),
+          const SizedBox(width: 12),
+          IconButton.filled(tooltip: paused ? tr('Play') : tr('Pause'), iconSize: 56, icon: Icon(paused ? Icons.play_arrow : Icons.pause), onPressed: () => send('toggle')),
+          const SizedBox(width: 12),
+          IconButton(tooltip: '+30 s', iconSize: 40, icon: const Icon(Icons.forward_30), onPressed: () => send('skip', 30000)),
+        ]),
+        const SizedBox(height: 8),
+        Row(children: [
+          const Icon(Icons.volume_down),
+          Expanded(
+            child: Slider(
+              value: vol,
+              max: 100,
+              onChanged: (v) => setState(() => dragVol = v),
+              onChangeEnd: (v) {
+                dragVol = null;
+                send('volume', v.round());
+              },
+            ),
+          ),
+          const Icon(Icons.volume_up),
+        ]),
+        const SizedBox(height: 8),
+        Wrap(spacing: 10, runSpacing: 10, alignment: WrapAlignment.center, children: [
+          if (s['next'] != null) OutlinedButton.icon(icon: const Icon(Icons.skip_next), label: Text(tr('Next: {title}', {'title': s['next']})), onPressed: () => send('next')),
+          OutlinedButton.icon(icon: const Icon(Icons.stop), label: Text(tr('Stop')), onPressed: () => send('stop')),
+        ]),
+      ]),
+    );
+  }
+}
