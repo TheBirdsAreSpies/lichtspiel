@@ -224,7 +224,7 @@ const heading = computed(() => {
   const i = it.value; if (!i) return '';
   return i.type === 'episode' ? `${i.index}. ${i.title}` : i.type === 'season' ? seasonTitle(i.title) : i.title;
 });
-// The title's logo (movie or show), when it has one, instead of its name, like the classic page; a broken one falls back to the name.
+// The title's logo (movie or show), when it has one, above its name, like the classic page; a broken one is left out.
 const logoBroken = ref(false);
 const logo = computed(() => (it.value && it.value.clearLogo && it.value.type !== 'episode' && it.value.type !== 'season' && !logoBroken.value ? picture(it.value.clearLogo) : ''));
 watch(() => it.value && it.value.id, () => { logoBroken.value = false; });
@@ -318,8 +318,8 @@ const initials = (n?: string) => (n || '?').split(' ').map(w => w[0]).slice(0, 2
           <button v-if="isPlayable(it)" class="play" :aria-label="t('Play')"><Icon name="play" /></button>
         </div>
         <div class="info">
-          <h1 v-if="logo" class="title-logo"><img :src="logo" :alt="heading" :title="heading" @error="logoBroken = true"></h1>
-          <h1 v-else>{{ heading }}</h1>
+          <img v-if="logo" class="title-logo" :src="logo" alt="" @error="logoBroken = true">
+          <h1>{{ heading }}</h1>
           <div class="dim">{{ facts }}</div>
           <!-- The review sites' scores and your own stars, side by side. -->
           <div class="rate-row">

@@ -336,7 +336,7 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   days and downloading the online details again (like Plex's periodic refresh: titles out in the
   last year and shows still running weekly, all others every 90 days, at most 200 a night; what was
   changed or chosen by hand stays). With TMDB the title's **logo** comes along (in the details'
-  language, else English or without words) and shows instead of the name on the title page, in the
+  language, else English or without words) and shows above the name on the title page, instead of it in the
   spotlight and in the player's top bar (a show's logo above its episodes). **Maintenance** also has the server log (kept in `server.log`, to read and download), a
   report to download for troubleshooting and a copy of the library file. The activity bar at the
   top shows what runs in the background; a click lists the running job, what waits and what is

@@ -1244,7 +1244,9 @@ async function itemPage(id) {
       h('div', { class: 'poster' + (isPlayable(it) ? ' playable' : ''), 'data-id': id, onclick: () => { if (isPlayable(it)) playV((it.viewOffset || 0) / 1000); } }, it.thumb ? posterImg(it.thumb, '(max-width:760px) 180px, 240px') : h('img', { src: withTok(it.thumb), alt: '' }),
         isPlayable(it) ? h('button', { class: 'play', title: t('Play'), 'aria-label': t('Play'), onclick: e => { e.stopPropagation(); playV((it.viewOffset || 0) / 1000); } }, icon('play')) : null),
       h('div', { class: 'info' },
-        h('h1', { style: 'margin-bottom:4px' }, it.type === 'episode' ? `${it.index}. ${it.title}` : it.type === 'season' ? seasonTitle(it.title) : it.clearLogo ? h('img', { src: withTok(it.clearLogo), alt: it.title, title: it.title, style: 'max-height:96px;max-width:100%;object-fit:contain;display:block', onerror: e => e.target.replaceWith(document.createTextNode(it.title)) }) : it.title,
+        // The title's logo (movie or show) above its name, which always stays; a logo that does not load is left out.
+        it.clearLogo && it.type !== 'episode' && it.type !== 'season' ? h('img', { class: 'title-logo', src: withTok(it.clearLogo), alt: '', onerror: e => e.target.remove() }) : null,
+        h('h1', { style: 'margin-bottom:4px' }, it.type === 'episode' ? `${it.index}. ${it.title}` : it.type === 'season' ? seasonTitle(it.title) : it.title,
           null),
         h('div', { class: 'dim' }, [it.year, it.editionTitle, it.type === 'episode' ? t('Season {n}', { n: it.parentIndex }) : null, fmtDur(it.duration), it.sharedFile ? t('Episodes {a}–{b} in one file', { a: it.sharedFile.first, b: it.sharedFile.last }) : null, it.contentRating, (it.rating && !Object.keys(x.ratings || (it.type === 'season' ? topX.ratings : null) || {}).length) ? `★ ${fmtNum(it.rating)}` : null, it.leafCount ? t('{seen}/{all} watched', { seen: it.viewedLeafCount, all: it.leafCount }) : null].filter(Boolean).join(' · ')),
         scoreBadges(x.ratings || (it.type === 'season' ? topX.ratings : null)),

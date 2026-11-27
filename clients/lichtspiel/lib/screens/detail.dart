@@ -638,19 +638,20 @@ class _DetailScreenState extends State<DetailScreen> {
     }
   }
 
-  /// The title's logo (movie or show), when it has one, instead of its name; a logo that does not load: the name.
+  /// The title's logo (movie or show), when it has one, above its name, which always stays; a logo that does not load is left out.
   Widget _titleOrLogo(BuildContext context, Map<String, dynamic> item, String title, bool narrow) {
     final text = Text(title, style: narrow ? Theme.of(context).textTheme.titleLarge : Theme.of(context).textTheme.headlineMedium);
     final logo = '${item['clearLogo'] ?? ''}';
     if (logo.isEmpty || item['type'] == 'episode' || item['type'] == 'season') return text;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: narrow ? 60 : 96),
-        child: Image.network(api.img(logo), headers: api.auth, fit: BoxFit.contain, alignment: Alignment.centerLeft, semanticLabel: title,
-            errorBuilder: (_, _, _) => text),
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: narrow ? 52 : 80, maxWidth: 420),
+        child: Image.network(api.img(logo), headers: api.auth, fit: BoxFit.contain, alignment: Alignment.centerLeft,
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+            frameBuilder: (_, child, frame, sync) => frame == null && !sync ? child : Padding(padding: const EdgeInsets.only(bottom: 8), child: child)),
       ),
-    );
+      text,
+    ]);
   }
 
   Widget _scores(Map<String, dynamic> r) {
