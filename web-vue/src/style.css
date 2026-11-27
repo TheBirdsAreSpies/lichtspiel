@@ -494,9 +494,15 @@ input.short, .form input.short { width: 140px; }
 .plugin-switch { display: flex; gap: 12px; align-items: center; margin-left: auto; }
 .tmdb-pics { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; margin: 8px 0 12px; max-height: 420px; overflow: auto; }
 .tmdb-pics.art, .tmdb-pics.logo { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
-.tmdb-pic { position: relative; padding: 0; border: 2px solid transparent; border-radius: 6px; background: var(--panel2); cursor: pointer; overflow: hidden; }
+/* Each tile has the picture's shape before it loads (2:3 posters, 16:9 backgrounds), so the grid does not start as thin strips. */
+.tmdb-pic { position: relative; padding: 0; border: 2px solid transparent; border-radius: 6px; background: var(--panel2); cursor: pointer; overflow: hidden; aspect-ratio: 2 / 3; }
+.tmdb-pics.art .tmdb-pic { aspect-ratio: 16 / 9; }
+.tmdb-pics.logo .tmdb-pic { aspect-ratio: 2 / 1; }
 .tmdb-pic:hover, .tmdb-pic:focus-visible { border-color: var(--accent); }
-.tmdb-pic img, .pic .tmdb-pic img { display: block; width: 100%; height: auto; max-height: none; border-radius: 0; }
+.tmdb-pic img, .pic .tmdb-pic img { display: block; width: 100%; height: 100%; max-height: none; object-fit: cover; border-radius: 0; }
+.tmdb-pics.logo .tmdb-pic img { object-fit: contain; }
+.tmdb-pic.broken img { visibility: hidden; }
+.tmdb-pic.broken::after { content: '!'; position: absolute; inset: 0; display: grid; place-items: center; color: var(--dim); }
 .tmdb-pics.logo .tmdb-pic { background: #555; }
 .tmdb-pic .badge { position: absolute; top: 4px; right: 4px; }
 .plugin-group { display: flex; align-items: baseline; gap: 4px; }

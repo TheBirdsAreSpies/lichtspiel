@@ -1631,7 +1631,7 @@ function imagePicker(it, slot, url, has) {
     if (!r.images.length) return choices.replaceChildren(h('p', { class: 'dim' }, t('TMDB has no pictures of this kind for it.')));
     choices.replaceChildren(h('div', { class: 'tmdb-pics ' + slot }, r.images.map(x => h('button', { class: 'tmdb-pic', title: [x.lang ? x.lang.toUpperCase() : t('no text'), x.width && x.height ? `${x.width}×${x.height}` : ''].filter(Boolean).join(' · '),
       onclick: async () => { await send({ url: x.url }); choices.replaceChildren(); } },
-      h('img', { src: x.preview, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }), x.lang ? h('span', { class: 'badge' }, x.lang.toUpperCase()) : null))));
+      h('img', { src: x.preview, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', onerror: e => e.target.parentElement.classList.add('broken') }), x.lang ? h('span', { class: 'badge' }, x.lang.toUpperCase()) : null))));
   } }, t('Choose from TMDB')) : null;
   draw(has);
   return h('div', {}, show,
