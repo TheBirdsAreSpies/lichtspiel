@@ -648,6 +648,22 @@ impl App {
     }
 
 
+    /// The IMDb rating of one title from the ratings file already downloaded (none when the file is
+    /// missing or switched off), with the file's stamp for `imdb_ratings_checked`. Used when details are
+    /// fetched, so a refreshed title shows its IMDb rating at once instead of after the next run above.
+    pub fn imdb_rating_now(&self, imdb: &str, settings: &crate::data::db::Settings) -> Option<(Value, u64)> {
+        if !settings.imdb_ratings_file || !imdb.starts_with("tt") {
+            return None;
+        }
+        let file = self.data_dir.join("cache").join("imdb-ratings.tsv.gz");
+        let stamp = std::fs::metadata(&file).and_then(|m| m.modified()).ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+        let wanted = std::collections::HashSet::from([imdb.to_string()]);
+        let found = crate::library::metadata::read_imdb_ratings(&file, &wanted).ok()?;
+        let score = found.get(imdb).map(|(r, n)| crate::library::metadata::imdb_score(*r, *n, imdb)).unwrap_or(Value::Null);
+        Some((score, stamp))
+    }
+
+
     pub(super) fn imdb_update(self: &Arc<Self>, force: bool, download: fn(&Path) -> Result<(), String>) -> Result<String, String> {
         use crate::library::metadata;
         let file = self.data_dir.join("cache").join("imdb-ratings.tsv.gz");

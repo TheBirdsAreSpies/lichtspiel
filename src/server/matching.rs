@@ -469,6 +469,9 @@ impl App {
                 }
             }
         }
+        // The IMDb rating from the ratings file on disk, read now (outside the lock) so the refreshed
+        // title has it at once; without the file the weekly job brings it.
+        let imdb_now = d.meta["extra"]["ids"]["imdb"].as_str().and_then(|i| self.imdb_rating_now(i, &settings));
         let mut db = self.db.lock().unwrap();
         let Some(it) = db.items.get_mut(&id) else { return Err("The item went away".into()) };
         // People brought over from the old server stay when the online source has none.
@@ -494,6 +497,15 @@ impl App {
         }
         if let Some(p) = &poster {
             meta["poster"] = json!(p);
+        }
+        if let Some((score, stamp)) = imdb_now {
+            if !score.is_null() {
+                if !meta["extra"]["ratings"].is_object() {
+                    meta["extra"]["ratings"] = json!({});
+                }
+                meta["extra"]["ratings"]["imdb"] = score;
+            }
+            meta["extra"]["imdb_ratings_checked"] = json!(stamp);
         }
         meta["extra"]["metadata_status"] = json!("matched");
         meta["extra"]["pictures_version"] = json!(PICTURES_VERSION);

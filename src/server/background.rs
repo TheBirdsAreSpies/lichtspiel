@@ -720,4 +720,28 @@ mod tests {
         assert!(r.is_err(), "the scheduler would try again in a minute: {r:?}");
         assert!(rating.is_some(), "the old file's ratings were not used");
     }
+
+    #[test]
+    fn refreshed_details_take_the_imdb_rating_from_the_file_on_disk() {
+        let (app, root) = test_app("imdb-now");
+        let mut settings = app.settings();
+        assert!(app.imdb_rating_now("tt0000001", &settings).is_none(), "no file yet: the weekly job brings it");
+        let file = app.data_dir.join("cache").join("imdb-ratings.tsv.gz");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        {
+            use std::io::Write;
+            let mut gz = flate2::write::GzEncoder::new(std::fs::File::create(&file).unwrap(), flate2::Compression::default());
+            gz.write_all(b"tconst\taverageRating\tnumVotes\ntt0000001\t7.5\t100\n").unwrap();
+        }
+        let found = app.imdb_rating_now("tt0000001", &settings);
+        let missing = app.imdb_rating_now("tt0000002", &settings);
+        settings.imdb_ratings_file = false;
+        let off = app.imdb_rating_now("tt0000001", &settings);
+        let _ = std::fs::remove_dir_all(&root);
+        let (score, stamp) = found.expect("the rating was not read");
+        assert_eq!((score["score"].as_str(), score["count"].as_u64()), (Some("7.5/10"), Some(100)));
+        assert!(stamp > 0);
+        assert!(missing.is_some_and(|(s, _)| s.is_null()), "a title the file lacks is still marked as checked");
+        assert!(off.is_none(), "switched off in the settings");
+    }
 }

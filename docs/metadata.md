@@ -31,7 +31,8 @@ Wikipedia.
   Tomatoes shows the tomato from 60 % and the splat below, Metacritic's square takes the
   colour of the score). Rotten Tomatoes and Metacritic come from
   Wikidata; IMDb from IMDb's free ratings file (about 9 MB, downloaded once a week; can be
-  switched off in Settings); TMDB needs a TMDB key. Your own rating is given with **five
+  switched off in Settings; **Refresh metadata** and a new match take the title's IMDb rating
+  from that file at once); TMDB needs a TMDB key. Your own rating is given with **five
   stars, half stars included**: click the left half of a star for a half star (each half star
   is 1 point on the 0–10 scale used by the API, so 3½ stars = 7).
 - If something was matched wrongly, or not at all, open it and press **Fix match…**: search
