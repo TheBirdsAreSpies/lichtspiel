@@ -154,6 +154,12 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   (its chip takes it off again). A movie page shows rows of other editions of the same
   film, related movies, **More by** the director and **More with** each of the first two actors
   (shows: related shows and More with).
+- **Search** (the search box, also in the app and for AI assistants) — finds titles by any part of them,
+  and also with other spellings: umlauts as "ae" (or the other way round), without accents or
+  punctuation ("amelie", "mission impossible"), and the words in any order ("hobbit reise"). Only when
+  nothing else matches, a typo is forgiven: one letter wrong, missing or too many in words of five
+  letters or more ("Compliace"). It also finds genres, a year, studios and the people of a movie or show
+  (from three letters), and songs and albums by their artist. Titles that start with what you typed come first.
 - **Random night** — the 🎲 button next to the sorting on a library page picks one title at
   random from what the active filters leave (e.g. unwatched comedies from the 90s) and shows it
   with its description: play it, open it, or throw again. In the app it is the dice in the

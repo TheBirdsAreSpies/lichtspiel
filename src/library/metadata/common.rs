@@ -279,7 +279,7 @@ pub fn normalize(t: &str) -> String {
 }
 
 /// At most one letter different (a typo, a missing letter) in words of five letters or more.
-fn near(a: &str, b: &str) -> bool {
+pub fn near(a: &str, b: &str) -> bool {
     if a == b { return true; }
     let (x, y): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
     if x.len() < 5 || y.len() < 5 || x.len().abs_diff(y.len()) > 1 { return false; }

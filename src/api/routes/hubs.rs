@@ -79,7 +79,8 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             if q.is_empty() { return list_resp(&db, &user, &[], "search"); }
             // Not only titles: genres, the year, the studio, and the people of a movie or show.
             let year: Option<u32> = q.parse().ok().filter(|y| (1800..=2200).contains(y));
-            let by_title = |i: &db::Item| i.title.to_lowercase().contains(&q);
+            let qn = crate::library::metadata::normalize(&q);
+            let words: Vec<&str> = qn.split(' ').filter(|w| !w.is_empty()).collect();
             let by_other = |i: &db::Item| {
                 i.genres.iter().any(|g| g.to_lowercase() == q)
                     || year.is_some_and(|y| i.year == Some(y))
@@ -93,18 +94,70 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
                         _ => false,
                     }))
             };
-            let mut ids: Vec<u64> = db.items.values()
+            // Best first: see title_rank; 4 is a match by genre, year, studio or person.
+            let mut hits: Vec<(u8, &db::Item)> = db.items.values()
                 .filter(|i| db.can_see_item(&user, i) && i.kind != ItemKind::Season && !i.hidden())
-                .filter(|i| by_title(i) || by_other(i))
-                .map(|i| i.id)
+                .filter_map(|i| match title_rank(&q, &qn, &words, &i.title) {
+                    Some(r) if r < 4 => Some((r, i)),
+                    r => if by_other(i) { Some((4, i)) } else { r.map(|r| (r, i)) },
+                })
                 .collect();
-            ids.sort_by_key(|i| {
-                let it = &db.items[i];
-                (!it.title.to_lowercase().starts_with(&q), !by_title(it), matches!(it.kind, ItemKind::Episode | ItemKind::Track), it.sort_title.clone())
-            });
+            // Titles with a typo only when nothing matches better.
+            if hits.iter().any(|h| h.0 < 5) { hits.retain(|h| h.0 < 5); }
+            hits.sort_by_key(|(r, it)| (*r, matches!(it.kind, ItemKind::Episode | ItemKind::Track), it.sort_title.clone()));
+            let mut ids: Vec<u64> = hits.into_iter().map(|(_, it)| it.id).collect();
             ids.truncate(ctx.num("limit").unwrap_or(60) as usize);
             list_resp(&db, &user, &ids, "search")
         }
         _ => { *hit = false; fail(404, "") }
     })
+}
+
+/// How well a title matches the search `q` (lower case; `qn` and `words` are it normalized, see
+/// metadata::normalize): 0 the title starts with it, 1 contains it, 2 contains it once umlauts, accents and
+/// punctuation are evened out ("Spitzenhaeubchen", "Amelie", "Mission Impossible"), 3 has all its words in
+/// any order ("hobbit reise"), 5 has all its words with at most one letter wrong in a long word ("Compliace").
+fn title_rank(q: &str, qn: &str, words: &[&str], title: &str) -> Option<u8> {
+    use crate::library::metadata::{near, normalize};
+    let t = title.to_lowercase();
+    if t.starts_with(q) { return Some(0); }
+    if t.contains(q) { return Some(1); }
+    if words.is_empty() { return None; }
+    let tn = normalize(title);
+    if tn.contains(qn) { return Some(2); }
+    if words.iter().all(|w| tn.contains(w)) { return Some(3); }
+    let tw: Vec<&str> = tn.split(' ').collect();
+    // A word still being typed counts too: "complia" for "compliance" is in it, "complanc" one letter off its start.
+    let close = |w: &str| {
+        let n = w.chars().count();
+        tn.contains(w) || tw.iter().any(|x| near(w, x) || [n, n + 1].iter().any(|&k| x.chars().count() > k && near(w, &x.chars().take(k).collect::<String>())))
+    };
+    words.iter().all(|w| close(w)).then_some(5)
+}
+
+#[cfg(test)]
+mod tests {
+    fn rank(q: &str, title: &str) -> Option<u8> {
+        let q = q.to_lowercase();
+        let qn = crate::library::metadata::normalize(&q);
+        let words: Vec<&str> = qn.split(' ').filter(|w| !w.is_empty()).collect();
+        super::title_rank(&q, &qn, &words, title)
+    }
+
+    #[test]
+    fn fuzzy_search() {
+        assert_eq!(rank("comp", "Compliance"), Some(0));
+        assert_eq!(rank("matrix", "The Matrix"), Some(1));
+        assert_eq!(rank("Arsen und Spitzenhaeubchen", "Arsen und Spitzenhäubchen"), Some(2));
+        assert_eq!(rank("amelie", "Die fabelhafte Welt der Amélie"), Some(2));
+        assert_eq!(rank("mission impossible", "Mission: Impossible"), Some(2));
+        assert_eq!(rank("hobbit reise", "Der Hobbit – Eine unerwartete Reise"), Some(3));
+        assert_eq!(rank("Compliace", "Compliance"), Some(5));
+        assert_eq!(rank("complanc", "Compliance"), Some(5));
+        assert_eq!(rank("Inteerstellar", "Interstellar"), Some(5));
+        // Short words have to be right, and every word has to be found.
+        assert_eq!(rank("hoem", "Home Alone"), None);
+        assert_eq!(rank("hobbit zug", "Der Hobbit – Eine unerwartete Reise"), None);
+        assert_eq!(rank("xyz", "Compliance"), None);
+    }
 }
