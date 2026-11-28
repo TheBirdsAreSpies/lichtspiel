@@ -426,8 +426,13 @@ pub const WEEK_SECONDS: u64 = 604800;
 
 /// Next unwatched episode of each show the user has been watching.
 pub fn on_deck(db: &Db, user: &User) -> Vec<u64> {
+    on_deck_at(db, user).into_iter().map(|s| s.0).collect()
+}
+
+/// [`on_deck`] with, for each episode, when the person last watched anything of its show.
+fn on_deck_at(db: &Db, user: &User) -> Vec<(u64, u64)> {
     let window = db.settings.continue_watching_weeks * WEEK_SECONDS;
-    let mut shows: Vec<(u64, u64)> = vec![];
+    let mut shows: Vec<(u64, u64, u64)> = vec![];
     // One pass over all items instead of one per show and season (db.leaves scans everything each time).
     let mut kids: HashMap<u64, Vec<u64>> = HashMap::new();
     for i in db.items.values() {
@@ -441,6 +446,9 @@ pub fn on_deck(db: &Db, user: &User) -> Vec<u64> {
     for show in db.items.values().filter(|i| i.kind == ItemKind::Show && db.can_see_item(user, i)) {
         let mut eps = vec![];
         leaves_of(db, &kids, show.id, &mut eps);
+        // Most shows were never begun: no need to sort their episodes.
+        if !eps.iter().any(|e| db.view(user.id, *e).view_count > 0) { continue; }
+        let latest = eps.iter().map(|e| db.view(user.id, *e).last_viewed_at).max().unwrap_or(0);
         query::sort_items(db, user.id, &mut eps, "episode_order");
         let Some(pos) = eps.iter().rposition(|e| db.view(user.id, *e).view_count > 0) else { continue };
         let when = db.view(user.id, eps[pos]).last_viewed_at;
@@ -459,10 +467,10 @@ pub fn on_deck(db: &Db, user: &User) -> Vec<u64> {
         if now().saturating_sub(when) > window && !premiere {
             continue;
         }
-        shows.push((*next, when));
+        shows.push((*next, when, latest));
     }
     shows.sort_by(|a, b| b.1.cmp(&a.1));
-    shows.into_iter().map(|s| s.0).collect()
+    shows.into_iter().map(|s| (s.0, s.2)).collect()
 }
 
 
@@ -482,16 +490,10 @@ pub fn continue_watching(db: &Db, user: &User) -> Vec<u64> {
             (i.kind.playable() && !i.hidden() && db.can_see_item(user, i)).then_some((id, v.last_viewed_at))
         })
         .collect();
-    for id in on_deck(db, user) {
+    // An episode up next counts from when anything of its show was watched last (worked out by on_deck_at:
+    // db.leaves per show would go through the whole library each time).
+    for (id, when) in on_deck_at(db, user) {
         if !started.iter().any(|s| s.0 == id) {
-            let when = db
-                .items
-                .get(&id)
-                .and_then(|e| e.parent_id)
-                .and_then(|season| db.items.get(&season))
-                .and_then(|s| s.parent_id)
-                .map(|show| db.leaves(show).iter().map(|l| db.view(user.id, *l).last_viewed_at).max().unwrap_or(0))
-                .unwrap_or(0);
             started.push((id, when));
         }
     }

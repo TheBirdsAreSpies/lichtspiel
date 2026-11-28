@@ -1,3 +1,12 @@
+<script lang="ts">
+import type { Hub as HubT } from '../api';
+import type { Coming as ComingT } from '../coming';
+// The rows of the last visit, kept while the app is open: coming back to home shows them at once and
+// puts the fresh ones in their place when they arrive (as Plex does), instead of a blank page meanwhile.
+// Per person: another sign-in starts empty.
+const last: { user?: number, hubs?: HubT[], coming?: ComingT[] } = {};
+</script>
+
 <script setup lang="ts">
 // Home: a banner for what to go on with, then the server's rows (GET /hubs): continue watching, the
 // watchlist, coming soon (from its own address: /hubs is also read by Plex apps), recently added …
@@ -11,15 +20,23 @@ import ComingRow from '../components/ComingRow.vue';
 import PosterRow from '../components/PosterRow.vue';
 import SpotBanner, { type Spot } from '../components/SpotBanner.vue';
 
-const hubs = ref<Hub[] | null>(null);
+// The rows of the last visit (module scope: kept while the app is open), see the script above.
+if (last.user !== session.me?.id) { last.user = session.me?.id; last.hubs = undefined; last.coming = undefined; }
+const hubs = ref<Hub[] | null>(last.hubs ?? null);
 const error = ref('');
-const coming = ref<Coming[]>([]);
+const coming = ref<Coming[]>(last.coming ?? []);
 
 async function loadHubs() {
-  try { hubs.value = list<Hub>(await get('/hubs'), 'Hub'); } catch (e) { error.value = (e as Error).message; }
+  const user = last.user;
+  try {
+    const h = list<Hub>(await get('/hubs'), 'Hub');
+    hubs.value = h; error.value = '';
+    if (last.user === user) last.hubs = h;
+  } catch (e) { if (!hubs.value) error.value = (e as Error).message; }
 }
 onMounted(() => {
-  loadComing(30).then(r => { coming.value = r.entries; }).catch(() => {});
+  const user = last.user;
+  loadComing(30).then(r => { coming.value = r.entries; if (last.user === user) last.coming = r.entries; }).catch(() => {});
   loadHubs();
 });
 // A poster's menu changed a title (watched, unwatched …): the rows again, in place, as the classic app draws
