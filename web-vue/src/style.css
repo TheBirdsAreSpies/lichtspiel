@@ -271,7 +271,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 16
 .poster-cap:hover { color: var(--text); }
 .detail .poster.opens { cursor: pointer; }
 .detail .poster.opens:hover { outline: 1px solid var(--accent); outline-offset: -1px; }
-.poster-back { position: absolute; top: 8px; left: 8px; width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 0; background: rgba(0,0,0,.6); color: #fff; font-size: 18px; line-height: 30px; cursor: pointer; }
+.poster-back { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 0; background: rgba(0,0,0,.6); color: #fff; font-size: 20px; line-height: 1; display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .poster-back:hover { background: rgba(0,0,0,.85); }
 .tagline { font-style: italic; color: var(--dim); }
 .plot { max-width: 760px; }
