@@ -116,9 +116,12 @@ const playingLabel =computed(() => (activity.playing ? t('Dashboard · {n} playi
       <div v-if="activity.busy || activity.last" class="activity" :class="{ open: actOpen }" :title="actOpen ? '' : activityTitle()" role="button" tabindex="0" :aria-expanded="actOpen" @click="!($event.target as Element).closest('button') && (actOpen = !actOpen)" @keydown.enter.self="actOpen = !actOpen">
         <template v-if="activity.busy">
           <span class="spin"></span>
-          <template v-for="(l, i) in activity.lines" :key="i">
-            <span class="txt">{{ l.text }}</span><span v-if="l.pct !== undefined" class="pbar"><i :style="{ width: l.pct + '%' }"></i></span>
-          </template>
+          <!-- One line per task (its text and its bar stay together); the lines stack, "Cancel" sits beside them. -->
+          <span class="actlines">
+            <span v-for="(l, i) in activity.lines" :key="i" class="actline">
+              <span class="txt">{{ l.text }}</span><span v-if="l.pct !== undefined" class="pbar"><i :style="{ width: l.pct + '%' }"></i></span>
+            </span>
+          </span>
           <button v-if="activity.canCancel" class="small" @click.stop="cancelJob">{{ t('Cancel') }}</button>
         </template>
         <span v-else class="txt">{{ activity.last }}</span>

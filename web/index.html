@@ -459,8 +459,11 @@ code.m-get{color:var(--get)}code.m-post{color:var(--green)}code.m-put,code.m-pat
 /* a word in a row of controls ("every [15] minutes"): never squeezed or broken by the field beside it */
 .nowrap{white-space:nowrap;flex:none;overflow-wrap:normal}
 .badge{display:inline-block;white-space:nowrap;margin-left:6px;font-size:11px;padding:0 7px;border-radius:9px;background:var(--tint);color:var(--accent)}
-#activity{display:none;align-items:center;gap:6px 10px;flex-wrap:wrap;font-size:12.5px;line-height:1.25;color:var(--dim);background:var(--panel2);border-radius:14px;padding:4px 12px;max-width:min(560px,60vw);max-height:46px;overflow:hidden;cursor:pointer}
+#activity{display:none;align-items:center;gap:10px;font-size:12.5px;line-height:1.2;color:var(--dim);background:var(--panel2);border-radius:14px;padding:4px 12px;max-width:min(560px,60vw);max-height:54px;overflow:hidden;cursor:pointer}
 #activity .txt{overflow-wrap:anywhere}
+#activity .actlines{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1 1 auto}
+#activity .actline{display:flex;align-items:center;gap:8px;min-width:0;white-space:nowrap}
+#activity .actline .txt{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .actpanel{position:fixed;top:60px;right:18px;width:min(460px,92vw);max-height:calc(100vh - 80px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;z-index:20;box-shadow:0 8px 30px rgba(0,0,0,.45);font-size:13px}
 .actpanel .close{position:absolute;top:8px;right:8px}
 .actpanel .actsec{margin-bottom:14px}

@@ -1486,22 +1486,22 @@ async function pollActivity() {
   // The poster being updated right now shows a spinner (library and detail page).
   document.querySelectorAll('.poster.busy').forEach(e => e.classList.remove('busy'));
   for (const wid of (st.working_ids || (st.working_on ? [st.working_on] : []))) document.querySelectorAll(`.poster[data-id="${wid}"]`).forEach(e => e.classList.add('busy'));
-  const parts = [];
+  // One line per task (its text and its bar stay together); the lines stack, "Cancel" sits beside them.
+  const lines = [];
+  const line = (text, pct) => lines.push(h('span', { class: 'actline' }, h('span', { class: 'txt' }, text), pct === undefined ? null : h('span', { class: 'pbar' }, h('i', { style: `width:${pct}%` }))));
   // A scan says where it is: listing folders, then file n of m (with the file in the tooltip), then finishing.
   const scanNote = p => p.phase === 'reading' && p.total ? t('Scanning {name}: {done} of {total}', { name: p.name, done: fmtNum(p.done), total: fmtNum(p.total) })
     : p.phase === 'finishing' ? t('Scanning {name}: finishing', { name: p.name })
     : p.done ? t('Scanning {name}: looking through the folders, {n} videos found', { name: p.name, n: fmtNum(p.done) })
     : t('Scanning {name}: looking through the folders', { name: p.name });
   const scans = st.scan_progress || [];
-  for (const name of scanning.filter(n => !scans.some(p => p.name === n))) parts.push(h('span', { class: 'txt' }, t('Scanning {name}', { name })));
-  for (const p of scans) {
-    parts.push(h('span', { class: 'txt' }, scanNote(p)));
-    if (p.phase === 'reading' && p.total) parts.push(h('span', { class: 'pbar' }, h('i', { style: `width:${Math.round(100 * p.done / p.total)}%` })));
-  }
+  for (const name of scanning.filter(n => !scans.some(p => p.name === n))) line(t('Scanning {name}', { name }));
+  for (const p of scans) line(scanNote(p), p.phase === 'reading' && p.total ? Math.round(100 * p.done / p.total) : undefined);
   // Optimizing counts in hundredths of a video: shown as a percentage.
-  if (st.job) parts.push(h('span', { class: 'txt' }, st.job.label === 'Optimizing' ? t('{label}: {pct} %', { label: t(st.job.label), pct: Math.floor(100 * st.job.done / Math.max(1, st.job.total)) })
-    : t('{label}: {done} of {total}', { label: t(st.job.label), done: st.job.done, total: st.job.total })), h('span', { class: 'pbar' }, h('i', { style: `width:${Math.round(100 * st.job.done / Math.max(1, st.job.total))}%` })));
-  if (st.working_on || st.queued > 0) parts.push(h('span', { class: 'txt' }, t('Updating details') + (st.working_title ? ': ' + st.working_title : '') + (st.queued > 0 ? ' · ' + t('{n} left', { n: st.queued }) : '')));
+  if (st.job) line(st.job.label === 'Optimizing' ? t('{label}: {pct} %', { label: t(st.job.label), pct: Math.floor(100 * st.job.done / Math.max(1, st.job.total)) })
+    : t('{label}: {done} of {total}', { label: t(st.job.label), done: st.job.done, total: st.job.total }), Math.round(100 * st.job.done / Math.max(1, st.job.total)));
+  if (st.working_on || st.queued > 0) line(t('Updating details') + (st.working_title ? ': ' + st.working_title : '') + (st.queued > 0 ? ' · ' + t('{n} left', { n: st.queued }) : ''));
+  const parts = [h('span', { class: 'actlines' }, ...lines)];
   if (busy) {
     // Everything that goes file by file can be stopped (after the file it is on); waiting details are dropped.
     if (st.job || st.queued > 0) {
