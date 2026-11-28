@@ -245,6 +245,11 @@ async function remove() {
         <button class="menu-row" role="menuitem" @click="pick(() => emit('select'))">{{ t('Select') }}</button>
         <hr>
       </template>
+      <!-- A season's tab on its show's page: the season's own page. -->
+      <template v-if="bare && it.type === 'season'">
+        <button class="menu-row" role="menuitem" @click="pick(() => router.push('/item/' + it.id))">{{ t('Open season') }}</button>
+        <hr>
+      </template>
       <button v-if="isPlayable(it) || it.type === 'show' || it.type === 'season'" class="menu-row" role="menuitem" @click="pick('together')">{{ t('Watch together') }}</button>
       <button v-if="(isPlayable(it) || it.type === 'show' || it.type === 'season') && it.type !== 'clip' && !it.missing" class="menu-row" role="menuitem" @click="pick('playon')">{{ t('Play on …') }}</button>
       <button class="menu-row" role="menuitem" @click="share">{{ t('Share') }}</button>

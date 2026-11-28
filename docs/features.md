@@ -41,7 +41,10 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   unwatched one of the series is offered. A film series becomes a collection once enough of it is
   there (**Settings → Library settings**). A show's page has its seasons as tabs with the episodes
   as cards (the chosen tab clicked again, a right click on a tab or a held finger opens the season's
-  menu: watched, edit, download …); an episode whose file is gone is marked.
+  menu: watched, edit, download …, and "Open season" for the season's own page); an episode whose
+  file is gone is marked. A chosen tab puts its season's cover in the poster's place (a click on it
+  opens the season, "×" brings back the show's), and under the poster "Current — S1 · E3" names the
+  episode up next and links to it.
   With **Settings → Account → Split long seasons** (off at first) a season of more than 40 episodes is
   shown in parts (1–25, 26–50 …) and opens on the one with the next episode to watch.
 - **Skip intro, Skip recap, Skip credits, What happened so far** — intros are found by

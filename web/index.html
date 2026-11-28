@@ -285,6 +285,14 @@ h2 .h2btn{margin-left:12px;vertical-align:middle;font-weight:400}
 /* On hover the poster darkens, gets a gold frame and a gold play button. */
 .detail .poster.playable:hover{outline:1px solid var(--accent);outline-offset:-1px}.detail .poster.playable:hover img{filter:brightness(.4)}
 .detail .poster .play{background:var(--accent);color:var(--on-accent)}
+/* The poster with the episode up next under it; on a show's page it can show the chosen season (a click opens it, "×" goes back). */
+.detail .poster-col{flex:none;display:flex;flex-direction:column;gap:8px}
+.detail .poster-col>.poster{flex:none}
+.poster-cap{text-align:center;font-size:13px;color:var(--dim)}.poster-cap:empty{display:none}
+.poster-cap a{color:inherit;text-decoration:none}.poster-cap a:hover{color:var(--text)}
+.detail .poster.opens{cursor:pointer}.detail .poster.opens:hover{outline:1px solid var(--accent);outline-offset:-1px}
+.poster-back{position:absolute;top:8px;left:8px;width:30px;height:30px;padding:0;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:18px;line-height:30px;cursor:pointer}
+.poster-back:hover{background:rgba(0,0,0,.85)}
 .poster .mosaic{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;width:100%;height:100%;gap:2px}
 .poster .mosaic img{width:100%;height:100%;object-fit:cover}
 .poster .initials{display:flex;align-items:center;justify-content:center;width:100%;height:100%;font-size:42px;color:var(--dim)}

@@ -176,8 +176,32 @@ function tabContext(e: Event, s: Item) {
 }
 function tabClick(e: Event, s: Item) {
   if (held) { held = false; e.stopPropagation(); return; } // the finger let go: the menu stays
-  if (season.value && season.value.id === s.id) openTabMenu(s, e.currentTarget as HTMLElement, true); else { SEASON_PICK.set(props.id, s.id); season.value = s; }
+  if (season.value && season.value.id === s.id) openTabMenu(s, e.currentTarget as HTMLElement, true); else { SEASON_PICK.set(props.id, s.id); season.value = s; posterSeason.value = s; }
 }
+// On a show's page the poster shows the season whose tab was chosen (a click opens that season's page, "×" brings
+// the show's poster back).
+const posterSeason = ref<Item | null>(null);
+watch(() => props.id, () => { posterSeason.value = null; });
+const posterThumb = computed(() => (posterSeason.value && posterSeason.value.thumb) || it.value?.thumb || '');
+function posterClick() {
+  const i = it.value; if (!i) return;
+  if (posterSeason.value) router.push('/item/' + posterSeason.value.id); else if (isPlayable(i)) play(i, resumeAt(i));
+}
+// A show: under the poster the episode up next ("Current — S1 · E3"), the first one not watched (or started) in
+// the first season not watched yet; nothing once all are watched.
+const upNext = ref<Item | null>(null);
+watch(kids, async k => {
+  upNext.value = null;
+  const i = it.value, s = i && i.type === 'show' ? k.find(x => (x.index || 0) > 0 && !isWatched(x)) : null;
+  if (!s) return;
+  const eps = seasonEps.get(s.id) || list<Item>(await get(`/library/metadata/${s.id}/children`).catch(() => null));
+  if (kids.value !== k) return; // another page (or the same again) meanwhile
+  upNext.value = eps.find(e => (e.viewOffset || 0) > 0 && !e.viewCount) || eps.find(e => !e.viewCount) || null;
+});
+const upNextText = computed(() => {
+  const e = upNext.value;
+  return e ? t('Current — {episode}', { episode: `${t('S{n}', { n: e.parentIndex || 0 })} · ${t('E{n}', { n: e.index || 0 })}` }) : '';
+});
 
 const x = computed(() => (it.value && it.value.extra) || {});
 // (What the page's item has besides the Item type: scores, links, trailers, the state of the match.)
@@ -313,9 +337,13 @@ const initials = (n?: string) => (n || '?').split(' ').map(w => w[0]).slice(0, 2
         <RouterLink v-if="it.parentTitle && it.parentRatingKey" :to="'/item/' + it.parentRatingKey">{{ seasonTitle(it.parentTitle) }}</RouterLink>
       </div>
       <div class="detail">
-        <div class="poster" :class="{ playable: isPlayable(it) }" @click="isPlayable(it) && play(it, resumeAt(it))">
-          <img v-if="it.thumb" :src="picture(it.thumb, 600)" alt="">
-          <button v-if="isPlayable(it)" class="play" :aria-label="t('Play')"><Icon name="play" /></button>
+        <div class="poster-col">
+          <div class="poster" :class="{ playable: isPlayable(it) && !posterSeason, opens: !!posterSeason }" :title="posterSeason ? t('Open season') : undefined" @click="posterClick">
+            <img v-if="posterThumb" :key="posterThumb" :src="picture(posterThumb, 600)" alt="">
+            <button v-if="posterSeason" class="poster-back" :title="t('The show’s poster')" :aria-label="t('The show’s poster')" @click.stop="posterSeason = null">×</button>
+            <button v-else-if="isPlayable(it)" class="play" :aria-label="t('Play')"><Icon name="play" /></button>
+          </div>
+          <RouterLink v-if="upNext" class="poster-cap" :to="'/item/' + upNext.id" :title="upNext.title">{{ upNextText }}</RouterLink>
         </div>
         <div class="info">
           <img v-if="logo" class="title-logo" :src="logo" alt="" @error="logoBroken = true">

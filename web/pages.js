@@ -1680,6 +1680,9 @@ function itemMenu(it, anchor, changed = () => {}, opts = {}) {
   // Extras (trailers …) are left out: they belong to their movie.
   const deletable = S.me.can_delete && it.type !== 'clip' && !(it.extra || {}).extra_type;
   openMenu(anchor, [
+    // A season's tab on its show's page: the season's own page.
+    opts.openSeason ? { label: t('Open season'), run: () => { location.hash = '#/item/' + it.id; } } : null,
+    opts.openSeason ? '-' : null,
     opts.play ? { label: t('Play'), run: opts.play } : null,
     opts.select ? { label: t('Select'), run: opts.select } : null,
     opts.play || opts.select ? '-' : null,

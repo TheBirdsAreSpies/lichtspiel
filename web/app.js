@@ -92,7 +92,7 @@ function motion() {
   if (!skel) MOTION.enter = 0;
   if (!fresh || calm()) { if (!skel) MOTION.from = null; return; }
   const from = MOTION.from;
-  const to = !skel && from && Date.now() - from.at < 2500 && main().querySelector(`.detail > .poster[data-id="${from.id}"]`);
+  const to = !skel && from && Date.now() - from.at < 2500 && main().querySelector(`.detail .poster-col > .poster[data-id="${from.id}"]`);
   if (!skel) MOTION.from = null;
   const b = to && to.getBoundingClientRect(), a = from && from.rect;
   if (!to || !a.width || !b.width) {
@@ -942,8 +942,10 @@ function firstSeason(showId, seasons) {
   return open >= 0 ? open : 0;
 }
 // A show's seasons as tabs, the chosen one's episodes below (the first already loaded with the page).
-function seasonTabs(showId, seasons, at, firstEps, changed) {
+// picked(season): another tab was chosen (the page's poster shows that season's then).
+function seasonTabs(showId, seasons, at, firstEps, changed, picked = (/** @type {any} */ _s) => {}) {
   const cache = new Map([[String(seasons[at].id), firstEps]]);
+  const menu = (s, el) => itemMenu(s, el, changed, { openSeason: true });
   let cur = at;
   const box = h('div', { class: 'season-eps' }, episodeCards(firstEps, changed));
   // A season's menu (watched, edit …), as its poster had before: a right click or a held finger on its tab, or the
@@ -952,13 +954,14 @@ function seasonTabs(showId, seasons, at, firstEps, changed) {
   const tabs = seasons.length > 1 ? h('div', { class: 'stabs', role: 'tablist' }, seasons.map((s, k) => {
     const left = s.leafCount ? s.leafCount - (s.viewedLeafCount || 0) : 0;
     const tab = h('button', { type: 'button', role: 'tab', class: k === at ? 'on' : '', 'aria-selected': String(k === at), 'aria-haspopup': 'menu',
-      oncontextmenu: ev => { ev.preventDefault(); itemMenu(s, tab, changed); }, onclick: async ev => {
+      oncontextmenu: ev => { ev.preventDefault(); menu(s, tab); }, onclick: async ev => {
       const b = ev.currentTarget;
       if (b._held) return; // the held finger opened the menu
-      if (k === cur) { itemMenu(s, b, changed); return; } // the chosen tab (and its "⋯"): its menu, also by keyboard and remote
+      if (k === cur) { menu(s, b); return; } // the chosen tab (and its "⋯"): its menu, also by keyboard and remote
       tabs.querySelectorAll('button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', String(x === b)); });
       b.append(more);
       SEASON_PICK.set(String(showId), String(s.id)); cur = k;
+      picked(s);
       let eps = cache.get(String(s.id));
       if (!eps) {
         box.classList.add('loading');
@@ -970,7 +973,7 @@ function seasonTabs(showId, seasons, at, firstEps, changed) {
       box.replaceChildren(episodeCards(eps, changed));
       if (!calm()) [...box.querySelectorAll('.card')].slice(0, 12).forEach((c, i) => fadeIn(c, i * 35, 'translateY(10px)'));
     } }, seasonTitle(s.title), left && left < s.leafCount ? h('small', {}, left) : null, k === at ? more : null);
-    longPress(tab, () => itemMenu(s, tab, changed));
+    longPress(tab, () => menu(s, tab));
     return tab;
   })) : null;
   // Only one season on disk: no tabs and no second "⋯" (the show's own does the same); the heading says these are the
@@ -1236,13 +1239,38 @@ async function itemPage(id) {
   const heroSrc = withTok(`/library/metadata/${id}/art?v=${it.updatedAt || 0}`), oldHero = main().querySelector('img.hero.in');
   const hero = h('img', { class: 'hero' + (oldHero && oldHero.src === new URL(heroSrc, location.href).href ? ' in' : ''), src: heroSrc, alt: '',
     onload: e => e.target.classList.add('in'), onerror: e => e.target.remove() });
+  // A click anywhere on the poster plays. On a show's page it shows the season whose tab was chosen (a click opens
+  // that season's page, "×" brings the show's poster back).
+  const POSTER_SIZES = '(max-width:760px) 180px, 240px';
+  const ownPoster = () => [it.thumb ? posterImg(it.thumb, POSTER_SIZES) : h('img', { src: withTok(it.thumb), alt: '' }),
+    isPlayable(it) ? h('button', { class: 'play', title: t('Play'), 'aria-label': t('Play'), onclick: e => { e.stopPropagation(); playV((it.viewOffset || 0) / 1000); } }, icon('play')) : null];
+  let posterSeason = null;
+  const poster = h('div', { class: 'poster' + (isPlayable(it) ? ' playable' : ''), 'data-id': id, onclick: () => {
+    if (posterSeason) location.hash = '#/item/' + posterSeason.id; else if (isPlayable(it)) playV((it.viewOffset || 0) / 1000);
+  } }, ownPoster());
+  const showSeasonPoster = s => {
+    posterSeason = s;
+    poster.classList.toggle('opens', !!s);
+    poster.title = s ? t('Open season') : '';
+    poster.replaceChildren(...(s ? [s.thumb ? posterImg(s.thumb, POSTER_SIZES) : ownPoster()[0],
+      h('button', { class: 'poster-back', title: t('The show’s poster'), 'aria-label': t('The show’s poster'), onclick: e => { e.stopPropagation(); showSeasonPoster(null); } }, '×')]
+      : ownPoster()).filter(Boolean));
+  };
+  // A show: under the poster the episode up next ("Current — S1 · E3"), the first one not watched (or started) in the
+  // first season not watched yet; nothing once all are watched.
+  const upNext = h('div', { class: 'poster-cap' });
+  const nowAt = it.type === 'show' ? kids.findIndex(s => s.index !== 0 && s.leafCount && (s.viewedLeafCount || 0) < s.leafCount) : -1;
+  if (nowAt >= 0) (async () => {
+    const eps = nowAt === seasonAt ? seasonEps : meta(await GET(`/library/metadata/${kids[nowAt].id}/children`).catch(() => ({ MediaContainer: {} })));
+    const e = eps.find(x => x.viewOffset > 0 && !x.viewCount) || eps.find(x => !x.viewCount);
+    if (e) upNext.replaceChildren(h('a', { href: '#/item/' + e.id, title: e.title },
+      t('Current — {episode}', { episode: `${t('S{n}', { n: e.parentIndex || kids[nowAt].index || 0 })} · ${t('E{n}', { n: e.index || 0 })}` })));
+  })();
   set(
     hero,
     h('div', { class: 'dim', style: 'margin-bottom:10px;position:relative' }, crumbs),
     h('div', { class: 'detail', 'data-id': id },
-      // A click anywhere on the poster plays.
-      h('div', { class: 'poster' + (isPlayable(it) ? ' playable' : ''), 'data-id': id, onclick: () => { if (isPlayable(it)) playV((it.viewOffset || 0) / 1000); } }, it.thumb ? posterImg(it.thumb, '(max-width:760px) 180px, 240px') : h('img', { src: withTok(it.thumb), alt: '' }),
-        isPlayable(it) ? h('button', { class: 'play', title: t('Play'), 'aria-label': t('Play'), onclick: e => { e.stopPropagation(); playV((it.viewOffset || 0) / 1000); } }, icon('play')) : null),
+      h('div', { class: 'poster-col' }, poster, it.type === 'show' ? upNext : null),
       h('div', { class: 'info' },
         // The title's logo (movie or show) above its name, which always stays; a logo that does not load is left out.
         it.clearLogo && it.type !== 'episode' && it.type !== 'season' ? h('img', { class: 'title-logo', src: withTok(it.clearLogo), alt: '', onerror: e => e.target.remove() }) : null,
@@ -1294,7 +1322,7 @@ async function itemPage(id) {
           (m.Part || []).length > 1 ? [h('div', {}, t('Parts')), h('div', {}, t('{n} files, played one after the other', { n: m.Part.length }))] : null,
           h('div', {}, t('In your browser')), h('div', { id: 'decision', class: 'dim' }, '…')) : null)),
     // A show's or season's episodes come first, what one came for; the cast after them.
-    seasonAt >= 0 ? seasonTabs(id, kids, seasonAt, seasonEps, refresh) : null,
+    seasonAt >= 0 ? seasonTabs(id, kids, seasonAt, seasonEps, refresh, showSeasonPoster) : null,
     kids.length && it.type === 'season' ? [h('h2', {}, t('Episodes')), episodeCards(kids, refresh)] : null,
     cast.length ? [h('h2', {}, t('Cast')), scroller('row cast', cast.map(p => {
       const initials = () => h('div', { class: 'initials' }, (p.name || '?').split(' ').map(w => w[0]).slice(0, 2).join(''));
