@@ -211,18 +211,25 @@ fn search_by_id(settings: &Settings, kind: ItemKind, src: &str, id: &str) -> Res
 
 /// Which entry an id tag from a file or folder name ("{imdb-tt0068646}", see
 /// scanner::id_tag) points to, as (source, id) for `fetch`. With a TMDB key
-/// TMDB is used; without one shows go to TVmaze and movies to Wikidata.
+/// TMDB is used; without one, or when TMDB does not know the id, shows go to
+/// TVmaze and movies to Wikidata.
 pub fn resolve_id(settings: &Settings, kind: ItemKind, tag_source: &str, tag_id: &str) -> Result<(String, String), String> {
     let show = kind == ItemKind::Show;
     let not_found = || format!("Nothing found online for {{{tag_source}-{tag_id}}}");
-    if !settings.tmdb_api_key.trim().is_empty() {
+    let has_key = !settings.tmdb_api_key.trim().is_empty();
+    if has_key {
         if tag_source == "tmdb" {
             return Ok(("tmdb".into(), tag_id.into()));
         }
         let ext = if tag_source == "imdb" { "imdb_id" } else { "tvdb_id" };
         let v = tmdb_get(settings, &format!("/find/{}?external_source={ext}", enc(tag_id)))?;
         let list = if show { &v["tv_results"] } else { &v["movie_results"] };
-        return list[0]["id"].as_u64().map(|i| ("tmdb".to_string(), i.to_string())).ok_or_else(not_found);
+        if let Some(i) = list[0]["id"].as_u64() {
+            return Ok(("tmdb".to_string(), i.to_string()));
+        }
+        // TMDB does not know every id: TheTVDB keeps a show's revival as a show of its own
+        // ("Scrubs (2026) {tvdb-465690}"), TMDB as a new season of the old one. Then the
+        // sources used without a key are asked, which know it as its own show.
     }
     if show {
         // TVmaze looks shows up by IMDb and TheTVDB id; a TMDB id goes through Wikidata (P4983).
@@ -234,7 +241,12 @@ pub fn resolve_id(settings: &Settings, kind: ItemKind, tag_source: &str, tag_id:
         return tvmaze.map(|i| ("tvmaze".to_string(), i)).ok_or_else(not_found);
     }
     // Movies: the Wikidata entry with that IMDb id (P345) or TMDB movie id (P4947).
-    let prop = match tag_source { "imdb" => "P345", "tmdb" => "P4947", _ => return Err("A TheTVDB id needs a TMDB key for movies".into()) };
+    let prop = match tag_source {
+        "imdb" => "P345",
+        "tmdb" => "P4947",
+        _ if has_key => return Err(not_found()),
+        _ => return Err("A TheTVDB id needs a TMDB key for movies".into()),
+    };
     wd_item_by(prop, tag_id).map(|q| ("wikidata".to_string(), q)).ok_or_else(not_found)
 }
 

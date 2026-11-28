@@ -64,7 +64,7 @@ Movies are read the way Plex's naming guide describes:
 | What | Example |
 |---|---|
 | Movie in its own folder, or on its own | `Avatar (2009)/Avatar (2009).mkv`, `Avatar (2009).mkv` |
-| Exact match by id (folder or file name; `{tvdb-…}` for shows, in the show's folder) | `Batman Begins (2005) {imdb-tt0372784}`, `{tmdb-272}` |
+| Exact match by id (folder or file name; `{tvdb-…}` for shows, in the show's folder). An id TMDB does not know (TheTVDB keeps a revival like `Scrubs (2026) {tvdb-465690}` as a show of its own, TMDB as a new season) is looked up at TVmaze (shows) or Wikidata (movies) | `Batman Begins (2005) {imdb-tt0372784}`, `{tmdb-272}` |
 | Edition | `Blade Runner (1982) {edition-Final Cut}.mkv` |
 | Split movie (up to 8 parts, played one after the other) | `The Dark Knight (2008) - pt1.mp4`, `- pt2.mp4` (also cd, disc, disk, dvd, part) |
 | Several episodes in one file (4 to 6) | `Sam & Max - S01E04E06.avi`, also `S01E04E05E06`, `S01E04-E06`, `S01E04-06` |
