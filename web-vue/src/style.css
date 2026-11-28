@@ -797,13 +797,13 @@ code.m-delete { color: #e5534b; }
 .stabs button.on small { background: var(--accent-text); color: var(--accent); }
 .stabs .more { margin-right: -6px; opacity: .85; font-weight: 700; letter-spacing: 1px; }
 .stabs button { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
-/* a long season's parts (1–25, 26–50 …): quieter than the seasons above them, all in view on big screens, one row to swipe on phones */
+@media (min-width: 761px) { .stabs { flex-wrap: wrap; overflow: visible; } }
+/* a long season's parts (1–25, 26–50 …): quieter than the seasons above them */
 .stabs.parts { gap: 6px; scroll-margin-top: calc(var(--top) + 62px); }
 .stabs.parts button { padding: 4px 13px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .stabs.parts button.on { background: var(--panel2); border-color: var(--accent); color: var(--text); }
 .stabs.parts button.on small { background: var(--accent); color: var(--accent-text); }
 .stabs.parts svg { width: 14px; height: 14px; color: var(--accent); }
-@media (min-width: 761px) { .stabs.parts { flex-wrap: wrap; overflow: visible; } }
 .parts-next { display: flex; justify-content: center; margin-top: 24px; }
 .eps { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 24px 18px; }
 .eps .card { width: auto; }
