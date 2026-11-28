@@ -487,6 +487,10 @@ impl App {
         }
         if !it.extra.contains_key("file_title") {
             it.extra.insert("file_title".into(), json!(it.title));
+            // The year the show was scanned under (see scanner::show_fits), before the match changes it.
+            if it.kind == ItemKind::Show && !it.extra.contains_key("file_year") {
+                it.extra.insert("file_year".into(), json!(it.year));
+            }
         }
         let mut meta = d.meta.clone();
         if !cast.is_empty() {

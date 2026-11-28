@@ -249,7 +249,7 @@ pub(super) fn find_or_make(
             && i.parent_id == parent
             && match kind {
                 ItemKind::Season => i.index == index,
-                _ => i.sort_title == key || scanned_key(i).is_some_and(|k| k == key),
+                _ => (i.sort_title == key || scanned_key(i).is_some_and(|k| k == key)) && (kind != ItemKind::Show || show_fits(i, year)),
             }
     };
     let ck = container_key(kind, parent, index, &key);
@@ -292,7 +292,9 @@ pub(super) fn find_or_make(
             file: None,
             parts: vec![],
             poster,
-            extra: Default::default(),
+            // A show keeps the year of its folder name: an online match changes its year, and
+            // "Scrubs (2026)" is another show than "Scrubs".
+            extra: if kind == ItemKind::Show { [("file_year".to_string(), Value::from(year))].into_iter().collect() } else { Default::default() },
             locked: vec![],
         },
     );
@@ -331,19 +333,40 @@ fn scanned_key(i: &Item) -> Option<String> {
     i.extra.get("file_title").and_then(|v| v.as_str()).filter(|t| !t.trim().is_empty()).map(sort_title)
 }
 
+/// The year in the folder name a show was scanned under: kept since shows were told apart by year,
+/// before that the show's year (which an online match may have changed).
+fn scanned_year(i: &Item) -> Option<u32> {
+    match i.extra.get("file_year") {
+        Some(v) => v.as_u64().map(|y| y as u32),
+        None => i.year,
+    }
+}
+
+/// Whether episodes from a show folder with this year (`None`: a name without year) belong to the
+/// show `i` of the same name: "Scrubs (2026)" is a show of its own, not more of "Scrubs" (2001).
+/// A show scanned before the folder year was kept knows only its year, which a match may have moved by one.
+pub fn show_fits(i: &Item, year: Option<u32>) -> bool {
+    match (i.extra.get("file_year"), year) {
+        (Some(v), y) => v.as_u64().map(|v| v as u32) == y,
+        (None, Some(y)) => i.year.is_none_or(|iy| iy.abs_diff(y) <= 1),
+        (None, None) => true,
+    }
+}
+
 /// Shows of a library that are one and the same (the same folder name; one was renamed by an online match
 /// before more episodes came, and those made a second): the newer one's seasons and episodes move into the
 /// oldest, it is left empty and goes. Returns the shows that took something in.
 pub fn merge_duplicate_shows(db: &mut Db, section: u64) -> Vec<u64> {
-    let mut shows: Vec<(u64, String)> = db.items.values()
+    let mut shows: Vec<(u64, String, Option<u32>)> = db.items.values()
         .filter(|i| i.section_id == section && i.kind == ItemKind::Show)
-        .map(|i| (i.id, scanned_key(i).unwrap_or_else(|| i.sort_title.clone())))
+        .map(|i| (i.id, scanned_key(i).unwrap_or_else(|| i.sort_title.clone()), scanned_year(i)))
         .collect();
     shows.sort();
-    let mut keeper: HashMap<String, u64> = HashMap::new();
+    let mut keepers: HashMap<String, Vec<u64>> = HashMap::new();
     let mut merged = vec![];
-    for (id, key) in shows {
-        let Some(&keep) = keeper.get(&key) else { keeper.insert(key, id); continue };
+    for (id, key, year) in shows {
+        let same = keepers.get(&key).into_iter().flatten().copied().find(|k| db.items.get(k).is_some_and(|k| show_fits(k, year)));
+        let Some(keep) = same else { keepers.entry(key).or_default().push(id); continue };
         let kids = children_map(db);
         for season in kids.get(&id).cloned().unwrap_or_default() {
             let index = db.items.get(&season).and_then(|s| s.index);

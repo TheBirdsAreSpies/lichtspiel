@@ -708,3 +708,33 @@ fn a_file_with_several_episodes_is_listed_as_each_of_them() {
     assert_eq!(episode_files(&db).len(), 1);
     let _ = std::fs::remove_dir_all(&root);
 }
+
+// "Scrubs (2026)" is a show of its own, not more of "Scrubs"; episodes the old scanner put into "Scrubs" move out.
+#[test]
+fn a_show_folder_with_another_year_is_another_show() {
+    let (root, mut db) = library_with("showyear", "show", &["Scrubs/Season 1/Scrubs - S01E01.mkv", "Scrubs (2026) {tvdb-465690}/Season 1/Scrubs (2026) - S01E01.mkv"], false);
+    let section = db.sections[0].clone();
+    let scan = |db: &mut Db| scan_section(&section, "no-such-ffprobe", |f| f(db));
+    scan(&mut db);
+    let shows = |db: &Db| {
+        let mut v: Vec<(Option<u32>, usize)> = db.items.values().filter(|i| i.kind == ItemKind::Show).map(|i| {
+            let eps = db.items.values().filter(|e| e.kind == ItemKind::Episode && e.parent_id.and_then(|s| db.items[&s].parent_id) == Some(i.id)).count();
+            (i.year, eps)
+        }).collect();
+        v.sort();
+        v
+    };
+    assert_eq!(shows(&db), vec![(None, 1), (Some(2026), 1)]);
+    // As the old scanner left it: both in "Scrubs", which a match gave the year 2001 (without a kept folder year).
+    let old = db.items.values().find(|i| i.kind == ItemKind::Show && i.year.is_none()).unwrap().id;
+    let new = db.items.values().find(|i| i.kind == ItemKind::Show && i.year.is_some()).unwrap().id;
+    let new_season = db.items.values().find(|i| i.parent_id == Some(new)).unwrap().id;
+    db.items.get_mut(&new_season).unwrap().parent_id = Some(old);
+    db.items.remove(&new);
+    let it = db.items.get_mut(&old).unwrap();
+    it.extra.remove("file_year");
+    it.year = Some(2001);
+    scan(&mut db);
+    let _ = std::fs::remove_dir_all(&root);
+    assert_eq!(shows(&db), vec![(Some(2001), 1), (Some(2026), 1)]);
+}

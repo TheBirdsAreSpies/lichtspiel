@@ -238,6 +238,17 @@ where
                     _ => changed = true,
                 }
             }
+            // An episode filed under a show of another year is read again, which moves it to its own
+            // show ("Scrubs (2026)" went into "Scrubs" before shows were told apart by year).
+            if let (false, SectionKind::Show, None, Some(id)) = (changed, section.kind, &as_extra, existing_id) {
+                if let Some((_, year)) = classify(section, &f.root, &f.path).show {
+                    with_db(&mut |db: &mut Db| {
+                        let up = |i: u64| db.items.get(&i).and_then(|x| x.parent_id);
+                        let show = up(id).and_then(up).and_then(|s| db.items.get(&s));
+                        if show.is_some_and(|s| s.kind == ItemKind::Show && !show_fits(s, year)) { changed = true; }
+                    });
+                }
+            }
             if !changed {
                 // The video is as before, but a subtitle file may have been put next to it or taken away.
                 let id = known[&key].0;
