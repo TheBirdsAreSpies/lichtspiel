@@ -197,7 +197,13 @@ pub fn prune_empty(db: &mut Db, section: u64) -> Vec<u64> {
         out.push(id);
     }
     // Versions whose main item is gone show up on their own again.
-    let loose: Vec<u64> = db.items.values().filter(|i| i.version_of().is_some_and(|p| !db.items.contains_key(&p))).map(|i| i.id).collect();
+    // So do episodes that are a version of an episode of another show: "Scrubs (2026) S01E01" was put
+    // under "Scrubs" S01E01 while both shows were one, and stayed hidden after moving to its own show.
+    let show_of = |i: &Item| i.parent_id.and_then(|s| db.items.get(&s)).and_then(|s| s.parent_id);
+    let loose: Vec<u64> = db.items.values().filter(|i| i.version_of().is_some_and(|p| match db.items.get(&p) {
+        None => true,
+        Some(m) => i.section_id == section && i.kind == ItemKind::Episode && m.kind == ItemKind::Episode && show_of(i) != show_of(m),
+    })).map(|i| i.id).collect();
     for id in loose {
         if let Some(i) = db.items.get_mut(&id) { i.extra.remove("version_of"); }
     }

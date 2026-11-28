@@ -731,10 +731,14 @@ fn a_show_folder_with_another_year_is_another_show() {
     let new_season = db.items.values().find(|i| i.parent_id == Some(new)).unwrap().id;
     db.items.get_mut(&new_season).unwrap().parent_id = Some(old);
     db.items.remove(&new);
+    // … where the 2026 S01E01 became a version of the 2001 one, which hid it after the move.
+    let eps: Vec<u64> = { let mut v: Vec<u64> = db.items.values().filter(|i| i.kind == ItemKind::Episode).map(|i| i.id).collect(); v.sort(); v };
+    db.items.get_mut(&eps[1]).unwrap().extra.insert("version_of".into(), serde_json::json!(eps[0]));
     let it = db.items.get_mut(&old).unwrap();
     it.extra.remove("file_year");
     it.year = Some(2001);
     scan(&mut db);
     let _ = std::fs::remove_dir_all(&root);
     assert_eq!(shows(&db), vec![(Some(2001), 1), (Some(2026), 1)]);
+    assert!(db.items.values().all(|i| i.version_of().is_none()), "an episode of another show is no version");
 }
