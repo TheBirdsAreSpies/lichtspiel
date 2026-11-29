@@ -179,3 +179,8 @@ Lichtspiel is free software under the **GNU Affero General Public License, versi
 later** ([LICENSE](LICENSE)). You may use, change and pass it on; whoever passes on a changed
 version, or runs one for other people over a network, must offer them its source code under
 the same license. The bundled `vendor/tiny_http/` keeps its own MIT / Apache-2.0 license.
+
+The source code is at <https://github.com/TheBirdsAreSpies/lichtspiel>. The web app links to it
+under the version in the menu, the app under Settings → Account. A changed copy that others use
+should point these links at its own source: `SOURCE_URL` in `web/app.js` and `web-vue/src/App.vue`,
+and the link in `clients/lichtspiel/lib/screens/settings.dart`.

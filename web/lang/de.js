@@ -976,6 +976,7 @@ I18N.add('de', 'Deutsch', {
     'Titles and plots': 'Titel und Handlungen',
     'Online match from Plex': 'Online-Zuordnung von Plex',
     'Built {when}': 'Gebaut am {when}',
+    'Source code (AGPL)': 'Quellcode (AGPL)',
     'Running now': 'Läuft gerade',
     'Next up': 'Als Nächstes',
     '… and {n} more': '… und {n} weitere',

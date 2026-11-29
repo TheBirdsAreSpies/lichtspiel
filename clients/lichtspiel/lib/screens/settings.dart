@@ -315,6 +315,14 @@ class _AccountTabState extends State<_AccountTab> {
         ),
       ]),
       PluginPanels(api: widget.api),
+      // Where the source code is (the AGPL asks for it to be offered); a changed copy points it at its own.
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.code),
+        title: Text(tr('Source code')),
+        subtitle: Text(tr('Lichtspiel is free software under the GNU AGPL.')),
+        onTap: () => launchUrl(Uri.parse('https://github.com/TheBirdsAreSpies/lichtspiel'), mode: LaunchMode.externalApplication),
+      ),
     ]);
   }
 }

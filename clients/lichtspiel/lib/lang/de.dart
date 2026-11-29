@@ -6,6 +6,8 @@ const deStrings = <String, String>{
   'The server does not answer (timed out)': 'Server antwortet nicht (Zeitüberschreitung)',
   'The server does not speak HTTPS – use http://': 'Server spricht kein HTTPS – http:// verwenden',
   'Address not found': 'Adresse nicht gefunden',
+  'Source code': 'Quellcode',
+  'Lichtspiel is free software under the GNU AGPL.': 'Lichtspiel ist freie Software unter der GNU AGPL.',
   'Connection refused – is the server running?': 'Verbindung abgelehnt – läuft der Server?',
   'Server not reachable': 'Server nicht erreichbar',
   'Error {statusCode}': 'Fehler {statusCode}',

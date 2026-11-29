@@ -131,6 +131,9 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 16
 .nav.on { background: var(--panel2); color: var(--text); }
 .nav.on .icon { color: var(--accent); }
 .nav-head { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); padding: 18px 12px 6px; }
+.ver { padding: 18px 12px 8px; font-size: 11px; color: var(--dim); opacity: .7; cursor: default; }
+.ver a { color: inherit; }
+.ver a:hover { text-decoration: underline; }
 .main { margin-left: var(--side); padding: calc(var(--top) + 22px) 32px 60px; position: relative; min-height: 100vh; }
 /* the menu folded to its icons (wide screens; the ☰ in the top bar) */
 @media (min-width: 761px) {
@@ -141,7 +144,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 16
   .nav-small .main { margin-left: 64px; }
   .nav-small .pickbar { left: calc(50% + 32px); max-width: calc(100vw - 112px); }
   .nav-small .nav { gap: 0; }
-  .nav-small .nav span, .nav-small .nav small { display: none; }
+  .nav-small .nav span, .nav-small .nav small, .nav-small .ver { display: none; }
   .nav-small .nav-head { font-size: 0; padding: 0; margin: 10px 6px; border-top: 1px solid var(--line); }
 }
 .scrim { display: none; }

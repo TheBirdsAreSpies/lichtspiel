@@ -52,6 +52,8 @@ function formRow(label, control, help, top) {
 function checkRow(box, label, help) {
   return h('div', { class: 'field check' }, h('label', { class: 'chk' }, box, h('span', {}, label)), help ? h('div', { class: 'help dim' }, help) : null);
 }
+// Where Lichtspiel's source code is public; shown under the version in the menu. A changed copy points it at its own.
+const SOURCE_URL = 'https://github.com/TheBirdsAreSpies/lichtspiel';
 // The management pages (libraries, users, …) are tabs of the settings and show their tab bar.
 const MANAGE_PAGES = ['libraries', 'users', 'plugins', 'reports', 'api'];
 function set(...kids) {
@@ -480,7 +482,8 @@ async function boot() {
   const [status, me, secs, filters, , panels] = await Promise.all([GET('/api/status'), GET('/api/me'), GET('/library/sections'), GET('/api/filters'), ticket(), GET('/api/plugins/panels')].map(p => p.catch(() => null)));
   S.pluginPages = panels ? panels.panels.filter(p => p.sidebar) : [];
   S.status = status;
-  if (S.status) { $('#ver').textContent = `Lichtspiel ${S.status.version}${S.status.build ? ' · ' + S.status.build : ''}`; $('#ver').title = S.status.built_at ? t('Built {when}', { when: fmtDateTime(S.status.built_at) }) : ''; $('#sname').textContent = S.status.name; document.title = S.status.name === 'Lichtspiel' ? 'Lichtspiel' : `${S.status.name} · Lichtspiel`; }
+  // The version, and where its source code is (the AGPL asks a server to offer it to the people using it).
+  if (S.status) { $('#ver').replaceChildren(h('span', { title: S.status.built_at ? t('Built {when}', { when: fmtDateTime(S.status.built_at) }) : '' }, `Lichtspiel ${S.status.version}${S.status.build ? ' · ' + S.status.build : ''}`), h('br'), h('a', { href: SOURCE_URL, target: '_blank', rel: 'noopener' }, t('Source code (AGPL)'))); $('#sname').textContent = S.status.name; document.title = S.status.name === 'Lichtspiel' ? 'Lichtspiel' : `${S.status.name} · Lichtspiel`; }
   S.me = null;
   { // (Also without a token: networks set to need no sign-in are let in by the server.)
     if (me && secs && filters) { S.me = me; pullPrefs(); S.sections = secs.MediaContainer.Directory; S.filters = filters; }

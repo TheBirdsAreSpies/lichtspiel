@@ -22,6 +22,8 @@ import { playing } from './pip';
 import { theme, toggleThemeMute } from './theme';
 const PlayerView = defineAsyncComponent(() => import('./views/PlayerView.vue'));
 
+// Where Lichtspiel's source code is public; a changed copy points it at its own.
+const SOURCE_URL = 'https://github.com/TheBirdsAreSpies/lichtspiel';
 const route = useRoute();
 const router = useRouter();
 const framed = computed(() => !!session.me && !route.meta.bare && !route.meta.open);
@@ -187,6 +189,11 @@ const playingLabel =computed(() => (activity.playing ? t('Dashboard · {n} playi
       </template>
       <div class="nav-head"></div>
       <RouterLink to="/settings" class="nav" active-class="on" :title="t('Settings')"><Icon name="settings" /><span>{{ t('Settings') }}</span></RouterLink>
+      <!-- The version, and where its source code is (the AGPL asks a server to offer it to the people using it). -->
+      <div v-if="session.status" class="ver">
+        Lichtspiel {{ session.status.version }}<template v-if="session.status.build"> · {{ session.status.build }}</template><br>
+        <a :href="SOURCE_URL" target="_blank" rel="noopener">{{ t('Source code (AGPL)') }}</a>
+      </div>
     </nav>
     <div v-if="sideOpen" class="scrim" @click="sideOpen = false"></div>
     <main class="main" @click="menuOpen = false">
