@@ -159,6 +159,9 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 16
 /* a watched title: darker, as in the classic app (light again under the mouse) */
 .card.watched .poster::before { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(0,0,0,.45), rgba(0,0,0,.2) 40%, rgba(0,0,0,.2)); pointer-events: none; transition: opacity .15s; }
 .card.watched:hover .poster::before { opacity: 0; }
+/* Settings → Playback: not darker, or black and white (look.ts sets these on <html>) */
+:root[data-wdim="0"] .card.watched .poster::before { background: none; }
+:root[data-wgray="1"] .card.watched .poster::before { -webkit-backdrop-filter: grayscale(1); backdrop-filter: grayscale(1); }
 .card .t { margin-top: 6px; font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card .s { color: var(--dim); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card .s .cap-mark { display: inline-flex; vertical-align: -2px; margin-right: 2px; }

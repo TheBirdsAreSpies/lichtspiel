@@ -23,6 +23,10 @@ const QUALITY: Row[] = [
 const MARK: Row[] = [
   { key: 'watchedMark', def: 'all', label: 'Show the watched mark on', opts: [['all', 'Movies and shows'], ['movies', 'Movies'], ['shows', 'Shows'], ['none', 'Nothing']],
     hint: 'The check mark and dimming on posters of personal media. Saved with your account.' },
+  { key: 'watchedDim', def: '1', label: 'Darken watched posters', opts: [['1', 'Yes'], ['0', 'No']],
+    hint: 'Watched posters are shown darker (as usual under the mouse). Saved with your account.' },
+  { key: 'watchedGray', def: '0', label: 'Watched posters in black and white', opts: [['1', 'Yes'], ['0', 'No']],
+    hint: 'Watched posters lose their colour (as usual under the mouse). Saved with your account.' },
 ];
 const SUBS: Row[] = [
   { key: 'subPrefLang', def: '', label: 'Preferred subtitle language', opts: LANGS },

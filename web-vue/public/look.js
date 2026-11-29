@@ -10,4 +10,7 @@
   var light = c === 'light' || (c === 'system' && window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches);
   d.setAttribute('data-theme', c === 'oled' ? 'oled' : light ? 'light' : 'dark');
   d.setAttribute('data-accent', a);
+  var w = '1', g = '0';
+  try { w = localStorage.getItem('watchedDim') || w; g = localStorage.getItem('watchedGray') || g; } catch (e) { /* storage blocked */ }
+  d.setAttribute('data-wdim', w); d.setAttribute('data-wgray', g);
 })();

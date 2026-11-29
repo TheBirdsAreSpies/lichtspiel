@@ -130,8 +130,8 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   cleared; **Smart shuffle** keeps the same show or artist from coming twice in a row.
 - **Browsing a library** — sort by many fields in either direction (articles like "The" or "Der"
   ignored if you like, the sorted-by value shown under the posters), a **letter bar** to jump,
-  a **poster size** slider, watched posters dimmed (which kinds get the watched mark: **Settings →
-  Watched indicator**), the state of each library page remembered, and going back returns to the
+  a **poster size** slider, watched posters dimmed (which kinds get the watched mark, whether they
+  are darkened and whether they turn black and white: **Settings → Watched indicator**), the state of each library page remembered, and going back returns to the
   same place. Picking several posters (the circle on a poster, Ctrl-click or a long press) gives a
   bar to play, shuffle, queue, mark watched, add to the watchlist or a playlist, edit, refresh,
   analyze or merge them; **Add to …** is a dialog with a search. Huge libraries scroll smoothly,

@@ -1242,7 +1242,11 @@ async function settingsPage(tab, qs) {
   if (tab === 'watched') return set(h('h1', {}, t('Settings')), nav(tab), h('div', { class: 'panel' }, h('h2', { style: 'margin-top:0' }, t('Watched indicator')),
     formRow(t('Show the watched mark on'), h('select', { onchange: e => { store.set('watchedMark', e.target.value); toast(t('Saved')); } },
       [['all', t('Movies and shows')], ['movies', t('Movies')], ['shows', t('Shows')], ['none', t('Nothing')]].map(([v, l]) => h('option', { value: v, selected: store.get('watchedMark', 'all') === v }, l))),
-      t('The check mark and dimming on posters of personal media. Saved with your account.'))));
+      t('The check mark and dimming on posters of personal media. Saved with your account.')),
+    ...[['watchedDim', '1', t('Darken watched posters'), t('Watched posters are shown darker (as usual under the mouse). Saved with your account.')],
+      ['watchedGray', '0', t('Watched posters in black and white'), t('Watched posters lose their colour (as usual under the mouse). Saved with your account.')]].map(([k, def, label, help]) =>
+      formRow(label, h('select', { onchange: e => { store.set(k, e.target.value); window.applyTheme(); toast(t('Saved')); } },
+        [['1', t('Yes')], ['0', t('No')]].map(([v, l]) => h('option', { value: v, selected: store.get(k, def) === v }, l))), help))));
   if (tab === 'manage') {
     const size = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
     const link = (path, name) => h('button', { onclick: () => saveFile(path) }, name === 'report' ? t('Download report') : t('Download library file'));

@@ -12,9 +12,13 @@ export function applyLook() {
   const d = document.documentElement;
   d.dataset.theme = theme === 'oled' ? 'oled' : theme === 'light' || (theme !== 'dark' && mq && mq.matches) ? 'light' : 'dark';
   d.dataset.accent = accent;
+  // Watched posters (Settings → Playback): darker or not, black and white or not (style.css).
+  const dim = pref('watchedDim', read('watchedDim', '1')), gray = pref('watchedGray', read('watchedGray', '0'));
+  try { localStorage.setItem('watchedDim', dim); localStorage.setItem('watchedGray', gray); } catch { /* storage blocked */ }
+  d.dataset.wdim = dim; d.dataset.wgray = gray;
   const meta = document.querySelector('meta[name="color-scheme"]');
   if (meta) meta.setAttribute('content', d.dataset.theme === 'light' ? 'light' : 'dark');
 }
 mq?.addEventListener?.('change', applyLook);
 // Signed in (or the account's choice changed elsewhere in the app): its look.
-watch(() => [session.me?.prefs?.theme, session.me?.prefs?.accent], applyLook);
+watch(() => [session.me?.prefs?.theme, session.me?.prefs?.accent, session.me?.prefs?.watchedDim, session.me?.prefs?.watchedGray], applyLook);
