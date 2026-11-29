@@ -120,6 +120,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 16
 /* the "⋯" of a title: opens under its button, above the page */
 .menu-wrap { position: relative; display: inline-flex; }
 .item-menu { left: 0; right: auto; top: 50px; z-index: 30; max-height: 70vh; overflow-y: auto; }
+.item-menu.up { top: auto; bottom: 50px; }
 .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 6px; }
 .menu-row.danger-text { color: #ff7a7a; }
 .match-pick { display: flex; gap: 12px; align-items: flex-start; padding: 8px; }
