@@ -158,6 +158,15 @@ impl Db {
         for p in self.playlists.iter_mut().filter(|p| p.default_key.as_deref() == Some("unwatched_movies")) {
             if let Some(q) = p.query.as_mut().filter(|q| q.sort == "title") { q.sort = "random".into(); }
         }
+        // "Top Rated" used to take every playable item, so single episodes filled it and hardly a movie was
+        // left; now it holds movies and shows. Rules the owner changed stay.
+        for p in self.playlists.iter_mut().filter(|p| p.default_key.as_deref() == Some("top_rated")) {
+            let Some(q) = p.query.as_mut() else { continue };
+            if q.rules.len() == 1 && q.rules[0].field == "rating" {
+                q.rules.insert(0, rule("kind", "in", Value::from("movie,show")));
+                if p.summary == "Rated 8 or higher." { p.summary = "Movies and shows rated 8 or higher.".into(); }
+            }
+        }
     }
 
     pub fn new_id(&mut self) -> u64 {
@@ -400,10 +409,11 @@ impl Db {
             (
                 "top_rated",
                 "Top Rated",
-                "Rated 8 or higher.",
+                "Movies and shows rated 8 or higher.",
                 SmartQuery {
                     match_all: true,
-                    rules: vec![rule("rating", "gte", Value::from(8))],
+                    // Movies and whole shows: single episodes (often rated 9 and more) would fill every place.
+                    rules: vec![rule("kind", "in", Value::from("movie,show")), rule("rating", "gte", Value::from(8))],
                     sort: "rating:desc".into(),
                     limit: Some(100),
                     sections: vec![],

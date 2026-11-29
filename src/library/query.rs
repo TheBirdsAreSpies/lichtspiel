@@ -701,7 +701,7 @@ fn sort_show(db: &Db, i: &Item) -> String {
 pub fn run_smart(db: &Db, user: &User, q: &SmartQuery) -> Vec<u64> {
     let asks_container = q.rules.iter().any(|r| {
         (r.field == "kind" || r.field == "type")
-            && matches!(as_text(&r.value).as_str(), "show" | "season")
+            && as_text(&r.value).split(',').any(|k| matches!(k.trim(), "show" | "season"))
     });
     let ix = index_for(db, &q.rules);
     let mut ids: Vec<u64> = db
@@ -996,6 +996,29 @@ mod tests {
         }
         for _ in 0..movies { next(&mut db, "movie", 1, None, 0); }
         (db, shows)
+    }
+
+    #[test]
+    fn top_rated_holds_movies_and_shows_not_single_episodes() {
+        let (mut db, shows) = tv_library(2, 2);
+        for it in db.items.values_mut() {
+            it.rating = Some(match it.kind { ItemKind::Episode => 9.5, ItemKind::Show => 8.5, _ => 8.2 });
+        }
+        let low = db.items.values().filter(|i| i.kind == ItemKind::Movie).map(|i| i.id).max().unwrap();
+        db.items.get_mut(&low).unwrap().rating = Some(7.0);
+        // A server from before: "Top Rated" had only the rating rule.
+        db.ensure_default_playlists();
+        let p = db.playlists.iter_mut().find(|p| p.default_key.as_deref() == Some("top_rated")).unwrap();
+        p.query.as_mut().unwrap().rules.retain(|r| r.field == "rating");
+        db.after_load();
+        let admin: User = serde_json::from_value(json!({"id": 1, "username": "a", "admin": true, "password_hash": "", "salt": "", "created_at": 0})).unwrap();
+        let p = db.playlists.iter().find(|p| p.default_key.as_deref() == Some("top_rated")).unwrap();
+        let ids = playlist_items(&db, &admin, p);
+        let kinds: Vec<ItemKind> = ids.iter().map(|i| db.items[i].kind.clone()).collect();
+        let mut first: Vec<u64> = ids[..2].to_vec();
+        first.sort();
+        assert_eq!(first, shows);
+        assert_eq!(kinds, vec![ItemKind::Show, ItemKind::Show, ItemKind::Movie]);
     }
 
     #[test]
