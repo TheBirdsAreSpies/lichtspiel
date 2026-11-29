@@ -519,6 +519,18 @@
   ],
   "example": "/library/sections/12"
  },
+ "PUT /library/sections/{id}/collections/home": {
+  "auth": "user",
+  "body": {
+   "title": "The Lord of the Rings Collection",
+   "on": true
+  },
+  "returns": {
+   "ok": true,
+   "onHome": true
+  },
+  "example": "/library/sections/1/collections/home"
+ },
  "DELETE /library/sections/{id}": {
   "auth": "admin",
   "returns": {
