@@ -1,7 +1,7 @@
 {
   "id": "wishlist",
   "name": "Wish list",
-  "version": "1.7",
+  "version": "1.0",
   "author": "Lichtspiel",
   "description": "Everyone can search for movies and shows on its own page in the left menu and wish for them, and the list shows how they stand (wished, downloading, downloaded, here); what the library has already cannot be wished for. Without Radarr and Sonarr the titles are searched at TMDB (with the key from Settings → Movie and show details) and the wishes only land on the list, which admins see; their release dates (cinema, digital, disc in release_country, e.g. DE) and a wished show's new episodes show up under “Coming soon”. With a TMDB key the coming movies of release_country (in cinemas, digital) show up there too, the best known first (upcoming_movies, 0 = only the wished ones), and so do the coming shows: new ones on their first episode and running ones on the first episode of a new season (upcoming_shows; talk shows, news, reality and soaps left out); both can be wished for right in the calendar. With Radarr and/or Sonarr (address http://…:7878 / :8989 and API key from Settings → General) a wish goes there, they look for it, and what they expect shows up under “Coming soon”. Optional: the quality profile and root folder by name (empty = the first), at most this many open wishes per person (0 = no limit), only admins may wish.",
   "command": ["python3", "main.py"],

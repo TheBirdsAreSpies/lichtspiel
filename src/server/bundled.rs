@@ -46,6 +46,10 @@ fn copy_bundled_plugins(src: &Path, dest: &Path) {
         Ok(t) => t.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect(),
         Err(_) => vec![],
     };
+    // Once: the bundled plugins' versions started over at 1.0, so a server that has an older plugin with
+    // a higher number (1.9) takes the bundled one when the numbers differ, this one time.
+    let reset = dest.join(".versions-reset-1.0");
+    let first_reset = !reset.exists();
     let Ok(rd) = std::fs::read_dir(src) else { return };
     for e in rd.flatten() {
         let from = e.path();
@@ -58,7 +62,8 @@ fn copy_bundled_plugins(src: &Path, dest: &Path) {
         if !seen { done.push(name.clone()); }
         // A newer bundled version replaces the plugin's own program files and plugin.json, never its
         // other files (its tokens and settings) or its tests; a plugin deleted by hand stays deleted.
-        if to.join("plugin.json").is_file() && newer_version(&plugin_version(&from), &plugin_version(&to)) {
+        let (new, old) = (plugin_version(&from), plugin_version(&to));
+        if to.join("plugin.json").is_file() && (newer_version(&new, &old) || (first_reset && new != old)) {
             for f in std::fs::read_dir(&from).into_iter().flatten().flatten() {
                 let n = f.file_name().to_string_lossy().to_string();
                 if n == "plugin.json" || (n.ends_with(".py") && !n.starts_with("test_")) {
@@ -80,6 +85,7 @@ fn copy_bundled_plugins(src: &Path, dest: &Path) {
     }
     done.sort();
     let _ = std::fs::write(marker, done.join("\n") + "\n");
+    if first_reset { let _ = std::fs::write(reset, "the bundled plugins were taken over once when their versions started over at 1.0\n"); }
 }
 
 
@@ -115,6 +121,7 @@ mod tests {
         plugin(&dest.join("trakt"), "1.9", "old");
         std::fs::write(dest.join("trakt/tokens.json"), "mine").unwrap();
         std::fs::write(dest.join(".bundled-installed"), "trakt\ngone\n").unwrap();
+        std::fs::write(dest.join(".versions-reset-1.0"), "").unwrap();
         copy_bundled_plugins(&src, &dest);
         let read = |p: &str| std::fs::read_to_string(dest.join(p)).unwrap_or_default();
         assert_eq!(read("trakt/main.py"), "new", "the newer bundled version was not installed");
@@ -126,6 +133,16 @@ mod tests {
         std::fs::write(dest.join("trakt/main.py"), "edited").unwrap();
         copy_bundled_plugins(&src, &dest);
         assert_eq!(read("trakt/main.py"), "edited");
+        // Once, as the versions started over at 1.0: a different number is taken over too, then only a higher one again.
+        let _ = std::fs::remove_file(dest.join(".versions-reset-1.0"));
+        plugin(&src.join("trakt"), "1.0", "restarted");
+        copy_bundled_plugins(&src, &dest);
+        assert_eq!(read("trakt/main.py"), "restarted");
+        assert!(read("trakt/plugin.json").contains("\"1.0\""));
+        assert_eq!(read("trakt/tokens.json"), "mine");
+        plugin(&dest.join("trakt"), "1.5", "own");
+        copy_bundled_plugins(&src, &dest);
+        assert_eq!(read("trakt/main.py"), "own", "only once");
         assert!(newer_version("1.10", "1.9") && newer_version("1.1", "1") && !newer_version("1.1", "1.1") && !newer_version("1.0", "1.1") && !newer_version("", "1.0"));
         let _ = std::fs::remove_dir_all(&root);
     }
