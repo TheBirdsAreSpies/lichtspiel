@@ -428,6 +428,7 @@ mod tests {
             v.last_viewed_at = 500;
             db.view_mut(1, 7).view_offset_ms = 60_000;
             db.view_mut(1, 7).last_viewed_at = 900;
+            db.view_mut(2, 7).rating = Some(8.0);
             db.view_mut(99, 7).view_count = 3;
         }
         let manifest = |id: &str, reads: bool, admins: bool| -> plugins::Manifest { serde_json::from_value(json!({"id": id, "name": id, "version": "1", "command": ["x"],
@@ -484,6 +485,7 @@ mod tests {
         // Who watched it (a person no longer there is left out), for clean-up suggestions.
         assert_eq!(v["users"], json!(["admin", "kid"]));
         assert_eq!((&v["items"][0]["watched_by"], &v["items"][0]["in_progress_by"], &v["items"][0]["last_played"]), (&json!(["kid"]), &json!(["admin"]), &json!(900)));
+        assert_eq!(v["items"][0]["rated_by"], json!({"kid": 8.0}), "each person's rating, for the Letterboxd sync");
         assert_eq!(codes, [403, 403, 403]);
         assert_eq!((for_admin, for_kid), (2, 1));
     }

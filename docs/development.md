@@ -11,7 +11,7 @@ For developers: where things are, how to build and test, and the conventions. Wh
 | `web/` | The web app, plain JS with no build step, compiled into the binary |
 | `web-vue/` | The Vue web app at `/` (Vue 3, TypeScript, Vite); its build (`web-vue/dist`) is compiled into the binary |
 | `clients/lichtspiel/` | The Flutter app (Windows, Android, macOS, iOS/iPadOS) |
-| `plugins/` | Bundled Python plugins (`nfo-reader`, `webhook-notify`, `subtitles`, `wishlist`, `library-doctor`, `cleanup`, `smart-collections`, `letterboxd-import`, `anime-details`, `smart-home`, `new-digest`, `push-notify`, `scrobble-more`, `wrapped`) |
+| `plugins/` | Bundled Python plugins (`nfo-reader`, `webhook-notify`, `subtitles`, `wishlist`, `library-doctor`, `cleanup`, `smart-collections`, `letterboxd-import`, `anime-details`, `smart-home`, `new-digest`, `push-notify`, `scrobble-more`, `letterboxd-sync`, `wrapped`) |
 | `Dockerfile`, `docker-compose.yml`, `.gitea/workflows/deploy.yml` | The image, the Synology setup, and the automatic deploy |
 
 `README.md` and the guides it links in `docs/` describe how everything works.

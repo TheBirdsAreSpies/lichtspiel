@@ -48,9 +48,12 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             let rating = ctx.body_or_param("rating").and_then(|r| r.parse::<f32>().ok()).filter(|r| *r >= 0.0);
             let mut db = app.db.lock().unwrap();
             if !db.items.get(&iid).is_some_and(|it| db.can_see_item(&user, it)) { return fail(404, "Not found"); }
-            db.view_mut(user.id, iid).rating = rating.map(|r| r.min(10.0));
+            let rating = rating.map(|r| r.min(10.0));
+            let before = std::mem::replace(&mut db.view_mut(user.id, iid).rating, rating);
             drop(db);
             app.save();
+            // For plugins (Letterboxd sync …); null when the rating was taken away.
+            if before != rating { app.fire("item.rated", json!({"id": iid, "user": user.username, "rating": rating})); }
             ok(json!({"ok": true}))
         }
         ("PUT", ["api", "items", iid, "favorite"]) | ("POST", ["api", "items", iid, "favorite"]) => {

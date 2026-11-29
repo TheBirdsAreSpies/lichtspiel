@@ -464,6 +464,7 @@ impl App {
         // Who watched what, from the per-person states ("user:item"): for clean-up suggestions.
         let names: HashMap<u64, &str> = db.users.iter().map(|u| (u.id, u.username.as_str())).collect();
         let mut seen: HashMap<u64, (Vec<&str>, Vec<&str>, u64)> = HashMap::new();
+        let mut rated: HashMap<u64, serde_json::Map<String, Value>> = HashMap::new();
         for (key, v) in db.views.iter() {
             let Some((uid, iid)) = key.split_once(':').and_then(|(u, i)| Some((u.parse::<u64>().ok()?, i.parse::<u64>().ok()?))) else { continue };
             let Some(name) = names.get(&uid) else { continue };
@@ -471,6 +472,7 @@ impl App {
             if v.view_count > 0 { e.0.push(name); }
             if v.view_offset_ms > 0 { e.1.push(name); }
             e.2 = e.2.max(v.last_viewed_at);
+            if let Some(r) = v.rating.filter(|r| *r > 0.0) { rated.entry(iid).or_default().insert(name.to_string(), json!(r)); }
         }
         let items: Vec<Value> = ids.iter().map(|id| {
             let mut o = detail_in(&db, *id);
@@ -483,6 +485,7 @@ impl App {
             o["watched_by"] = json!(watched);
             o["in_progress_by"] = json!(started);
             o["last_played"] = json!(last);
+            o["rated_by"] = Value::Object(rated.remove(id).unwrap_or_default());
             o
         }).collect();
         let users: Vec<&str> = db.users.iter().map(|u| u.username.as_str()).collect();
@@ -592,7 +595,7 @@ impl App {
         }
         // Playback events carry what the item is, so a plugin can look it up
         // elsewhere (Trakt, Last.fm …) without asking the server.
-        if event.starts_with("playback.") && data.get("item").is_none() {
+        if (event.starts_with("playback.") || event == "item.rated") && data.get("item").is_none() {
             if let Some(id) = data["id"].as_u64() {
                 let item = self.item_brief(id);
                 let dur = item["duration_ms"].as_u64().unwrap_or(0);

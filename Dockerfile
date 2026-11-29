@@ -42,6 +42,12 @@ FROM build AS test
 COPY plugins ./plugins
 RUN cargo test --release --locked --no-default-features
 
+# cloudscraper for the Letterboxd sync plugin (Cloudflare turns away a plain Python client when it
+# signs in). Pure Python, in its own folder for Debian's python3 (3.11, like this stage); the plugin
+# adds the folder to its own path, so other plugins see nothing of it.
+FROM python:3.11-slim-bookworm AS pylib
+RUN pip install --no-cache-dir --target /pylib cloudscraper==1.2.71
+
 FROM debian:bookworm-slim
 # ffmpeg does the transcoding. Jellyfin's build instead of Debian's: it is made for media servers and
 # brings its own VA drivers (Intel i965 and iHD for the Intel-based Synology models DS218+, DS220+,
@@ -59,9 +65,11 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=build /src/target/release/lichtspiel-server /usr/local/bin/lichtspiel-server
 COPY plugins /opt/lichtspiel/plugins
+COPY --from=pylib /pylib /opt/lichtspiel/python
 ENV LICHTSPIEL_DATA=/config \
     LICHTSPIEL_PORT=8484 \
-    LICHTSPIEL_BUNDLED_PLUGINS=/opt/lichtspiel/plugins
+    LICHTSPIEL_BUNDLED_PLUGINS=/opt/lichtspiel/plugins \
+    LICHTSPIEL_PYTHON_LIBS=/opt/lichtspiel/python
 # Not root: the server, its plugins and ffmpeg run as uid 1026, gid 100 ("users"), the IDs of the first
 # user and the users group on a Synology. A config folder from an older (root) version must be handed
 # over once on the NAS: sudo chown -R 1026:100 /volume1/docker/lichtspiel (or choose other IDs with

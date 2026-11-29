@@ -4,7 +4,7 @@
 // bring a new panel, a message, or a code to type in somewhere else, which is then asked about again
 // until it is done (a device login). A button with `plugin` calls that other plugin's action instead (e.g.
 // "Wish for it" of the wish list): only its message is shown, and the button only while that plugin is on.
-import { onBeforeUnmount, ref } from 'vue';
+import { onBeforeUnmount, ref, watch } from 'vue';
 import { api, picture } from '../api';
 import { lang, t } from '../i18n';
 import { panels } from '../plugins';
@@ -15,7 +15,7 @@ interface Button { label: string, action: string, plugin?: string, args?: unknow
 interface Entry { title?: string, subtitle?: string, href?: string, image?: string, status?: string, status_kind?: string, buttons?: Button[] }
 interface Panel {
   title?: string, text?: string, link?: string, status?: string, buttons?: Button[], items?: Entry[],
-  input?: { action: string, placeholder?: string, value?: string, label?: string, args?: unknown },
+  input?: { action: string, placeholder?: string, value?: string, label?: string, args?: unknown, secret?: boolean },
   upload?: { action: string, accept?: string, label?: string },
 }
 interface Answer {
@@ -26,6 +26,8 @@ const props = defineProps<{ id: string, name: string }>();
 const p = ref<Panel | null>(null);
 const busy = ref(''); // the label of the button that runs
 const query = ref('');
+// Another field (e.g. the password after the user name) starts with its own text, not the last one's.
+watch(() => { const i = p.value && p.value.input; return i ? [i.action, i.placeholder, i.secret].join('\u0000') : ''; }, () => { query.value = (p.value && p.value.input && p.value.input.value) || ''; });
 
 const call = <T,>(action: string, extra?: Record<string, unknown>) => api<T>('POST', `/api/plugins/${props.id}/call/${action}`, { lang: lang.value, ...(extra || {}) });
 async function load() {
@@ -114,7 +116,7 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
       <p v-if="p.text" class="pre">{{ p.text }}</p>
       <p v-if="p.link"><a :href="p.link" target="_blank" rel="noopener">{{ p.link }}</a></p>
       <form v-if="p.input && p.input.action" class="pp-search" @submit.prevent="search">
-        <input v-model="query" type="search" :placeholder="p.input.placeholder || ''">
+        <input v-model="query" :type="p.input.secret ? 'password' : 'search'" :autocomplete="p.input.secret ? 'new-password' : 'off'" :placeholder="p.input.placeholder || ''">
         <button class="primary" type="submit" :disabled="!!busy">{{ p.input.label || t('Search') }}</button>
       </form>
       <form v-if="p.upload && p.upload.action" class="pp-search" @submit.prevent="upload">

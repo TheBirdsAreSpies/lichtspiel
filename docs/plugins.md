@@ -80,6 +80,10 @@ which device plays: `{"device": "Plex for Samsung — TV 2020" | "Chrome on Wind
 "client"}`. A title marked as watched by hand sends `playback.watched` with `"manual": true` (and no
 `player`).
 
+`item.rated` is sent when someone gives a title a rating or takes it away: `user`, `id`, `rating`
+(0–10, `null` when taken away) and `item` like a playback event's. Ratings brought in by a plugin,
+Trakt or Plex send nothing.
+
 `library.item.added` carries `id`, `title`, `section_id` and `item`: the same fields as a playback
 event's item plus `section_id` and `files` — for each file `path`, `size`, `container`,
 `duration_ms`, `streams` (`kind`, `codec`, `language`, `channels`, `width`, `height`, `forced`,
@@ -118,8 +122,8 @@ calls its action, with its `args` (any JSON) in the body (`"danger": true` makes
 (e.g. the wish list's `wish` from the smart collections' missing titles): only its `message` or
 `error` is shown, the panel stays, and the button only shows while that plugin is on and shows
 something to the person. The panel may also have a search field,
-`"input": {"placeholder", "action", "label", "value", "args"}`, whose action gets `{"query"}` (and
-its `args`, if it has some), and a list,
+`"input": {"placeholder", "action", "label", "value", "args", "secret"}`, whose action gets `{"query"}`
+(and its `args`, if it has some; `"secret": true` hides what is typed, for a password), and a list,
 `"items": [{"title", "subtitle", "status", "status_kind", "image", "buttons"}]` (`status_kind`
 `"default"` shows the status green, `"smart"` in the accent colour; `image` is an `https://`
 address or one on the server). An answer may say `{"message"}` or `{"error"}`, bring a panel to
@@ -136,7 +140,7 @@ With `"reads_library": true` in `plugin.json` the plugin gets `server.library`, 
 its own key that answers `GET` with every movie and episode — `{"sections": [{"id", "name",
 "kind", "paths"}], "items": [...]}`, each item like `library.item.added`'s `item`, a version
 merged into another with `version_of`, plus `added_at`, `last_played` (unix seconds, 0 = never),
-`watched_by` and `in_progress_by` (user names) — and `users` (every user name), so it can look
+`watched_by` and `in_progress_by` (user names), `rated_by` (`{"user name": 0–10}`) — and `users` (every user name), so it can look
 through the whole library. Titles in the trash are left out. With `&brief=1` each item only says what
 it is (`id`, `type`, `title`, `year`, `ids`, `section_id`, `version_of`, an episode's `season`,
 `episode` and `show` `{id, title, year, ids}`), without files, posters or who watched it: a fraction
@@ -153,7 +157,7 @@ code page, so read the bytes (`json.loads(sys.stdin.buffer.read())`) and answer 
 
 Events: `metadata.lookup`, `library.item.added`, `library.item.removed`,
 `library.scan.finished`, `playback.started`, `playback.progress`, `playback.stopped`,
-`playback.watched`, `item.problem`, `download.ready`, `user.invited`, `user.joined`, `playlist.created`, `playlist.updated`,
+`playback.watched`, `item.rated`, `item.problem`, `download.ready`, `user.invited`, `user.joined`, `playlist.created`, `playlist.updated`,
 `server.started`, `schedule.daily`, `disk.low`, `calendar`, `api.call`.
 
 New plugins start switched off; switch them on in the **Plugins** page (where their settings,

@@ -506,6 +506,9 @@ class _PluginPanelState extends State<_PluginPanel> {
                       Expanded(
                         child: TextField(
                           controller: query,
+                          // A password (the panel's field says "secret").
+                          obscureText: p['input']['secret'] == true,
+                          autocorrect: p['input']['secret'] != true,
                           textInputAction: TextInputAction.search,
                           onSubmitted: (_) => search(),
                           decoration: InputDecoration(hintText: '${p['input']['placeholder'] ?? ''}', isDense: true, border: const OutlineInputBorder()),

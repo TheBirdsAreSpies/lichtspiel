@@ -15,7 +15,7 @@
 //! Events: metadata.lookup (answer {"metadata": {...}} to fill in details),
 //! library.item.added, library.item.removed, library.scan.finished,
 //! playback.started, playback.progress, playback.stopped, playback.watched,
-//! item.problem, download.ready, user.invited, user.joined, playlist.created, playlist.updated,
+//! item.rated (someone rated a title, or took the rating away), item.problem, download.ready, user.invited, user.joined, playlist.created, playlist.updated,
 //! server.started, schedule.daily (once a day), api.call (answer any JSON; reached through
 //! POST /api/plugins/{id}/call/{action}). An api.call answer with
 //! {"mark_watched": [...]} marks those items watched for the caller.
@@ -40,6 +40,7 @@ pub const EVENTS: &[&str] = &[
     "playback.progress",
     "playback.stopped",
     "playback.watched",
+    "item.rated",
     "item.problem",
     "download.ready",
     "user.invited",

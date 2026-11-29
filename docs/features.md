@@ -368,9 +368,9 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   details, react to events (new item, playback, invites …) and add their own API calls. A plugin with
   a panel shows it under **Settings → Account** or as a page of its own in the left menu
   (`"placement"`: `"settings"`, `"sidebar"` or `"both"` in plugin.json; admins choose otherwise
-  under **Settings → Manage → Plugins**, and everyone can unpin it from their own menu). Fourteen
+  under **Settings → Manage → Plugins**, and everyone can unpin it from their own menu). Fifteen
   are included: an `.nfo` file reader, a webhook / Discord notifier, the **Wish list**,
-  **Subtitles**, the **Library doctor**, **Clean-up suggestions**, **Smart collections**, **Letterboxd import**, **Anime details**, **Smart home**,
+  **Subtitles**, the **Library doctor**, **Clean-up suggestions**, **Smart collections**, **Letterboxd import**, **Letterboxd sync**, **Anime details**, **Smart home**,
   **New on Lichtspiel**, **Telegram / Pushover**, **SIMKL / MyAnimeList** and **Lichtspiel Wrapped**.
   **Lichtspiel Wrapped** shows each person their year on its page in the left menu: hours watched,
   movies and episodes, favourite genres, most watched shows, the longest binge (episodes of one
@@ -392,6 +392,17 @@ brought in from Plex; without that history the plugin's own notes of the last fo
   needs titles with a MyAnimeList id, which **Anime details** adds; later seasons are found
   through MyAnimeList's sequels, and episodes counted on from the start of a show (101 …) are
   counted into the right season.
+  **Letterboxd sync** goes the other way: each person signs in with their Letterboxd account
+  (user name or email, then the password, and a two-step code if they use one) under **Settings →
+  Account**. A movie they finish goes into their Letterboxd diary with the date — a rewatch when
+  Letterboxd has it as watched already — and their rating; a rating given within three days after
+  goes into that entry, a later one is set on the film. A movie marked as watched by hand is marked
+  as watched there, without a diary entry (both can be switched off). **Send all ratings** sends
+  every movie rating they gave here, a few at a time. Letterboxd has no open API, so the plugin signs
+  in like the website (with `cloudscraper`, which the Docker image brings) and keeps the password to
+  sign in again by itself. Cloudflare sometimes holds the requests back: what waits is shown in the
+  panel and goes later (on the next change, once a day, or with **Send now**), waiting longer after
+  each refusal. Movies are found on Letterboxd by their TMDB or IMDb id; episodes are left out.
   **Telegram / Pushover** sends the events chosen in `events` to Telegram chats and Pushover, in
   their own message format: new titles (one message per scan, movies by name and episodes by show;
   a single title with its poster and link), playback started, stopped or finished (with the

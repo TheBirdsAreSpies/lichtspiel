@@ -1022,7 +1022,7 @@ function pluginPanels(only) {
     const buttons = (list, small) => (list || []).filter(b => !b.plugin || b.plugin === id || on.has(b.plugin)).map(b => { const el = h('button', { class: (b.primary ? 'primary' : '') + (small ? ' small' : ''), onclick: () => run(b, el) }, b.label); return el; });
     let search = null;
     if (p.input && p.input.action) {
-      const q = h('input', { type: 'search', placeholder: p.input.placeholder || '', value: p.input.value || '', style: 'flex:1;min-width:0' });
+      const q = h('input', { type: p.input.secret ? 'password' : 'search', autocomplete: p.input.secret ? 'new-password' : 'off', placeholder: p.input.placeholder || '', value: p.input.value || '', style: 'flex:1;min-width:0' });
       const go = h('button', { class: 'primary', type: 'submit' }, p.input.label || t('Search'));
       search = h('form', { class: 'pp-search', onsubmit: async e => {
         e.preventDefault();

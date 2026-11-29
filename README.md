@@ -37,7 +37,8 @@ Every feature in detail: [docs/features.md](docs/features.md).
   is on the next episode's page.
 - **Letterboxd included.** With the bundled plugins (switched on under Settings), each person uploads
   their Letterboxd export and brings in what they watched (with the diary's dates), their ratings,
-  their watchlist and their lists as playlists. Any public Letterboxd list can become a collection
+  their watchlist and their lists as playlists. The other way, what they finish here goes into their
+  Letterboxd diary with their rating. Any public Letterboxd list can become a collection
   that keeps up with the list, with the films you don't have yet listed. Every movie's page links
   to its Letterboxd page.
 - **Filters and playlists for every detail.** Every library can be filtered and sorted by any field

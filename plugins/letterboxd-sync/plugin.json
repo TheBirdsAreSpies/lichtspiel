@@ -1,0 +1,14 @@
+{
+  "id": "letterboxd-sync",
+  "name": "Letterboxd sync",
+  "version": "1.0",
+  "author": "Lichtspiel",
+  "description": "Each person signs in with their Letterboxd account in their panel under Settings. A movie they finish here goes into their Letterboxd diary with the date (and their rating, also when they rate it afterwards), a rating given here is set on Letterboxd, and a movie marked as watched by hand is marked there too. Letterboxd has no open API, so the plugin uses the website's own requests; Cloudflare sometimes holds them back, and what could not be sent waits and goes later.",
+  "command": ["python3", "main.py"],
+  "hooks": ["api.call", "playback.watched", "item.rated", "schedule.daily", "server.started"],
+  "user_panel": true,
+  "reads_library": true,
+  "settings": {},
+  "timeout_seconds": 150,
+  "enabled_by_default": false
+}
