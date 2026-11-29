@@ -76,6 +76,7 @@ pub fn collections(db: &Db, user: &User, sid: u64) -> Vec<Value> {
         let mut d = directory(sid, t, "collection", its);
         d["viewedLeafCount"] = json!(its.iter().filter(|it| seen(it)).count());
         if smart { d["smart"] = json!(true); }
+        if db.collection_on_home(user.id, sid, t) { d["onHome"] = json!(true); }
         Some(d)
     }).collect()
 }

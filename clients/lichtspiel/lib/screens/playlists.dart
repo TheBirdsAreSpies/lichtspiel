@@ -489,6 +489,31 @@ class GroupsScreen extends StatefulWidget {
 class _GroupsScreenState extends State<GroupsScreen> {
   late final Future<List<Map<String, dynamic>>> data = widget.api.sectionGroups('${widget.section['key']}', widget.kind);
 
+  Future<void> _homeMenu(Map<String, dynamic> d) async {
+    final on = d['onHome'] == true;
+    final pick = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(title: Text('${d['title']}', style: Theme.of(c).textTheme.titleMedium)),
+          ListTile(
+            leading: Icon(on ? Icons.home_outlined : Icons.add_home_outlined),
+            title: Text(on ? tr('Remove from the home page') : tr('Show on the home page')),
+            onTap: () => Navigator.pop(c, true),
+          ),
+        ]),
+      ),
+    );
+    if (pick != true || !mounted) return;
+    final msg = ScaffoldMessenger.of(context);
+    try {
+      await widget.api.put('/library/sections/${widget.section['key']}/collections/home', {'title': '${d['title']}', 'on': !on});
+      setState(() => d['onHome'] = !on);
+    } catch (e) {
+      msg.showSnackBar(SnackBar(content: Text(errorText(e))));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final coll = widget.kind == 'collections';
@@ -507,13 +532,24 @@ class _GroupsScreenState extends State<GroupsScreen> {
             final n = d['childCount'] ?? 0;
             return InkWell(
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LibraryScreen(api: widget.api, section: widget.section, initialFilters: {coll ? 'collection' : 'genre': '${d['title']}'}))),
+              // A long press puts a collection on the home page as a row (or takes it off).
+              onLongPress: coll ? () => _homeMenu(d) : null,
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(6),
-                    child: SizedBox.expand(
-                      child: pic.isEmpty ? ColoredBox(color: context.hair, child: Icon(Icons.collections_bookmark_outlined)) : Image.network(widget.api.img(pic), headers: widget.api.auth, fit: BoxFit.cover, cacheWidth: 600, errorBuilder: (_, _, _) => ColoredBox(color: context.hair)),
-                    ),
+                    child: Stack(fit: StackFit.expand, children: [
+                      pic.isEmpty ? ColoredBox(color: context.hair, child: Icon(Icons.collections_bookmark_outlined)) : Image.network(widget.api.img(pic), headers: widget.api.auth, fit: BoxFit.cover, cacheWidth: 600, errorBuilder: (_, _, _) => ColoredBox(color: context.hair)),
+                      if (d['onHome'] == true)
+                        Positioned(
+                          top: 6,
+                          right: 6,
+                          child: Tooltip(
+                            message: tr('on the home page'),
+                            child: CircleAvatar(radius: 13, backgroundColor: Colors.black54, child: Icon(Icons.home, size: 16, color: Colors.white)),
+                          ),
+                        ),
+                    ]),
                   ),
                 ),
                 const SizedBox(height: 4),

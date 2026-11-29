@@ -471,6 +471,23 @@ async function loadTab(v: string) {
 const catImg = (c: Cat) => picture(c.art || c.thumb, 480);
 const openCat = (c: Cat) => router.push({ query: { 'f.genre': c.title } });
 const openGroup = (g: Group) => router.push({ query: { collection: g.title } });
+// The open collection as a row on this person's home page (null until known).
+const onHome = ref<boolean | null>(null);
+watch([collection, () => props.id], async ([c]) => {
+  onHome.value = null;
+  if (!c) return;
+  await loadGroups();
+  if (collection.value === c) onHome.value = !!groups.value?.some(g => g.title === c && g.onHome);
+}, { immediate: true });
+async function toggleHome() {
+  const on = !onHome.value;
+  try {
+    await api('PUT', `/library/sections/${props.id}/collections/home`, { title: collection.value, on });
+    onHome.value = on;
+    const g = groups.value?.find(x => x.title === collection.value);
+    if (g) g.onHome = on;
+  } catch (e) { toast((e as Error).message, 6000); }
+}
 const seenOf = (g: Group) => (left(g) > 0 ? t('{n} of {total} seen', { n: g.viewedLeafCount || 0, total: g.childCount }) : t('All seen'));
 const unseen = (g: Group) => (left(g) > 0 ? t('{n} of {total} not seen', { n: left(g), total: g.childCount }) : t('All seen'));
 </script>
@@ -522,6 +539,7 @@ const unseen = (g: Group) => (left(g) > 0 ? t('{n} of {total} not seen', { n: le
           <input type="range" :min="CARD.min" :max="CARD.max" step="10" :value="cardSize" :aria-label="t('Poster size')" @input="setCardSize(Number(($event.target as HTMLInputElement).value))">
           <span class="dim big-mark">▮</span>
         </label>
+        <button v-if="collection && onHome !== null" @click="toggleHome">{{ onHome ? t('Remove from home') : t('Show on home') }}</button>
         <button v-if="session.me?.admin && !collection" class="opt" @click="scanNow">{{ t('Scan now') }}</button>
       </div>
       <div v-if="Object.keys(active).length || rules.length" class="chips">

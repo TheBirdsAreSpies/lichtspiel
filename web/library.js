@@ -401,6 +401,15 @@ async function sectionPage(id, qs) {
   // The controls used less often fold away on a phone behind "More", so the row fits the screen.
   const opt = el => { if (el) el.classList.add('opt'); return el; };
   const optSet = !!(st.from || st.to || st.container || st.q);
+  // One collection open: it can be put on this person's home page as a row (or taken off again).
+  const col = st['f.collection'] && !st['f.collection'].includes(',') ? st['f.collection'] : '';
+  const homeBtn = col ? h('button', { hidden: true }) : null;
+  if (homeBtn) GET(`/library/sections/${id}/collections`).then(r => {
+    let on = (r.MediaContainer.Metadata || []).some(c => c.title === col && c.onHome);
+    const draw = () => { homeBtn.textContent = on ? t('Remove from home') : t('Show on home'); homeBtn.hidden = false; };
+    homeBtn.onclick = async () => { await api('PUT', `/library/sections/${id}/collections/home`, { title: col, on: !on }); on = !on; draw(); };
+    draw();
+  }).catch(() => {});
   const tools = h('div', { class: 'bar-tools' + (optSet ? ' open' : '') },
     sec.type === 'show' ? pick('type', [['', t('Shows')], ['season', t('Seasons')], ['episode', t('Episodes')]]) : null,
     sec.type === 'music' ? pick('type', [['', t('Artists')], ['album', t('Albums')], ['track', t('Songs')]]) : null,
@@ -414,6 +423,7 @@ async function sectionPage(id, qs) {
     countEl,
     h('span', { class: 'grow' }),
     sizeSlider(),
+    homeBtn,
     S.me.admin ? opt(h('button', { onclick: async () => { await api('POST', `/library/sections/${id}/refresh`); toast(t('Scanning {name}', { name: sec.title })); pollActivity(); } }, t('Scan now'))) : null);
   const sticky = h('div', { class: 'libhead' },
     h('h1', {}, sec.title, h('button', { class: 'more', title: t('More'), 'aria-label': t('More'), onclick: e => sectionMenu(sec, e.currentTarget) }, '⋯')),

@@ -36,7 +36,7 @@ export interface Playlist {
 /** A chapter of a movie or episode (GET /library/metadata/{id}/chapters); start and end in ms. */
 export interface Chapter { index: number, title: string, start: number, end: number, thumb?: string }
 /** A collection or category of a library (GET /library/sections/{id}/collections). */
-export interface Group { title: string, thumb?: string, childCount: number, viewedLeafCount?: number, smart?: boolean }
+export interface Group { title: string, thumb?: string, childCount: number, viewedLeafCount?: number, smart?: boolean, onHome?: boolean }
 export interface Hub { hubIdentifier: string, title: string, Metadata?: Item[] }
 export interface Section { id: number, key: string, title: string, type: string, count?: number, videoCount?: number }
 export interface Me {

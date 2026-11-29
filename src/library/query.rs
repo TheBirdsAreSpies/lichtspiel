@@ -999,6 +999,31 @@ mod tests {
     }
 
     #[test]
+    fn a_collection_on_the_home_page_is_a_pinned_playlist_in_year_order() {
+        let mut db = Db::default();
+        for (id, title, year, cols) in [(1, "Part 2", 2002, json!(["Saga"])), (2, "Part 1", 1999, json!(["Saga"])), (3, "Other", 2000, json!([]))] {
+            db.items.insert(id, item(id, title, year, json!({"collections": cols})));
+        }
+        db.next_id = 10;
+        db.playlists.clear();
+        let admin: User = serde_json::from_value(json!({"id": 1, "username": "a", "admin": true, "password_hash": "", "salt": "", "created_at": 0})).unwrap();
+        assert!(!db.collection_on_home(1, 1, "Saga"));
+        assert!(db.set_collection_on_home(1, 1, "Saga", true));
+        assert!(!db.set_collection_on_home(1, 1, "Saga", true));
+        assert!(db.collection_on_home(1, 1, "Saga"));
+        assert!(!db.collection_on_home(2, 1, "Saga"));
+        assert_eq!(db.playlists.len(), 1);
+        assert_eq!(playlist_items(&db, &admin, &db.playlists[0]), vec![2, 1]);
+        // Taken off on the playlist's page and put on again: still one playlist.
+        db.playlists[0].pinned = false;
+        assert!(!db.collection_on_home(1, 1, "Saga"));
+        assert!(db.set_collection_on_home(1, 1, "Saga", true));
+        assert_eq!(db.playlists.len(), 1);
+        assert!(db.set_collection_on_home(1, 1, "Saga", false));
+        assert!(db.playlists.is_empty());
+    }
+
+    #[test]
     fn top_rated_holds_movies_and_shows_not_single_episodes() {
         let (mut db, shows) = tv_library(2, 2);
         for it in db.items.values_mut() {

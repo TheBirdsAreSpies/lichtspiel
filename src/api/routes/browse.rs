@@ -59,6 +59,20 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             let (pg, off) = page(ctx, &list);
             ok(container(pg, list.len(), off, json!({"librarySectionID": sid, "viewGroup": if cats { "category" } else { "collection" }})))
         }
+        // A collection as a row on this person's home page (a pinned smart playlist of their own), or off it again.
+        ("PUT", ["library", "sections", sid, "collections", "home"]) => {
+            let Some(sid) = id(sid) else { return fail(404, "No such library") };
+            let title = ctx.body_or_param("title").unwrap_or_default().trim().to_string();
+            if title.is_empty() { return fail(400, "Which collection?") }
+            let on = ctx.body.get("on").and_then(|v| v.as_bool()).unwrap_or_else(|| ctx.param("on") != Some("0"));
+            let mut db = app.db.lock().unwrap();
+            if !db.sections.iter().any(|s| s.id == sid) { return fail(404, "No such library") }
+            if !db.can_see_section(&user, sid) { return fail(403, "You don't have access to this library"); }
+            let changed = db.set_collection_on_home(user.id, sid, &title, on);
+            drop(db);
+            if changed { app.save(); }
+            ok(json!({"ok": true, "onHome": on}))
+        }
         ("GET", ["library", "metadata", iid, "related"]) => with_item(app, &user, iid, |db, it| {
             let count = ctx.param("count").and_then(|c| c.parse().ok()).filter(|c: &usize| *c > 0).unwrap_or(related::HUB_COUNT);
             // One index for all rows: without it every title of every row searched the whole library.
