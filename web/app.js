@@ -942,8 +942,8 @@ function firstSeason(showId, seasons) {
   return open >= 0 ? open : 0;
 }
 // A show's seasons as tabs, the chosen one's episodes below (the first already loaded with the page).
-// picked(season): another tab was chosen (the page's poster shows that season's then).
-function seasonTabs(showId, seasons, at, firstEps, changed, picked = (/** @type {any} */ _s) => {}) {
+// picked(season): a tab was chosen (the page's poster shows that season's then); true if the poster changed.
+function seasonTabs(showId, seasons, at, firstEps, changed, picked = (/** @type {any} */ _s) => false) {
   const cache = new Map([[String(seasons[at].id), firstEps]]);
   const menu = (s, el) => itemMenu(s, el, changed, { openSeason: true });
   let cur = at;
@@ -957,7 +957,8 @@ function seasonTabs(showId, seasons, at, firstEps, changed, picked = (/** @type 
       oncontextmenu: ev => { ev.preventDefault(); menu(s, tab); }, onclick: async ev => {
       const b = ev.currentTarget;
       if (b._held) return; // the held finger opened the menu
-      if (k === cur) { menu(s, b); return; } // the chosen tab (and its "⋯"): its menu, also by keyboard and remote
+      // The chosen tab (and its "⋯"): its season's poster if the show's is up, else its menu (also by keyboard and remote).
+      if (k === cur) { if (!picked(s)) menu(s, b); return; }
       tabs.querySelectorAll('button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', String(x === b)); });
       b.append(more);
       SEASON_PICK.set(String(showId), String(s.id)); cur = k;
@@ -1248,13 +1249,16 @@ async function itemPage(id) {
   const poster = h('div', { class: 'poster' + (isPlayable(it) ? ' playable' : ''), 'data-id': id, onclick: () => {
     if (posterSeason) location.hash = '#/item/' + posterSeason.id; else if (isPlayable(it)) playV((it.viewOffset || 0) / 1000);
   } }, ownPoster());
+  // Returns whether the poster changed (the chosen tab clicked again first brings its season's poster back).
   const showSeasonPoster = s => {
+    if ((posterSeason && posterSeason.id) === (s && s.id)) return false;
     posterSeason = s;
     poster.classList.toggle('opens', !!s);
     poster.title = s ? t('Open season') : '';
     poster.replaceChildren(...(s ? [s.thumb ? posterImg(s.thumb, POSTER_SIZES) : ownPoster()[0],
-      h('button', { class: 'poster-back', title: t('The show’s poster'), 'aria-label': t('The show’s poster'), onclick: e => { e.stopPropagation(); showSeasonPoster(null); } }, '×')]
+      h('button', { class: 'poster-back', title: t('The show’s poster'), 'aria-label': t('The show’s poster'), onclick: e => { e.stopPropagation(); showSeasonPoster(null); } })]
       : ownPoster()).filter(Boolean));
+    return true;
   };
   // A show: under the poster the episode up next ("Current — S1 · E3"), the first one not watched (or started) in the
   // first season not watched yet; nothing once all are watched.

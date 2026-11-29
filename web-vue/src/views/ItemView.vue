@@ -176,7 +176,8 @@ function tabContext(e: Event, s: Item) {
 }
 function tabClick(e: Event, s: Item) {
   if (held) { held = false; e.stopPropagation(); return; } // the finger let go: the menu stays
-  if (season.value && season.value.id === s.id) openTabMenu(s, e.currentTarget as HTMLElement, true); else { SEASON_PICK.set(props.id, s.id); season.value = s; posterSeason.value = s; }
+  // The chosen tab again: its season's poster if the show's is up, else its menu.
+  if (season.value && season.value.id === s.id) { if (posterSeason.value?.id === s.id) openTabMenu(s, e.currentTarget as HTMLElement, true); else posterSeason.value = s; } else { SEASON_PICK.set(props.id, s.id); season.value = s; posterSeason.value = s; }
 }
 // On a show's page the poster shows the season whose tab was chosen (a click opens that season's page, "×" brings
 // the show's poster back).
@@ -340,7 +341,7 @@ const initials = (n?: string) => (n || '?').split(' ').map(w => w[0]).slice(0, 2
         <div class="poster-col">
           <div class="poster" :class="{ playable: isPlayable(it) && !posterSeason, opens: !!posterSeason }" :title="posterSeason ? t('Open season') : undefined" @click="posterClick">
             <img v-if="posterThumb" :key="posterThumb" :src="picture(posterThumb, 600)" alt="">
-            <button v-if="posterSeason" class="poster-back" :title="t('The show’s poster')" :aria-label="t('The show’s poster')" @click.stop="posterSeason = null">×</button>
+            <button v-if="posterSeason" class="poster-back" :title="t('The show’s poster')" :aria-label="t('The show’s poster')" @click.stop="posterSeason = null"></button>
             <button v-else-if="isPlayable(it)" class="play" :aria-label="t('Play')"><Icon name="play" /></button>
           </div>
           <RouterLink v-if="upNext" class="poster-cap" :to="'/item/' + upNext.id" :title="upNext.title">{{ upNextText }}</RouterLink>

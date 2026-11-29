@@ -291,7 +291,8 @@ h2 .h2btn{margin-left:12px;vertical-align:middle;font-weight:400}
 .poster-cap{text-align:center;font-size:13px;color:var(--dim)}.poster-cap:empty{display:none}
 .poster-cap a{color:inherit;text-decoration:none}.poster-cap a:hover{color:var(--text)}
 .detail .poster.opens{cursor:pointer}.detail .poster.opens:hover{outline:1px solid var(--accent);outline-offset:-1px}
-.poster-back{position:absolute;top:8px;right:8px;width:30px;height:30px;padding:0;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:20px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.poster-back{position:absolute;top:8px;right:8px;width:30px;height:30px;padding:0;border-radius:50%;border:0;background:rgba(0,0,0,.6);cursor:pointer}
+.poster-back::before,.poster-back::after{content:'';position:absolute;left:50%;top:50%;width:14px;height:2px;margin:-1px 0 0 -7px;border-radius:1px;background:#fff;transform:rotate(45deg)}.poster-back::after{transform:rotate(-45deg)}
 .poster-back:hover{background:rgba(0,0,0,.85)}
 .poster .mosaic{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;width:100%;height:100%;gap:2px}
 .poster .mosaic img{width:100%;height:100%;object-fit:cover}
