@@ -678,6 +678,14 @@ pub fn run(out: &Path) -> bool {
     let filters = c.get("/api/filters").json();
     let nf = filters["fields"].as_array().map(|a| a.len()).unwrap_or(0);
     let search = c.get("/hubs/search?query=test").json()["MediaContainer"]["size"].as_u64().unwrap_or(0);
+    // A title with its year, a wrong year, and an episode by its show and number.
+    let titles = |q: &str| -> Vec<String> {
+        c.get(&format!("/hubs/search?query={}", q.replace(' ', "%20"))).json()["MediaContainer"]["Metadata"].as_array()
+            .map(|a| a.iter().filter_map(|m| m["title"].as_str().map(String::from)).collect()).unwrap_or_default()
+    };
+    let (with_year, wrong_year, episode) = (titles("sample 2020"), titles("sample 1950"), titles("test show s01e02"));
+    let search_ok = with_year.iter().any(|t| t == "Sample Movie") && !wrong_year.iter().any(|t| t == "Sample Movie")
+        && episode.first().is_some_and(|t| t.contains("Second"));
     let hubs = c.get("/hubs").json()["MediaContainer"]["size"].as_u64().unwrap_or(0);
     let browse = c.get(&format!("/library/sections/{mid}/all?year>=2000&sort=title")).json()["MediaContainer"]["size"].as_u64().unwrap_or(0);
     // The movie library's Recommended page: at least "Recently Added Movies", and only its own titles.
@@ -702,9 +710,9 @@ pub fn run(out: &Path) -> bool {
     }
     steps.add(
         "api",
-        nf >= 20 && search >= 1 && hubs >= 1 && rec_ok && browse == 2 && unauth == 401 && seen_new,
-        format!("{nf} filter fields; search 'test' → {search}; {hubs} home rows; {} Recommended rows in the movie library (as expected: {rec_ok}); movies with year>=2000 → {browse}; without a token → HTTP {unauth}; new episode copied into the folder found by itself: {} (after {:.1} s)",
-            rec_hubs.len(), if seen_new { "yes" } else { "no" }, t0.elapsed().as_secs_f32()),
+        nf >= 20 && search >= 1 && search_ok && hubs >= 1 && rec_ok && browse == 2 && unauth == 401 && seen_new,
+        format!("{nf} filter fields; search 'test' → {search}, 'sample 2020' → {with_year:?}, 'sample 1950' → {wrong_year:?}, 'test show s01e02' → {:?}; {hubs} home rows; {} Recommended rows in the movie library (as expected: {rec_ok}); movies with year>=2000 → {browse}; without a token → HTTP {unauth}; new episode copied into the folder found by itself: {} (after {:.1} s)",
+            episode.first(), rec_hubs.len(), if seen_new { "yes" } else { "no" }, t0.elapsed().as_secs_f32()),
     );
 
     // ---- import: a small database in the old server's format, with Windows

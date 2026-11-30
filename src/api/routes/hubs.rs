@@ -104,14 +104,52 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
                 let with_year = split.as_ref().zip(split_n.as_deref())
                     .filter(|((_, y), _)| i.year == Some(*y))
                     .and_then(|((t, _), n)| title_rank(t, n, &split_words, &i.title));
-                match (whole, with_year) { (Some(a), Some(b)) => Some(a.min(b)), (a, b) => a.or(b) }
+                best(whole, with_year)
+            };
+            // An episode by its show and number ("simpsons s02e05", "rick morty 3x7"), ranked as its show's title.
+            let code = episode_code(&q);
+            let code_n = code.as_ref().map(|(t, ..)| crate::library::metadata::normalize(t));
+            let code_words: Vec<&str> = code_n.as_deref().map(|n| n.split(' ').filter(|w| !w.is_empty()).collect()).unwrap_or_default();
+            let episode_rank = |i: &db::Item| -> Option<u8> {
+                let (t, s, e) = code.as_ref()?;
+                if i.kind != ItemKind::Episode || i.index != Some(*e) { return None; }
+                let season = db.items.get(&i.parent_id?)?;
+                if season.index != Some(*s) { return None; }
+                let show = db.items.get(&season.parent_id?)?;
+                title_rank(t, code_n.as_deref()?, &code_words, &show.title)
+            };
+            // Several words that each match something of it: the title, a genre, the year, the studio or a person
+            // ("nolan 2010", "hanks drama", "matrix keanu").
+            let by_words = |i: &db::Item| words.len() >= 2 && {
+                use crate::library::metadata::normalize;
+                let tn = normalize(&i.title);
+                let studio = normalize(&i.studio);
+                let genres: Vec<String> = i.genres.iter().map(|g| normalize(g)).collect();
+                let left: Vec<&&str> = words.iter().filter(|w| {
+                    !(tn.contains(**w)
+                        || genres.iter().any(|g| g.split(' ').any(|x| x == **w || (w.len() >= 4 && x.starts_with(**w))))
+                        || w.parse::<u32>().ok().filter(|y| (1800..=2200).contains(y)).is_some_and(|y| i.year == Some(y))
+                        || (w.len() >= 3 && studio.contains(**w)))
+                }).collect();
+                if left.is_empty() { return true; }
+                if left.iter().any(|w| w.len() < 3) { return false; }
+                let fields: &[&str] = match i.kind {
+                    ItemKind::Album | ItemKind::Track => &["artist"],
+                    ItemKind::Episode => &[],
+                    _ => &["director", "actor", "writer", "producer"],
+                };
+                let people: Vec<String> = fields.iter().flat_map(|f| match query::field(&db, user.id, i, f) {
+                    query::FieldValue::Text(v) => v.iter().map(|n| normalize(n)).collect(),
+                    _ => vec![],
+                }).collect();
+                left.iter().all(|w| people.iter().any(|n| n.contains(**w)))
             };
             // Best first: see title_rank; 4 is a match by genre, year, studio or person.
             let mut hits: Vec<(u8, &db::Item)> = db.items.values()
                 .filter(|i| db.can_see_item(&user, i) && i.kind != ItemKind::Season && !i.hidden())
-                .filter_map(|i| match rank_of(i) {
+                .filter_map(|i| match best(rank_of(i), episode_rank(i)) {
                     Some(r) if r < 4 => Some((r, i)),
-                    r => if by_other(i) { Some((4, i)) } else { r.map(|r| (r, i)) },
+                    r => if by_other(i) || by_words(i) { Some((4, i)) } else { r.map(|r| (r, i)) },
                 })
                 .collect();
             // Titles with a typo only when nothing matches better.
@@ -137,6 +175,25 @@ fn title_and_year(q: &str) -> Option<(String, u32)> {
     })?;
     let rest: Vec<&str> = toks.iter().enumerate().filter(|(n, _)| *n != pos).map(|(_, t)| *t).collect();
     Some((rest.join(" "), year))
+}
+
+/// The better of two ranks (lower is better).
+fn best(a: Option<u8>, b: Option<u8>) -> Option<u8> {
+    match (a, b) { (Some(a), Some(b)) => Some(a.min(b)), (a, b) => a.or(b) }
+}
+
+/// A search for an episode ("simpsons s02e05", "rick morty 3x7"): the other words, the season and the episode.
+fn episode_code(q: &str) -> Option<(String, u32, u32)> {
+    let toks: Vec<&str> = q.split_whitespace().collect();
+    if toks.len() < 2 { return None; }
+    let parse = |t: &str| -> Option<(u32, u32)> {
+        let (s, e) = t.strip_prefix('s').and_then(|r| r.split_once('e')).or_else(|| t.split_once('x'))?;
+        let ok = |d: &str| (1..=4).contains(&d.len()) && d.bytes().all(|b| b.is_ascii_digit());
+        (ok(s) && ok(e)).then(|| Some((s.parse().ok()?, e.parse().ok()?))).flatten()
+    };
+    let (pos, (s, e)) = toks.iter().enumerate().rev().find_map(|(n, t)| parse(t).map(|c| (n, c)))?;
+    let rest: Vec<&str> = toks.iter().enumerate().filter(|(n, _)| *n != pos).map(|(_, t)| *t).collect();
+    Some((rest.join(" "), s, e))
 }
 
 /// How well a title matches the search `q` (lower case; `qn` and `words` are it normalized, see
@@ -180,6 +237,17 @@ mod tests {
         assert_eq!(ty("2014"), None);
         assert_eq!(ty("coup"), None);
         assert_eq!(ty("ocean's 11"), None);
+    }
+
+    #[test]
+    fn episode_code() {
+        use super::episode_code as ec;
+        assert_eq!(ec("simpsons s02e05"), Some(("simpsons".into(), 2, 5)));
+        assert_eq!(ec("rick morty 3x7"), Some(("rick morty".into(), 3, 7)));
+        assert_eq!(ec("s1e10 lost"), Some(("lost".into(), 1, 10)));
+        assert_eq!(ec("s02e05"), None);
+        assert_eq!(ec("sexy beast"), None);
+        assert_eq!(ec("max payne"), None);
     }
 
     #[test]
