@@ -154,7 +154,8 @@ class _StatsScreenState extends State<StatsScreen> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w600))),
-              if (note != null) Text(note, style: TextStyle(color: context.dim, fontSize: 12)),
+              // A long note shares the line with the title instead of pushing past the edge.
+              if (note != null) Flexible(child: Text(note, textAlign: TextAlign.end, style: TextStyle(color: context.dim, fontSize: 12))),
             ]),
             const SizedBox(height: 8),
             ...kids,
@@ -384,10 +385,10 @@ class _StatsScreenState extends State<StatsScreen> {
       card(tr('{hours} per {unit}', {'hours': hours ? tr('Hours watched') : tr('Plays'), 'unit': unit}), [
         SizedBox(height: 180, width: double.infinity, child: CustomPaint(painter: StackedBarPainter(buckets, context.hair2, context.faint, colors))),
         const SizedBox(height: 6),
-        Row(children: [
-          Icon(Icons.circle, size: 10, color: context.info), const SizedBox(width: 4), Text(tr('Movies'), style: TextStyle(fontSize: 12)), const SizedBox(width: 12),
-          Icon(Icons.circle, size: 10, color: context.warn), const SizedBox(width: 4), Text(tr('Episodes'), style: TextStyle(fontSize: 12)), const SizedBox(width: 12),
-          const Icon(Icons.circle, size: 10, color: Colors.grey), const SizedBox(width: 4), Text(tr('Other'), style: TextStyle(fontSize: 12)),
+        // The legend goes on the next line when it does not fit (a narrow phone, longer words).
+        Wrap(spacing: 12, runSpacing: 4, children: [
+          for (final (c, l) in [(context.info, tr('Movies')), (context.warn, tr('Episodes')), (Colors.grey, tr('Other'))])
+            Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.circle, size: 10, color: c), const SizedBox(width: 4), Text(l, style: const TextStyle(fontSize: 12))]),
         ]),
       ]),
       card(tr('Times of day'), [
