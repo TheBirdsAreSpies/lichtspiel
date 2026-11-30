@@ -156,10 +156,11 @@ const spots = computed<Spot[]>(() => {
       <div v-if="allRows.length" class="home-edit"><button class="small" @click="startEdit">{{ t('Customize home') }}</button></div>
       <ShortDialog v-if="short" @close="short = false" />
       <Modal v-if="editing" :title="t('Customize home')" @close="editing = null">
-        <label class="chk gap"><input v-model="editing.banner" type="checkbox"> {{ t('Banner at the top') }}</label>
-        <label v-if="editing.banner" class="gap">{{ t('The banner shows') }}
-          <select v-model="editing.bannerFrom"><option v-for="[v, l] in BANNER_FROM" :key="v" :value="v">{{ t(l) }}</option></select>
-        </label>
+        <div><label class="chk gap"><input v-model="editing.banner" type="checkbox"> {{ t('Banner at the top') }}</label></div>
+        <div v-if="editing.banner" class="form home-banner">
+          <label for="home-banner-from">{{ t('The banner shows') }}</label>
+          <select id="home-banner-from" v-model="editing.bannerFrom"><option v-for="[v, l] in BANNER_FROM" :key="v" :value="v">{{ t(l) }}</option></select>
+        </div>
         <div class="dim">{{ t('Rows') }}</div>
         <div class="home-rows">
           <div v-for="(x, i) in editing.rows" :key="x.id" class="li">
