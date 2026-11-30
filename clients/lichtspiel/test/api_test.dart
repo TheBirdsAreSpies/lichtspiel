@@ -280,7 +280,7 @@ void main() {
 
   test('known server errors come in German, unknown ones as they are', () async {
     await http.runWithClient(() async {
-      await expectLater(Api('http://nas:8484').post('/api/login', {}), throwsA(predicate((e) => e is ApiError && e.message == 'Benutzername oder Passwort falsch')));
+      await expectLater(Api('http://nas:8484').post('/api/login', {}), throwsA(predicate((e) => e is ApiError && e.message == 'Benutzername oder Passwort ist falsch')));
       await expectLater(Api('http://nas:8484').post('/api/home/1/login', {}), throwsA(predicate((e) => e is ApiError && e.message == 'Falsche PIN')));
       await expectLater(Api('http://nas:8484').post('/api/x', {}), throwsA(predicate((e) => e is ApiError && e.message == 'Something new')));
       await expectLater(Api('http://nas:8484').post('/api/lock', {}), throwsA(predicate((e) => e is ApiError && e.message == 'Zu viele falsche Versuche – versuch es in 3 Minute(n) noch einmal')));

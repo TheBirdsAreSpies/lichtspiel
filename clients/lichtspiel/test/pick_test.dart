@@ -25,7 +25,7 @@ void main() {
       for (var i = 0; i < 5; i++) {
         await tester.pump(const Duration(milliseconds: 50));
       }
-      expect(find.text('Nichts, was du gerade schaust oder auf deiner Merkliste hast, passt in 20 Minuten.'), findsOneWidget);
+      expect(find.text('Nichts, was du gerade schaust oder auf deiner Watchlist hast, passt in 20 Minuten.'), findsOneWidget);
       await tester.tap(find.text('45 min'));
       for (var i = 0; i < 5; i++) {
         await tester.pump(const Duration(milliseconds: 50));
