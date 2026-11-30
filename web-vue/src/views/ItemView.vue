@@ -37,6 +37,8 @@ const related = ref<Hub[]>([]);
 const chapters = ref<Chapter[]>([]);
 const error = ref('');
 const editing = ref(false);
+// An episode card's pencil (admins): that episode's details.
+const editingEp = ref(0);
 
 async function load() {
   error.value = '';
@@ -437,6 +439,7 @@ const initials = (n?: string) => (n || '?').split(' ').map(w => w[0]).slice(0, 2
             <span v-if="e.viewCount" class="seen" :title="t('Watched')"><Icon name="check" /></span>
             <button v-if="!e.missing" class="play" :title="t('Play')" :aria-label="t('Play')" @click.stop="play(e, resumeAt(e))"><Icon name="play" /></button>
             <!-- (its "⋯": watched, watchlist, edit …, as a poster's and the classic app's episode cards have) -->
+            <button v-if="session.me?.admin" type="button" class="edit" :title="t('Edit details')" :aria-label="t('Edit details')" @click.stop="editingEp = e.id"><Icon name="edit" /></button>
             <ItemMenu :item="e" card @changed="reload" @removed="reload" />
           </div>
           <RouterLink :to="'/item/' + e.id" class="t" :title="e.title">{{ e.title }}</RouterLink>
@@ -503,6 +506,7 @@ const initials = (n?: string) => (n || '?').split(' ').map(w => w[0]).slice(0, 2
       </PosterRow>
       <PosterRow v-for="h in related" :key="h.hubIdentifier + h.title" :title="t(h.title)" :items="h.Metadata || []" />
       <EditDetails v-if="editing" :id="it.id" @close="editing = false" @saved="load" />
+      <EditDetails v-if="editingEp" :id="editingEp" @close="editingEp = 0" @saved="reload" />
       <Modal v-if="watchingOnline" :title="watchingOnline.name || t('Trailer')" wide @close="watchingOnline = null">
         <div class="yt"><iframe :src="`https://www.youtube-nocookie.com/embed/${encodeURIComponent(watchingOnline.key)}?autoplay=1&rel=0`" :title="watchingOnline.name || 'Trailer'"
           allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>

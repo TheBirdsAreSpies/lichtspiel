@@ -938,6 +938,7 @@ function episodeCards(eps, changed) {
         prog ? h('div', { class: 'bar' }, h('i', { style: `width:${prog * 100}%` })) : null,
         seen ? h('span', { class: 'seen', title: t('Watched'), 'aria-label': t('Watched') }, icon('check')) : null,
         e.missing ? null : h('button', { class: 'play', title: t('Play'), 'aria-label': t('Play'), onclick: ev => { ev.stopPropagation(); go(); } }, icon('play')),
+        S.me.admin ? h('button', { class: 'edit', title: t('Edit details'), 'aria-label': t('Edit details'), onclick: async ev => { ev.stopPropagation(); editItem(await fullItem(e), changed); } }, icon('edit')) : null,
         h('button', { class: 'more', title: t('More'), 'aria-label': t('More'), onclick: ev => { ev.stopPropagation(); itemMenu(e, ev.currentTarget, changed); } }, '⋯')),
       h('a', { class: 't', href: '#/item/' + e.id, title: e.title }, e.index ? `${e.index}. ${e.title}` : e.title),
       h('div', { class: 's' }, [e.missing ? t('Unavailable') : '', fmtDur(e.duration), at ? t('stopped at {time}', { time: fmtTime(at) }) : ''].filter(Boolean).join(' · ')),
