@@ -50,6 +50,7 @@ function close() { open.value = false; document.removeEventListener('click', out
 const at = ref({ left: 0, top: 0 });
 // The page's button: the menu opens upwards when there is no room below it but above.
 const up = ref(false);
+const room = ref(0);
 async function toggle() {
   open.value = !open.value;
   if (open.value) setTimeout(() => document.addEventListener('click', outside), 0); else { document.removeEventListener('click', outside); return; }
@@ -61,7 +62,11 @@ async function toggle() {
   const b = el.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
   const below = b.bottom + 4 + h <= innerHeight - 8, above = b.top - h - 4 >= 8;
   if (props.card) at.value = { left: Math.max(8, Math.min(innerWidth - w - 8, b.right - w)), top: below ? b.bottom + 4 : above ? b.top - h - 4 : Math.max(8, innerHeight - h - 8) };
-  else up.value = !below && (above || b.top > innerHeight - b.bottom);
+  else {
+    // Where neither fits, the side with more room, the menu as tall as that room (and scrolling).
+    up.value = !below && (above || b.top > innerHeight - b.bottom);
+    room.value = below || above ? 0 : Math.floor((up.value ? b.top - 4 - 8 : innerHeight - b.bottom - 4 - 8));
+  }
 }
 // Below the button it was opened at, its right edge at the button's; above it when only there is room. The
 // same button again closes it (toggle).
@@ -245,7 +250,7 @@ async function remove() {
     <button v-if="card && !bare" ref="btn" type="button" class="more" :class="{ open }" :title="t('More')" :aria-label="t('More')" aria-haspopup="menu" :aria-expanded="open" @click.prevent.stop="toggle">⋯</button>
     <button v-else-if="!bare" ref="btn" class="iconbtn round" :title="t('More')" :aria-label="t('More')" aria-haspopup="menu" :aria-expanded="open" @click="toggle"><Icon name="more" /></button>
     <Teleport to="body" :disabled="!card && !bare">
-    <div v-if="open" ref="menu" class="menu item-menu" :class="{ 'side-menu': card || bare, up: up && !card && !bare }" role="menu" :style="card || bare ? { left: at.left + 'px', top: at.top + 'px' } : undefined">
+    <div v-if="open" ref="menu" class="menu item-menu" :class="{ 'side-menu': card || bare, up: up && !card && !bare }" role="menu" :style="card || bare ? { left: at.left + 'px', top: at.top + 'px' } : room ? { maxHeight: room + 'px' } : undefined">
       <!-- In the order of the classic app's menu, on a poster and on a title's page alike. -->
       <template v-if="card && selectable">
         <button class="menu-row" role="menuitem" @click="pick(() => emit('select'))">{{ t('Select') }}</button>
