@@ -207,6 +207,8 @@ pub fn command(app: &Arc<App>, ctx: &Ctx, user: &User, id: &str) -> Resp {
                 pl.state["position"] = json!((base + value.unwrap_or(0.0)).max(0.0) as u64);
                 pl.state_at = Instant::now();
             }
+            // So the slider does not jump back while the player has not reported its new volume yet.
+            "volume" => { pl.state = now; pl.state["volume"] = json!(value.unwrap_or(100.0).clamp(0.0, 100.0).round() as u64); pl.state_at = Instant::now(); }
             _ => {}
         }
     }

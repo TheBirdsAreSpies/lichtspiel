@@ -1122,7 +1122,8 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
       'position': posMs,
       'duration': tv == null && own > 0 ? own : ((it['duration'] ?? 0) as num).toInt(),
       'paused': !isPlaying,
-      'volume': player.state.volume.round(),
+      // While it plays on the TV, the TV's volume (0–1 there), not the one of the muted player here.
+      'volume': tv != null ? (tv!.state.value.volume * 100).round() : player.state.volume.round(),
       'next': n == null ? null : nextName(n),
       'thumb': ep ? it['grandparentThumb'] ?? it['thumb'] : it['thumb'],
     };
@@ -1152,7 +1153,7 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
         if (route != null) nav.popUntil((r) => r == route);
         nav.maybePop();
       case 'volume':
-        player.setVolume(v.clamp(0, 100).toDouble());
+        s != null ? s.setVolume(v.clamp(0, 100) / 100) : player.setVolume(v.clamp(0, 100).toDouble());
     }
   }
 
