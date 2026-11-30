@@ -436,6 +436,8 @@ const initials = (n?: string) => (n || '?').split(' ').map(w => w[0]).slice(0, 2
             <div v-if="e.viewOffset && e.duration" class="bar"><i :style="{ width: Math.min(100, e.viewOffset / e.duration * 100) + '%' }"></i></div>
             <span v-if="e.viewCount" class="seen" :title="t('Watched')"><Icon name="check" /></span>
             <button v-if="!e.missing" class="play" :title="t('Play')" :aria-label="t('Play')" @click.stop="play(e, resumeAt(e))"><Icon name="play" /></button>
+            <!-- (its "⋯": watched, watchlist, edit …, as a poster's and the classic app's episode cards have) -->
+            <ItemMenu :item="e" card @changed="reload" @removed="reload" />
           </div>
           <RouterLink :to="'/item/' + e.id" class="t" :title="e.title">{{ e.title }}</RouterLink>
           <div class="s">{{ [e.missing ? t('Unavailable') : '', e.index ? t('Episode {n}', { n: e.index }) : '', fmtDur(e.duration), resumeAt(e) ? t('stopped at {time}', { time: fmtTime(resumeAt(e)) }) : ''].filter(Boolean).join(' · ') }}</div>
