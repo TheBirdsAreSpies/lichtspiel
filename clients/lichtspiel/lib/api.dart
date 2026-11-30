@@ -274,9 +274,12 @@ class Api {
   }
 
   /// The first letters of the titles with how many each has (for the letter bar).
-  Future<List<({String key, int size})>> firstCharacter(String sectionId, Map<String, String> q) async {
+  /// A letter can come several times (Ä/Ö/Ü sort behind Z): each run with where it begins and ends in the A-Z list.
+  Future<List<({String key, int size, int? start, int? end})>> firstCharacter(String sectionId, Map<String, String> q) async {
     final r = await get('/library/sections/$sectionId/firstCharacter?${query({...q}..remove('sort'))}');
-    return ((r?['MediaContainer']?['Directory'] as List?) ?? const []).map((e) => (key: '${e['key']}', size: (e['size'] ?? 0) as int)).toList();
+    return ((r?['MediaContainer']?['Directory'] as List?) ?? const [])
+        .map((e) => (key: '${e['key']}', size: (e['size'] ?? 0) as int, start: e['start'] as int?, end: e['end'] as int?))
+        .toList();
   }
 
   /// The filters at an address such as /library/sections/1/filters?type=show (genre, year, unwatched, ...).

@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../api.dart';
 import '../widgets/pick.dart';
 import '../widgets/poster.dart';
@@ -103,9 +104,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
   int gen = 0; // bumped on every change so a slow answer to an old question is dropped
   bool loading = false;
   Object? error;
-  List<({String key, int offset})> letters = [];
+  /// The letters at the side: each with its first poster and the parts of the list it stands for.
+  List<({String key, int offset, List<(int, int)> ranges})> letters = [];
   double gridWidth = 0;
   bool jumping = false;
+  int? _target; // the poster a letter asked for; a newer letter replaces it while the pages load
+  String? scrubbing; // the letter under the finger while it runs down the bar (shown big in the middle)
+  String? current; // the letter of the first poster on the screen
   FilterSource? _filterSource; // the kinds of filter and their values, asked for soon after the library opens
 
   /// The filters of this library and type, counted on what the filters on now leave.
@@ -125,6 +130,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     filters.addAll(widget.initialFilters);
     scroll.addListener(() {
       if (scroll.hasClients && scroll.position.pixels > scroll.position.maxScrollExtent - 600) loadMore();
+      _showCurrent();
     });
     reload();
   }
@@ -385,42 +391,115 @@ class _LibraryScreenState extends State<LibraryScreen> {
     try {
       final dirs = await widget.api.firstCharacter(sectionId, q);
       if (my != gen || !mounted) return;
+      // A letter can have several runs in the list (Ä/Ö/Ü sort behind Z, signs are scattered under "#"):
+      // one letter in the bar for all its places, as in the web app.
       var sum = 0;
-      final l = <({String key, int offset})>[];
+      final byKey = <String, List<(int, int)>>{};
       for (final d in dirs) {
-        final before = sum;
+        final from = d.start ?? sum, to = d.end ?? sum + d.size;
         sum += d.size;
-        l.add((key: d.key, offset: desc ? total - before - d.size : before));
+        (byKey[d.key] ??= []).add(desc ? (max(0, total - to), total - from) : (from, to));
       }
-      setState(() => letters = l);
+      setState(() {
+        letters = [for (final e in byKey.entries) (key: e.key, offset: e.value.map((r) => r.$1).reduce(min), ranges: e.value)];
+        _showCurrent();
+      });
     } catch (_) {}
   }
 
-  /// Loads the pages up to the letter's first poster and scrolls there; nothing is filtered.
-  Future<void> jumpTo(int offset) async {
+  /// How the grid is laid out: posters per row and the height of a row (as SliverGridDelegateWithMaxCrossAxisExtent does it).
+  ({int cols, double rowH}) get _layout {
+    const maxExtent = 170.0, spacing = 12.0, aspect = 0.48;
+    final inner = gridWidth - 16 - (letters.isEmpty ? 16 : 32);
+    final cols = (inner / (maxExtent + spacing)).ceil().clamp(1, 1000);
+    final w = (inner - (cols - 1) * spacing) / cols;
+    return (cols: cols, rowH: w / aspect + spacing);
+  }
+
+  /// Lights the letter of the first poster on the screen.
+  void _showCurrent() {
+    if (letters.isEmpty || !scroll.hasClients || gridWidth <= 0) return;
+    final l = _layout;
+    final at = (max(0.0, scroll.position.pixels - 16) / l.rowH).round() * l.cols;
+    final now = letters.where((x) => x.ranges.any((r) => at >= r.$1 && at < r.$2)).firstOrNull?.key;
+    if (now != current && mounted) setState(() => current = now);
+  }
+
+  /// Loads the titles up to the letter's first poster (in one go, not page by page) and scrolls there; nothing
+  /// is filtered. A letter asked for while that loads takes its place, so running down the bar ends where the finger is.
+  Future<void> jumpTo(int offset, {bool animate = true}) async {
+    _target = offset;
     if (jumping) return;
     jumping = true;
     try {
       final my = gen;
-      while (items.length <= offset && fetched < total && my == gen && mounted && error == null) {
-        if (loading) {
-          await Future<void>.delayed(const Duration(milliseconds: 40));
+      while (_target != null && my == gen && mounted) {
+        final t = _target!;
+        if (items.length <= t && fetched < total && error == null) {
+          if (loading) {
+            await Future<void>.delayed(const Duration(milliseconds: 40));
+          } else {
+            await loadMore(upTo: t + page);
+          }
+          continue;
+        }
+        _target = null;
+        // The new posters are laid out first: before that the list is as long as it was, and the jump stopped at its end.
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted || !scroll.hasClients || gridWidth <= 0) return;
+        final y = ((t ~/ _layout.cols) * _layout.rowH).clamp(0.0, scroll.position.maxScrollExtent);
+        if (animate && _target == null) {
+          scroll.animateTo(y, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
         } else {
-          await loadMore();
+          scroll.jumpTo(y);
         }
       }
-      if (!mounted || !scroll.hasClients || gridWidth <= 0) return;
-      const maxExtent = 170.0, spacing = 12.0, aspect = 0.48;
-      final inner = gridWidth - 16 - (letters.isEmpty ? 16 : 32);
-      final cols = (inner / (maxExtent + spacing)).ceil().clamp(1, 1000);
-      final w = (inner - (cols - 1) * spacing) / cols;
-      final rowH = w / aspect + spacing;
-      final target = (offset ~/ cols) * rowH;
-      scroll.animateTo(target.clamp(0.0, scroll.position.maxScrollExtent), duration: const Duration(milliseconds: 350), curve: Curves.easeOut);
     } finally {
       jumping = false;
     }
   }
+
+  /// The letter at [dy] on the bar of height [h] (the letters stand in its middle, [step] apart).
+  void _scrubAt(double dy, double h, double step) {
+    final top = (h - letters.length * step) / 2;
+    final l = letters[((dy - top) / step).floor().clamp(0, letters.length - 1)];
+    if (l.key == scrubbing) return;
+    setState(() => scrubbing = l.key);
+    HapticFeedback.selectionClick();
+    jumpTo(l.offset, animate: false);
+  }
+
+  Widget _letterBar() => LayoutBuilder(builder: (context, box) {
+        final step = min(20.0, box.maxHeight / letters.length);
+        void end([_]) => setState(() => scrubbing = null);
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapUp: (d) {
+            final top = (box.maxHeight - letters.length * step) / 2;
+            jumpTo(letters[((d.localPosition.dy - top) / step).floor().clamp(0, letters.length - 1)].offset);
+          },
+          onVerticalDragStart: (d) => _scrubAt(d.localPosition.dy, box.maxHeight, step),
+          onVerticalDragUpdate: (d) => _scrubAt(d.localPosition.dy, box.maxHeight, step),
+          onVerticalDragEnd: end,
+          onVerticalDragCancel: end,
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            for (final l in letters)
+              SizedBox(
+                height: step,
+                child: Center(
+                  child: FittedBox(
+                    child: Text(l.key,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: l.key == (scrubbing ?? current) ? context.accent : context.dim,
+                          fontWeight: l.key == (scrubbing ?? current) ? FontWeight.w700 : FontWeight.normal,
+                        )),
+                  ),
+                ),
+              ),
+          ]),
+        );
+      });
 
   /// Adds a page. While the server is changing titles (a scan, updating details) the sorting can move
   /// a title from one page to the next, so one that is already shown is left out.
@@ -433,12 +512,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
     }
   }
 
-  Future<void> loadMore() async {
+  /// Loads the next page, or with [upTo] everything up to that many titles at once.
+  Future<void> loadMore({int? upTo}) async {
     if (loading || fetched >= total) return;
     final my = gen;
     setState(() => loading = true);
     try {
-      final r = await widget.api.list(sectionId, q, start: fetched, size: page);
+      final r = await widget.api.list(sectionId, q, start: fetched, size: max(page, (upTo ?? 0) - fetched));
       if (my != gen || !mounted) return;
       setState(() {
         _add(r.items);
@@ -763,24 +843,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
                               ? const Center(child: CircularProgressIndicator())
                               : Poster(api: widget.api, item: items[i], width: 170, caption: sortCaption(items[i]), onTap: () => openItem(context, widget.api, items[i]), onPick: () => toggle(items[i]), picked: picked.contains(_id(items[i])), selecting: picked.isNotEmpty),
                         ),
-                        if (letters.isNotEmpty)
-                          Positioned(
-                            right: 2,
-                            top: 8,
-                            bottom: 8,
-                            width: 22,
-                            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                              for (final l in letters)
-                                Flexible(
-                                  child: ConstrainedBox(
-                                    constraints: const BoxConstraints(maxHeight: 20),
-                                    child: InkWell(
-                                      onTap: () => jumpTo(l.offset),
-                                      child: Center(child: FittedBox(child: Text(l.key, style: TextStyle(fontSize: 11, color: context.dim)))),
-                                    ),
-                                  ),
-                                ),
-                            ]),
+                        if (letters.isNotEmpty) Positioned(right: 0, top: 8, bottom: 8, width: 28, child: _letterBar()),
+                        if (scrubbing != null)
+                          IgnorePointer(
+                            child: Center(
+                              child: Container(
+                                width: 96,
+                                height: 96,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(color: Colors.black.withValues(alpha: .75), borderRadius: BorderRadius.circular(20)),
+                                child: Text(scrubbing!, style: const TextStyle(fontSize: 52, fontWeight: FontWeight.w700, color: Colors.white)),
+                              ),
+                            ),
                           ),
                       ]);
                     }),
