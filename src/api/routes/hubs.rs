@@ -94,10 +94,22 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
                         _ => false,
                     }))
             };
+            // A title and its year ("coup 2014", "coup (2014)"): the rest has to match the title, the year the
+            // item's. The whole query still counts as a title too ("Blade Runner 2049").
+            let split = title_and_year(&q);
+            let split_n = split.as_ref().map(|(t, _)| crate::library::metadata::normalize(t));
+            let split_words: Vec<&str> = split_n.as_deref().map(|n| n.split(' ').filter(|w| !w.is_empty()).collect()).unwrap_or_default();
+            let rank_of = |i: &db::Item| {
+                let whole = title_rank(&q, &qn, &words, &i.title);
+                let with_year = split.as_ref().zip(split_n.as_deref())
+                    .filter(|((_, y), _)| i.year == Some(*y))
+                    .and_then(|((t, _), n)| title_rank(t, n, &split_words, &i.title));
+                match (whole, with_year) { (Some(a), Some(b)) => Some(a.min(b)), (a, b) => a.or(b) }
+            };
             // Best first: see title_rank; 4 is a match by genre, year, studio or person.
             let mut hits: Vec<(u8, &db::Item)> = db.items.values()
                 .filter(|i| db.can_see_item(&user, i) && i.kind != ItemKind::Season && !i.hidden())
-                .filter_map(|i| match title_rank(&q, &qn, &words, &i.title) {
+                .filter_map(|i| match rank_of(i) {
                     Some(r) if r < 4 => Some((r, i)),
                     r => if by_other(i) { Some((4, i)) } else { r.map(|r| (r, i)) },
                 })
@@ -111,6 +123,20 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
         }
         _ => { *hit = false; fail(404, "") }
     })
+}
+
+/// A search with a year among other words ("coup 2014", "coup (2014)"): the other words and the year.
+/// None for a year alone, or no year.
+fn title_and_year(q: &str) -> Option<(String, u32)> {
+    let toks: Vec<&str> = q.split_whitespace().collect();
+    if toks.len() < 2 { return None; }
+    let (pos, year) = toks.iter().enumerate().rev().find_map(|(n, t)| {
+        let d = t.trim_matches(|c: char| "()[],.".contains(c));
+        (d.len() == 4 && d.bytes().all(|b| b.is_ascii_digit())).then(|| d.parse::<u32>().ok()).flatten()
+            .filter(|y| (1800..=2200).contains(y)).map(|y| (n, y))
+    })?;
+    let rest: Vec<&str> = toks.iter().enumerate().filter(|(n, _)| *n != pos).map(|(_, t)| *t).collect();
+    Some((rest.join(" "), year))
 }
 
 /// How well a title matches the search `q` (lower case; `qn` and `words` are it normalized, see
@@ -142,6 +168,18 @@ mod tests {
         let qn = crate::library::metadata::normalize(&q);
         let words: Vec<&str> = qn.split(' ').filter(|w| !w.is_empty()).collect();
         super::title_rank(&q, &qn, &words, title)
+    }
+
+    #[test]
+    fn title_and_year() {
+        use super::title_and_year as ty;
+        assert_eq!(ty("coup 2014"), Some(("coup".into(), 2014)));
+        assert_eq!(ty("coup (2014)"), Some(("coup".into(), 2014)));
+        assert_eq!(ty("2014 coup"), Some(("coup".into(), 2014)));
+        assert_eq!(ty("blade runner 2049"), Some(("blade runner".into(), 2049)));
+        assert_eq!(ty("2014"), None);
+        assert_eq!(ty("coup"), None);
+        assert_eq!(ty("ocean's 11"), None);
     }
 
     #[test]

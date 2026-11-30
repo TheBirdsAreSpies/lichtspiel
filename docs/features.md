@@ -169,7 +169,8 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   punctuation ("amelie", "mission impossible"), and the words in any order ("hobbit reise"). Only when
   nothing else matches, a typo is forgiven: one letter wrong, missing or too many in words of five
   letters or more ("Compliace"). It also finds genres, a year, studios and the people of a movie or show
-  (from three letters), and songs and albums by their artist. Titles that start with what you typed come first.
+  (from three letters), and songs and albums by their artist. A title with its year ("coup 2014",
+  "coup (2014)") finds only that year's one, while a year in the title still counts ("Blade Runner 2049"). Titles that start with what you typed come first.
 - **Random night** — the 🎲 button next to the sorting on a library page picks one title at
   random from what the active filters leave (e.g. unwatched comedies from the 90s) and shows it
   with its description: play it, open it, or throw again. In the app it is the dice in the
