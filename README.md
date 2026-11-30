@@ -130,7 +130,7 @@ the status window is in `shots/now.png`.
 | Page | What is in it |
 |---|---|
 | [docs/features.md](docs/features.md) | Every feature in detail: player, playlists, filters, downloads, dashboard, trash, Trakt … |
-| [docs/install.md](docs/install.md) | Synology install, any other Docker host, automatic build and deploy (Gitea), running on Windows, command-line options |
+| [docs/install.md](docs/install.md) | Synology install, any other Docker host, automatic build and deploy (Gitea), running on Windows, command-line options, installing the app on Android, Fire TV and iPhone |
 | [docs/remote-access.md](docs/remote-access.md) | Reaching it from outside: reverse proxy, HTTPS, redirect, relay |
 | [docs/metadata.md](docs/metadata.md) | Where movie and show details come from; naming files the Plex way; extras and trailers; `.lichtspielignore` |
 | [docs/watching.md](docs/watching.md) | When something counts as watched, credits and intro detection, theme music, deep analysis |

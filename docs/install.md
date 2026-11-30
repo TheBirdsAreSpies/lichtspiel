@@ -137,6 +137,84 @@ Data goes to a `data` folder next to where you start it. Options:
 | `--self-test <file.json>` | | builds test videos, runs every feature, writes a report |
 | `--screenshot <file.png>` | | draws the status window and saves a picture |
 
+## The app on your devices
+
+Every GitHub release ([Releases](https://github.com/TheBirdsAreSpies/lichtspiel/releases)) has the
+app for each system: `lichtspiel-X.Y.Z-android.apk`, `-windows.zip`, `-macos.zip` and
+`-ios-unsigned.ipa`. The Gitea release of the same tag has the APK too, which is handy on the home
+network. None of them is in a store, so each system wants one extra step the first time. After
+signing in, type the server's address (e.g. `192.168.1.20:8484`) if it is not found by itself.
+
+### Android phone or tablet
+
+1. Open the release page on the device and tap the `.apk`.
+2. Android asks whether the browser may install apps: allow it ("Install unknown apps"), go back,
+   and tap **Install**. Play Protect may call it an unknown app: **Install anyway**.
+
+### Fire TV
+
+The Fire TV cannot open a GitHub page by itself, so it needs a small helper app.
+
+1. **Turn on the developer options:** Settings → My Fire TV → About, then press the select button on
+   the device name seven times ("You are now a developer"). Older models already show
+   **Developer options** under My Fire TV.
+2. Install **Downloader** (by AFTVnews) from the Amazon Appstore (search "Downloader").
+3. Settings → My Fire TV → Developer options → **Install unknown apps** → turn on Downloader (on older
+   models: **Apps from Unknown Sources** → on).
+4. In Downloader type the address of the APK: on GitHub, copy the link of
+   `lichtspiel-X.Y.Z-android.apk` from the release page; at home the Gitea link works too
+   (`http://<nas>:<port>/…/releases/download/vX.Y.Z/lichtspiel-X.Y.Z-android.apk`). Downloader
+   fetches it and asks to **Install**. Afterwards delete the APK when it offers to.
+5. Lichtspiel is then under **Apps** (the three squares on the home screen); hold the select button on
+   it → Move to put it in front.
+
+From a computer it also works with `adb` (Android platform tools): Developer options → **ADB
+debugging** on, the Fire TV's address is under About → Network, then
+`adb connect 192.168.1.30` and `adb install -r lichtspiel-X.Y.Z-android.apk`.
+
+**Updating** (phone and Fire TV): install the new APK over the old one, the same way; settings and
+downloads stay. That only works while the releases are signed with the same key. If Android says
+"App not installed" or "conflicts with an existing package", the old one has a different signature:
+uninstall it first (this removes the app's downloads) and install the new one.
+
+### iPhone and iPad (AltStore or Sideloadly, from Windows)
+
+The IPA is unsigned: a tool on the computer signs it with your Apple ID while installing it. A free
+Apple ID is enough, with Apple's limits: the app runs for **7 days** and then has to be signed again
+(the app's data stays), and at most three such apps can be on a device. A paid developer account
+(99 €/year) makes it a year. Both tools need **iTunes and iCloud from Apple's website**, not the
+versions from the Microsoft Store.
+
+Once on the iPhone/iPad (iOS 16 or later): Settings → Privacy & Security → **Developer Mode** → on, and
+restart. The switch only shows up after the first sideloaded app has been installed, so do this when
+iOS refuses to open the app.
+
+**AltStore** (renews the app by itself):
+
+1. Install AltServer from [altstore.io](https://altstore.io) on the Windows PC; it sits in the tray.
+2. Connect the iPhone by USB, tap **Trust** on it. In iTunes, tick "Sync with this iPhone over
+   Wi-Fi" for the device (that is how AltServer finds it later without the cable).
+3. AltServer in the tray → **Install AltStore** → your device, and sign in with your Apple ID.
+4. On the iPhone: Settings → General → VPN & Device Management → your Apple ID → **Trust**.
+5. Download `lichtspiel-X.Y.Z-ios-unsigned.ipa` on the iPhone (Safari, then it lands in Files), open
+   AltStore → My Apps → **+** and pick it.
+
+AltStore renews the apps in the background when the PC with AltServer is on and in the same Wi-Fi;
+My Apps → **Refresh All** does it at once. An update: install the new IPA the same way.
+
+**Sideloadly** (simpler, but renewing is up to you):
+
+1. Install Sideloadly from [sideloadly.io](https://sideloadly.io), connect the iPhone by USB and
+   tap **Trust**.
+2. Drag the IPA into Sideloadly, type your Apple ID, **Start** (it may ask for the two-factor code).
+3. On the iPhone trust the Apple ID as in step 4 above.
+
+After 7 days the app no longer opens: do the same again (the data stays). Sideloadly can also
+renew automatically over Wi-Fi while it runs ("Auto refresh" in its options).
+
+On iPhone and iPad the app does not find servers by itself (that needs a permission from Apple it
+does not have yet): type the address.
+
 ## A transcode helper on another computer
 
 A NAS without a strong graphics chip can leave converting to another computer at home, for example a

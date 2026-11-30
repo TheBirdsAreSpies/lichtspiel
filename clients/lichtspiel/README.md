@@ -15,7 +15,7 @@ The Lichtspiel app for Windows, Android, macOS, iPhone and iPad. It talks to a L
   For iOS also install an iOS platform and simulator in Xcode › Settings › Components.
 - For Windows: Visual Studio with "Desktop development with C++". For Android: Android Studio.
 
-Ready-made builds (Android, Windows, macOS) are attached to each release on GitHub; the Gitea release has the Android APK. How they are made and signed: [docs/development.md](../../docs/development.md#releases).
+Ready-made builds (Android, Windows, macOS, iOS unsigned) are attached to each release on GitHub; the Gitea release has the Android APK. Installing them on a phone, Fire TV or iPhone: [docs/install.md](../../docs/install.md#the-app-on-your-devices). How they are made and signed: [docs/development.md](../../docs/development.md#releases).
 
 Everything below runs in this folder (`clients/lichtspiel`).
 
@@ -54,7 +54,7 @@ To run on your own device:
 
 `flutter build ipa` makes an App Store / TestFlight build; that needs a paid Apple Developer account.
 
-Without a Mac: each GitHub release has `lichtspiel-X.Y.Z-ios-unsigned.ipa`, built unsigned on a macOS runner. Install it from Windows with [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io), which sign it with your Apple ID. With a free Apple ID the app runs for 7 days (AltStore renews it on the home network) and at most three such apps can be on a device. Developer Mode has to be on (Settings › Privacy & Security).
+Without a Mac: each GitHub release has `lichtspiel-X.Y.Z-ios-unsigned.ipa`, built unsigned on a macOS runner. Install it from Windows with [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io), which sign it with your Apple ID. With a free Apple ID the app runs for 7 days (AltStore renews it on the home network) and at most three such apps can be on a device. Step by step: [docs/install.md](../../docs/install.md#iphone-and-ipad-altstore-or-sideloadly-from-windows).
 
 The first time the app looks for servers iOS asks for access to the local network. If you say no, type the server's address instead (Settings › Privacy › Local Network turns it back on). Downloads go into the app's own folder; the Files app shows them under "On My iPhone › Lichtspiel".
 
