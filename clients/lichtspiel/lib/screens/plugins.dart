@@ -343,8 +343,32 @@ class _PluginPanelsState extends State<PluginPanels> {
   @override
   Widget build(BuildContext context) {
     final on = {for (final p in panels) '${p['id']}'};
-    return Column(children: [for (final p in panels) _PluginPanel(key: ValueKey(p['id']), api: widget.api, id: '${p['id']}', name: '${p['name']}', on: on)]);
+    // Only those placed under Settings; the others are a page of their own in the list of libraries.
+    return Column(children: [
+      for (final p in panels)
+        if (p['settings'] != false) _PluginPanel(key: ValueKey(p['id']), api: widget.api, id: '${p['id']}', name: '${p['name']}', on: on),
+    ]);
   }
+}
+
+/// The plugins' panels (GET /api/plugins/panels): those with `sidebar` are a page of their own, as in the web app's left menu.
+Future<List<Map<String, dynamic>>> pluginPanels(Api api) async {
+  final r = await api.get('/api/plugins/panels');
+  return [for (final p in (r is Map ? r['panels'] as List? ?? const [] : const [])) Map<String, dynamic>.from(p)];
+}
+
+/// A plugin's panel as a page of its own (the plugin is placed in the left menu).
+class PluginPageScreen extends StatelessWidget {
+  final Api api;
+  final String id, name;
+  final Set<String> on; // the plugins switched on that show something (their buttons may show here)
+  const PluginPageScreen({super.key, required this.api, required this.id, required this.name, this.on = const {}});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text(name)),
+        body: ListView(padding: const EdgeInsets.all(16), children: [_PluginPanel(api: api, id: id, name: name, on: on)]),
+      );
 }
 
 class _PluginPanel extends StatefulWidget {
@@ -372,6 +396,24 @@ class _PluginPanelState extends State<_PluginPanel> {
     panel = p;
     final i = p['input'];
     query.text = i is Map && i['value'] != null ? '${i['value']}' : '';
+  }
+
+  /// Entries with a picture (Wrapped's posters, ...): then every entry gets the place for one, as in the web app.
+  bool hasPics(Map p) => (p['items'] as List? ?? const []).any((it) => it is Map && it.containsKey('image'));
+
+  /// An entry's picture: a path on the server (with the sign-in, shrunk) or an https address (without it);
+  /// anything else, or none, leaves an empty place.
+  Widget pic(dynamic it) {
+    const w = 60.0, h = 90.0;
+    final src = it is Map && it['image'] is String ? it['image'] as String : '';
+    final own = RegExp(r'^/(?!/)').hasMatch(src), web = src.startsWith('https://');
+    final empty = Container(width: w, height: h, decoration: BoxDecoration(color: context.hair, borderRadius: BorderRadius.circular(4)));
+    if (!own && !web) return empty;
+    final url = own ? widget.api.img('$src${src.contains('?') ? '&' : '?'}w=120') : src;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(4),
+      child: Image.network(url, width: w, height: h, fit: BoxFit.cover, cacheWidth: 120, headers: own ? widget.api.auth : null, errorBuilder: (_, _, _) => empty),
+    );
   }
 
   /// A button of another plugin only while that plugin is on.
@@ -526,7 +568,9 @@ class _PluginPanelState extends State<_PluginPanel> {
                 for (final it in (p['items'] as List? ?? const []))
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      if (hasPics(p)) Padding(padding: const EdgeInsets.only(right: 12), child: pic(it)),
+                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       it['href'] is String && (it['href'] as String).isNotEmpty
                           ? InkWell(onTap: () => open(it['href']), child: Text('${it['title'] ?? ''}', style: TextStyle(fontWeight: FontWeight.w600, color: context.accent)))
                           : Text('${it['title'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w600)),
@@ -537,6 +581,7 @@ class _PluginPanelState extends State<_PluginPanel> {
                           padding: const EdgeInsets.only(top: 4),
                           child: Wrap(spacing: 8, runSpacing: 4, children: [for (final b in (it['buttons'] as List)) if (shown(b)) button(b, small: true)]),
                         ),
+                      ])),
                     ]),
                   ),
                 if ((p['buttons'] as List? ?? const []).isNotEmpty)
