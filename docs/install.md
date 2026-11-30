@@ -162,7 +162,8 @@ with a QR code for the phone. An APK put into `<data>/app/` by hand
 
 ### Fire TV
 
-The Fire TV cannot open a GitHub page by itself, so it needs a small helper app.
+The Fire TV cannot open a GitHub page by itself, so it needs a small helper app. Its Silk browser
+does not download files at all ("Download currently not possible"), not even `/app.apk`.
 
 1. **Turn on the developer options:** Settings → My Fire TV → About, then press the select button on
    the device name seven times ("You are now a developer"). Older models already show
