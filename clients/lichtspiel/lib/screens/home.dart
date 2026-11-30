@@ -17,6 +17,9 @@ void openItem(BuildContext context, Api api, Map<String, dynamic> it) {
   Navigator.push(context, MaterialPageRoute(builder: (_) => DetailScreen(api: api, id: '${it['ratingKey']}')));
 }
 
+/// Bumped when the settings change the banner (Settings → Home page): the start screen loads again.
+final homeLayoutChanged = ValueNotifier<int>(0);
+
 /// The start screen: the libraries as chips, the rows (continue watching, recently added, ...) and the search.
 class HomeScreen extends StatefulWidget {
   final Api api;
@@ -35,7 +38,18 @@ class _HomeScreenState extends State<HomeScreen> {
   int searchGen = 0; // a slow answer to an older search is dropped
 
   @override
+  void initState() {
+    super.initState();
+    homeLayoutChanged.addListener(_layoutChanged);
+  }
+
+  void _layoutChanged() {
+    if (mounted) reload();
+  }
+
+  @override
   void dispose() {
+    homeLayoutChanged.removeListener(_layoutChanged);
     typing?.cancel();
     search.dispose();
     super.dispose();

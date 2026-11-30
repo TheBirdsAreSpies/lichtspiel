@@ -846,6 +846,8 @@ const deStrings = <String, String>{
   'Renew and sign out everywhere else': 'Erneuern und überall sonst abmelden',
   'Web app': 'Web-App',
   'this device': 'dieses Gerät',
+  'Home page': 'Startseite',
+  'Shared with the web app. What you have seen already stays out, except what you are in the middle of.': 'Gilt auch in der Web-App. Was du schon gesehen hast, bleibt weg – außer dem, was du gerade schaust.',
   'Last used': 'Zuletzt benutzt',
   'Signed in': 'Angemeldet',
   'Sign this device out? It has to sign in again.': 'Dieses Gerät abmelden? Es muss sich neu anmelden.',

@@ -1,8 +1,10 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../api.dart';
+import 'home.dart' show homeLayoutChanged;
 import 'libraries.dart';
 import 'maintenance.dart';
 import 'player.dart' show playerQualities, playerSubSizes, qualityKey, subSizeKey;
@@ -60,6 +62,72 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
   }
+}
+
+/// The banner on the start screen: on or off and what it shows, as under "Customize home" in the web app.
+/// Kept with the account in the pref "homeLayout" (with the rows' order, which stays as the web app set it).
+class _HomeBanner extends StatefulWidget {
+  final Api api;
+  final Map<String, dynamic> me;
+  const _HomeBanner({required this.api, required this.me});
+  @override
+  State<_HomeBanner> createState() => _HomeBannerState();
+}
+
+class _HomeBannerState extends State<_HomeBanner> {
+  static Map<String, String> get choices => {
+        'mixed': tr('Continue watching and what is new'),
+        'new': tr('Only what is new'),
+        'watchlist': tr('The watchlist'),
+        'random': tr('At random, not seen yet'),
+      };
+  late Map<String, dynamic> layout = _read();
+
+  Map<String, dynamic> _read() {
+    final v = widget.me['prefs'] is Map ? widget.me['prefs']['homeLayout'] : null;
+    try {
+      final m = v is String ? jsonDecode(v) : v;
+      return m is Map ? Map<String, dynamic>.from(m) : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  bool get on => layout['banner'] != false;
+  String get from => choices.containsKey(layout['bannerFrom']) ? '${layout['bannerFrom']}' : 'mixed';
+
+  Future<void> save(Map<String, dynamic> change) async {
+    final next = {...layout, ...change};
+    setState(() => layout = next);
+    final text = jsonEncode(next);
+    try {
+      await widget.api.post('/api/me/prefs', {'homeLayout': text});
+      if (widget.me['prefs'] is Map) (widget.me['prefs'] as Map)['homeLayout'] = text;
+      homeLayoutChanged.value++;
+    } catch (e) {
+      if (mounted) _say(context, errorText(e));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(tr('Banner at the top')), value: on, onChanged: (v) => save({'banner': v})),
+        if (on)
+          Row(children: [
+            Text(tr('The banner shows')),
+            const SizedBox(width: 16),
+            Flexible(
+              child: DropdownButton<String>(
+                isExpanded: true,
+                value: from,
+                items: [for (final e in choices.entries) DropdownMenuItem(value: e.key, child: Text(e.value, overflow: TextOverflow.ellipsis))],
+                onChanged: (v) => v == null ? null : save({'bannerFrom': v}),
+              ),
+            ),
+          ]),
+        const SizedBox(height: 6),
+        Text(tr('Shared with the web app. What you have seen already stays out, except what you are in the middle of.'), style: TextStyle(fontSize: 12, color: context.dim)),
+      ]);
 }
 
 Widget _panel(BuildContext context, String title, List<Widget> children) => Card(
@@ -182,6 +250,7 @@ class _AccountTabState extends State<_AccountTab> {
           child: FilledButton(onPressed: () => run(() async => widget.api.post('/api/me/profile', {'full_name': name.text}), tr('Saved')), child: Text(tr('Save'))),
         ),
       ]),
+      _panel(context, tr('Home page'), [_HomeBanner(api: widget.api, me: m)]),
       _panel(context, tr('Appearance'), [
         ListenableBuilder(
           listenable: AppTheme.changes,
