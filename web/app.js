@@ -994,10 +994,12 @@ async function playNextEpisode(id) {
 // ---------- the home page's banner: a few titles in turn, big, over their backdrop
 // What it shows: where you left off first, then what is new; one title per show; at most five.
 function spotItems(hubs) {
+  // Nothing seen already, except what you are in the middle of (as in the new web app and the app).
+  const unseen = it => (it.type === 'show' || it.type === 'season' ? !it.leafCount || (it.viewedLeafCount || 0) < it.leafCount : !it.viewCount);
   const of = id => ((hubs.find(hb => hb.hubIdentifier === id) || {}).Metadata || []);
-  const pool = [...of('continueWatching').slice(0, 2), ...of('recentlyAddedMovies').slice(0, 4), ...of('recentlyAddedEpisodes').slice(0, 3)];
+  const pool = [...of('continueWatching').slice(0, 2), ...of('recentlyAddedMovies').filter(unseen).slice(0, 4), ...of('recentlyAddedEpisodes').filter(unseen).slice(0, 3)];
   // Nothing new and nothing started: whatever the other rows hold.
-  if (!pool.length) for (const hb of hubs) pool.push(...(hb.Metadata || []).slice(0, 3));
+  if (!pool.length) for (const hb of hubs) pool.push(...(hb.Metadata || []).filter(unseen).slice(0, 3));
   const seen = new Set(), out = [];
   for (const it of pool) {
     if (!it || it.missing || !['movie', 'show', 'season', 'episode'].includes(it.type)) continue;

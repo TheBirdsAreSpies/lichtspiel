@@ -44,10 +44,15 @@ onMounted(() => {
 const changed = () => { loadHubs(); };
 // The page as each person wants it ("Customize home", kept with the account as in the classic app,
 // "homeLayout"): which rows in which order, and the banner or not. Rows not known yet come at the end.
-interface Layout { order: string[], hidden: string[], banner: boolean }
+// bannerFrom: what the banner shows ("mixed": where you left off, then what is new; "new"; "watchlist";
+// "random": titles not seen yet from the libraries). The app reads the same.
+type BannerFrom = 'mixed' | 'new' | 'watchlist' | 'random';
+const BANNER_FROM: [BannerFrom, string][] = [['mixed', 'Continue watching and what is new'], ['new', 'Only what is new'], ['watchlist', 'The watchlist'], ['random', 'At random, not seen yet']];
+interface Layout { order: string[], hidden: string[], banner: boolean, bannerFrom: BannerFrom }
 function readLayout(): Layout {
   let v: Partial<Layout> = {}; try { v = JSON.parse(pref('homeLayout', '{}')) || {}; } catch { /* none */ }
-  return { order: Array.isArray(v.order) ? v.order : [], hidden: Array.isArray(v.hidden) ? v.hidden : [], banner: v.banner !== false };
+  const from = BANNER_FROM.some(x => x[0] === v.bannerFrom) ? v.bannerFrom! : 'mixed';
+  return { order: Array.isArray(v.order) ? v.order : [], hidden: Array.isArray(v.hidden) ? v.hidden : [], banner: v.banner !== false, bannerFrom: from };
 }
 const layout = ref(readLayout());
 // The rows: the server's, with coming soon ("upcoming") after continue watching and the watchlist.
@@ -67,32 +72,59 @@ const shortOn = computed(() => (rows.value.find(x => x.id === 'continueWatching'
 const short = ref(false);
 
 // ---- customizing
-const editing = ref<{ rows: { id: string, title: string, on: boolean }[], banner: boolean } | null>(null);
-function startEdit() { editing.value = { rows: allRows.value.map(x => ({ id: x.id, title: x.title, on: !layout.value.hidden.includes(x.id) })), banner: layout.value.banner }; }
+const editing = ref<{ rows: { id: string, title: string, on: boolean }[], banner: boolean, bannerFrom: BannerFrom } | null>(null);
+function startEdit() { editing.value = { rows: allRows.value.map(x => ({ id: x.id, title: x.title, on: !layout.value.hidden.includes(x.id) })), banner: layout.value.banner, bannerFrom: layout.value.bannerFrom }; }
 function move(i: number, d: number) { const l = editing.value!.rows; [l[i], l[i + d]] = [l[i + d], l[i]]; }
 function saveLayout(reset = false) {
   const e = editing.value; editing.value = null;
-  const v = reset || !e ? {} : { order: e.rows.map(x => x.id), hidden: e.rows.filter(x => !x.on).map(x => x.id), banner: e.banner };
+  const v = reset || !e ? {} : { order: e.rows.map(x => x.id), hidden: e.rows.filter(x => !x.on).map(x => x.id), banner: e.banner, bannerFrom: e.bannerFrom };
   savePref('homeLayout', JSON.stringify(v)).catch(() => {});
   layout.value = readLayout();
+  loadRandom();
 }
 
-// The banner: where you left off first, then what is new; one title per show; at most five (as in the classic app).
+// A title not seen yet: a movie or episode not watched, a show or season with an episode not watched.
+const unseen = (it: Item) => (it.type === 'show' || it.type === 'season' ? !it.leafCount || (it.viewedLeafCount || 0) < it.leafCount : !it.viewCount);
+// "At random": a few titles not seen yet from each movie and TV library, asked for when the page opens.
+const randomPool = ref<{ it: Item, label: string }[]>([]);
+async function loadRandom() {
+  if (!layout.value.banner || layout.value.bannerFrom !== 'random') { randomPool.value = []; return; }
+  const secs = session.sections.filter(s => s.type === 'movie' || s.type === 'show');
+  const got = await Promise.all(secs.map(s => get(`/library/sections/${s.id}/all?${new URLSearchParams({ sort: 'random:asc', start: '0', size: '4', [s.type === 'show' ? 'unwatched_leaves' : 'unwatched']: '1' })}`)
+    .then(r => list<Item>(r).map(it => ({ it, label: s.title }))).catch(() => [])));
+  // In turn from each library, so one big library does not fill the banner alone.
+  const out: { it: Item, label: string }[] = [];
+  for (let i = 0; i < 4; i++) for (const g of got) if (g[i]) out.push(g[i]);
+  randomPool.value = out;
+}
+onMounted(loadRandom);
+
+// The banner: what "Customize home" chose (by default where you left off first, then what is new); nothing
+// seen already, except what you are in the middle of; one title per show; at most five (as in the app).
+// A choice that has nothing to show falls back to the default.
 const spots = computed<Spot[]>(() => {
   if (!layout.value.banner) return [];
   const all = hubs.value || [];
-  const of = (id: string) => ((all.find(h => h.hubIdentifier === id) || {}).Metadata || []) as Item[];
-  const pool = [...of('continueWatching').slice(0, 2), ...of('recentlyAddedMovies').slice(0, 4), ...of('recentlyAddedEpisodes').slice(0, 3)];
-  // Nothing new and nothing started: whatever the other rows hold.
-  if (!pool.length) for (const h of all) pool.push(...((h.Metadata || []) as Item[]).slice(0, 3));
+  const label = (it: Item) => { const hub = all.find(h => (h.Metadata || []).includes(it)); return hub ? t(hub.title) : ''; };
+  const of = (id: string, n: number) => (((all.find(h => h.hubIdentifier === id) || {}).Metadata || []) as Item[]).filter(unseen).slice(0, n).map(it => ({ it, label: label(it) }));
+  const fresh = () => [...of('recentlyAddedMovies', 4), ...of('recentlyAddedEpisodes', 3)];
+  const mixed = () => {
+    const started = (((all.find(h => h.hubIdentifier === 'continueWatching') || {}).Metadata || []) as Item[]).slice(0, 2).map(it => ({ it, label: label(it) }));
+    const p = [...started, ...fresh()];
+    // Nothing new and nothing started: whatever the other rows hold that is not seen yet.
+    if (!p.length) for (const h of all) p.push(...((h.Metadata || []) as Item[]).filter(unseen).slice(0, 3).map(it => ({ it, label: t(h.title) })));
+    return p;
+  };
+  const from = layout.value.bannerFrom;
+  let pool = from === 'new' ? fresh() : from === 'watchlist' ? of('watchlist', 8) : from === 'random' ? randomPool.value : mixed();
+  if (!pool.length) pool = mixed();
   const seen = new Set<string>(), out: Spot[] = [];
-  for (const it of pool) {
+  for (const { it, label: l } of pool) {
     if (!it || it.missing || !['movie', 'show', 'season', 'episode'].includes(it.type)) continue;
     const key = String(it.grandparentRatingKey || (it.type === 'season' ? it.parentRatingKey : null) || it.id);
     if (seen.has(key)) continue;
     seen.add(key);
-    const hub = all.find(h => (h.Metadata || []).includes(it));
-    out.push({ it, label: hub ? t(hub.title) : '' });
+    out.push({ it, label: l });
     if (out.length >= 5) break;
   }
   return out;
@@ -125,6 +157,9 @@ const spots = computed<Spot[]>(() => {
       <ShortDialog v-if="short" @close="short = false" />
       <Modal v-if="editing" :title="t('Customize home')" @close="editing = null">
         <label class="chk gap"><input v-model="editing.banner" type="checkbox"> {{ t('Banner at the top') }}</label>
+        <label v-if="editing.banner" class="gap">{{ t('The banner shows') }}
+          <select v-model="editing.bannerFrom"><option v-for="[v, l] in BANNER_FROM" :key="v" :value="v">{{ t(l) }}</option></select>
+        </label>
         <div class="dim">{{ t('Rows') }}</div>
         <div class="home-rows">
           <div v-for="(x, i) in editing.rows" :key="x.id" class="li">

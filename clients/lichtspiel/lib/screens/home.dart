@@ -42,22 +42,43 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   // "Coming soon" from its own address; an older server without it gives an empty row. The account's
-  // settings say whether the banner is wanted (switched off in the web app's "Edit home": no banner).
-  Future<List<dynamic>> load() => Future.wait([
-        widget.api.hubs(),
-        widget.api.sections(),
-        widget.api.upcoming().catchError((_) => <Map<String, dynamic>>[]),
-        widget.api.get('/api/me').then(_bannerWanted).catchError((_) => true),
-      ]);
+  // settings say whether the banner is wanted and what it shows (the web app's "Customize home"); for
+  // "at random" a few titles not seen yet come from each movie and TV library.
+  Future<List<dynamic>> load() {
+    final secs = widget.api.sections();
+    final from = widget.api.get('/api/me').then(_bannerFrom).catchError((_) => 'mixed');
+    return Future.wait([
+      widget.api.hubs(),
+      secs,
+      widget.api.upcoming().catchError((_) => <Map<String, dynamic>>[]),
+      from,
+      Future.wait([from, secs]).then((r) => r[0] == 'random' ? _random(r[1] as List<Map<String, dynamic>>) : <Spot>[]).catchError((_) => <Spot>[]),
+    ]);
+  }
 
-  static bool _bannerWanted(dynamic me) {
+  /// What the banner shows: null for no banner, else "mixed", "new", "watchlist" or "random".
+  static String? _bannerFrom(dynamic me) {
     final v = me is Map && me['prefs'] is Map ? me['prefs']['homeLayout'] : null;
     try {
       final m = v is String ? jsonDecode(v) : v;
-      return !(m is Map && m['banner'] == false);
+      if (m is Map && m['banner'] == false) return null;
+      final f = m is Map ? '${m['bannerFrom'] ?? ''}' : '';
+      return const {'new', 'watchlist', 'random'}.contains(f) ? f : 'mixed';
     } catch (_) {
-      return true;
+      return 'mixed';
     }
+  }
+
+  /// Up to four titles not seen yet from each movie and TV library, in turn (so one big library does not fill it alone).
+  Future<List<Spot>> _random(List<Map<String, dynamic>> secs) async {
+    final got = await Future.wait([
+      for (final s in secs.where((s) => s['type'] == 'movie' || s['type'] == 'show'))
+        widget.api
+            .list('${s['key']}', {'sort': 'random:asc', s['type'] == 'show' ? 'unwatched_leaves' : 'unwatched': '1'}, size: 4)
+            .then((r) => [for (final it in r.items) (it: it, label: '${s['title']}')])
+            .catchError((_) => <Spot>[]),
+    ]);
+    return [for (var i = 0; i < 4; i++) for (final g in got) if (i < g.length) g[i]];
   }
 
   Future<void> reload() async {
@@ -149,7 +170,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 final hubs = snap.data![0] as List<Map<String, dynamic>>;
                 final sections = snap.data![1] as List<Map<String, dynamic>>;
                 final coming = snap.data![2] as List<Map<String, dynamic>>;
-                final spots = snap.data![3] == true ? spotsOf(hubs) : const <Spot>[];
+                final spots = snap.data![3] == null ? const <Spot>[] : spotsOf(hubs, from: snap.data![3] as String, random: snap.data![4] as List<Spot>);
                 // After continue watching and the watchlist, like in the web app.
                 final comingAt = hubs.indexWhere((h) => !['continueWatching', 'watchlist'].contains(h['hubIdentifier']));
                 final before = comingAt < 0 ? hubs : hubs.sublist(0, comingAt), after = comingAt < 0 ? const <Map<String, dynamic>>[] : hubs.sublist(comingAt);

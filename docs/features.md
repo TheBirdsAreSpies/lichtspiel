@@ -262,10 +262,12 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   *May delete files* under Users & invites — get **Delete** in a poster's "⋯" menu. It deletes the
   movie's or episode's files (a season or show: all its episodes) from disk; only files inside the
   library's folders are touched.
-- **The home page** — opens with a banner of what to watch (in the app too: swipe for the next), then rows: Continue Watching, the
+- **The home page** — opens with a banner of what to watch (in the app too: swipe for the next; nothing you have seen
+  already, except what you are in the middle of), then rows: Continue Watching, the
   watchlist, Coming soon, recently added (new episodes shown as their show if you like),
-  the movies you watched last, the rows below and more. **Customize home** hides and reorders the rows and turns the banner off,
-  per person. A title can be taken off Continue Watching without marking it watched (it comes back
+  the movies you watched last, the rows below and more. **Customize home** hides and reorders the rows, turns the banner off
+  and chooses what it shows (continue watching and what is new, only what is new, the watchlist, or titles not seen yet at
+  random from the libraries), per person; the app follows the same choice. A title can be taken off Continue Watching without marking it watched (it comes back
   when watched again); how many weeks and items it covers, and whether season premieres join,
   are under **Settings → Library settings**. Each movie or TV library also has a **Recommended** (in the app: the ✨ in its bar)
   page with rows of its own.

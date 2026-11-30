@@ -14,22 +14,44 @@ import '../i18n.dart';
 /// One title of the banner and the row it comes from ("Weiterschauen", "Neu hinzugefügt" …).
 typedef Spot = ({Map<String, dynamic> it, String label});
 
-/// The banner's titles, as in the web app: where you left off first, then what is new; one title per
-/// show; at most five. Nothing new and nothing started: whatever the other rows hold.
-List<Spot> spotsOf(List<Map<String, dynamic>> hubs) {
-  List<(Map<String, dynamic>, String)> of(String id, int n) {
+/// A title not seen yet: a movie or episode not watched, a show or season with an episode not watched.
+bool unseen(Map<String, dynamic> it) {
+  num n(String k) => (it[k] ?? 0) as num;
+  return it['type'] == 'show' || it['type'] == 'season' ? n('leafCount') == 0 || n('viewedLeafCount') < n('leafCount') : n('viewCount') == 0;
+}
+
+/// The banner's titles, as in the web app, by what "Customize home" chose there ([from]): "mixed" (where
+/// you left off first, then what is new), "new", "watchlist" or "random" (the titles in [random]). Nothing
+/// seen already, except what you are in the middle of; one title per show; at most five. A choice with
+/// nothing to show falls back to "mixed"; nothing new and nothing started: whatever the other rows hold.
+List<Spot> spotsOf(List<Map<String, dynamic>> hubs, {String from = 'mixed', List<Spot> random = const []}) {
+  List<(Map<String, dynamic>, String)> of(String id, int n, {bool all = false}) {
     final h = hubs.where((h) => h['hubIdentifier'] == id).firstOrNull;
-    return [for (final m in ((h?['Metadata'] as List?) ?? const []).take(n)) (Map<String, dynamic>.from(m), tr('${h!['title']}'))];
+    return [
+      for (final m in ((h?['Metadata'] as List?) ?? const []).map((e) => Map<String, dynamic>.from(e)).where((m) => all || unseen(m)).take(n)) (m, tr('${h!['title']}')),
+    ];
   }
 
-  final pool = [...of('continueWatching', 2), ...of('recentlyAddedMovies', 4), ...of('recentlyAddedEpisodes', 3)];
-  if (pool.isEmpty) {
-    for (final h in hubs) {
-      for (final m in ((h['Metadata'] as List?) ?? const []).take(3)) {
-        pool.add((Map<String, dynamic>.from(m), tr('${h['title']}')));
+  List<(Map<String, dynamic>, String)> fresh() => [...of('recentlyAddedMovies', 4), ...of('recentlyAddedEpisodes', 3)];
+  List<(Map<String, dynamic>, String)> mixed() {
+    final p = [...of('continueWatching', 2, all: true), ...fresh()];
+    if (p.isEmpty) {
+      for (final h in hubs) {
+        for (final m in ((h['Metadata'] as List?) ?? const []).map((e) => Map<String, dynamic>.from(e)).where(unseen).take(3)) {
+          p.add((m, tr('${h['title']}')));
+        }
       }
     }
+    return p;
   }
+
+  var pool = switch (from) {
+    'new' => fresh(),
+    'watchlist' => of('watchlist', 8),
+    'random' => [for (final s in random) (s.it, s.label)],
+    _ => mixed(),
+  };
+  if (pool.isEmpty) pool = mixed();
   final seen = <String>{};
   final out = <Spot>[];
   for (final (it, label) in pool) {
