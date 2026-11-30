@@ -945,7 +945,7 @@ const skeletonGrid = n => h('div', { class: 'grid' }, Array.from({ length: n }, 
 const skeletonRows = n => Array.from({ length: n }, () => [h('div', { class: 'skel skel-h' }),
   h('div', { class: 'row' }, Array.from({ length: 10 }, () => h('div', { class: 'card' }, h('div', { class: 'poster skel' }), h('div', { class: 'skel skel-t' }))))]);
 // ---------- episodes as cards (a season's page, and under the tabs of a show's page)
-// The picture plays (the episodes after it queued), the title opens the episode, "⋯" has the rest
+// The play button plays (the episodes after it queued), the picture and the title open the episode, "⋯" has the rest
 // (watched, edit …); after a change there, changed() draws the page again.
 // Several episodes are picked as posters in a library are: the circle (or Ctrl-click), Shift-click for those in
 // between, on a touch screen "Select" in the menu a held finger opens and then a tap; the bar at the bottom acts on them.
@@ -980,7 +980,8 @@ function episodeCards(eps, changed) {
     const poster = h('div', { class: 'poster', 'data-id': e.id, onclick: ev => {
         if (poster._held) { poster._held = false; return; }
         if (picks(ev)) { ev.preventDefault(); toggle(i, ev); return; }
-        if (!e.missing) go();
+        // The picture opens the episode's page; only the play button plays.
+        location.hash = '#/item/' + e.id;
       } },
       e.thumb ? posterImg(e.thumb, '(max-width:760px) 92vw, 320px') : null,
       e.missing ? h('span', { class: 'gone', title: t('The file is gone from disk; the item is in the library’s trash'), 'aria-label': t('Unavailable') }, icon('trash')) : null,

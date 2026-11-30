@@ -156,7 +156,8 @@ watch([() => props.id, listedId, part], clearEpPicks);
 const picksEp = (e: MouseEvent) => e.ctrlKey || e.metaKey || e.shiftKey || (pickedEps.value.length > 0 && matchMedia('(hover: none)').matches);
 function epClick(e: MouseEvent, ep: Item, i: number) {
   if (picksEp(e)) { pickEp(i, e); return; }
-  if (!ep.missing) play(ep, resumeAt(ep));
+  // The picture opens the episode's page; only the play button plays.
+  router.push('/item/' + ep.id);
 }
 function epTitleClick(e: MouseEvent, i: number) { if (picksEp(e)) { e.preventDefault(); e.stopPropagation(); pickEp(i, e); } }
 const epKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && pickedEps.value.length && !document.querySelector('.modal')) clearEpPicks(); };

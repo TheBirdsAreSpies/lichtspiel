@@ -839,7 +839,6 @@ code.m-delete { color: #e5534b; }
 .eps { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 24px 18px; }
 .eps .card { width: auto; }
 .eps .poster { aspect-ratio: 16 / 9; cursor: pointer; }
-.eps .card.missing .poster { cursor: default; }
 .eps .card .t { display: block; }
 .eps .card .t:hover { color: var(--accent); }
 .eps .ep-plot { font-size: 13px; }
