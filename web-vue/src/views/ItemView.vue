@@ -75,6 +75,14 @@ async function reload() {
 }
 watch(() => props.id, () => { season.value = null; related.value = []; chapters.value = []; load(); }, { immediate: true });
 onBeforeUnmount(stopTheme);
+// The plot, folded to six lines; "More" under it opens it (only there when it is longer than that).
+const plotEl = ref<HTMLElement | null>(null);
+const plotOpen = ref(false), plotLong = ref(false);
+function measurePlot() { const p = plotEl.value; if (p && !plotOpen.value) plotLong.value = p.scrollHeight > p.clientHeight + 1; }
+const plotSized = new ResizeObserver(measurePlot);
+watch(plotEl, (p, old) => { if (old) plotSized.unobserve(old); if (p) plotSized.observe(p); });
+watch(() => it.value?.summary, async () => { plotOpen.value = false; await nextTick(); measurePlot(); });
+onBeforeUnmount(() => plotSized.disconnect());
 // Another season: its episodes take the place of the shown ones once they are there (the old ones stay,
 // dimmed, meanwhile, so nothing jumps); seasons seen once on this page come at once.
 const seasonEps = new Map<number, Item[]>();
@@ -356,7 +364,10 @@ const initials = (n?: string) => (n || '?').split(' ').map(w => w[0]).slice(0, 2
             <StarRating :id="it.id" :key="it.id" :rating="(it as Any).userRating" />
           </div>
           <p v-if="it.tagline" class="tagline">{{ it.tagline }}</p>
-          <p v-if="it.summary" class="plot">{{ it.summary }}</p>
+          <template v-if="it.summary">
+            <p ref="plotEl" class="plot" :class="{ folded: !plotOpen }">{{ it.summary }}</p>
+            <button v-if="plotLong || plotOpen" class="linkbtn plot-more" @click="plotOpen = !plotOpen">{{ plotOpen ? t('Less') : t('More') }}</button>
+          </template>
           <p v-else-if="unmatchedNote" class="dim">{{ unmatchedNote }}</p>
           <div v-if="it.genres && it.genres.length"><span v-for="g in it.genres" :key="g" class="tag">{{ g }}</span></div>
           <div v-if="crew.length || it.studio || collections.length || released || (xa.original_title && xa.original_title !== it.title)" class="kv">

@@ -398,6 +398,7 @@ I18N.add('de', 'Deutsch', {
     'Searching…': 'Suche läuft …',
     'Back': 'Zurück',
     'More': 'Mehr',
+    'Less': 'Weniger',
     'Name': 'Name',
     'Title': 'Titel',
     'Year': 'Jahr',

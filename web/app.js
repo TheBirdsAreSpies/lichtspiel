@@ -38,6 +38,14 @@ function h(tag, attrs, ...kids) {
   for (const c of kids.flat(9)) if (c !== null && c !== undefined && c !== false) el.append(c instanceof Node ? c : String(c));
   return el;
 }
+// A title's plot, folded to six lines; "More" under it opens it (only there when it is longer than that).
+function foldedPlot(text) {
+  const p = h('p', { class: 'plot folded' }, text);
+  const more = h('button', { class: 'plot-more', hidden: true }, t('More'));
+  more.onclick = () => { more.textContent = p.classList.toggle('folded') ? t('More') : t('Less'); };
+  requestAnimationFrame(() => { more.hidden = p.scrollHeight <= p.clientHeight + 1; });
+  return [p, more];
+}
 // A form line: the label on the left, the box or menu next to it, an optional help text under the box.
 // top = the label sits at the top (for text areas and lists of ticks).
 let formIds = 0;
@@ -1288,7 +1296,7 @@ async function itemPage(id) {
         h('div', { class: 'dim' }, [it.year, it.editionTitle, it.type === 'episode' ? t('Season {n}', { n: it.parentIndex }) : null, fmtDur(it.duration), it.sharedFile ? t('Episodes {a}–{b} in one file', { a: it.sharedFile.first, b: it.sharedFile.last }) : null, it.contentRating, (it.rating && !Object.keys(x.ratings || (it.type === 'season' ? topX.ratings : null) || {}).length) ? `★ ${fmtNum(it.rating)}` : null, it.leafCount ? t('{seen}/{all} watched', { seen: it.viewedLeafCount, all: it.leafCount }) : null].filter(Boolean).join(' · ')),
         scoreBadges(x.ratings || (it.type === 'season' ? topX.ratings : null)),
         it.tagline ? h('p', { style: 'font-style:italic' }, it.tagline) : null,
-        it.summary ? h('p', { class: 'plot' }, it.summary) : (S.me.admin && matchable && !x.metadata_source ? h('p', { class: 'dim' }, x.unmatched_by_hand ? t('The match was removed — use "Match" to pick one, or "Refresh metadata" to look again.') : x.metadata_status === 'unmatched' ? t('No details were found online for this title — use "Match" to pick the right one.') : t('Details are being looked up online…')) : null),
+        it.summary ? foldedPlot(it.summary) : (S.me.admin && matchable && !x.metadata_source ? h('p', { class: 'dim' }, x.unmatched_by_hand ? t('The match was removed — use "Match" to pick one, or "Refresh metadata" to look again.') : x.metadata_status === 'unmatched' ? t('No details were found online for this title — use "Match" to pick the right one.') : t('Details are being looked up online…')) : null),
         it.genres && it.genres.length ? h('div', {}, it.genres.map(g => h('span', { class: 'tag' }, g))) : null,
         crew.length || it.studio || x.originally_available || x.original_title ? h('div', { class: 'kv credits' },
           crew.map(([k, v]) => [h('div', { class: 'dim' }, k), h('div', {}, v.join(', '))]),
