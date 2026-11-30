@@ -518,9 +518,17 @@ class _DevicesTabState extends State<_DevicesTab> {
             leading: const Icon(Icons.devices_other),
             title: Row(children: [
               Flexible(child: Text('${k['last_device'] ?? k['device'] ?? tr('Web app')}')),
-              if (k['current'] == true) Padding(padding: EdgeInsets.only(left: 8), child: Chip(label: Text(tr('this one')), visualDensity: VisualDensity.compact)),
+              if (k['current'] == true) Padding(padding: EdgeInsets.only(left: 8), child: Chip(label: Text(tr('this device')), visualDensity: VisualDensity.compact)),
             ]),
-            subtitle: Text(tr('Last used: {fmtDateTime} · address: {k} · signed in: {fmtDateTime2}', {'fmtDateTime': fmtDateTime(k['last_used']), 'k': k['last_ip'] ?? '–', 'fmtDateTime2': fmtDateTime(k['created_at'])})),
+            // As in the web app: the name it signed in with when it calls itself differently now, then when and where from.
+            subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (k['device'] != null && k['last_device'] != null && k['device'] != k['last_device']) Text('${k['device']}'),
+              Text([
+                '${tr('Last used')}: ${fmtDateTime(k['last_used'])}',
+                if (k['last_ip'] != null) '${k['last_ip']}',
+                '${tr('Signed in')}: ${fmtDateTime(k['created_at'])}',
+              ].join(' · '), style: const TextStyle(fontSize: 12)),
+            ]),
             trailing: k['current'] == true
                 ? null
                 : TextButton(
