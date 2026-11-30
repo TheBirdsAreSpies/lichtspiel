@@ -24,13 +24,20 @@ watch(() => props.spots.map(s => s.it.id).join(','), () => { cur.value = 0; load
 const artId = (it: Item) => it.grandparentRatingKey || (it.type === 'season' ? it.parentRatingKey : null) || it.id;
 const art = (i: number) => { const it = props.spots[i].it; return picture(`/library/metadata/${artId(it)}/art?v=${it.updatedAt || 0}`); };
 
-// The title's logo, when it has one, instead of its name (asked for once per title).
-const logos = ref<Record<number, string>>({});
-async function logoFor(it: Item) {
-  if (it.type === 'episode' || it.type === 'season' || it.id in logos.value) return;
-  logos.value[it.id] = '';
-  const d = list<Item & { clearLogo?: string }>(await get(`/library/metadata/${it.id}`).catch(() => null))[0];
-  if (d?.clearLogo) logos.value[it.id] = picture(d.clearLogo);
+// The title's logo, when it has one, instead of its name. It is loaded ahead (this title and the next,
+// like the backdrops) and the name only shows when there is none or it does not load, so the name does
+// not flash up first and then give way to the logo.
+const logoUrl = (it: Item) => (it.type === 'episode' || it.type === 'season' || !it.clearLogo ? '' : picture(it.clearLogo));
+const logoState = ref<Record<string, 'ok' | 'bad'>>({});
+const logoAsked = new Set<string>();
+function preloadLogo(it: Item) {
+  const url = logoUrl(it);
+  if (!url || logoAsked.has(url)) return;
+  logoAsked.add(url);
+  const img = new Image();
+  img.onload = () => { logoState.value[url] = 'ok'; };
+  img.onerror = () => { logoState.value[url] = 'bad'; };
+  img.src = url;
 }
 
 function go(i: number) {
@@ -39,12 +46,12 @@ function go(i: number) {
   i = (i + n) % n;
   cur.value = i;
   loaded.value = new Set([...loaded.value, i, (i + 1) % n]);
-  logoFor(props.spots[i].it);
+  preloadLogo(props.spots[i].it);
+  preloadLogo(props.spots[(i + 1) % n].it);
 }
 go(0);
 
 const spot = computed(() => props.spots[cur.value]);
-const show = computed(() => ['episode', 'season'].includes(spot.value.it.type));
 const title = computed(() => { const it = spot.value.it; return it.type === 'episode' ? it.grandparentTitle : it.type === 'season' ? it.parentTitle : it.title; });
 const facts = computed(() => {
   const it = spot.value.it;
@@ -54,9 +61,8 @@ const facts = computed(() => {
 });
 const at = computed(() => resumeAt(spot.value.it));
 const playable = computed(() => isPlayable(spot.value.it) && !spot.value.it.missing);
-const logo = computed(() => (show.value ? '' : logos.value[spot.value.it.id] || ''));
-const logoBroken = ref(false);
-watch(cur, () => { logoBroken.value = false; });
+const logo = computed(() => { const url = logoUrl(spot.value.it); return url && logoState.value[url] !== 'bad' ? url : ''; });
+const logoReady = computed(() => logoState.value[logo.value] === 'ok');
 
 function play() { const it = spot.value.it; router.push({ name: 'play', params: { id: it.id }, query: { t: String(Math.floor(at.value)) } }); }
 // A show or season: its next episode not watched yet (or the first).
@@ -86,7 +92,7 @@ function up(e: PointerEvent) {
     </div>
     <div :key="cur" class="spot-body">
       <div v-if="spot.label" class="spot-label">{{ spot.label }}</div>
-      <h2 class="spot-title"><img v-if="logo && !logoBroken" :src="logo" :alt="title" @error="logoBroken = true"><template v-else>{{ title }}</template></h2>
+      <h2 class="spot-title" :class="{ 'logo-wait': logo && !logoReady }"><img v-if="logo" :src="logo" :alt="title"><template v-else>{{ title }}</template></h2>
       <div v-if="facts" class="spot-facts">{{ facts }}</div>
       <p v-if="spot.it.summary" class="spot-sum">{{ spot.it.summary }}</p>
       <div class="spot-act">
