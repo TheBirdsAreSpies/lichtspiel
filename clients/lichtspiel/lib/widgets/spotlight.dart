@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:math';
+import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import '../api.dart';
 import '../clock.dart';
@@ -54,9 +56,11 @@ class Spotlight extends StatefulWidget {
 
 class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMixin {
   static const stay = Duration(seconds: 9);
-  final page = PageController();
   late final AnimationController run = AnimationController(vsync: this, duration: stay)..addStatusListener(_ran);
   int cur = 0;
+  int shown = 0; // counts each change, so the picture's zoom and the text's rise start again
+  final seen = <int>{0}; // the pictures asked for so far (each only once it is shown)
+  final zoomed = <int, int>{}; // picture → the change that showed it last (its zoom runs from there, also while it fades out)
   final logos = <String, String>{}; // title id → its logo ('' while asked for or when it has none)
 
   Api get api => widget.api;
@@ -81,7 +85,10 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
     // A new list (a scan brought new titles) starts at the first; the same keeps its place.
     if (ids(old.spots) != ids(widget.spots)) {
       cur = 0;
-      if (page.hasClients) page.jumpToPage(0);
+      shown++;
+      seen
+        ..clear()
+        ..add(0);
       _turn();
     }
   }
@@ -89,7 +96,6 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
   @override
   void dispose() {
     run.dispose();
-    page.dispose();
     super.dispose();
   }
 
@@ -117,10 +123,15 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
 
   void go(int i) {
     final n = widget.spots.length;
-    if (n == 0 || !page.hasClients) return;
-    // From the last to the first it jumps back instead of running through all of them.
-    if (i >= n) return page.jumpToPage(0);
-    page.animateToPage(i, duration: const Duration(milliseconds: 450), curve: Curves.easeOutCubic);
+    if (n == 0 || !mounted) return;
+    // As in the web app the next one fades in over the shown one (after the last comes the first again).
+    setState(() {
+      cur = i % n;
+      shown++;
+      seen.add(cur);
+      zoomed[cur] = shown;
+    });
+    _turn();
   }
 
   Future<void> play(Map<String, dynamic> it) async {
@@ -128,71 +139,130 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
     await Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerScreen(api: api, item: it)));
   }
 
+  String _art(Map<String, dynamic> it) => api.img('/library/metadata/${_artId(it)}/art?v=${it['updatedAt'] ?? 0}');
+
   @override
   Widget build(BuildContext context) {
     final narrow = isNarrow(context);
-    final height = narrow ? 440.0 : 420.0;
+    final size = MediaQuery.sizeOf(context);
+    // As tall as in the web app: with the window (58 % of it, 340 to 580 px; on a phone up to 66 %, at most 520),
+    // so a big screen shows more of the picture instead of a strip of it.
+    final height = narrow ? (size.height * .66).clamp(400.0, 520.0) : (size.height * .58).clamp(340.0, 580.0);
+    final n = widget.spots.length;
+    final bg = Theme.of(context).scaffoldBackgroundColor;
     return SizedBox(
       height: height,
       child: Listener(
         // A finger on the banner holds it; letting go runs on.
         onPointerDown: (_) => run.stop(),
-        onPointerUp: (_) => widget.spots.length > 1 && !calm ? run.forward() : null,
-        onPointerCancel: (_) => widget.spots.length > 1 && !calm ? run.forward() : null,
-        child: Stack(children: [
-          PageView.builder(
-            controller: page,
-            itemCount: widget.spots.length,
-            onPageChanged: (i) => setState(() {
-              cur = i;
-              _turn();
-            }),
-            itemBuilder: (_, i) => _slide(widget.spots[i], narrow),
-          ),
-          if (widget.spots.length > 1)
-            Positioned(
-              right: 12,
-              bottom: 8,
-              child: Row(children: [
-                for (var k = 0; k < widget.spots.length; k++)
-                  Tooltip(
-                    message: '${widget.spots[k].it['grandparentTitle'] ?? widget.spots[k].it['title']}',
-                    child: InkWell(
-                      onTap: () => go(k),
-                      customBorder: const StadiumBorder(),
-                      // A bigger place to tap than the dot.
-                      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12), child: _dot(k)),
+        onPointerUp: (_) => n > 1 && !calm ? run.forward() : null,
+        onPointerCancel: (_) => n > 1 && !calm ? run.forward() : null,
+        child: GestureDetector(
+          // A swipe sideways goes to the next or the one before, as in the web app.
+          onHorizontalDragEnd: (d) {
+            final v = d.primaryVelocity ?? 0;
+            if (n > 1 && v.abs() > 200) go(cur + (v < 0 ? 1 : n - 1));
+          },
+          child: ClipRect(
+            child: Stack(fit: StackFit.expand, children: [
+              ColoredBox(color: context.hair),
+              // The pictures lie on each other and the shown one fades in (1.1 s) while it slowly comes closer (14 s).
+              for (var i = 0; i < n; i++)
+                if (seen.contains(i))
+                  IgnorePointer(
+                    child: AnimatedOpacity(
+                      opacity: i == cur ? 1 : 0,
+                      duration: calm ? Duration.zero : const Duration(milliseconds: 1100),
+                      child: TweenAnimationBuilder<double>(
+                        key: ValueKey('zoom$i-${zoomed[i] ?? 0}'),
+                        tween: Tween(begin: calm ? 1 : 1.07, end: 1),
+                        duration: const Duration(seconds: 14),
+                        curve: Curves.easeOut,
+                        builder: (_, s, child) => Transform.scale(scale: s, child: child),
+                        // The web app's "center 25%": a little below the top, where faces are seldom cut off.
+                        child: Image.network(_art(widget.spots[i].it), headers: api.auth, fit: BoxFit.cover, alignment: const Alignment(0, -.5), cacheWidth: 1600, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox.shrink()),
+                      ),
                     ),
                   ),
-              ]),
-            ),
-        ]),
+              // Into the page's own colour towards the text: from the left and from below on a computer, from below on a phone.
+              IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: narrow
+                        ? LinearGradient(begin: Alignment.bottomCenter, end: Alignment.topCenter, colors: [bg, bg.withValues(alpha: .85), bg.withValues(alpha: 0)], stops: const [0, .38, .75])
+                        : LinearGradient(colors: [bg, bg.withValues(alpha: .75), bg.withValues(alpha: 0)], stops: const [0, .32, .68]),
+                  ),
+                ),
+              ),
+              if (!narrow)
+                IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(begin: Alignment.bottomCenter, end: Alignment.topCenter, colors: [bg, bg.withValues(alpha: .4), bg.withValues(alpha: 0)], stops: const [0, .3, .6]),
+                    ),
+                  ),
+                ),
+              if (n > 0)
+                Positioned(
+                  left: narrow ? 14 : 32,
+                  right: narrow ? 14 : null,
+                  bottom: narrow ? 44 : 56,
+                  child: ConstrainedBox(
+                    // The web app's width: min(580 px, 58 %).
+                    constraints: BoxConstraints(maxWidth: narrow ? double.infinity : min(580.0, size.width * .58)),
+                    child: _body(widget.spots[cur], narrow),
+                  ),
+                ),
+              if (n > 1)
+                Positioned(
+                  left: narrow ? 0 : null,
+                  right: narrow ? 0 : 22,
+                  bottom: narrow ? 6 : 18,
+                  child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+                    for (var k = 0; k < n; k++)
+                      Tooltip(
+                        message: '${widget.spots[k].it['grandparentTitle'] ?? widget.spots[k].it['title']}',
+                        child: InkWell(
+                          onTap: () => go(k),
+                          customBorder: const StadiumBorder(),
+                          // A bigger place to tap than the dot.
+                          child: Padding(padding: EdgeInsets.symmetric(horizontal: narrow ? 6 : 4, vertical: narrow ? 14 : 10), child: _dot(k)),
+                        ),
+                      ),
+                  ]),
+                ),
+            ]),
+          ),
+        ),
       ),
     );
   }
 
+  /// As in the web app: a pale dot, the shown one long with the accent colour running through it.
   Widget _dot(int k) {
     final on = k == cur;
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 250),
-      width: on ? 26 : 8,
+      duration: const Duration(milliseconds: 350),
+      curve: const Cubic(.2, .8, .2, 1),
+      width: on ? 34 : 8,
       height: 8,
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(color: Colors.white.withValues(alpha: .35), borderRadius: BorderRadius.circular(4)),
+      decoration: BoxDecoration(color: context.soft.withValues(alpha: .35), borderRadius: BorderRadius.circular(4)),
       child: on
           ? AnimatedBuilder(
               animation: run,
               builder: (_, _) => FractionallySizedBox(
                 alignment: Alignment.centerLeft,
                 widthFactor: widget.spots.length > 1 && !calm ? run.value : 1,
-                child: const ColoredBox(color: Colors.white),
+                child: ColoredBox(color: context.accent),
               ),
             )
           : null,
     );
   }
 
-  Widget _slide(Spot s, bool narrow) {
+  /// The text of a title: it rises into place (0.7 s, one part after the other) each time another is shown.
+  Widget _body(Spot s, bool narrow) {
     final it = s.it;
     final type = '${it['type']}';
     final show = type == 'episode' || type == 'season';
@@ -208,61 +278,92 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
     final playable = it['missing'] != true && (type == 'movie' || type == 'episode');
     final leaves = ((it['leafCount'] ?? 0) as num) > 0;
     final logo = show ? '' : logos['${it['ratingKey']}'] ?? '';
-    final art = api.img('/library/metadata/${_artId(it)}/art?v=${it['updatedAt'] ?? 0}');
-    const white = Colors.white;
-    final heading = Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.headlineMedium?.copyWith(color: white, fontWeight: FontWeight.w700));
-    return GestureDetector(
-      onTap: () => openItem(context, api, it),
-      child: Stack(fit: StackFit.expand, children: [
-        const ColoredBox(color: Colors.black),
-        Image.network(art, headers: api.auth, fit: BoxFit.cover, alignment: Alignment.topCenter, cacheWidth: 1600, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox.shrink()),
-        // Dark towards the text (bottom, and on a computer also the left), so white reads on any picture.
-        DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: narrow
-                ? const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x11000000), Color(0x66000000), Color(0xEE000000)], stops: [0, .4, 1])
-                : const LinearGradient(begin: Alignment.centerLeft, end: Alignment.centerRight, colors: [Color(0xDD000000), Color(0x88000000), Color(0x00000000)], stops: [0, .45, .8]),
+    final text = Theme.of(context).colorScheme.onSurface;
+    final bg = Theme.of(context).scaffoldBackgroundColor;
+    final width = MediaQuery.sizeOf(context).width;
+    final heading = Text(title,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          color: text,
+          fontSize: (width * .042).clamp(28.0, 50.0),
+          fontWeight: FontWeight.w800,
+          height: 1.05,
+          letterSpacing: -.3,
+          shadows: [Shadow(color: bg.withValues(alpha: .6), blurRadius: 16, offset: const Offset(0, 2))],
+        ));
+    const pill = StadiumBorder();
+    const pad = EdgeInsets.symmetric(horizontal: 22, vertical: 14);
+    final parts = <Widget>[
+      if (s.label.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(s.label.toUpperCase(), style: TextStyle(color: context.accent, fontWeight: FontWeight.w700, letterSpacing: 1.7, fontSize: 12))),
+      Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: logo.isNotEmpty
+            ? ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: narrow ? 90 : 130, maxWidth: min(440.0, width - 28)),
+                child: Image.network(logo, headers: api.auth, fit: BoxFit.contain, alignment: Alignment.bottomLeft, semanticLabel: title, errorBuilder: (_, _, _) => heading),
+              )
+            : heading,
+      ),
+      if (facts.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(facts, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: context.dim, fontSize: 14))),
+      if ('${it['summary'] ?? ''}'.isNotEmpty)
+        Padding(
+          padding: EdgeInsets.only(bottom: narrow ? 14 : 20),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Text('${it['summary']}', maxLines: narrow ? 2 : 3, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, height: 1.55, fontSize: narrow ? 14 : 15)),
           ),
         ),
-        if (!narrow) const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00000000), Color(0x99000000)], stops: [.6, 1]))),
-        Positioned(
-          left: narrow ? 16 : 32,
-          right: narrow ? 16 : null,
-          bottom: narrow ? 36 : 40,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              if (s.label.isNotEmpty) Text(s.label.toUpperCase(), style: TextStyle(color: context.accent, fontWeight: FontWeight.w700, letterSpacing: 1.2, fontSize: 12)),
-              const SizedBox(height: 6),
-              logo.isNotEmpty
-                  ? ConstrainedBox(
-                      constraints: BoxConstraints(maxHeight: narrow ? 70 : 100, maxWidth: narrow ? 260 : 380),
-                      child: Image.network(logo, headers: api.auth, fit: BoxFit.contain, alignment: Alignment.centerLeft, semanticLabel: title, errorBuilder: (_, _, _) => heading),
-                    )
-                  : heading,
-              if (facts.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(facts, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70))),
-              if ('${it['summary'] ?? ''}'.isNotEmpty)
-                Padding(padding: const EdgeInsets.only(top: 8), child: Text('${it['summary']}', maxLines: narrow ? 2 : 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: white))),
-              const SizedBox(height: 14),
-              Wrap(spacing: 10, runSpacing: 8, children: [
-                if (playable)
-                  FilledButton.icon(
-                    onPressed: () => play(it),
-                    icon: const Icon(Icons.play_arrow),
-                    label: Text(off >= 1000 ? tr('Resume at {fmtClock}', {'fmtClock': fmtClock(off)}) : tr('Play')),
-                  )
-                else if ((type == 'show' || type == 'season') && leaves)
-                  FilledButton.icon(onPressed: () => play(it), icon: const Icon(Icons.play_arrow), label: Text(tr('Next episode'))),
-                OutlinedButton(
-                  style: OutlinedButton.styleFrom(foregroundColor: white, side: const BorderSide(color: Colors.white54)),
-                  onPressed: () => openItem(context, api, it),
-                  child: Text(tr('More info')),
-                ),
-              ]),
-            ]),
+      Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        if (playable)
+          FilledButton(
+            style: FilledButton.styleFrom(shape: pill, padding: pad, textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+            onPressed: () => play(it),
+            child: Text(off >= 1000 ? tr('▶ Resume from {time}', {'time': fmtClock(off)}) : tr('▶ Play')),
+          )
+        else if ((type == 'show' || type == 'season') && leaves)
+          FilledButton(
+            style: FilledButton.styleFrom(shape: pill, padding: pad, textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+            onPressed: () => play(it),
+            child: Text(tr('▶ Play next episode')),
+          ),
+        // "More info" on a frosted, half see-through pill, as in the web app.
+        ClipRRect(
+          borderRadius: BorderRadius.circular(999),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+            child: OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                shape: pill,
+                padding: pad,
+                foregroundColor: text,
+                backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: .65),
+                side: BorderSide(color: context.hair2),
+                textStyle: const TextStyle(fontSize: 16),
+              ),
+              onPressed: () => openItem(context, api, it),
+              child: Text(tr('More info')),
+            ),
           ),
         ),
       ]),
+    ];
+    return Column(
+      key: ValueKey('body$cur-$shown'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < parts.length; i++)
+          calm
+              ? parts[i]
+              : TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0, end: 1),
+                  duration: Duration(milliseconds: 700 + i * 60),
+                  curve: Interval(i * 60 / (700 + i * 60), 1, curve: const Cubic(.2, .8, .2, 1)),
+                  builder: (_, v, child) => Opacity(opacity: v, child: Transform.translate(offset: Offset(0, 16 * (1 - v)), child: child)),
+                  child: parts[i],
+                ),
+      ],
     );
   }
 }
