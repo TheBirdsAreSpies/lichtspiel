@@ -293,11 +293,8 @@ class _DetailScreenState extends State<DetailScreen> {
       const SizedBox(height: 16),
       Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
         if (playable && off > 0) FilledButton.icon(onPressed: () => play(item), icon: const Icon(Icons.play_arrow), label: Text(tr('Resume at {fmtClock}', {'fmtClock': fmtClock(off)}))),
-        if (playable && off > 0) OutlinedButton(onPressed: () => play({...item, 'viewOffset': 0}), child: Text(tr('From the start'))),
+        if (playable && off > 0) _round(Icons.replay, tr('From the start'), () => play({...item, 'viewOffset': 0})),
         if (playable && off == 0) FilledButton.icon(onPressed: () => play(item), icon: const Icon(Icons.play_arrow), label: Text(tr('Play'))),
-        // On another device of yours (the TV): it resumes there where you left off.
-        if (playable && item['missing'] != true && type != 'clip')
-          OutlinedButton.icon(onPressed: () => playOnDialog(context, api, versioned(item)), icon: const Icon(Icons.connected_tv), label: Text(tr('Play on …'))),
         // After a long break: the last minutes of the episode before, then this one.
         if (playable && item['catchUp'] is Map) catchUpButton(item, Map<String, dynamic>.from(item['catchUp'] as Map)),
         if (playable && (item['Media'] as List? ?? const []).length > 1)
@@ -314,11 +311,13 @@ class _DetailScreenState extends State<DetailScreen> {
         ],
         if (!playable && leafCount > 0 && (type == 'show' || type == 'season'))
           FilledButton.icon(onPressed: playNextEpisode, icon: const Icon(Icons.play_arrow), label: Text(tr('Next episode'))),
-        _toggle(watched ? Icons.check_circle : Icons.check_circle_outline, watched, watched ? tr('Mark as unwatched') : tr('Mark as watched'), () => setWatched(key, watched)),
+        _toggle(Icons.check, watched, watched ? tr('Mark as unwatched') : tr('Mark as watched'), () => setWatched(key, watched)),
         _toggle(item['favorite'] == true ? Icons.favorite : Icons.favorite_border, item['favorite'] == true, item['favorite'] == true ? tr('Remove from favourites') : tr('Add to favourites'), () => act(() => api.setFavorite(key, item['favorite'] != true))),
         if (type != 'clip') _toggle(item['watchlist'] == true ? Icons.bookmark : Icons.bookmark_border, item['watchlist'] == true, item['watchlist'] == true ? tr('Remove from watchlist') : tr('Add to watchlist'), () => act(() => api.setWatchlist(key, item['watchlist'] != true))),
-        if (DownloadRights.allowed && (playable || type == 'show' || type == 'season') && item['missing'] != true) OutlinedButton.icon(onPressed: () => downloadDialog(context, api, [item]), icon: const Icon(Icons.download), label: Text(tr('Download'))),
-        if (playable || type == 'episode') OutlinedButton.icon(onPressed: () => addToPlaylistDialog(context, api, key, item: item), icon: const Icon(Icons.playlist_add), label: Text(tr('Add to playlist'))),
+        if (admin && type != 'clip') _round(Icons.edit, tr('Edit details'), () async {
+          if (await editDetailsDialog(context, api, item)) load();
+        }),
+        if (type != 'clip') _moreMenu(item, playable),
         _stars(item),
       ]),
       if (links.isNotEmpty)
@@ -334,15 +333,6 @@ class _DetailScreenState extends State<DetailScreen> {
 
     return Scaffold(
       appBar: AppBar(actions: [
-        if (item['type'] != 'clip')
-          PopupMenuButton<String>(
-            tooltip: tr('More'),
-            onSelected: (v) => v == 'history' ? historyDialog(context, api, item) : reportDialog(context, api, item),
-            itemBuilder: (_) => [
-              PopupMenuItem(value: 'history', child: Text(tr('History'))),
-              if (playable) PopupMenuItem(value: 'report', child: Text(tr('Report a problem…'))),
-            ],
-          ),
         if (admin) _adminMenu(item),
       ]),
       body: ListView(padding: EdgeInsets.zero, children: [
@@ -681,6 +671,37 @@ class _DetailScreenState extends State<DetailScreen> {
 
   Widget _toggle(IconData icon, bool on, String tip, VoidCallback onTap) =>
       IconButton(tooltip: tip, onPressed: onTap, icon: Icon(icon, color: on ? context.accent : null), style: IconButton.styleFrom(backgroundColor: context.hair));
+
+  /// A round icon button like the toggles, for a plain action.
+  Widget _round(IconData icon, String tip, VoidCallback onTap) => _toggle(icon, false, tip, onTap);
+
+  /// "…" at the end of the button row, as in the web app: what is used less often.
+  Widget _moreMenu(Map<String, dynamic> item, bool playable) {
+    final type = '${item['type']}';
+    final present = item['missing'] != true;
+    return PopupMenuButton<String>(
+      tooltip: tr('More'),
+      style: IconButton.styleFrom(backgroundColor: context.hair),
+      icon: const Icon(Icons.more_horiz),
+      onSelected: (v) {
+        switch (v) {
+          // On another device of yours (the TV): it resumes there where you left off.
+          case 'playon': playOnDialog(context, api, versioned(item));
+          case 'download': downloadDialog(context, api, [item]);
+          case 'playlist': addToPlaylistDialog(context, api, key, item: item);
+          case 'history': historyDialog(context, api, item);
+          case 'report': reportDialog(context, api, item);
+        }
+      },
+      itemBuilder: (_) => [
+        if (playable && present) PopupMenuItem(value: 'playon', child: Text(tr('Play on …'))),
+        if (DownloadRights.allowed && (playable || type == 'show' || type == 'season') && present) PopupMenuItem(value: 'download', child: Text(tr('Download'))),
+        if (playable || type == 'episode') PopupMenuItem(value: 'playlist', child: Text(tr('Add to playlist'))),
+        PopupMenuItem(value: 'history', child: Text(tr('History'))),
+        if (playable) PopupMenuItem(value: 'report', child: Text(tr('Report a problem…'))),
+      ],
+    );
+  }
 
   /// Five stars on the server's 0-10 scale (each star is worth 2); "löschen" removes the rating.
   /// Each star is a 40-point target, big enough for a finger.
