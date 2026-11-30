@@ -795,6 +795,11 @@ pub fn run(out: &Path) -> bool {
             && pilot_offset == 2000 && report["watched"]["ratings"] == 2
             && old_pl["leafCount"].as_u64().or(old_pl["itemCount"].as_u64()) == Some(2)
             && report["playlists"]["smart_not_imported"][0] == "Old smart" && people_ok && filters_ok;
+        // Its original title is found by the search too.
+        let by_original: Vec<String> = c.get("/hubs/search?query=der%20film").json()["MediaContainer"]["Metadata"].as_array()
+            .map(|a| a.iter().filter_map(|m| m["title"].as_str().map(String::from)).collect()).unwrap_or_default();
+        steps.add("search by original title", by_original.iter().any(|t| t == "Imported Film"),
+            format!("'der film' (the original title of \"Imported Film\") → {by_original:?}"));
         steps.add("import", ok, format!(
             "old server's database read ({} libraries, {} accounts); files found {} of {} after translating D:\\OldPC\\… paths; libraries added: {}; film → \"{}\", plot taken, genres {}, watched {}×, rated {} (half star 3½ → 7 kept: {half}); cast {:?}, director {}, writer {}, actor page lists it: {}; library filters {} (collection, producer, country, decade, director, actor: {filters_ok}); friend matched by name: {}; resume point on an episode: {} ms; credits marker: {} ({}); playlist \"Old favourites\" with {} items; smart playlist skipped: {}",
             pv["libraries"].as_array().map(|a| a.len()).unwrap_or(0), pv["accounts"].as_array().map(|a| a.len()).unwrap_or(0),

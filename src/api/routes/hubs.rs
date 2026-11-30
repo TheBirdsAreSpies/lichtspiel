@@ -99,13 +99,13 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             let split = title_and_year(&q);
             let split_n = split.as_ref().map(|(t, _)| crate::library::metadata::normalize(t));
             let split_words: Vec<&str> = split_n.as_deref().map(|n| n.split(' ').filter(|w| !w.is_empty()).collect()).unwrap_or_default();
-            let rank_of = |i: &db::Item| {
-                let whole = title_rank(&q, &qn, &words, &i.title);
+            let rank_of = |i: &db::Item| titles(i).fold(None, |r, title| {
+                let whole = title_rank(&q, &qn, &words, title);
                 let with_year = split.as_ref().zip(split_n.as_deref())
                     .filter(|((_, y), _)| i.year == Some(*y))
-                    .and_then(|((t, _), n)| title_rank(t, n, &split_words, &i.title));
-                best(whole, with_year)
-            };
+                    .and_then(|((t, _), n)| title_rank(t, n, &split_words, title));
+                best(r, best(whole, with_year))
+            });
             // An episode by its show and number ("simpsons s02e05", "rick morty 3x7"), ranked as its show's title.
             let code = episode_code(&q);
             let code_n = code.as_ref().map(|(t, ..)| crate::library::metadata::normalize(t));
@@ -116,13 +116,13 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
                 let season = db.items.get(&i.parent_id?)?;
                 if season.index != Some(*s) { return None; }
                 let show = db.items.get(&season.parent_id?)?;
-                title_rank(t, code_n.as_deref()?, &code_words, &show.title)
+                titles(show).fold(None, |r, title| best(r, title_rank(t, code_n.as_deref()?, &code_words, title)))
             };
             // Several words that each match something of it: the title, a genre, the year, the studio or a person
             // ("nolan 2010", "hanks drama", "matrix keanu").
             let by_words = |i: &db::Item| words.len() >= 2 && {
                 use crate::library::metadata::normalize;
-                let tn = normalize(&i.title);
+                let tn = titles(i).map(normalize).collect::<Vec<_>>().join(" ");
                 let studio = normalize(&i.studio);
                 let genres: Vec<String> = i.genres.iter().map(|g| normalize(g)).collect();
                 let left: Vec<&&str> = words.iter().filter(|w| {
@@ -175,6 +175,13 @@ fn title_and_year(q: &str) -> Option<(String, u32)> {
     })?;
     let rest: Vec<&str> = toks.iter().enumerate().filter(|(n, _)| *n != pos).map(|(_, t)| *t).collect();
     Some((rest.join(" "), year))
+}
+
+/// The titles a search looks at: the title and the original title ("Intouchables" for
+/// "Ziemlich beste Freunde").
+fn titles(i: &db::Item) -> impl Iterator<Item = &str> {
+    std::iter::once(i.title.as_str())
+        .chain(i.extra.get("original_title").and_then(|v| v.as_str()).map(str::trim).filter(|o| !o.is_empty() && *o != i.title))
 }
 
 /// The better of two ranks (lower is better).

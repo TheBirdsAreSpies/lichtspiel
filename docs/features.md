@@ -164,7 +164,8 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   (its chip takes it off again). A movie page shows rows of other editions of the same
   film, related movies, **More by** the director and **More with** each of the first two actors
   (shows: related shows and More with).
-- **Search** (the search box, also in the app and for AI assistants) — finds titles by any part of them,
+- **Search** (the search box, also in the app and for AI assistants) — finds titles by any part of them
+  (the original title too: "Intouchables" finds "Ziemlich beste Freunde"),
   and also with other spellings: umlauts as "ae" (or the other way round), without accents or
   punctuation ("amelie", "mission impossible"), and the words in any order ("hobbit reise"). Only when
   nothing else matches, a typo is forgiven: one letter wrong, missing or too many in words of five
