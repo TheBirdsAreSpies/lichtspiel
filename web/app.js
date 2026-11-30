@@ -1048,6 +1048,13 @@ function spotlight(list) {
         const logo = j && j.MediaContainer && (j.MediaContainer.Metadata || [])[0] && j.MediaContainer.Metadata[0].clearLogo;
         if (logo && head.isConnected) head.replaceChildren(h('img', { src: withTok(logo), alt: title, onerror: e => e.target.replaceWith(title) }));
       }).catch(() => {});
+    } else {
+      // An episode or season: its show's logo, when the show has one (as in the player).
+      const sid = it.type === 'episode' ? it.grandparentRatingKey : it.parentRatingKey;
+      if (sid) {
+        const img = h('img', { src: withTok(`/library/metadata/${sid}/logo`), alt: title });
+        img.onload = () => { if (head.isConnected) head.replaceChildren(img); };
+      }
     }
     return [label ? h('div', { class: 'spot-label' }, label) : null, head,
       sub || facts ? h('div', { class: 'spot-facts' }, [sub, facts].filter(Boolean).join(' · ')) : null,

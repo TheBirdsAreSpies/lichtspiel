@@ -26,8 +26,13 @@ const art = (i: number) => { const it = props.spots[i].it; return picture(`/libr
 
 // The title's logo, when it has one, instead of its name. It is loaded ahead (this title and the next,
 // like the backdrops) and the name only shows when there is none or it does not load, so the name does
-// not flash up first and then give way to the logo.
-const logoUrl = (it: Item) => (it.type === 'episode' || it.type === 'season' || !it.clearLogo ? '' : picture(it.clearLogo));
+// not flash up first and then give way to the logo. An episode or season shows its show's logo (as the
+// player does); when the show has none, that request fails and the name shows.
+const logoUrl = (it: Item) => {
+  const show = it.type === 'episode' ? it.grandparentRatingKey : it.type === 'season' ? it.parentRatingKey : null;
+  if (it.type === 'episode' || it.type === 'season') return show ? picture(`/library/metadata/${show}/logo`) : '';
+  return it.clearLogo ? picture(it.clearLogo) : '';
+};
 const logoState = ref<Record<string, 'ok' | 'bad'>>({});
 const logoAsked = new Set<string>();
 function preloadLogo(it: Item) {
