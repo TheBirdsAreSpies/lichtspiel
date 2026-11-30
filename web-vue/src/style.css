@@ -296,8 +296,10 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 16
 .plot { max-width: 760px; }
 /* the plot folded to six lines, and "More" / "Less" under it */
 .plot.folded { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; line-clamp: 6; overflow: hidden; }
-.plot-more { display: block; margin: -10px 0 6px; padding: 4px 0; }
+.plot-more { display: flex; align-items: center; gap: 2px; margin: -10px 0 6px; padding: 4px 0; background: none; border: 0; color: var(--dim); font-weight: 600; font-size: 13px; cursor: pointer; }
 .plot-more:hover, .plot-more:focus-visible { color: var(--text); }
+.plot-more svg { width: 18px; height: 18px; transition: transform .15s; }
+.plot-more[aria-expanded="true"] svg { transform: rotate(180deg); }
 .tag { display: inline-block; padding: 3px 10px; margin: 6px 6px 0 0; border-radius: 999px; background: var(--panel2); font-size: 13px; }
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin-top: 14px; }
 .tabs { display: flex; gap: 6px; overflow-x: auto; margin: 32px 0 14px; align-items: center; scrollbar-width: none; }

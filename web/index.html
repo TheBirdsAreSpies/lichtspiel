@@ -320,8 +320,11 @@ button.unavailable{background:#9a2a0c;border-color:#9a2a0c;color:#fff;opacity:1;
   -webkit-mask-image:linear-gradient(to bottom,#000 40%,transparent);mask-image:linear-gradient(to bottom,#000 40%,transparent)}
 .plot{line-height:1.55;max-width:820px;white-space:pre-line}
 .plot.folded{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;line-clamp:6;overflow:hidden}
-.plot-more{background:none;border:0;color:var(--dim);text-decoration:underline;padding:4px 0;margin:-10px 0 6px;font-size:13px;cursor:pointer}
+.plot-more{display:inline-flex;align-items:center;gap:2px;background:none;border:0;color:var(--dim);font-weight:600;padding:4px 0;margin:-10px 0 6px;font-size:13px;cursor:pointer}
+.plot-more[hidden]{display:none}
 .plot-more:hover,.plot-more:focus-visible{color:var(--text)}
+.plot-more svg{width:18px;height:18px;transition:transform .15s}
+.plot-more[aria-expanded="true"] svg{transform:rotate(180deg)}
 .credits{margin-top:10px;max-width:820px}
 .row.cast{gap:14px}
 .row.extras .poster{aspect-ratio:16/9}.row.extras .card{width:260px;flex-basis:260px}

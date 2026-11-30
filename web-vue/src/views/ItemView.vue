@@ -395,7 +395,7 @@ const initials = (n?: string) => (n || '?').split(' ').map(w => w[0]).slice(0, 2
           <p v-if="it.tagline" class="tagline">{{ it.tagline }}</p>
           <template v-if="it.summary">
             <p ref="plotEl" class="plot" :class="{ folded: !plotOpen }">{{ it.summary }}</p>
-            <button v-if="plotLong || plotOpen" class="linkbtn plot-more" @click="plotOpen = !plotOpen">{{ plotOpen ? t('Less') : t('More') }}</button>
+            <button v-if="plotLong || plotOpen" type="button" class="plot-more" :aria-expanded="plotOpen" @click="plotOpen = !plotOpen"><span>{{ plotOpen ? t('Less') : t('More') }}</span><Icon name="down" /></button>
           </template>
           <p v-else-if="unmatchedNote" class="dim">{{ unmatchedNote }}</p>
           <div v-if="it.genres && it.genres.length"><span v-for="g in it.genres" :key="g" class="tag">{{ g }}</span></div>

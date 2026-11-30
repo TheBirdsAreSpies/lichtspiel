@@ -41,8 +41,13 @@ function h(tag, attrs, ...kids) {
 // A title's plot, folded to six lines; "More" under it opens it (only there when it is longer than that).
 function foldedPlot(text) {
   const p = h('p', { class: 'plot folded' }, text);
-  const more = h('button', { class: 'plot-more', hidden: true }, t('More'));
-  more.onclick = () => { more.textContent = p.classList.toggle('folded') ? t('More') : t('Less'); };
+  const label = h('span', {}, t('More'));
+  const more = h('button', { type: 'button', class: 'plot-more', hidden: true, 'aria-expanded': 'false' }, label, icon('down'));
+  more.onclick = () => {
+    const folded = p.classList.toggle('folded');
+    label.textContent = folded ? t('More') : t('Less');
+    more.setAttribute('aria-expanded', String(!folded));
+  };
   requestAnimationFrame(() => { more.hidden = p.scrollHeight <= p.clientHeight + 1; });
   return [p, more];
 }
