@@ -1,5 +1,5 @@
 //! Addresses open to everyone: the web app and its scripts, server identity and status, signing in,
-//! invites, password reset, HLS segments, the RSS feed and what plugins read with their own key.
+//! invites, password reset, HLS segments, the RSS feed, the Android app and what plugins read with their own key.
 
 use super::*;
 
@@ -77,6 +77,24 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, m: &str, segs: &[&str]) -> Optio
         ("GET", ["api", "plugins", pid, "library"]) => return plugin_library(app, ctx, pid),
         ("GET", ["api", "plugins", pid, "history"]) => return plugin_history(app, ctx, pid),
         ("GET", ["favicon.ico"]) => return bytes(200, "image/svg+xml", FAVICON.as_bytes().to_vec()),
+        // The Android app from the newest GitHub release, kept by the server (connect::app_release):
+        // a short address to type into Downloader on a Fire TV.
+        ("GET", ["app.apk"]) => {
+            return match crate::connect::app_release::apk(app) {
+                Ok((path, v)) => crate::api::handlers::serve_file_as(&path, "application/vnd.android.package-archive", ctx.range.as_deref(), Some(&format!("lichtspiel-{v}-android.apk"))),
+                Err(e) => fail(503, &e),
+            };
+        }
+        ("GET", ["api", "app"]) => {
+            let mut v = crate::connect::app_release::info(app);
+            // Signed in: the address at home and a QR code for it (as lan_url in /api/status).
+            if ctx.user.is_some() {
+                let url = format!("{}://{}:{}/app.apk", crate::server::scheme(), crate::lan_address(), *app.port.lock().unwrap());
+                v["qr"] = json!(crate::accounts::totp::qr_svg(&url));
+                v["url"] = json!(url);
+            }
+            return ok(v);
+        }
         _ => { *hit = false; fail(404, "") }
     })
 }

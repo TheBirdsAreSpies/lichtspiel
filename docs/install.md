@@ -136,6 +136,7 @@ Data goes to a `data` folder next to where you start it. Options:
 | `--relay` | | run as the relay instead (see "Reaching it from outside") |
 | `--self-test <file.json>` | | builds test videos, runs every feature, writes a report |
 | `--screenshot <file.png>` | | draws the status window and saves a picture |
+| | `LICHTSPIEL_APP_REPO` | the GitHub repository the Android app at `/app.apk` comes from (`owner/name`, default `TheBirdsAreSpies/lichtspiel`); `off` fetches nothing and hands out only an APK put into `<data>/app/` |
 
 ## The app on your devices
 
@@ -145,9 +146,17 @@ app for each system: `lichtspiel-X.Y.Z-android.apk`, `-windows.zip`, `-macos.zip
 network. None of them is in a store, so each system wants one extra step the first time. After
 signing in, type the server's address (e.g. `192.168.1.20:8484`) if it is not found by itself.
 
+**The Android app from your own server:** `http://<server>:8484/app.apk` (no sign-in) is always the
+newest one. The server fetches the APK of the newest GitHub release itself, keeps it in
+`<data>/app/`, and looks for a newer one at most every 6 hours; when GitHub cannot be reached it
+keeps handing out the one it has. Settings → Devices → **The app** in the web app shows that address
+with a QR code for the phone. An APK put into `<data>/app/` by hand
+(`lichtspiel-X.Y.Z-android.apk`, e.g. one built yourself) works too: the highest version wins.
+
 ### Android phone or tablet
 
-1. Open the release page on the device and tap the `.apk`.
+1. Open `http://<server>:8484/app.apk` on the device (or scan the QR code under Settings → Devices in
+   the web app), or tap the `.apk` on the release page.
 2. Android asks whether the browser may install apps: allow it ("Install unknown apps"), go back,
    and tap **Install**. Play Protect may call it an unknown app: **Install anyway**.
 
@@ -161,18 +170,20 @@ The Fire TV cannot open a GitHub page by itself, so it needs a small helper app.
 2. Install **Downloader** (by AFTVnews) from the Amazon Appstore (search "Downloader").
 3. Settings → My Fire TV → Developer options → **Install unknown apps** → turn on Downloader (on older
    models: **Apps from Unknown Sources** → on).
-4. In Downloader type the address of the APK: on GitHub, copy the link of
-   `lichtspiel-X.Y.Z-android.apk` from the release page; at home the Gitea link works too
-   (`http://<nas>:<port>/…/releases/download/vX.Y.Z/lichtspiel-X.Y.Z-android.apk`). Downloader
-   fetches it and asks to **Install**. Afterwards delete the APK when it offers to.
+4. In Downloader type the server's address with `/app.apk`, e.g. `http://192.168.1.20:8484/app.apk`
+   (the web app shows it under Settings → Devices). It stays the same for every version, so save it
+   as a favourite in Downloader for the next update. Downloader fetches it and asks to **Install**.
+   Afterwards delete the APK when it offers to.
 5. Lichtspiel is then under **Apps** (the three squares on the home screen); hold the select button on
    it → Move to put it in front.
 
 From a computer it also works with `adb` (Android platform tools): Developer options → **ADB
 debugging** on, the Fire TV's address is under About → Network, then
-`adb connect 192.168.1.30` and `adb install -r lichtspiel-X.Y.Z-android.apk`.
+`adb connect 192.168.1.30` and `adb install -r lichtspiel-X.Y.Z-android.apk` (the file from
+`http://<server>:8484/app.apk` or the release page).
 
-**Updating** (phone and Fire TV): install the new APK over the old one, the same way; settings and
+**Updating** (phone and Fire TV): install the new APK over the old one, the same way (the
+`/app.apk` address gives the new one by itself a few hours after a release); settings and
 downloads stay. That only works while the releases are signed with the same key. If Android says
 "App not installed" or "conflicts with an existing package", the old one has a different signature:
 uninstall it first (this removes the app's downloads) and install the new one.

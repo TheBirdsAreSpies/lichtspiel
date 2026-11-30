@@ -384,6 +384,30 @@
   },
   "example": "/mcp"
  },
+ "GET /app.apk": {
+  "auth": "none",
+  "params": {
+   "Range": "header: a part of the file (bytes=0-1023)"
+  },
+  "returns": "the APK (application/vnd.android.package-archive) as lichtspiel-X.Y.Z-android.apk; 503 with the reason when the server has none and cannot fetch one",
+  "example": "/app.apk"
+ },
+ "GET /api/app": {
+  "auth": "none",
+  "returns": {
+   "ready": true,
+   "version": "0.4.1",
+   "size": 58123456,
+   "latest": "0.4.1",
+   "fetching": false,
+   "error": null,
+   "repo": "TheBirdsAreSpies/lichtspiel",
+   "url": "http://192.168.1.20:8484/app.apk",
+   "qr": "<svg …>"
+  },
+  "example": "/api/app",
+  "try": true
+ },
  "GET /identity": {
   "auth": "none",
   "returns": {

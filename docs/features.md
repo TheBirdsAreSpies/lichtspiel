@@ -371,7 +371,10 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   panels and the admin pages. It finds servers on the home network, keeps its token in the
   system's keychain, signs in with a code (also as a QR code) and has the same themes and accent
   colours; on a phone the main screens are in a bar at the bottom and a long press on a poster
-  opens its menu. See [clients/lichtspiel/README.md](../clients/lichtspiel/README.md). The server
+  opens its menu. The server hands out the Android app at `/app.apk` (fetched from the newest
+  GitHub release; Settings → Devices shows the address and a QR code), so a phone or a Fire TV gets
+  it without a link to GitHub ([install.md](install.md#the-app-on-your-devices)). See
+  [clients/lichtspiel/README.md](../clients/lichtspiel/README.md). The server
   itself has an optional desktop status window (`--console`).
 - **Plugins (mods)** — drop a folder into the `plugins` folder; plugins can fill in movie
   details, react to events (new item, playback, invites …) and add their own API calls. A plugin with

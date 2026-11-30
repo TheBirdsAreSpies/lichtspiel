@@ -23,6 +23,18 @@ async function signOut(k: Token) {
   asking.value = null;
   try { await api('DELETE', '/api/tokens/' + encodeURIComponent(k.id)); await load(); } catch (e) { error.value = (e as Error).message; }
 }
+// The Android app the server hands out at /app.apk (fetched from GitHub, connect/app_release.rs).
+interface AppInfo { ready: boolean, version?: string, size?: number, fetching?: boolean, error?: string, repo?: string, url?: string, qr?: string }
+const appInfo = ref<AppInfo | null>(null);
+async function loadApp(again = 0) {
+  try {
+    appInfo.value = await get<AppInfo>('/api/app');
+    // The first time the server fetches it in the background: look again a few times.
+    if (!appInfo.value.ready && !appInfo.value.error && again < 20) setTimeout(() => loadApp(again + 1), 3000);
+  } catch { appInfo.value = null; }
+}
+onMounted(() => loadApp());
+const mb = (n?: number) => (n ? (n / 1048576).toFixed(0) + ' MB' : '');
 const when = (s?: number) => (s ? new Date(s * 1000).toLocaleString(lang.value, { dateStyle: 'medium', timeStyle: 'short' }) : '–');
 </script>
 
@@ -55,5 +67,30 @@ const when = (s?: number) => (s ? new Date(s * 1000).toLocaleString(lang.value, 
     </Modal>
     <h2 class="gap-top">{{ t('Sign in a device') }}</h2>
     <LinkForm />
+    <template v-if="appInfo">
+      <h2 class="gap-top">{{ t('The app') }}</h2>
+      <p class="dim">{{ t('On an Android phone or tablet, or a Fire TV: open this address, or type it into Downloader on the Fire TV. The server fetches the app from the newest release on GitHub.') }}</p>
+      <div v-if="appInfo.ready" class="app-get">
+        <div v-if="appInfo.qr" class="qr" v-html="appInfo.qr"></div>
+        <div>
+          <p v-if="appInfo.url"><b class="addr">{{ appInfo.url }}</b></p>
+          <p class="dim">{{ t('Version') }} {{ appInfo.version }}<template v-if="appInfo.size"> · {{ mb(appInfo.size) }}</template></p>
+          <a class="btn" href="/app.apk" download>{{ t('Download') }}</a>
+        </div>
+      </div>
+      <p v-else-if="appInfo.error" class="dim">{{ t('The app is not available yet: {error}', { error: appInfo.error }) }}</p>
+      <p v-else class="dim">{{ t('The server is fetching the app from GitHub …') }}</p>
+      <p v-if="appInfo.repo" class="dim small">
+        {{ t('iPhone and iPad: the app is in the releases on GitHub; install it with AltStore or Sideloadly.') }}
+        <a :href="`https://github.com/${appInfo.repo}/releases/latest`" target="_blank" rel="noopener">{{ t('Releases on GitHub') }}</a>
+      </p>
+    </template>
   </section>
 </template>
+
+<style scoped>
+.app-get { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+.app-get .qr { width: 160px; height: 160px; margin: 0; flex: none; }
+.addr { user-select: all; word-break: break-all; }
+a.btn { text-decoration: none; }
+</style>

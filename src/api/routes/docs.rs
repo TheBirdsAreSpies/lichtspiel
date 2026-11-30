@@ -26,6 +26,8 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
     ("GET", "/api/filters", "Fields, operators and sort keys for filters and smart playlists"),
     ("POST", "/mcp", "MCP server (Model Context Protocol, Streamable HTTP) for AI assistants: search, details, watched state, watchlist, playlists, and the whole API, with your rights; sign in with Authorization: Bearer <token>"),
     ("GET", "/identity", "Server id and version (no sign-in)"),
+    ("GET", "/app.apk", "The Android app (also Fire TV) of the newest release, fetched from GitHub and kept by the server (no sign-in)"),
+    ("GET", "/api/app", "Which Android app the server hands out at /app.apk, the newest on GitHub, and with sign-in its address at home and a QR code (no sign-in)"),
     ("GET", "/helper/source/{token}", "The video the transcode helper converts, with Range (a key per stream, no sign-in)"),
     ("GET", "/library/sections", "Libraries you may see (movies and TV shows are separate libraries)"),
     ("POST", "/library/sections", "Admin: add a library {name, type: movie|show|other, paths: [..], language}"),
