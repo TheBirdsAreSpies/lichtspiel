@@ -457,11 +457,17 @@ fn on_deck_at(db: &Db, user: &User) -> Vec<(u64, u64)> {
         // episode 1 of a season other than season 1 that was ADDED to the library inside the window,
         // i.e. the person had seen up to the season before. A new season of a show left in season 1
         // years ago does not bring back its old next episode.
+        // "New" is when the episode first aired where that is known (a scan or an import makes an old season
+        // look just added), else when it came into the library; either way after the person stopped watching,
+        // so a season that came out years ago does not bring back a show left back then.
         let cutoff = now().saturating_sub(window);
         let premiere = db.settings.continue_watching_include_premieres
             && db.items.get(next).is_some_and(|e| {
+                let new_at = e.extra.get("originally_available").and_then(|v| v.as_str())
+                    .and_then(query::date_to_unix).map(|s| s.max(0.0) as u64).unwrap_or(e.added_at);
                 e.index == Some(1)
-                    && e.added_at > cutoff
+                    && new_at > cutoff
+                    && new_at > when
                     && e.parent_id.and_then(|s| db.items.get(&s)).and_then(|s| s.index) != Some(1)
             });
         if now().saturating_sub(when) > window && !premiere {
@@ -645,6 +651,12 @@ mod tests {
         assert_eq!(on_deck(&db, &user), Vec::<u64>::new());
         // Seen up to the end of season 1: the premiere is up next.
         { let v = db.view_mut(1, 12); v.view_count = 1; v.last_viewed_at = long_ago; }
+        assert_eq!(on_deck(&db, &user), vec![21]);
+        // An old season a scan only just added (it aired years ago, after season 1 was seen): not new.
+        db.items.get_mut(&21).unwrap().extra.insert("originally_available".into(), json!("2019-11-10"));
+        assert_eq!(on_deck(&db, &user), Vec::<u64>::new());
+        // One that aired today is.
+        db.items.get_mut(&21).unwrap().extra.insert("originally_available".into(), json!(crate::data::db::today()));
         assert_eq!(on_deck(&db, &user), vec![21]);
         // Not when premieres are turned off.
         db.settings.continue_watching_include_premieres = false;
