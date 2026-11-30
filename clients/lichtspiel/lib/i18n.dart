@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'lang/de.dart';
+import 'lang/de_web.dart';
 
 /// The app's languages, like the web app (web/i18n.js): the English text in the code is the key, and
 /// tr('Sign in') gives the chosen language's text, or the English itself when the pack has none.
@@ -13,7 +14,9 @@ import 'lang/de.dart';
 class I18n {
   /// Language code → its name in that language.
   static const names = {'en': 'English', 'de': 'Deutsch'};
-  static const _packs = <String, Map<String, String>>{'de': deStrings};
+  /// The app's own texts, then the web app's (lang/de_web.dart, made by tool/de_from_web.js): many texts come
+  /// from the server and are the web app's keys.
+  static const _packs = <String, Map<String, String>>{'de': {...deFromWeb, ...deStrings}};
 
   static final lang = ValueNotifier<String>('en');
 
@@ -70,6 +73,7 @@ class I18n {
       (RegExp(r'^More with (.+)$'), r'Mehr mit $1'),
       (RegExp(r'^Other Editions of (.+)$'), r'Andere Editionen von $1'),
       (RegExp(r'^Because You Watched (.+)$'), r'Weil du „$1“ geschaut hast'),
+      ...deWebPatterns,
     ],
   };
 
