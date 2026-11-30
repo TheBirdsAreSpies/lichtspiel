@@ -327,6 +327,7 @@ I18N.add('de', 'Deutsch', {
     'A copy of the whole library: items, watch states, users and settings.': 'Eine Kopie der gesamten Bibliothek: Titel, Gesehen-Stände, Benutzer und Einstellungen.',
     'Time format': 'Zeitdarstellung',
     'Appearance': 'Darstellung',
+    'Theme': 'Erscheinungsbild',
     'Light': 'Hell',
     'Dark': 'Dunkel',
     'OLED (pure black)': 'OLED (reines Schwarz)',

@@ -151,7 +151,10 @@ const playingLabel =computed(() => (activity.playing ? t('Dashboard · {n} playi
           <span class="av">{{ (name[0] || '?').toUpperCase() }}</span><span class="nm">{{ name }}</span>
         </button>
         <div v-if="menuOpen" class="menu" role="menu" @click.stop>
-          <div class="menu-row dim only-phone">{{ t('Signed in as {name}', { name }) }}</div>
+          <!-- In groups, the same as the classic app's menu (web/app.js): who, the look, settings, devices, the other app, the account. -->
+          <div class="menu-head menu-name">{{ name }}</div>
+          <hr>
+          <div class="menu-head">{{ t('Appearance') }}</div>
           <label class="menu-row">
             {{ t('Language') }}
             <select :value="lang" @change="chooseLang(($event.target as HTMLSelectElement).value)">
@@ -159,7 +162,7 @@ const playingLabel =computed(() => (activity.playing ? t('Dashboard · {n} playi
             </select>
           </label>
           <label class="menu-row">
-            {{ t('Appearance') }}
+            {{ t('Theme') }}
             <select :value="pref('theme', 'system')" @change="setLook('theme', ($event.target as HTMLSelectElement).value)"><option v-for="[v, l] in LOOKS" :key="v" :value="v">{{ t(l) }}</option></select>
           </label>
           <label class="menu-row">
@@ -168,9 +171,12 @@ const playingLabel =computed(() => (activity.playing ? t('Dashboard · {n} playi
           </label>
           <hr>
           <RouterLink class="menu-row" to="/settings" @click="menuOpen = false">{{ t('Settings') }}</RouterLink>
+          <button class="menu-row" role="menuitem" @click="menuOpen = false; palette?.show()">{{ t('Command palette') }} <kbd class="menu-kbd">{{ paletteKey }}</kbd></button>
+          <hr>
+          <div class="menu-head">{{ t('Devices') }}</div>
           <RouterLink class="menu-row" to="/settings/devices" @click="menuOpen = false">{{ t('Sign in a device') }}</RouterLink>
           <button class="menu-row" role="menuitem" @click="menuOpen = false; remoteOpen = true">{{ t('Remote control') }}</button>
-          <button class="menu-row" role="menuitem" @click="menuOpen = false; palette?.show()">{{ t('Command palette') }} <kbd class="menu-kbd">{{ paletteKey }}</kbd></button>
+          <hr>
           <a class="menu-row" href="/" @click.prevent="toClassic">{{ t('Classic web app') }}</a>
           <hr>
           <button class="menu-row" role="menuitem" @click="menuOpen = false; out()">{{ t('Switch user') }}</button>

@@ -1630,6 +1630,8 @@ function openMenu(anchor, entries, parent, align) {
   if (list.some(e => e !== '-' && e.checked !== undefined)) box.classList.add('ticks');
   for (const e of list) {
     if (e === '-') { if (box.lastChild && !box.lastChild.classList.contains('sep')) box.append(h('div', { class: 'sep' })); continue; }
+    // A group's small heading (or, with name: true, who is signed in); not a row to choose.
+    if (e.heading) { box.append(h('div', { class: e.name ? 'mh nm' : 'mh', role: 'presentation' }, e.heading)); continue; }
     const row = h('button', { class: 'mi' + (e.sub ? ' has-sub' : '') + (e.danger ? ' danger' : '') + (e.checked ? ' on' : ''), role: e.checked !== undefined ? 'menuitemcheckbox' : 'menuitem', 'aria-checked': e.checked === undefined ? null : String(!!e.checked), disabled: e.disabled },
       h('span', { class: 'tick', 'aria-hidden': 'true' }), h('span', { class: 'lbl' }, e.label), e.hint != null ? h('span', { class: 'hint' }, e.hint) : null, e.sub ? h('span', { class: 'arrow', 'aria-hidden': 'true' }) : null);
     const openSub = async () => {

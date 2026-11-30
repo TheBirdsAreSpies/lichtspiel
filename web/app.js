@@ -525,21 +525,29 @@ function drawChrome() {
   const name = h('button', { class: 'link', 'aria-haspopup': 'menu', title: t('Appearance, switch user or sign out'), style: 'background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:4px 6px', 'aria-label': shownName(S.me) },
     // On a phone the round initial stands in for the name (which did not fit); the menu then names who is signed in.
     h('span', { class: 'av', 'aria-hidden': 'true' }, (shownName(S.me)[0] || '?').toUpperCase()), h('span', { class: 'nm' }, shownName(S.me) + ' ▾'));
-  const narrow = () => !!window.matchMedia && matchMedia('(max-width:760px)').matches;
   // The same choices as Settings → Web (kept with the account).
   const choose = (key, def, opts) => async () => opts.map(([v, l]) => ({ label: l, checked: store.get(key, def) === v, run: () => { store.set(key, v); window.applyTheme(); } }));
+  // In groups, the same as the Vue app's menu (web-vue/src/App.vue): who, the look, settings, devices, the other app, the account.
+  const langs = Object.entries(I18N.packs);
   name.onclick = () => openMenu(name, [
-    narrow() ? { label: t('Signed in as {name}', { name: shownName(S.me) }), disabled: true } : null,
-    narrow() ? '-' : null,
-    { label: t('Appearance'), sub: choose('theme', 'system', [['system', t('System')], ['light', t('Light')], ['dark', t('Dark')], ['oled', t('OLED (pure black)')]]) },
+    { heading: shownName(S.me), name: true },
+    '-',
+    { heading: t('Appearance') },
+    langs.length > 1 ? { label: t('Language'), sub: async () => langs.map(([code, p]) => ({ label: p.name, checked: code === I18N.lang, run: () => I18N.set(code) })) } : null,
+    { label: t('Theme'), sub: choose('theme', 'system', [['system', t('System')], ['light', t('Light')], ['dark', t('Dark')], ['oled', t('OLED (pure black)')]]) },
     { label: t('Accent color'), sub: choose('accent', 'rose', [['rose', t('Rose')], ['amber', t('Amber')], ['blue', t('Blue')], ['green', t('Green')], ['red', t('Red')], ['violet', t('Violet')]]) },
     '-',
-    { label: t('Switch user'), run: switchUser },
-    { label: t('Sign in a device'), run: () => linkDialog() },
+    { label: t('Settings'), run: () => { location.hash = '#/settings'; } },
     // The palette's key beside it, so it is learnt here (pages.js).
     { label: t('Command palette'), hint: (MAC ? '⌘' : t('Ctrl') + '+') + 'K', run: () => openPalette() },
+    '-',
+    { heading: t('Devices') },
+    { label: t('Sign in a device'), run: () => linkDialog() },
+    '-',
     // Back to the Vue web app at the plain address, the usual one (web-vue/public/look.js).
     { label: t('New web app'), run: () => { try { localStorage.removeItem('webApp'); } catch (e) { /* storage blocked */ } location.href = '/' + location.hash; } },
+    '-',
+    { label: t('Switch user'), run: switchUser },
     { label: t('Sign out'), run: async () => { if (await sure(t('Sign out on this device?'), { ok: t('Sign out') })) switchUser(); } },
   ]);
   who.append(name, gear);

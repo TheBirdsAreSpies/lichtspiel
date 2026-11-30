@@ -122,6 +122,9 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 16
 .item-menu { left: 0; right: auto; top: 50px; z-index: 30; max-height: 70vh; overflow-y: auto; }
 .item-menu.up { top: auto; bottom: 50px; }
 .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 6px; }
+/* a group's small heading in the menu behind the name; the name itself on top */
+.menu-head { padding: 6px 10px 2px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); white-space: nowrap; }
+.menu-head.menu-name { padding: 6px 10px; font-size: 14px; letter-spacing: 0; text-transform: none; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
 .menu-row.danger-text { color: #ff7a7a; }
 .match-pick { display: flex; gap: 12px; align-items: flex-start; padding: 8px; }
 .match-pick img, .match-pick .initials { width: 46px; height: 68px; object-fit: cover; border-radius: 4px; flex: none; display: flex; align-items: center; justify-content: center; background: var(--panel2); }
