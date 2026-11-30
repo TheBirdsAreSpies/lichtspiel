@@ -680,16 +680,18 @@ function sizeSlider() {
       oninput: e => { const v = cardSize(e.target.value); store.set('cardSize', v); } }),
     h('span', { class: 'dim', style: 'font-size:18px' }, '▮'));
 }
-// Several items picked at once in a library: click the circle on a poster (or Ctrl-click),
-// Shift-click picks everything in between. A bar at the bottom acts on all of them.
-function pickGrid(items, cardOpts) {
-  const picked = new Set(); let last = -1;
-  const grid = h('div', { class: 'grid' });
+// The bar at the bottom for the titles picked in a library's grid (pickGrid) or among a season's episodes
+// (episodeCards). o.chosen() = the picked titles in order, o.clear(), o.redraw(list) after those titles changed,
+// o.reload() the page again (a title off the watchlist, merged titles), o.all() picks everything,
+// o.watchlistPage: on the watchlist, where the button takes the titles off it.
+// Returns the bar and show(n), which says how many are picked (none: the bar goes away).
+function pickBar(o) {
   const count = h('b', {});
-  const ids = () => [...picked].map(i => items[i].id);
+  const chosen = o.chosen;
+  const ids = () => chosen().map(it => it.id);
   const playlistMenu = h('select', { onchange: async e => {
     const v = e.target.value; e.target.value = '';
-    if (!v || !picked.size) return;
+    if (!v || !chosen().length) return;
     if (v === 'new') { const name = await ask(t('Name of the new playlist')); if (name) { await api('POST', '/playlists', { title: name, kind: 'manual', ids: ids() }); toast(t('Added to {name}', { name })); } return; }
     const r = await api('POST', `/playlists/${v}/items`, { ids: ids() }); toast(r.added ? t('Added to playlist') : t('Already in that playlist'));
   } }, h('option', { value: '' }, t('+ Add to playlist')));
@@ -700,13 +702,11 @@ function pickGrid(items, cardOpts) {
     playlistMenu.append(...pls.map(p => h('option', { value: p.id }, p.title)), h('option', { value: 'new' }, t('New playlist…')));
   };
   const mark = watched => async () => {
-    const idx = [...picked];
+    const list = chosen();
     // (Also after "Undo": the cards show what the titles have now.)
-    const redraw = () => { for (const i of idx) if (cards[i]) { const fresh = card(i); cards[i].replaceWith(fresh); cards[i] = fresh; } draw(); };
-    await markWatched(idx.map(i => items[i]), watched, redraw);
-    clear();
+    await markWatched(list, watched, () => o.redraw(list));
+    o.clear();
   };
-  const chosen = () => [...picked].sort((x, y) => x - y).map(i => items[i]);
   // Everything playable in the picked titles (episodes of a show, tracks of an album …), in order.
   const leaves = async () => (await Promise.all(chosen().map(leavesOf))).flat();
   const playPicked = shuffle => async () => {
@@ -718,52 +718,75 @@ function pickGrid(items, cardOpts) {
   };
   const eachItem = async (path, msg) => { const list = chosen(); for (const it of list) await api('POST', path(it)); toast(msg(list.length)); };
   const moreMenu = e => {
-    const admin = S.me.admin, one = picked.size === 1;
+    const admin = S.me.admin, list = chosen(), one = list.length === 1;
     openMenu(e.currentTarget, [
       { label: t('Shuffle'), run: playPicked(true) },
       { label: t('Add to queue'), run: async () => { for (const it of chosen()) await addToQueue(it); } },
-      S.me.can_download ? { label: t('Download…'), run: () => downloadDialog(ids().map(id => items.find(x => x.id === id))) } : null,
+      S.me.can_download ? { label: t('Download…'), run: () => downloadDialog(chosen()) } : null,
       admin ? '-' : null,
-      admin && picked.size > 1 && chosen().every(x => x.type === chosen()[0].type && (x.type === 'movie' || x.type === 'episode')) ? { label: t('Merge into one…'), run: () => mergeDialog(chosen(), () => { clear(); render(); }) } : null,
+      admin && list.length > 1 && list.every(x => x.type === list[0].type && (x.type === 'movie' || x.type === 'episode')) ? { label: t('Merge into one…'), run: () => mergeDialog(chosen(), () => { o.clear(); o.reload(); }) } : null,
       admin ? { label: t('Refresh metadata'), run: () => eachItem(it => `/library/metadata/${it.id}/refresh`, n => t('Downloading details for {n} titles', { n })) } : null,
       admin ? { label: t('Analyze'), run: async () => { await eachItem(it => `/library/metadata/${it.id}/analyze`, () => t('Analyzing — progress is shown at the top')); pollActivity(); } } : null,
       admin && one ? { label: t('Optimize…'), run: () => optimizeDialog(chosen()[0]) } : null,
       '-',
-      { label: t('Select all'), run: () => { items.forEach((it, i) => { if (it) picked.add(i); }); draw(); } },
+      { label: t('Select all'), run: o.all },
     ], null, 'left');
   };
   const bar = h('div', { class: 'pickbar' }, count,
-    h('button', { class: 'small', onclick: () => clear() }, t('Clear selection')),
+    h('button', { class: 'small', onclick: () => o.clear() }, t('Clear selection')),
     h('button', { class: 'small primary', onclick: playPicked(false) }, t('▶ Play')),
     h('button', { class: 'small', onclick: async () => {
-      const on = !(cardOpts && cardOpts.watchlistPage), idx = [...picked];
+      const on = !o.watchlistPage, list = chosen();
       const r = await api('POST', '/api/watchlist', { ids: ids(), watchlist: on });
-      toast(on ? t('{n} added to your watchlist', { n: r.changed }) : t('{n} removed from your watchlist', { n: idx.length }));
-      if (!on) return render();
-      for (const i of idx) items[i].watchlist = true;
-      clear();
-    } }, cardOpts && cardOpts.watchlistPage ? t('Remove from watchlist') : t('+ Watchlist')),
+      toast(on ? t('{n} added to your watchlist', { n: r.changed }) : t('{n} removed from your watchlist', { n: list.length }));
+      if (!on) return o.reload();
+      for (const it of list) it.watchlist = true;
+      o.clear();
+    } }, o.watchlistPage ? t('Remove from watchlist') : t('+ Watchlist')),
     h('button', { class: 'small', onclick: mark(true) }, t('Mark watched')),
     h('button', { class: 'small', onclick: mark(false) }, t('Mark unwatched')),
     playlistMenu,
     S.me.admin ? h('button', { class: 'small', onclick: async () => {
-      if (picked.size === 1) return editItem(await fullItem(chosen()[0]));
-      // Several titles: one dialog for all; afterwards the cards show what was saved.
-      bulkEdit(chosen(), async () => {
-        for (const i of [...picked]) {
-          try { Object.assign(items[i], meta(await GET('/library/metadata/' + items[i].id))[0]); } catch (err) { /* keep what we have */ }
-          if (cards[i]) { const fresh = card(i); cards[i].replaceWith(fresh); cards[i] = fresh; }
+      const list = chosen();
+      // Afterwards the cards show what was saved.
+      const saved = async () => {
+        for (const it of list) {
+          try { Object.assign(it, meta(await GET('/library/metadata/' + it.id))[0]); } catch (err) { /* keep what we have */ }
         }
-        clear();
-      });
+        o.redraw(list);
+      };
+      if (list.length === 1) return editItem(await fullItem(list[0]), saved);
+      // Several titles: one dialog for all.
+      bulkEdit(list, async () => { await saved(); o.clear(); });
     } }, t('Edit')) : null,
     h('button', { class: 'small', title: t('More'), 'aria-label': t('More'), onclick: moreMenu }, '⋯'));
+  const show = n => {
+    count.textContent = n === 1 ? t('1 selected') : t('{n} selected', { n });
+    bar.classList.toggle('show', n > 0);
+    if (n) fillMenu();
+  };
+  // The bar sits outside the page, so it goes when the page changes (and when another list puts up its own).
+  document.querySelectorAll('.pickbar').forEach(b => b.remove());
+  document.body.append(bar);
+  return { bar, show };
+}
+// Several items picked at once in a library: click the circle on a poster (or Ctrl-click),
+// Shift-click picks everything in between. A bar at the bottom acts on all of them.
+function pickGrid(items, cardOpts) {
+  const picked = new Set(); let last = -1;
+  const grid = h('div', { class: 'grid' });
+  const pb = pickBar({
+    chosen: () => [...picked].sort((x, y) => x - y).map(i => items[i]),
+    clear: () => clear(),
+    redraw: list => { for (const it of list) { const i = items.indexOf(it); if (i >= 0 && cards[i]) { const fresh = card(i); cards[i].replaceWith(fresh); cards[i] = fresh; } } draw(); },
+    reload: () => render(),
+    all: () => { items.forEach((it, i) => { if (it) picked.add(i); }); draw(); },
+    watchlistPage: !!(cardOpts && cardOpts.watchlistPage),
+  });
   const draw = () => {
     cards.forEach((c, i) => c.classList.toggle('picked', picked.has(i)));
     grid.classList.toggle('picking', picked.size > 0);
-    count.textContent = picked.size === 1 ? t('1 selected') : t('{n} selected', { n: picked.size });
-    bar.classList.toggle('show', picked.size > 0);
-    if (picked.size) fillMenu();
+    pb.show(picked.size);
   };
   const clear = () => { picked.clear(); last = -1; draw(); };
   const toggle = (i, e) => {
@@ -882,16 +905,13 @@ function pickGrid(items, cardOpts) {
     const old = ph.get(i);
     if (old) { ph.delete(i); const c = (cards[i] = card(i)); old.replaceWith(c); }
   });
-  // The bar sits outside the page, so it goes when the page changes.
-  document.querySelectorAll('.pickbar').forEach(b => b.remove());
-  document.body.append(bar);
   return grid;
 }
 window.addEventListener('hashchange', () => { if (location.hash.length > 2) store.set('lastPage', location.hash); });
 window.addEventListener('hashchange', () => document.querySelectorAll('.pickbar').forEach(b => b.remove()));
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || P.it || document.querySelector('.modal')) return;
-  const g = document.querySelector('.grid.picking'); if (g && g._clear) g._clear();
+  const g = document.querySelector('.grid.picking, .eps.picking'); if (g && g._clear) g._clear();
 });
 // Season names the scanner makes ("Season 2", "Specials") follow the language; others stay.
 const seasonTitle = s => /^(Season \d+|Specials)$/.test(s || '') ? t(s) : s;
@@ -927,23 +947,59 @@ const skeletonRows = n => Array.from({ length: n }, () => [h('div', { class: 'sk
 // ---------- episodes as cards (a season's page, and under the tabs of a show's page)
 // The picture plays (the episodes after it queued), the title opens the episode, "⋯" has the rest
 // (watched, edit …); after a change there, changed() draws the page again.
+// Several episodes are picked as posters in a library are: the circle (or Ctrl-click), Shift-click for those in
+// between, on a touch screen "Select" in the menu a held finger opens and then a tap; the bar at the bottom acts on them.
 function episodeCards(eps, changed) {
-  return h('div', { class: 'eps' }, eps.map((e, i) => {
+  const picked = new Set(); let last = -1;
+  const again = () => { if (changed) changed(); };
+  const pb = pickBar({
+    chosen: () => [...picked].sort((x, y) => x - y).map(i => eps[i]),
+    clear: () => clear(),
+    redraw: again, reload: again,
+    all: () => { eps.forEach((_, i) => picked.add(i)); draw(); },
+  });
+  const draw = () => {
+    cards.forEach((c, i) => c.classList.toggle('picked', picked.has(i)));
+    box.classList.toggle('picking', picked.size > 0);
+    pb.show(picked.size);
+  };
+  const clear = () => { picked.clear(); last = -1; draw(); };
+  const toggle = (i, ev) => {
+    if (ev.shiftKey && last >= 0) { for (let k = Math.min(last, i); k <= Math.max(last, i); k++) picked.add(k); }
+    else if (picked.has(i)) picked.delete(i); else picked.add(i);
+    last = i; draw();
+  };
+  // A click that picks instead of playing or opening: Ctrl or Shift, or a tap while something is picked on a touch screen.
+  const picks = ev => !!(ev.ctrlKey || ev.metaKey || ev.shiftKey || (picked.size > 0 && matchMedia('(hover: none)').matches));
+  const cards = eps.map((e, i) => {
     const at = resumeAt(e), prog = at && e.duration ? Math.min(1, e.viewOffset / e.duration) : 0, seen = e.viewCount > 0;
     const go = () => play(e, at, eps.slice(i + 1));
-    return h('div', { class: 'card ep' + (seen ? ' watched' : '') + (e.missing ? ' missing' : '') },
-      h('div', { class: 'poster', 'data-id': e.id, onclick: e.missing ? null : go },
-        e.thumb ? posterImg(e.thumb, '(max-width:760px) 92vw, 320px') : null,
-        e.missing ? h('span', { class: 'gone', title: t('The file is gone from disk; the item is in the library’s trash'), 'aria-label': t('Unavailable') }, icon('trash')) : null,
-        prog ? h('div', { class: 'bar' }, h('i', { style: `width:${prog * 100}%` })) : null,
-        seen ? h('span', { class: 'seen', title: t('Watched'), 'aria-label': t('Watched') }, icon('check')) : null,
-        e.missing ? null : h('button', { class: 'play', title: t('Play'), 'aria-label': t('Play'), onclick: ev => { ev.stopPropagation(); go(); } }, icon('play')),
-        S.me.admin ? h('button', { class: 'edit', title: t('Edit details'), 'aria-label': t('Edit details'), onclick: async ev => { ev.stopPropagation(); editItem(await fullItem(e), changed); } }, icon('edit')) : null,
-        h('button', { class: 'more', title: t('More'), 'aria-label': t('More'), onclick: ev => { ev.stopPropagation(); itemMenu(e, ev.currentTarget, changed); } }, '⋯')),
-      h('a', { class: 't', href: '#/item/' + e.id, title: e.title }, e.index ? `${e.index}. ${e.title}` : e.title),
+    const menu = (anchor, touch) => itemMenu(e, anchor, changed, {
+      play: touch && !e.missing ? go : null,
+      select: touch ? () => toggle(i, { shiftKey: false }) : null });
+    const poster = h('div', { class: 'poster', 'data-id': e.id, onclick: ev => {
+        if (poster._held) { poster._held = false; return; }
+        if (picks(ev)) { ev.preventDefault(); toggle(i, ev); return; }
+        if (!e.missing) go();
+      } },
+      e.thumb ? posterImg(e.thumb, '(max-width:760px) 92vw, 320px') : null,
+      e.missing ? h('span', { class: 'gone', title: t('The file is gone from disk; the item is in the library’s trash'), 'aria-label': t('Unavailable') }, icon('trash')) : null,
+      prog ? h('div', { class: 'bar' }, h('i', { style: `width:${prog * 100}%` })) : null,
+      seen ? h('span', { class: 'seen', title: t('Watched'), 'aria-label': t('Watched') }, icon('check')) : null,
+      h('span', { class: 'pick', title: t('Select'), onclick: ev => { ev.stopPropagation(); toggle(i, ev); } }),
+      e.missing ? null : h('button', { class: 'play', title: t('Play'), 'aria-label': t('Play'), onclick: ev => { ev.stopPropagation(); go(); } }, icon('play')),
+      S.me.admin ? h('button', { class: 'edit', title: t('Edit details'), 'aria-label': t('Edit details'), onclick: async ev => { ev.stopPropagation(); editItem(await fullItem(e), changed); } }, icon('edit')) : null,
+      h('button', { class: 'more', title: t('More'), 'aria-label': t('More'), onclick: ev => { ev.stopPropagation(); menu(ev.currentTarget, false); } }, '⋯'));
+    // A finger held on the picture opens the menu (there is no hover for the buttons on it).
+    longPress(poster, () => menu(poster, true));
+    return h('div', { class: 'card ep' + (seen ? ' watched' : '') + (e.missing ? ' missing' : '') }, poster,
+      h('a', { class: 't', href: '#/item/' + e.id, title: e.title, onclick: ev => { if (picks(ev)) { ev.preventDefault(); toggle(i, ev); } } }, e.index ? `${e.index}. ${e.title}` : e.title),
       h('div', { class: 's' }, [e.missing ? t('Unavailable') : '', fmtDur(e.duration), at ? t('stopped at {time}', { time: fmtTime(at) }) : ''].filter(Boolean).join(' · ')),
       e.summary ? h('div', { class: 'ep-plot' }, e.summary) : null);
-  }));
+  });
+  const box = h('div', { class: 'eps' }, cards);
+  box._clear = () => { if (!picked.size) return false; clear(); return true; };
+  return box;
 }
 // The season a show's page opens on: the one last chosen there, else the first with something not watched yet.
 const SEASON_PICK = new Map();

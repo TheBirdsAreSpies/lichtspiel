@@ -134,7 +134,7 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   are darkened and whether they turn black and white: **Settings → Watched indicator**), the state of each library page remembered, and going back returns to the
   same place. Picking several posters (the circle on a poster, Ctrl-click or a long press) gives a
   bar to play, shuffle, queue, mark watched, add to the watchlist or a playlist, edit, refresh,
-  analyze or merge them; **Add to …** is a dialog with a search. Huge libraries scroll smoothly,
+  analyze or merge them (the episode cards of a show's or season's page pick the same way); **Add to …** is a dialog with a search. Huge libraries scroll smoothly,
   the next posters are fetched ahead, and the arrow keys move from poster to poster and row to row
   like on a TV. Scrolling down leaves only the filters at the top: the library's name and its tabs
   scroll away, the name stays small in the bar and leads back up. Phones get a bar at the bottom and a compact library bar.

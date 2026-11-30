@@ -25,6 +25,7 @@ import Modal from '../components/Modal.vue';
 import { startTheme, stopTheme } from '../theme';
 import Icon from '../components/Icon.vue';
 import PosterRow from '../components/PosterRow.vue';
+import PickBar from '../components/PickBar.vue';
 
 const props = defineProps<{ id: string }>();
 const router = useRouter();
@@ -136,6 +137,31 @@ const nextPart = () => {
 const partPicked = ref(0);
 const part = computed(() => Math.min(partPicked.value, Math.max(0, parts.value.length - 1)));
 const shownEps = computed(() => (parts.value.length ? parts.value[part.value].eps : listed.value));
+// Several episodes picked, as posters in a library are: the circle (or Ctrl-click), Shift-click for those in
+// between, on a touch screen a tap while some are picked; the bar at the bottom acts on them. Another season
+// or part starts afresh.
+const epPicked = ref(new Set<number>());
+let lastEpPick = -1;
+function pickEp(i: number, e: { shiftKey: boolean }) {
+  const all = shownEps.value, s = new Set(epPicked.value), id = all[i].id;
+  if (e.shiftKey && lastEpPick >= 0) { for (let k = Math.min(lastEpPick, i); k <= Math.max(lastEpPick, i); k++) s.add(all[k].id); }
+  else if (s.has(id)) s.delete(id); else s.add(id);
+  lastEpPick = i; epPicked.value = s;
+}
+const pickedEps = computed(() => shownEps.value.filter(e => epPicked.value.has(e.id)));
+function clearEpPicks() { epPicked.value = new Set(); lastEpPick = -1; }
+const pickAllEps = () => { epPicked.value = new Set(shownEps.value.map(e => e.id)); };
+watch([() => props.id, listedId, part], clearEpPicks);
+// A click that picks instead of playing or opening: Ctrl or Shift, or a tap while some are picked on a touch screen.
+const picksEp = (e: MouseEvent) => e.ctrlKey || e.metaKey || e.shiftKey || (pickedEps.value.length > 0 && matchMedia('(hover: none)').matches);
+function epClick(e: MouseEvent, ep: Item, i: number) {
+  if (picksEp(e)) { pickEp(i, e); return; }
+  if (!ep.missing) play(ep, resumeAt(ep));
+}
+function epTitleClick(e: MouseEvent, i: number) { if (picksEp(e)) { e.preventDefault(); e.stopPropagation(); pickEp(i, e); } }
+const epKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && pickedEps.value.length && !document.querySelector('.modal')) clearEpPicks(); };
+window.addEventListener('keydown', epKey);
+onBeforeUnmount(() => window.removeEventListener('keydown', epKey));
 const partBox = ref<HTMLElement | null>(null);
 // Only when another list is shown, not when something in it changes: the part stays while one is on it.
 watch(() => (listed.value.length ? listedId.value : 0), async id => {
@@ -431,18 +457,19 @@ const initials = (n?: string) => (n || '?').split(' ').map(w => w[0]).slice(0, 2
           {{ p.name }}<small v-if="p.left && p.left < p.eps.length" :title="t('{n} not seen', { n: p.left })">{{ p.left }}</small><Icon v-else-if="!p.left" name="check" />
         </button>
       </div>
-      <div v-if="listed.length" :key="listedId + '-' + part" ref="epsBox" class="eps" :class="{ loading: epsLoading }">
-        <div v-for="e in shownEps" :key="e.id" class="card ep-card" :class="{ watched: !!e.viewCount, missing: e.missing }">
-          <div class="poster" @click="!e.missing && play(e, resumeAt(e))">
+      <div v-if="listed.length" :key="listedId + '-' + part" ref="epsBox" class="eps" :class="{ loading: epsLoading, picking: pickedEps.length > 0 }">
+        <div v-for="(e, i) in shownEps" :key="e.id" class="card ep-card" :class="{ watched: !!e.viewCount, missing: e.missing, picked: epPicked.has(e.id) }">
+          <div class="poster" @click="epClick($event, e, i)">
             <img v-if="e.thumb" :src="picture(e.thumb, 480)" loading="lazy" alt="" @load="($event.target as HTMLElement).classList.add('in')">
             <div v-if="e.viewOffset && e.duration" class="bar"><i :style="{ width: Math.min(100, e.viewOffset / e.duration * 100) + '%' }"></i></div>
             <span v-if="e.viewCount" class="seen" :title="t('Watched')"><Icon name="check" /></span>
+            <span class="pick" role="checkbox" :aria-checked="epPicked.has(e.id)" :title="t('Select')" :aria-label="t('Select')" @click.stop="pickEp(i, $event)"></span>
             <button v-if="!e.missing" class="play" :title="t('Play')" :aria-label="t('Play')" @click.stop="play(e, resumeAt(e))"><Icon name="play" /></button>
             <!-- (its "⋯": watched, watchlist, edit …, as a poster's and the classic app's episode cards have) -->
             <button v-if="session.me?.admin" type="button" class="edit" :title="t('Edit details')" :aria-label="t('Edit details')" @click.stop="editingEp = e.id"><Icon name="edit" /></button>
-            <ItemMenu :item="e" card @changed="reload" @removed="reload" />
+            <ItemMenu :item="e" card selectable @changed="reload" @removed="reload" @select="pickEp(i, { shiftKey: false })" />
           </div>
-          <RouterLink :to="'/item/' + e.id" class="t" :title="e.title">{{ e.title }}</RouterLink>
+          <RouterLink :to="'/item/' + e.id" class="t" :title="e.title" @click.capture="epTitleClick($event, i)">{{ e.title }}</RouterLink>
           <div class="s">{{ [e.missing ? t('Unavailable') : '', e.index ? t('Episode {n}', { n: e.index }) : '', fmtDur(e.duration), resumeAt(e) ? t('stopped at {time}', { time: fmtTime(resumeAt(e)) }) : ''].filter(Boolean).join(' · ') }}</div>
           <p v-if="e.summary" class="ep-plot">{{ e.summary }}</p>
         </div>
@@ -507,6 +534,7 @@ const initials = (n?: string) => (n || '?').split(' ').map(w => w[0]).slice(0, 2
       <PosterRow v-for="h in related" :key="h.hubIdentifier + h.title" :title="t(h.title)" :items="h.Metadata || []" />
       <EditDetails v-if="editing" :id="it.id" @close="editing = false" @saved="load" />
       <EditDetails v-if="editingEp" :id="editingEp" @close="editingEp = 0" @saved="reload" />
+      <PickBar v-if="pickedEps.length" :items="pickedEps" :changed="() => reload()" @clear="clearEpPicks" @all="pickAllEps" />
       <Modal v-if="watchingOnline" :title="watchingOnline.name || t('Trailer')" wide @close="watchingOnline = null">
         <div class="yt"><iframe :src="`https://www.youtube-nocookie.com/embed/${encodeURIComponent(watchingOnline.key)}?autoplay=1&rel=0`" :title="watchingOnline.name || 'Trailer'"
           allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
