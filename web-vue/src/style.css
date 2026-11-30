@@ -288,9 +288,22 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 16
 .detail .poster-col { flex: none; display: flex; flex-direction: column; gap: 8px; }
 .poster-cap { text-align: center; font-size: 13px; color: var(--dim); text-decoration: none; }
 .poster-cap:hover { color: var(--text); }
-.ep-nav { float: right; display: flex; gap: 16px; margin-left: 16px; white-space: nowrap; }
-.ep-nav a { color: inherit; text-decoration: none; }
-.ep-nav a:hover { color: var(--text); }
+/* the tools at the right of the line above a title: the background alone, the cast's size, an episode's steps */
+.ep-nav, .ep-steps { display: flex; align-items: center; gap: 4px; }
+.ep-nav { float: right; margin: -6px 0 0 16px; position: relative; z-index: 41; }
+.ep-btn { display: inline-flex; align-items: center; background: none; border: 0; padding: 4px 6px; border-radius: 8px; color: var(--dim); }
+.ep-btn:hover:not([disabled]) { color: var(--text); background: var(--hover); }
+.ep-btn[disabled] { opacity: .35; cursor: default; }
+.ep-btn[aria-pressed=true] { color: var(--accent); }
+.ep-list .icon + .icon { width: 16px; height: 16px; margin-left: -2px; }
+.ep-sep { width: 1px; height: 22px; background: var(--line); margin: 0 8px; }
+.cast-size { width: 90px; accent-color: var(--dim); margin: 0 6px; }
+.ep-menu { position: fixed; left: auto; z-index: 45; width: max-content; max-width: min(360px, calc(100vw - 16px)); overflow-y: auto; }
+.ep-menu .menu-row { justify-content: space-between; }
+.ep-menu .menu-row.on { color: var(--accent); font-weight: 600; }
+.ep-menu .menu-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.art-view .hero { position: fixed; inset: 0; width: 100vw; height: 100vh; opacity: 1; -webkit-mask-image: none; mask-image: none; z-index: 40; cursor: zoom-out; }
+body.art-view .ep-nav { background: color-mix(in srgb, var(--panel) 80%, transparent); border-radius: 10px; padding: 2px 4px; }
 .detail .poster.opens { cursor: pointer; }
 .detail .poster.opens:hover { outline: 1px solid var(--accent); outline-offset: -1px; }
 .poster-back { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 0; background: rgba(0,0,0,.6); cursor: pointer; }
@@ -318,8 +331,8 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 16
 .ep-thumb { position: relative; width: 200px; flex: none; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: var(--panel2); }
 .ep-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ep-plot { color: var(--dim); font-size: 14px; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: 4px 0 0; }
-.person { width: 120px; flex: none; text-align: center; font-size: 13px; }
-.person img, .person .initials { width: 120px; height: 120px; border-radius: 50%; object-fit: cover; display: flex; align-items: center; justify-content: center; background: var(--panel2); font-size: 30px; color: var(--dim); margin-bottom: 6px; }
+.person { width: calc(120px * var(--cast-size, 1)); flex: none; text-align: center; font-size: 13px; }
+.person img, .person .initials { width: calc(120px * var(--cast-size, 1)); height: calc(120px * var(--cast-size, 1)); border-radius: 50%; object-fit: cover; display: flex; align-items: center; justify-content: center; background: var(--panel2); font-size: 30px; color: var(--dim); margin-bottom: 6px; }
 .person b { display: block; }
 
 /* ---------- sign in */

@@ -4,6 +4,10 @@ const SEASON_PICK = new Map<string, number>();
 // The same for the part of a long season, by the season's id; `next` is the part that was next to watch then
 // (once another one is, the choice is over).
 const PART_PICK = new Map<number, { part: number, next: number }>();
+// How big the cast's pictures are (the slider above a title's page), remembered in this browser under the classic
+// app's name, so both use it.
+const readCastSize = () => { let v = 1; try { v = Number(localStorage.getItem('castSize') || '1') || 1; } catch { /* private window */ } return Math.min(1.6, Math.max(0.7, v)); };
+document.documentElement.style.setProperty('--cast-size', String(readCastSize()));
 </script>
 
 <script setup lang="ts">
@@ -13,7 +17,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { api, get, list, picture, pref, session, ticket, withTicket, type Chapter, type Hub, type Item, type Person } from '../api';
 import { chapterName, fmtDur, fmtSize, fmtTime, isPlayable, isWatched, RELEASES, releaseName, resumeAt, seasonTitle } from '../format';
-import { episodeNeighbours, playAll, smartShuffle } from '../queue';
+import { playAll, smartShuffle } from '../queue';
 import { lang, t } from '../i18n';
 import { cardsIn } from '../motion';
 import EditDetails from '../components/EditDetails.vue';
@@ -26,6 +30,7 @@ import { startTheme, stopTheme } from '../theme';
 import Icon from '../components/Icon.vue';
 import PosterRow from '../components/PosterRow.vue';
 import PickBar from '../components/PickBar.vue';
+import EpisodeNav from '../components/EpisodeNav.vue';
 
 const props = defineProps<{ id: string }>();
 const router = useRouter();
@@ -40,9 +45,22 @@ const error = ref('');
 const editing = ref(false);
 // An episode card's pencil (admins): that episode's details.
 const editingEp = ref(0);
-// An episode: the one before and after it (across seasons), at the right of the line above the title.
-const epNav = ref<{ prev: Item | null, next: Item | null }>({ prev: null, next: null });
-const epCode = (e: Item) => `${t('S{n}', { n: e.parentIndex || 0 })} · ${t('E{n}', { n: e.index || 0 })}`;
+// The background alone over the whole window (the page out of the way); a click on it, Esc or another page brings
+// the page back.
+const artView = ref(false), artBroken = ref(false);
+const artEsc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); setArtView(false); } };
+function setArtView(on: boolean) {
+  artView.value = on && !artBroken.value;
+  document.body.classList.toggle('art-view', artView.value);
+  if (artView.value) { document.addEventListener('keydown', artEsc, true); scrollTo({ top: 0 }); } else document.removeEventListener('keydown', artEsc, true);
+}
+onBeforeUnmount(() => setArtView(false));
+const castSize = ref(readCastSize());
+function setCastSize(v: string) {
+  try { localStorage.setItem('castSize', v); } catch { /* private window */ }
+  castSize.value = readCastSize();
+  document.documentElement.style.setProperty('--cast-size', String(castSize.value));
+}
 
 async function load() {
   error.value = '';
@@ -56,9 +74,6 @@ async function load() {
     ]);
     it.value = item; kids.value = k; top.value = tp;
     startTheme(String(item.id));
-    if (item.type === 'episode' && item.grandparentRatingKey) {
-      get(`/library/metadata/${item.grandparentRatingKey}/allLeaves`).then(j => { if (it.value?.id === item.id) epNav.value = episodeNeighbours(item, list<Item>(j)); }).catch(() => {});
-    }
     if (item.Media?.length && !item.missing) loadChapters(item.id);
     // A show opens on the season last chosen there, else on the first with something left to watch.
     if (item.type === 'show' && k.length && !season.value) season.value = k.find(s => s.id === SEASON_PICK.get(String(item.id))) || k.find(s => !isWatched(s) && (s.index || 0) > 0) || k.find(s => (s.index || 0) > 0) || k[0];
@@ -82,7 +97,7 @@ async function reload() {
   const s = season.value;
   if (s) season.value = kids.value.find(k => k.id === s.id) || kids.value[0] || null;
 }
-watch(() => props.id, () => { season.value = null; related.value = []; chapters.value = []; epNav.value = { prev: null, next: null }; load(); }, { immediate: true });
+watch(() => props.id, () => { season.value = null; related.value = []; chapters.value = []; artBroken.value = false; setArtView(false); load(); }, { immediate: true });
 onBeforeUnmount(stopTheme);
 // The plot, folded to six lines; "More" under it opens it (only there when it is longer than that).
 const plotEl = ref<HTMLElement | null>(null);
@@ -375,11 +390,12 @@ const initials = (n?: string) => (n || '?').split(' ').map(w => w[0]).slice(0, 2
     <p v-if="error" class="err">{{ error }}</p>
     <div v-else-if="!it" class="detail"><div class="poster skel"></div><div class="info"><div class="skel line"></div><div class="skel line short"></div></div></div>
     <template v-else>
-      <img :src="art" alt="" class="hero" @load="($event.target as HTMLElement).classList.add('in')" @error="($event.target as HTMLElement).remove()">
+      <img v-if="!artBroken" :src="art" alt="" class="hero" @load="($event.target as HTMLElement).classList.add('in')" @error="artBroken = true; setArtView(false)" @click="setArtView(false)">
       <div class="crumbs dim">
-        <span v-if="epNav.prev || epNav.next" class="ep-nav">
-          <RouterLink v-if="epNav.prev" :to="'/item/' + epNav.prev.id" :title="t('Previous episode') + ': ' + epNav.prev.title" :aria-label="t('Previous episode') + ': ' + epNav.prev.title">‹ {{ epCode(epNav.prev) }}</RouterLink>
-          <RouterLink v-if="epNav.next" :to="'/item/' + epNav.next.id" :title="t('Next episode') + ': ' + epNav.next.title" :aria-label="t('Next episode') + ': ' + epNav.next.title">{{ epCode(epNav.next) }} ›</RouterLink>
+        <span class="ep-nav">
+          <button v-if="!artBroken" type="button" class="ep-btn" :title="t('Show the background')" :aria-label="t('Show the background')" :aria-pressed="artView" @click="setArtView(!artView)"><Icon name="photo" /></button>
+          <input v-if="cast.length" type="range" class="cast-size" min="0.7" max="1.6" step="0.05" :value="castSize" :title="t('Size of the cast')" :aria-label="t('Size of the cast')" @input="setCastSize(($event.target as HTMLInputElement).value)">
+          <template v-if="it.type === 'episode'"><span class="ep-sep" aria-hidden="true"></span><EpisodeNav :it="it" /></template>
         </span>
         <template v-if="it.grandparentTitle"><RouterLink :to="'/item/' + it.grandparentRatingKey">{{ it.grandparentTitle }}</RouterLink> › </template>
         <RouterLink v-if="it.parentTitle && it.parentRatingKey" :to="'/item/' + it.parentRatingKey">{{ seasonTitle(it.parentTitle) }}</RouterLink>

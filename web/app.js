@@ -1017,6 +1017,20 @@ function episodeCards(eps, changed) {
   box._clear = () => { if (!picked.size) return false; clear(); return true; };
   return box;
 }
+// A title's page: its background over the whole window, the page out of the way; a click on it, Esc or another
+// page brings the page back.
+function artView(on) {
+  const hero = main().querySelector('img.hero');
+  on = on && !!hero;
+  document.body.classList.toggle('art-view', on);
+  document.querySelectorAll('.ep-nav [aria-pressed]').forEach(b => b.setAttribute('aria-pressed', String(on)));
+  if (on) { hero.onclick = () => artView(false); window.scrollTo({ top: 0 }); }
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('art-view')) { e.stopImmediatePropagation(); artView(false); } }, true);
+window.addEventListener('hashchange', () => document.body.classList.remove('art-view'));
+// How big the cast's pictures are (the slider above a title's page), remembered in this browser (both web apps).
+const castSize = () => Math.min(1.6, Math.max(0.7, Number(store.get('castSize', '1')) || 1));
+function setCastSize(v) { store.set('castSize', v); document.documentElement.style.setProperty('--cast-size', String(castSize())); }
 // An episode's neighbours among all of its show's (in order): across seasons, the specials (season 0) only among
 // themselves, without missing ones and without the other episodes of the same file (S01E04E05).
 function episodeNeighbours(it, all) {
@@ -1319,15 +1333,33 @@ async function itemPage(id) {
   const crumbs = [];
   if (it.grandparentTitle) crumbs.push(h('a', { href: '#/item/' + it.grandparentRatingKey }, it.grandparentTitle), ' › ');
   if (it.parentTitle) crumbs.push(h('a', { href: '#/item/' + it.parentRatingKey }, seasonTitle(it.parentTitle)));
-  // An episode: the one before and after it at the right of that line, across seasons (specials among themselves).
+  // An episode, at the right of that line: the one before (across seasons; specials among themselves), the
+  // season's episodes to pick from, and the one after.
+  let epNav = null;
   if (it.type === 'episode' && it.grandparentRatingKey) {
-    const epNav = h('span', { class: 'ep-nav' });
-    crumbs.unshift(epNav);
+    const epCode = e => `${t('S{n}', { n: e.parentIndex || 0 })} · ${t('E{n}', { n: e.index || 0 })}`;
+    const step = (name, label) => h('button', { type: 'button', class: 'ep-btn', disabled: true, title: label, 'aria-label': label }, icon(name));
+    const prevB = step('left', t('Previous episode')), nextB = step('right', t('Next episode'));
+    const listB = h('button', { type: 'button', class: 'ep-btn ep-list', title: t('Episodes of this season'), 'aria-label': t('Episodes of this season'), 'aria-haspopup': 'menu' }, icon('list'), icon('down'));
+    // A click while its list is open closes it (the press already closed every menu, so it is noted before that).
+    let wasOpen = false;
+    listB.onpointerdown = () => { wasOpen = !!document.querySelector('.menu'); };
+    listB.onclick = async () => {
+      if (wasOpen) { wasOpen = false; return; }
+      const eps = it.parentRatingKey ? meta(await GET(`/library/metadata/${it.parentRatingKey}/children`).catch(() => ({ MediaContainer: {} }))) : [];
+      if (!eps.length) return;
+      const box = openMenu(listB, eps.map(e => ({ label: `${t('E{n}', { n: e.index || 0 })} — ${e.title}`, checked: String(e.id) === String(id), run: () => { location.hash = '#/item/' + e.id; } })));
+      const on = box.querySelector('.mi.on');
+      if (on) { on.scrollIntoView({ block: 'center' }); on.focus({ preventScroll: true }); }
+    };
+    epNav = [prevB, listB, nextB];
     (async () => {
       const { prev, next } = episodeNeighbours(it, meta(await GET(`/library/metadata/${it.grandparentRatingKey}/allLeaves`).catch(() => ({ MediaContainer: {} }))));
-      const link = (e, label, back) => h('a', { href: '#/item/' + e.id, title: `${label}: ${e.title}`, 'aria-label': `${label}: ${e.title}` },
-        back ? '‹ ' : '', `${t('S{n}', { n: e.parentIndex || 0 })} · ${t('E{n}', { n: e.index || 0 })}`, back ? '' : ' ›');
-      epNav.replaceChildren(...[prev && link(prev, t('Previous episode'), true), next && link(next, t('Next episode'), false)].filter(Boolean));
+      for (const [b, e, label] of [[prevB, prev, t('Previous episode')], [nextB, next, t('Next episode')]]) {
+        if (!e) continue;
+        b.disabled = false; b.title = `${label}: ${epCode(e)} · ${e.title}`; b.setAttribute('aria-label', b.title);
+        b.onclick = () => { location.hash = '#/item/' + e.id; };
+      }
     })();
   }
   const nextEp = () => playNextEpisode(id);
@@ -1352,7 +1384,13 @@ async function itemPage(id) {
   // The backdrop fades in once loaded; drawn again in place (after a change) it stays as it was.
   const heroSrc = withTok(`/library/metadata/${id}/art?v=${it.updatedAt || 0}`), oldHero = main().querySelector('img.hero.in');
   const hero = h('img', { class: 'hero' + (oldHero && oldHero.src === new URL(heroSrc, location.href).href ? ' in' : ''), src: heroSrc, alt: '',
-    onload: e => e.target.classList.add('in'), onerror: e => e.target.remove() });
+    onload: e => e.target.classList.add('in'), onerror: e => { e.target.remove(); artB.hidden = true; } });
+  // At the right of the line above the title: the background alone (the page out of the way), the size of the
+  // cast's pictures, and an episode's steps.
+  const artB = h('button', { type: 'button', class: 'ep-btn', title: t('Show the background'), 'aria-label': t('Show the background'), 'aria-pressed': 'false', onclick: () => artView(!document.body.classList.contains('art-view')) }, icon('photo'));
+  const sizer = cast.length ? h('input', { type: 'range', class: 'cast-size', min: '0.7', max: '1.6', step: '0.05', value: String(castSize()), title: t('Size of the cast'), 'aria-label': t('Size of the cast'),
+    oninput: e => setCastSize(e.target.value) }) : null;
+  crumbs.unshift(h('span', { class: 'ep-nav' }, artB, sizer, epNav ? h('span', { class: 'ep-sep', 'aria-hidden': 'true' }) : null, epNav));
   // A click anywhere on the poster plays. On a show's page it shows the season whose tab was chosen (a click opens
   // that season's page, "×" brings the show's poster back).
   const POSTER_SIZES = '(max-width:760px) 180px, 240px';
@@ -1949,6 +1987,7 @@ const store = {
   get: (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } },
   set: (k, v) => { try { localStorage.setItem(k, String(v)); } catch (e) { /* private window */ } if (SYNCED.includes(k)) syncPref(k, String(v)); },
 };
+document.documentElement.style.setProperty('--cast-size', String(castSize()));
 // The video codecs this browser plays besides H.264 (Chrome with a hardware decoder plays HEVC): sent along
 // so the server does not convert what the browser can show itself.
 const CLIENT_CODECS = (() => {
