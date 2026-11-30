@@ -15,7 +15,8 @@ import '../widgets/states.dart';
 import '../i18n.dart';
 
 String fmtDateTime(dynamic secs) {
-  if (secs is! num || secs <= 0) return '–';
+  // Beyond what a date can hold (a broken line in the server log had one) it is no time either.
+  if (secs is! num || secs <= 0 || secs > 8.64e12) return '–';
   final d = DateTime.fromMillisecondsSinceEpoch((secs * 1000).round());
   String two(int n) => n.toString().padLeft(2, '0');
   return '${two(d.day)}.${two(d.month)}.${d.year} ${two(d.hour)}:${two(d.minute)}';

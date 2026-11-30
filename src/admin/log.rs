@@ -19,7 +19,9 @@ pub fn init(dir: &std::path::Path) {
         if let Ok(mut l) = LINES.lock() {
             for line in text.lines() {
                 if let Some((t, msg)) = line.split_once('\t') {
-                    if let Ok(t) = t.parse::<u64>() {
+                    // A line two messages wrote into each other (before the line was written in one go) has a
+                    // time far in the future; it is left out, the app could not show it.
+                    if let Ok(t) = t.parse::<u64>().map_err(|_| ()).and_then(|t| if plausible(t) { Ok(t) } else { Err(()) }) {
                         if l.len() >= KEEP { l.pop_front(); }
                         l.push_back((t, msg.to_string()));
                     }
@@ -30,12 +32,23 @@ pub fn init(dir: &std::path::Path) {
     if let Ok(mut f) = FILE.lock() { *f = Some(path); }
 }
 
+/// A time a log line can have: after 2000 and not more than a day ahead.
+fn plausible(t: u64) -> bool {
+    (946_684_800..=crate::data::db::now() + 86_400).contains(&t)
+}
+
+/// Several threads log at once: one at a time, and each line goes out in one write. `writeln!` on a file
+/// writes the time, the tab and the text separately, so two messages could end up in one line with both
+/// times run together ("1764500000" + "1764500001").
+static WRITING: Mutex<()> = Mutex::new(());
+
 fn append(path: &std::path::Path, t: u64, msg: &str) {
+    let _one = WRITING.lock();
     if std::fs::metadata(path).map(|m| m.len() > MAX_BYTES).unwrap_or(false) {
         let _ = std::fs::rename(path, path.with_extension("log.1"));
     }
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
-        let _ = writeln!(f, "{t}\t{}", msg.replace(['\r', '\n'], " | "));
+        let _ = f.write_all(format!("{t}\t{}\n", msg.replace(['\r', '\n'], " | ")).as_bytes());
     }
 }
 
@@ -64,7 +77,9 @@ pub fn export_text() -> String {
         let Ok(text) = std::fs::read_to_string(&p) else { continue };
         for line in text.lines() {
             let Some((t, msg)) = line.split_once('\t') else { continue };
-            let Ok(t) = t.parse::<i64>() else { continue };
+            let Ok(t) = t.parse::<u64>() else { continue };
+            if !plausible(t) { continue; }
+            let t = t as i64;
             let (y, m, d) = crate::connect::rss::civil(t.div_euclid(86400));
             let s = t.rem_euclid(86400);
             out.push_str(&format!("{y}-{m:02}-{d:02} {:02}:{:02}:{:02} UTC  {msg}
