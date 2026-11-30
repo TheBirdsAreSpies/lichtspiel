@@ -117,6 +117,7 @@ const playingLabel =computed(() => (activity.playing ? t('Dashboard · {n} playi
       <form class="search" role="search" @submit.prevent="search(true)">
         <Icon name="search" />
         <input v-model="query" type="search" :placeholder="t('Search')" :aria-label="t('Search')" @input="search()">
+        <kbd class="search-kbd" aria-hidden="true">{{ paletteKey.replace('+', ' ') }}</kbd>
       </form>
       <div v-if="activity.busy || activity.last" class="activity" :class="{ open: actOpen }" :title="actOpen ? '' : activityTitle()" role="button" tabindex="0" :aria-expanded="actOpen" @click="!($event.target as Element).closest('button') && (actOpen = !actOpen)" @keydown.enter.self="actOpen = !actOpen">
         <template v-if="activity.busy">

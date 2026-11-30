@@ -139,7 +139,7 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   like on a TV. Scrolling down leaves only the filters at the top: the library's name and its tabs
   scroll away, the name stays small in the bar and leads back up. Phones get a bar at the bottom and a compact library bar.
 - **Command palette and keyboard shortcuts** (web app) — **Ctrl+K** (⌘K on a Mac, or "Command
-  palette" in the menu behind your name) opens a box to type in: every page (home, the libraries,
+  palette" in the menu behind your name; the empty search box shows the key too) opens a box to type in: every page (home, the libraries,
   playlists, statistics, plugin pages, settings, for the owner the server pages), switches for the
   look (watched posters in black and white or darkened, light/dark/OLED, the accent colour) and,
   from two letters on, matching titles from the search; ↑/↓ choose and Enter runs it. Outside a

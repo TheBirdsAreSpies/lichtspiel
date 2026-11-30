@@ -2533,6 +2533,7 @@ async function backupPanel(size) {
 // (The same as web-vue/src/components/CommandPalette.vue.)
 const KEY_GOTO = [['h', '#/', 'Home'], ['w', '#/watchlist', 'Watchlist'], ['p', '#/playlists', 'Playlists'], ['s', '#/settings', 'Settings']];
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
+$('#q').after(h('kbd', { class: 'search-kbd', 'aria-hidden': 'true' }, MAC ? '⌘K' : t('Ctrl') + ' K'));
 function paletteCommands() {
   const me = S.me, go = to => () => { location.hash = to; };
   const keysOf = to => { const g = KEY_GOTO.find(x => x[1] === to); return g ? 'g ' + g[0] : null; };

@@ -536,6 +536,8 @@ function drawChrome() {
     '-',
     { label: t('Switch user'), run: switchUser },
     { label: t('Sign in a device'), run: () => linkDialog() },
+    // The palette's key beside it, so it is learnt here (pages.js).
+    { label: t('Command palette'), hint: (MAC ? '⌘' : t('Ctrl') + '+') + 'K', run: () => openPalette() },
     // Back to the Vue web app at the plain address, the usual one (web-vue/public/look.js).
     { label: t('New web app'), run: () => { try { localStorage.removeItem('webApp'); } catch (e) { /* storage blocked */ } location.href = '/' + location.hash; } },
     { label: t('Sign out'), run: async () => { if (await sure(t('Sign out on this device?'), { ok: t('Sign out') })) switchUser(); } },

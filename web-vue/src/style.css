@@ -1062,6 +1062,10 @@ input.num { width: 100px; }
 .cmdk-none { color: var(--dim); cursor: default !important; }
 .cmdk kbd, .cmdk-keys kbd, .menu-kbd { background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; font-family: inherit; font-size: 12px; color: var(--dim); white-space: nowrap; }
 .menu-kbd { float: right; margin-left: 12px; }
+/* Ctrl K at the search box's end, only with a keyboard and while the box is empty and not in use */
+.search-kbd { flex: none; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; font-family: inherit; font-size: 12px; color: var(--dim); white-space: nowrap; }
+.search input:focus + .search-kbd, .search input:not(:placeholder-shown) + .search-kbd { display: none; }
+@media (hover: none), (max-width: 760px) { .search-kbd { display: none; } }
 .cmdk-keys { border-collapse: collapse; width: 100%; }
 .cmdk-keys td { padding: 6px 0; vertical-align: top; }
 .cmdk-keys td:first-child { width: 110px; }
