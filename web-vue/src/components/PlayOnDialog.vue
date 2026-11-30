@@ -94,7 +94,7 @@ function seekEnd(e: Event) { drag.value = null; send('seek', Number((e.target as
           <button class="primary big" :title="state.paused ? t('Play') : t('Pause')" @click="send('toggle')">{{ state.paused ? '▶' : '❚❚' }}</button>
           <button :title="'+30 s'" @click="send('skip', 30000)">30 ↻</button>
         </div>
-        <label class="vol dim">{{ t('Volume') }}
+        <label class="po-volume dim">{{ t('Volume') }}
           <input type="range" min="0" max="100" :value="state.volume ?? 100" @change="send('volume', Number(($event.target as HTMLInputElement).value))">
         </label>
         <div class="buttons">
@@ -106,8 +106,8 @@ function seekEnd(e: Event) { drag.value = null; send('seek', Number((e.target as
     <template v-else>
       <p v-if="!players && !error" class="dim">{{ t('Loading…') }}</p>
       <p v-else-if="players && !players.length" class="dim">{{ t('No other device found. Open Lichtspiel on the TV, signed in with your account; it is listed while the app is open.') }}</p>
-      <div v-else-if="players" class="players">
-        <div v-for="p in players" :key="p.id" class="player">
+      <div v-else-if="players" class="po-devices">
+        <div v-for="p in players" :key="p.id" class="po-device">
           <button class="menu-row" @click="play(p)">
             <b>{{ p.name }}</b> <span class="dim">{{ p.mine ? p.product : p.product + ' · ' + p.user }}</span>
             <span v-if="p.playing" class="dim playing">{{ t('plays “{title}”', { title: p.playing }) }}</span>
@@ -124,9 +124,9 @@ function seekEnd(e: Event) { drag.value = null; send('seek', Number((e.target as
 </template>
 
 <style scoped>
-.players { display: flex; flex-direction: column; gap: 4px; }
-.player { display: flex; gap: 6px; align-items: stretch; }
-.player .menu-row { flex: 1; text-align: left; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.po-devices { display: flex; flex-direction: column; gap: 4px; }
+.po-device { display: flex; gap: 6px; align-items: stretch; }
+.po-device .menu-row { flex: 1; text-align: left; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
 .playing { flex-basis: 100%; }
 .remote { display: flex; flex-direction: column; gap: 10px; text-align: center; }
 .remote h3 { margin: 0; }
@@ -134,5 +134,5 @@ function seekEnd(e: Event) { drag.value = null; send('seek', Number((e.target as
 .times { display: flex; justify-content: space-between; font-size: 0.85em; }
 .buttons { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; align-items: center; }
 .big { font-size: 1.4em; min-width: 3.2em; }
-.vol { display: flex; gap: 8px; align-items: center; justify-content: center; }
+.po-volume { display: flex; gap: 8px; align-items: center; justify-content: center; }
 </style>
