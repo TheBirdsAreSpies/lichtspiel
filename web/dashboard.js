@@ -413,7 +413,7 @@ async function dashHistory(box) {
     h('div', { class: 'dash-cols' },
       h('div', { class: 'panel' }, h('b', {}, t('Most played')),
         ranked(r.titles, x => h('li', {}, h('img', { src: withTok(x.thumb), alt: '', loading: 'lazy' }),
-          h('div', { class: 'grow' }, h('a', { href: '#/item/' + x.id }, x.title || t('(removed)')), h('div', { class: 'dim' }, [x.year, x.type === 'show' ? t('Show') : null].filter(Boolean).join(' · '))),
+          h('div', { class: 'grow' }, h('a', { href: '#/item/' + x.id }, x.title || t('(removed)')), h('div', { class: 'dim' }, [x.year, x.type === 'show' ? t('TV show') : null].filter(Boolean).join(' · '))),
           h('span', { class: 'dim' }, t('{n}×', { n: x.plays }))))),
       h('div', { class: 'panel' }, h('b', {}, t('Top users')),
         ranked(r.users, x => h('li', {}, h('div', { class: 'grow' }, h('b', {}, shownName(x)), h('div', { class: 'dim' }, t('{n} viewings · {h} watched', { n: x.plays, h: fmtDur(x.minutes * 60000) || '0 min' }))))))),

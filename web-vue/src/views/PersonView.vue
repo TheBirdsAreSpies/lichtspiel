@@ -121,7 +121,7 @@ const awayLinks = (c: Credit) => [
               </component>
               <div class="grow">
                 <RouterLink v-if="c.item" :to="'/item/' + c.item.id"><b>{{ c.title }}</b></RouterLink><a v-else href="#" @click.prevent="away = c"><b>{{ c.title }}</b></a>
-                <div class="dim">{{ [c.year, c.type === 'show' ? t('Show') : t('Movie'), c.role].filter(Boolean).join(' · ') }}</div>
+                <div class="dim">{{ [c.year, c.type === 'show' ? t('TV show') : t('Movie'), c.role].filter(Boolean).join(' · ') }}</div>
               </div>
               <span class="dim">{{ c.item ? t('In your libraries') : t('Not in your libraries') }}</span>
             </div>

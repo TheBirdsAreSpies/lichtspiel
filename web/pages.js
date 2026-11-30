@@ -1580,7 +1580,7 @@ async function personPage(key, qs) {
       const title = c.item ? h('a', { href: '#/item/' + c.item.id }, h('b', {}, c.title)) : h('a', { href: '#', onclick: e => { e.preventDefault(); away(c); } }, h('b', {}, c.title));
       return h('div', { class: 'li', style: c.item ? '' : 'opacity:.6' },
         img ? h('img', { src: img, loading: 'lazy', alt: '', referrerpolicy: 'no-referrer' }) : h('div', { style: 'width:44px;height:66px' }),
-        h('div', { class: 'grow' }, title, h('div', { class: 'dim' }, [c.year, c.type === 'show' ? t('Show') : t('Movie'), c.role].filter(Boolean).join(' · '))),
+        h('div', { class: 'grow' }, title, h('div', { class: 'dim' }, [c.year, c.type === 'show' ? t('TV show') : t('Movie'), c.role].filter(Boolean).join(' · '))),
         h('span', { class: 'dim' }, c.item ? t('In your libraries') : t('Not in your libraries')));
     };
     const all = [...mine, ...others];

@@ -283,7 +283,7 @@ const what = (it: HistItem) => (it.type === 'episode' && it.grandparentTitle ? `
           <ol v-if="hist.titles.length" class="ranked">
             <li v-for="x in hist.titles" :key="x.id">
               <img :src="picture(x.thumb, 60)" alt="" loading="lazy">
-              <div class="grow"><RouterLink :to="'/item/' + x.id">{{ x.title || t('(removed)') }}</RouterLink><div class="dim">{{ [x.year, x.type === 'show' ? t('Show') : null].filter(Boolean).join(' · ') }}</div></div>
+              <div class="grow"><RouterLink :to="'/item/' + x.id">{{ x.title || t('(removed)') }}</RouterLink><div class="dim">{{ [x.year, x.type === 'show' ? t('TV show') : null].filter(Boolean).join(' · ') }}</div></div>
               <span class="dim">{{ t('{n}×', { n: x.plays }) }}</span>
             </li>
           </ol>
