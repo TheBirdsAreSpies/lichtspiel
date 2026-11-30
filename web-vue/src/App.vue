@@ -18,6 +18,7 @@ import { applyLook } from './look';
 import SideList from './components/SideList.vue';
 import QueueChip from './components/QueueChip.vue';
 import ActivityPanel from './components/ActivityPanel.vue';
+import CommandPalette from './components/CommandPalette.vue';
 import { playing } from './pip';
 import { theme, toggleThemeMute } from './theme';
 const PlayerView = defineAsyncComponent(() => import('./views/PlayerView.vue'));
@@ -79,6 +80,8 @@ function toClassic() {
 // Signing out asks first; switching user goes straight to the sign-in (with the home profiles).
 const askOut = ref(false);
 const remoteOpen = ref(false); // "Remote control": the TV or another device with the app open
+const palette = ref<InstanceType<typeof CommandPalette> | null>(null); // Ctrl+K, also from the menu
+const paletteKey = computed(() => (/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : t('Ctrl') + '+K'));
 // The look, as under Settings → Account (kept with the account).
 const LOOKS: [string, string][] = [['system', 'System'], ['light', 'Light'], ['dark', 'Dark'], ['oled', 'OLED (pure black)']];
 const ACCENTS: [string, string][] = [['rose', 'Rose'], ['amber', 'Amber'], ['blue', 'Blue'], ['green', 'Green'], ['red', 'Red'], ['violet', 'Violet']];
@@ -166,6 +169,7 @@ const playingLabel =computed(() => (activity.playing ? t('Dashboard · {n} playi
           <RouterLink class="menu-row" to="/settings" @click="menuOpen = false">{{ t('Settings') }}</RouterLink>
           <RouterLink class="menu-row" to="/settings/devices" @click="menuOpen = false">{{ t('Sign in a device') }}</RouterLink>
           <button class="menu-row" role="menuitem" @click="menuOpen = false; remoteOpen = true">{{ t('Remote control') }}</button>
+          <button class="menu-row" role="menuitem" @click="menuOpen = false; palette?.show()">{{ t('Command palette') }} <kbd class="menu-kbd">{{ paletteKey }}</kbd></button>
           <a class="menu-row" href="/" @click.prevent="toClassic">{{ t('Classic web app') }}</a>
           <hr>
           <button class="menu-row" role="menuitem" @click="menuOpen = false; out()">{{ t('Switch user') }}</button>
@@ -212,6 +216,7 @@ const playingLabel =computed(() => (activity.playing ? t('Dashboard · {n} playi
   <PlayerView v-if="playing.id && session.me" :id="playing.id" :key="playing.id" :query="playing.query" />
   <div v-if="toastState.text" :key="toastState.n" class="toast" role="status">{{ toastState.text }}<button v-if="toastState.action" class="small toast-act" @click="toastRun">{{ toastState.action.label }}</button></div>
   <PlayOnDialog v-if="remoteOpen" @close="remoteOpen = false" />
+  <CommandPalette v-if="session.me" ref="palette" />
   <Modal v-if="invites.shown" :title="t('Watch together')" @close="invites.shown = null">
     <p>{{ t('{by} asks you to watch “{title}” together.', { by: invites.shown.by, title: invites.shown.title }) }}</p>
     <p v-if="invites.shown.members.some(n => n !== invites.shown!.by)" class="dim">{{ t('Also there: {names}', { names: invites.shown.members.filter(n => n !== invites.shown!.by).join(', ') }) }}</p>

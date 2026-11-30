@@ -138,6 +138,13 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   the next posters are fetched ahead, and the arrow keys move from poster to poster and row to row
   like on a TV. Scrolling down leaves only the filters at the top: the library's name and its tabs
   scroll away, the name stays small in the bar and leads back up. Phones get a bar at the bottom and a compact library bar.
+- **Command palette and keyboard shortcuts** (web app) — **Ctrl+K** (⌘K on a Mac, or "Command
+  palette" in the menu behind your name) opens a box to type in: every page (home, the libraries,
+  playlists, statistics, plugin pages, settings, for the owner the server pages), switches for the
+  look (watched posters in black and white or darkened, light/dark/OLED, the accent colour) and,
+  from two letters on, matching titles from the search; ↑/↓ choose and Enter runs it. Outside a
+  text field: **/** goes to the search box, **g h** / **g w** / **g p** / **g s** to home,
+  watchlist, playlists and settings, and **?** lists the keys. The player keeps its own keys.
 - **Library filters** — filters on every library page (29 for movies,
   14 for shows, 18 for episodes): genre, year, decade, age rating, collection, director, actor,
   writer, producer, country, studio / network, resolution (16k … SD),

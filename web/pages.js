@@ -2526,3 +2526,124 @@ async function backupPanel(size) {
   await draw();
   return h('div', { class: 'panel' }, h('h2', { style: 'margin-top:0' }, t('Backups')), body);
 }
+
+// ---------- the command palette (Ctrl+K or ⌘K) and the keyboard shortcuts of the frame
+// Type to find a page, a setting to switch or a title; Enter runs it. "/" goes to the search, "g" then a
+// letter to a page, "?" lists them. None of them while typing in a field, in the player or with a box open.
+// (The same as web-vue/src/components/CommandPalette.vue.)
+const KEY_GOTO = [['h', '#/', 'Home'], ['w', '#/watchlist', 'Watchlist'], ['p', '#/playlists', 'Playlists'], ['s', '#/settings', 'Settings']];
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
+function paletteCommands() {
+  const me = S.me, go = to => () => { location.hash = to; };
+  const keysOf = to => { const g = KEY_GOTO.find(x => x[1] === to); return g ? 'g ' + g[0] : null; };
+  const page = (label, to, ic) => ({ label, hint: t('Go to'), icon: ic, keys: keysOf(to), run: go(to) });
+  const setPref = (k, v, said) => { store.set(k, v); window.applyTheme(); toast(said); };
+  const gray = store.get('watchedGray', '0') === '1', dim = store.get('watchedDim', '1') === '1';
+  const looks = [['system', 'System'], ['light', 'Light'], ['dark', 'Dark'], ['oled', 'OLED (pure black)']];
+  const accents = [['rose', 'Rose'], ['amber', 'Amber'], ['blue', 'Blue'], ['green', 'Green'], ['red', 'Red'], ['violet', 'Violet']];
+  return [
+    page(t('Home'), '#/', 'home'),
+    page(t('Watchlist'), '#/watchlist', 'markOff'),
+    ...navList().map(e => page(e.title, '#/' + e.nav, navIcon(e))),
+    page(t('Calendar'), '#/calendar', 'stats'),
+    me.can_download ? page(t('Downloads'), '#/downloads', 'download') : null,
+    page(t('Settings'), '#/settings', 'gear'),
+    ...(me.admin ? [page(t('Dashboard'), '#/dashboard', 'stats'), page(t('Server settings'), '#/settings/general', 'gear'), page(t('Libraries'), '#/libraries', 'folder'),
+      page(t('Users & invites'), '#/users', 'gear'), page(t('Reported problems'), '#/reports', 'gear'), page(t('Plugins'), '#/plugins', 'plugin')] : []),
+    { label: gray ? t('Watched posters in colour') : t('Watched posters in black and white'), hint: t('Setting'), icon: 'photo', words: 'grey gray black white colour color bw',
+      run: () => setPref('watchedGray', gray ? '0' : '1', gray ? t('Watched posters are in colour') : t('Watched posters are in black and white')) },
+    { label: dim ? t('Do not darken watched posters') : t('Darken watched posters'), hint: t('Setting'), icon: 'photo', words: 'dim dark',
+      run: () => setPref('watchedDim', dim ? '0' : '1', dim ? t('Watched posters are no longer darkened') : t('Watched posters are darkened')) },
+    ...looks.filter(([v]) => v !== store.get('theme', 'system')).map(([v, l]) => ({ label: t('Appearance: {name}', { name: t(l) }), hint: t('Setting'), icon: 'gear', words: 'theme',
+      run: () => setPref('theme', v, t('Appearance: {name}', { name: t(l) })) })),
+    ...accents.filter(([v]) => v !== store.get('accent', 'rose')).map(([v, l]) => ({ label: t('Accent color: {name}', { name: t(l) }), hint: t('Setting'), icon: 'gear', words: 'accent colour color',
+      run: () => setPref('accent', v, t('Accent color: {name}', { name: t(l) })) })),
+    { label: t('Keyboard shortcuts'), hint: t('Help'), icon: 'more', keys: '?', words: 'help keys', run: shortcutsDialog },
+  ].filter(Boolean);
+}
+const PAL = { box: null };
+function openPalette() {
+  if (PAL.box) return;
+  const norm = s => s.toLocaleLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const cmds = paletteCommands();
+  const kinds = { movie: 'Movie', show: 'Show', season: 'Season', episode: 'Episode', collection: 'Collection', artist: 'Artist', album: 'Album', track: 'Song' };
+  let shown = [], sel = 0, hits = [], timer = 0, seq = 0;
+  const input = h('input', { type: 'text', placeholder: t('Type a command, a page or a title …'), 'aria-label': t('Command palette'), autocomplete: 'off', spellcheck: 'false',
+    role: 'combobox', 'aria-expanded': 'true', 'aria-controls': 'cmdk-list' });
+  const list = h('ul', { id: 'cmdk-list', class: 'cmdk-list', role: 'listbox' });
+  const close = () => { if (PAL.box) PAL.box.remove(); };
+  const run = c => { if (!c) return; close(); c.run(); };
+  const mark = () => {
+    [...list.children].forEach((li, i) => { li.classList.toggle('on', i === sel); li.setAttribute('aria-selected', String(i === sel)); });
+    const on = list.children[sel]; if (on) { on.scrollIntoView({ block: 'nearest' }); input.setAttribute('aria-activedescendant', on.id); }
+  };
+  const draw = () => {
+    const q = input.value.trim(), words = norm(q).split(/\s+/).filter(Boolean);
+    shown = words.length ? cmds.filter(c => { const hay = norm(c.label + ' ' + (c.words || '')); return words.every(w => hay.includes(w)); }) : cmds.slice();
+    if (q) {
+      shown.push(...hits.map(it => ({ label: it.title, item: it, run: () => { location.hash = '#/item/' + it.id; },
+        hint: [kinds[it.type] ? t(kinds[it.type]) : '', it.type === 'episode' ? it.grandparentTitle : it.type === 'season' ? it.parentTitle : '', it.year || ''].filter(Boolean).join(' · ') })));
+      shown.push({ label: t('Search for “{q}”', { q }), hint: t('Search'), icon: 'filter', keys: '/', run: () => { $('#q').value = q; location.hash = '#/search/' + encodeURIComponent(q); } });
+    }
+    if (sel >= shown.length) sel = Math.max(0, shown.length - 1);
+    list.replaceChildren(...shown.map((c, i) => h('li', { id: 'cmdk-' + i, role: 'option', onmousemove: () => { if (sel !== i) { sel = i; mark(); } }, onclick: () => run(c) },
+      c.item && c.item.thumb ? h('img', { class: 'cmdk-pic', alt: '', loading: 'lazy', src: withTok(c.item.thumb + (c.item.thumb.includes('?') ? '&' : '?') + 'w=80') })
+        : h('span', { class: 'cmdk-ic' }, c.icon && ICONS[c.icon] ? icon(c.icon) : null),
+      h('span', { class: 'cmdk-t' }, c.label), c.hint ? h('span', { class: 'cmdk-h' }, c.hint) : null, c.keys ? h('kbd', {}, c.keys) : null)));
+    if (!shown.length) list.append(h('li', { class: 'cmdk-none' }, t('Nothing found.')));
+    mark();
+  };
+  input.addEventListener('input', () => {
+    sel = 0; hits = []; clearTimeout(timer); draw();
+    const q = input.value.trim(); if (q.length < 2) return;
+    const mine = ++seq;
+    timer = setTimeout(async () => {
+      try { const r = meta(await GET('/hubs/search?query=' + encodeURIComponent(q))); if (mine === seq) { hits = r.slice(0, 8); draw(); } } catch (e) { /* on without titles */ }
+    }, 250);
+  });
+  input.addEventListener('keydown', e => {
+    const n = shown.length;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (n) { sel = (sel + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; mark(); } }
+    else if (e.key === 'Enter') { e.preventDefault(); run(shown[sel]); }
+  });
+  // A .modal: Escape and a click beside it close it (app.js), and the arrow keys leave the posters alone.
+  const box = h('div', { class: 'modal cmdk-back', onmousedown: e => { if (e.target === box) close(); } },
+    h('div', { class: 'cmdk', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('Command palette') },
+      h('div', { class: 'cmdk-in' }, icon('filter'), input, h('kbd', {}, 'Esc')), list));
+  const remove = box.remove.bind(box);
+  box.remove = () => { remove(); PAL.box = null; };
+  PAL.box = box;
+  document.body.append(box);
+  draw();
+  input.focus();
+}
+function shortcutsDialog() {
+  const rows = [[(MAC ? '⌘' : t('Ctrl') + '+') + 'K', t('Open the command palette')], ['/', t('Search')],
+    ...KEY_GOTO.map(([k, , l]) => ['g ' + k, t('Go to {page}', { page: t(l) })]),
+    ['← → ↑ ↓', t('From poster to poster (with a poster focused)')], ['?', t('This list')]];
+  const box = modal(t('Keyboard shortcuts'), [
+    h('table', { class: 'cmdk-keys' }, rows.map(([k, l]) => h('tr', {}, h('td', {}, h('kbd', {}, k)), h('td', {}, l)))),
+    h('p', { class: 'dim', style: 'font-size:13px' }, t('In the player, “?” shows its own keys.')),
+    h('div', { class: 'actions' }, h('button', { onclick: () => box.remove() }, t('Close')))]);
+}
+const isTyping = el => !!el && (el.isContentEditable || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || (el.tagName === 'INPUT' && !['checkbox', 'radio', 'range', 'button'].includes(el.type)));
+let keyGAt = 0;
+document.addEventListener('keydown', e => {
+  if (!S.me || P.it) return;
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    if (PAL.box) PAL.box.remove(); else openPalette();
+    return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || isTyping(e.target) || document.querySelector('.modal, .menu')) return;
+  if (keyGAt && Date.now() - keyGAt < 1500) {
+    keyGAt = 0;
+    const g = KEY_GOTO.find(x => x[0] === e.key.toLowerCase());
+    if (g) { e.preventDefault(); location.hash = g[1]; }
+    return;
+  }
+  keyGAt = 0;
+  if (e.key === 'g') keyGAt = Date.now();
+  else if (e.key === '/') { e.preventDefault(); const q = $('#q'); if (q && q.offsetParent) { q.focus(); q.select(); } else openPalette(); }
+  else if (e.key === '?') { e.preventDefault(); shortcutsDialog(); }
+});
