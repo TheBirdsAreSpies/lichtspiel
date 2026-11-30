@@ -54,6 +54,8 @@ To run on your own device:
 
 `flutter build ipa` makes an App Store / TestFlight build; that needs a paid Apple Developer account.
 
+Without a Mac: each GitHub release has `lichtspiel-X.Y.Z-ios-unsigned.ipa`, built unsigned on a macOS runner. Install it from Windows with [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io), which sign it with your Apple ID. With a free Apple ID the app runs for 7 days (AltStore renews it on the home network) and at most three such apps can be on a device. Developer Mode has to be on (Settings › Privacy & Security).
+
 The first time the app looks for servers iOS asks for access to the local network. If you say no, type the server's address instead (Settings › Privacy › Local Network turns it back on). Downloads go into the app's own folder; the Files app shows them under "On My iPhone › Lichtspiel".
 
 ## Signing in

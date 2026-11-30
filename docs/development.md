@@ -98,12 +98,12 @@ A release is a tag `vX.Y.Z` on GitHub. `.github/workflows/release.yml` then runs
 builds the Docker image for amd64 and arm64, publishes it as `ghcr.io/thebirdsarespies/lichtspiel`
 (tags `X.Y.Z`, `X.Y` and `latest`) and makes a GitHub release with notes from the commits. A tag with
 a dash (`v0.2.0-rc.1`) becomes a pre-release and gets only its own image tag. The NAS does not use
-these images. The same workflow builds the app for Android (APK), Windows (zip) and macOS (zip, not
-notarized) and attaches them to the release.
+these images. The same workflow builds the app for Android (APK), Windows (zip), macOS (zip, not
+notarized) and iOS (unsigned IPA, see `clients/lichtspiel/README.md`) and attaches them to the release.
 
 On Gitea the tag starts `.gitea/workflows/app.yml`: the NAS runner builds the Android APK in a Flutter
 container (`clients/lichtspiel/android.Dockerfile`) and attaches it to the Gitea release of the tag,
-which it makes when it is missing. Windows and macOS need runners with those systems, so they come
+which it makes when it is missing. Windows, macOS and iOS need runners with those systems, so they come
 only from GitHub. The app's version is the tag's (`v0.2.0` → 0.2.0, build number 200).
 
 1. Raise `version` in `Cargo.toml`, then run `cargo build --release --no-default-features` so

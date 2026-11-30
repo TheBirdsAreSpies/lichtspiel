@@ -1,6 +1,6 @@
 # A release: pushing a tag like v0.2.0 to GitHub builds the Docker image for Intel/AMD (amd64) and ARM
 # (arm64) Synology models, publishes it as ghcr.io/<owner>/lichtspiel with the tags 0.2.0, 0.2 and
-# latest, builds the app for Android, Windows and macOS, and makes a GitHub release with notes from the
+# latest, builds the app for Android, Windows, macOS and iOS, and makes a GitHub release with notes from the
 # commits and the app files. Each architecture is built on a runner of its own kind (no emulation). The tag
 # has to match the version in Cargo.toml (docs/development.md). The NAS does not use this: it builds its own
 # image from Gitea (.gitea/workflows/deploy.yml), and Gitea builds the Android app (.gitea/workflows/app.yml).
@@ -94,8 +94,9 @@ jobs:
           path: /tmp/digests/*
           retention-days: 1
 
-  # The app for the release: Android (APK), Windows (zip) and macOS (zip, not notarized). iOS needs a paid
-  # Apple account and is not built. The version comes from the tag: v0.2.0 → 0.2.0, build number 200.
+  # The app for the release: Android (APK), Windows (zip), macOS (zip, not notarized) and iOS (an unsigned
+  # IPA: AltStore or Sideloadly signs it with the user's own Apple ID when installing; signing here would need
+  # a paid Apple account). The version comes from the tag: v0.2.0 → 0.2.0, build number 200.
   app:
     name: App (${{ matrix.os }})
     needs: check
@@ -109,6 +110,8 @@ jobs:
           - os: windows
             runner: windows-latest
           - os: macos
+            runner: macos-latest
+          - os: ios
             runner: macos-latest
     defaults:
       run:
@@ -160,6 +163,15 @@ jobs:
           flutter build macos --release --build-name="$NAME" --build-number="$NUMBER"
           mkdir -p ../../dist
           ditto -c -k --keepParent build/macos/Build/Products/Release/Lichtspiel.app "../../dist/lichtspiel-$NAME-macos.zip"
+      # `flutter build ipa` wants a signing team, so the app is built unsigned and packed as an IPA by hand
+      # (an IPA is a zip with the .app in Payload/).
+      - name: iOS
+        if: matrix.os == 'ios'
+        run: |
+          flutter build ios --release --no-codesign --build-name="$NAME" --build-number="$NUMBER"
+          mkdir -p ../../dist "$RUNNER_TEMP/ipa/Payload"
+          cp -R build/ios/iphoneos/Runner.app "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/dist/lichtspiel-$NAME-ios-unsigned.ipa" Payload)
       - uses: actions/upload-artifact@v4
         with:
           name: app-${{ matrix.os }}
@@ -212,5 +224,5 @@ jobs:
         run: |
           pre=; case "$GITHUB_REF_NAME" in *-*) pre=--prerelease;; esac
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --generate-notes --verify-tag $pre \
-            --notes "Docker image: \`$IMAGE:${GITHUB_REF_NAME#v}\` (amd64 and arm64). The app: Android (APK), Windows (zip, start lichtspiel.exe) and macOS (zip; not notarized, so open it the first time with right-click → Open)." \
+            --notes "Docker image: \`$IMAGE:${GITHUB_REF_NAME#v}\` (amd64 and arm64). The app: Android (APK), Windows (zip, start lichtspiel.exe), macOS (zip; not notarized, so open it the first time with right-click → Open) and iOS (unsigned IPA: install it with AltStore or Sideloadly and your Apple ID; with a free one it runs for 7 days, then AltStore signs it again)." \
             /tmp/apps/*
