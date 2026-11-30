@@ -202,7 +202,8 @@ h2{font-size:19px;margin:28px 0 12px}
 .card.picked .pick{background:var(--accent);border-color:var(--accent)}
 .card.picked .pick::after{content:"\2713"}
 .card:hover .poster,.card.picked .poster{outline:3px solid var(--accent)}
-.poster .more{position:absolute;right:6px;bottom:10px;width:30px;height:30px;padding:0;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:18px;line-height:28px;opacity:0;transition:opacity .15s;transform:rotate(90deg)}
+.poster .more{position:absolute;right:6px;bottom:10px;width:30px;height:30px;padding:0;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .15s;transform:rotate(90deg)}
+.poster .more svg{width:18px;height:18px;fill:currentColor}
 .poster .more:hover,.poster .more:focus-visible{background:var(--accent);color:var(--on-accent)}
 .poster .edit{position:absolute;left:6px;bottom:10px;width:30px;height:30px;padding:0;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .15s}
 .poster .edit svg{width:16px;height:16px;fill:currentColor}

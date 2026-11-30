@@ -247,7 +247,7 @@ async function remove() {
 
 <template>
   <span class="menu-wrap" :class="{ 'card-menu': card || bare }">
-    <button v-if="card && !bare" ref="btn" type="button" class="more" :class="{ open }" :title="t('More')" :aria-label="t('More')" aria-haspopup="menu" :aria-expanded="open" @click.prevent.stop="toggle">⋯</button>
+    <button v-if="card && !bare" ref="btn" type="button" class="more" :class="{ open }" :title="t('More')" :aria-label="t('More')" aria-haspopup="menu" :aria-expanded="open" @click.prevent.stop="toggle"><Icon name="more" /></button>
     <button v-else-if="!bare" ref="btn" class="iconbtn round" :title="t('More')" :aria-label="t('More')" aria-haspopup="menu" :aria-expanded="open" @click="toggle"><Icon name="more" /></button>
     <Teleport to="body" :disabled="!card && !bare">
     <div v-if="open" ref="menu" class="menu item-menu" :class="{ 'side-menu': card || bare, up: up && !card && !bare }" role="menu" :style="card || bare ? { left: at.left + 'px', top: at.top + 'px' } : room ? { maxHeight: room + 'px' } : undefined">
