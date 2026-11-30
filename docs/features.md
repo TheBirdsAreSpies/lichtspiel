@@ -268,7 +268,8 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   the movies you watched last, the rows below and more. **Customize home** hides and reorders the rows, turns the banner off
   and chooses what it shows (continue watching and what is new, only what is new, the watchlist, or titles not seen yet at
   random from the libraries), per person; the app follows the same choice. A title can be taken off Continue Watching without marking it watched (it comes back
-  when watched again); how many weeks and items it covers, and whether season premieres join,
+  when watched again); how many weeks and items it covers, and whether season premieres join
+  (a newly added season brings a show back however long ago you watched it, but only when you had seen it up to that season),
   are under **Settings → Library settings**. Each movie or TV library also has a **Recommended** (in the app: the ✨ in its bar)
   page with rows of its own.
 - **Because you watched …** — the home page has a row of titles like the movie or show you watched

@@ -453,13 +453,13 @@ fn on_deck_at(db: &Db, user: &User) -> Vec<(u64, u64)> {
         let Some(pos) = eps.iter().rposition(|e| db.view(user.id, *e).view_count > 0) else { continue };
         let when = db.view(user.id, eps[pos]).last_viewed_at;
         let Some(next) = eps.iter().skip(pos + 1).find(|e| db.view(user.id, **e).view_count == 0) else { continue };
-        // Season premieres: a second
-        // pass without the time window for the shows returns, i.e. shows
-        // with an episode 1 of a season other than season 1 that was ADDED to the
-        // library inside the window (index=1, parents.index<>1, added_at > cutoff).
+        // Season premieres: a show comes back without the time window when the episode up next is
+        // episode 1 of a season other than season 1 that was ADDED to the library inside the window,
+        // i.e. the person had seen up to the season before. A new season of a show left in season 1
+        // years ago does not bring back its old next episode.
         let cutoff = now().saturating_sub(window);
         let premiere = db.settings.continue_watching_include_premieres
-            && eps.iter().filter_map(|e| db.items.get(e)).any(|e| {
+            && db.items.get(next).is_some_and(|e| {
                 e.index == Some(1)
                     && e.added_at > cutoff
                     && e.parent_id.and_then(|s| db.items.get(&s)).and_then(|s| s.index) != Some(1)
@@ -626,5 +626,28 @@ mod tests {
         assert_eq!((c["id"].as_u64(), c["to"].as_u64(), c["parentIndex"].as_u64()), (Some(12), Some(38 * 60000), Some(1)));
         // The very first episode has none before it.
         assert_eq!(ep(&db, 11), None);
+    }
+
+    #[test]
+    fn a_new_season_brings_a_show_back_only_when_seen_up_to_it() {
+        let mut db = Db::default();
+        // Season 1 (episodes 11, 12) watched long ago; season 2 (episode 21) just added.
+        for it in [item(1, ItemKind::Show, None, 0), item(10, ItemKind::Season, Some(1), 1), item(11, ItemKind::Episode, Some(10), 1),
+            item(12, ItemKind::Episode, Some(10), 2), item(20, ItemKind::Season, Some(1), 2), item(21, ItemKind::Episode, Some(20), 1)] {
+            db.items.insert(it.id, it);
+        }
+        db.items.get_mut(&21).unwrap().added_at = now();
+        db.settings.continue_watching_include_premieres = true;
+        let user: User = serde_json::from_value(json!({"id": 1, "username": "a", "password_hash": "", "salt": "", "admin": false, "created_at": 0})).unwrap();
+        let long_ago = now() - 520 * WEEK_SECONDS;
+        // Left in season 1: the new season does not bring back episode 12.
+        { let v = db.view_mut(1, 11); v.view_count = 1; v.last_viewed_at = long_ago; }
+        assert_eq!(on_deck(&db, &user), Vec::<u64>::new());
+        // Seen up to the end of season 1: the premiere is up next.
+        { let v = db.view_mut(1, 12); v.view_count = 1; v.last_viewed_at = long_ago; }
+        assert_eq!(on_deck(&db, &user), vec![21]);
+        // Not when premieres are turned off.
+        db.settings.continue_watching_include_premieres = false;
+        assert_eq!(on_deck(&db, &user), Vec::<u64>::new());
     }
 }
