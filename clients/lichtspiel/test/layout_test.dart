@@ -149,7 +149,14 @@ void main() {
       expect(find.textContaining('ggü. dem Jahr davor'), findsWidgets);
       // Down to the end: every part of the page is drawn once without overflowing.
       for (final part in ['Tageszeiten', 'Meistgeschaute Serien', 'Genres', 'Am meisten gesehene Darsteller', 'Jahrzehnte', 'Mehrfach geschaut', 'Die Bibliothek', 'Last auf dem Server nach Tageszeit']) {
-        await tester.scrollUntilVisible(find.text(part), 300, scrollable: find.byType(Scrollable).first);
+        // The page itself is moved (not the first scrollable on it, on a computer a row that scrolls sideways),
+        // and without dragging: the middle of the page may be a chart that takes the finger.
+        final page = tester.state<ScrollableState>(find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first).position;
+        for (var i = 0; i < 60 && find.text(part).evaluate().isEmpty && page.pixels < page.maxScrollExtent; i++) {
+          page.jumpTo((page.pixels + 300).clamp(0.0, page.maxScrollExtent));
+          await tester.pump();
+        }
+        expect(find.text(part), findsWidgets, reason: part);
         expect(tester.takeException(), isNull);
       }
     });
