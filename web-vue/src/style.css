@@ -165,7 +165,9 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 16
 .card.watched:hover .poster::before { opacity: 0; }
 /* Settings → Playback: not darker, or black and white (look.ts sets these on <html>) */
 :root[data-wdim="0"] .card.watched .poster::before { background: none; }
-:root[data-wgray="1"] .card.watched .poster::before { -webkit-backdrop-filter: grayscale(1); backdrop-filter: grayscale(1); }
+/* on the image itself (a backdrop-filter over it only turned grey once the image had painted) */
+.poster img { transition: opacity .3s, filter .3s; }
+:root[data-wgray="1"] .card.watched:not(.missing):not(:hover) .poster img { filter: grayscale(1); }
 .card .t { margin-top: 6px; font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card .s { color: var(--dim); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card .s .cap-mark { display: inline-flex; vertical-align: -2px; margin-right: 2px; }
