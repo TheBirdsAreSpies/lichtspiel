@@ -84,15 +84,16 @@ at every episode.
 ## The episode before and after
 
 An episode's page has the episode before and after it at the right of the line above its title,
-in both web apps (**‹** and **›**, the episode's name on the button; **≡** between them lists the
-season's episodes, the shown one ticked) and the app (**‹ S1 · E2**, **S1 · E4 ›**). They go across
+in both web apps (in the app: in the bar at the top): **‹** and **›** (the episode's name on the button),
+and **≡** between them lists the season's episodes, the shown one ticked. They go across
 seasons (the last episode of a season leads to the first of the next); specials (season 0) lead only
 to other specials. Episodes whose file is missing and the other episodes of the same file (S01E04E05)
 are skipped.
 
-In the web apps the same place has, on every title's page, **Show the background** (the picture
-over the whole window; a click on it or Esc brings the page back) and, where there is a cast, a
-slider for the size of its pictures, kept in the browser for both web apps.
+The same place has, on every title's page, **Show the background** (the picture over the whole
+window; a click on it or Esc brings the page back; in the app a tap, and it zooms) and, where there
+is a cast, a slider for the size of its pictures (kept in the browser for both web apps, in the app
+on the device; on a phone the app leaves it out).
 
 ## What happened so far
 

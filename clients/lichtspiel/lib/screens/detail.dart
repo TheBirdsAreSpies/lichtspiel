@@ -6,6 +6,7 @@ import '../widgets/poster.dart';
 import 'home.dart';
 import 'person.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'edit.dart';
 import 'downloads.dart';
 import '../widgets/item_extras.dart';
@@ -72,6 +73,7 @@ class _DetailScreenState extends State<DetailScreen> {
   List<Map<String, dynamic>> related = [];
   // An episode: the one before and after it (across seasons; specials among themselves).
   Map<String, dynamic>? prevEp, nextEp;
+  List<Map<String, dynamic>> seasonEps = [];
   Object? error;
   bool admin = false;
 
@@ -83,6 +85,10 @@ class _DetailScreenState extends State<DetailScreen> {
     api.get('/api/me').then((m) {
       if (mounted && m is Map) setState(() => admin = m['admin'] == true);
     }).catchError((_) {});
+    SharedPreferences.getInstance().then((p) {
+      final v = p.getDouble('castSize');
+      if (v != null && mounted) setState(() => castSize = v.clamp(.7, 1.6));
+    });
     load();
   }
 
@@ -110,6 +116,11 @@ class _DetailScreenState extends State<DetailScreen> {
           final n = episodeNeighbours(item, all);
           if (mounted) setState(() { prevEp = n.$1; nextEp = n.$2; });
         }).catchError((_) {});
+        if (item['parentRatingKey'] != null) {
+          api.children('${item['parentRatingKey']}').then((eps) {
+            if (mounted) setState(() => seasonEps = eps);
+          }).catchError((_) {});
+        }
       }
     } catch (e) {
       if (mounted) setState(() => error = e);
@@ -130,15 +141,38 @@ class _DetailScreenState extends State<DetailScreen> {
     return (before.isEmpty ? null : before.first, after.isEmpty ? null : after.first);
   }
 
-  Widget _epLink(Map<String, dynamic> e, bool back, TextStyle style) {
-    final code = '${tr('S{n}', {'n': e['parentIndex'] ?? 0})} · ${tr('E{n}', {'n': e['index'] ?? 0})}';
-    return Tooltip(
-      message: '${back ? tr('Previous episode') : tr('Next episode')}: ${e['title'] ?? ''}',
-      child: InkWell(
-        onTap: () => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => DetailScreen(api: api, id: '${e['ratingKey'] ?? e['id']}'))),
-        child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), child: Text(back ? '‹ $code' : '$code ›', style: style)),
+  static String _epCode(Map e) => '${tr('S{n}', {'n': e['parentIndex'] ?? 0})} · ${tr('E{n}', {'n': e['index'] ?? 0})}';
+
+  /// Another episode in place of this page (back still leads to where this one was opened from).
+  void _openEp(Map<String, dynamic> e) {
+    if ('${e['ratingKey'] ?? e['id']}' == key) return;
+    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => DetailScreen(api: api, id: '${e['ratingKey'] ?? e['id']}')));
+  }
+
+  /// The background picture alone over the whole screen (pinch to zoom); a tap or back closes it.
+  void _showArt(Map<String, dynamic> item) {
+    final art = api.img('/library/metadata/$key/art');
+    Navigator.push(context, PageRouteBuilder(
+      opaque: false,
+      barrierColor: Colors.black,
+      pageBuilder: (ctx, _, _) => GestureDetector(
+        onTap: () => Navigator.pop(ctx),
+        child: Container(
+          color: Colors.black,
+          child: InteractiveViewer(
+            child: Center(child: Image.network(art, headers: api.auth, fit: BoxFit.contain, errorBuilder: (_, _, _) => Text(tr('No background picture'), style: const TextStyle(color: Colors.white70)))),
+          ),
+        ),
       ),
-    );
+      transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
+    ));
+  }
+
+  /// How big the cast's pictures are (the slider in the bar), kept on this device.
+  double castSize = 1;
+  Future<void> setCastSize(double v) async {
+    setState(() => castSize = v.clamp(.7, 1.6));
+    (await SharedPreferences.getInstance()).setDouble('castSize', castSize);
   }
 
   String get key => '${it!['ratingKey'] ?? it!['id'] ?? widget.id}';
@@ -366,6 +400,44 @@ class _DetailScreenState extends State<DetailScreen> {
 
     return Scaffold(
       appBar: AppBar(actions: [
+        // As in the web apps: the background alone, the size of the cast, an episode's steps and its season's list.
+        if (const {'movie', 'show', 'season', 'episode'}.contains(type))
+          IconButton(tooltip: tr('Show the background'), icon: const Icon(Icons.image_outlined), onPressed: () => _showArt(item)),
+        if (cast.isNotEmpty && !narrow)
+          SizedBox(
+            width: 120,
+            child: Tooltip(
+              message: tr('Size of the cast'),
+              child: Slider(value: castSize, min: .7, max: 1.6, onChanged: setCastSize),
+            ),
+          ),
+        if (type == 'episode') ...[
+          IconButton(
+            tooltip: prevEp == null ? tr('Previous episode') : '${tr('Previous episode')}: ${_epCode(prevEp!)} · ${prevEp!['title'] ?? ''}',
+            icon: const Icon(Icons.chevron_left),
+            onPressed: prevEp == null ? null : () => _openEp(prevEp!),
+          ),
+          if (seasonEps.isNotEmpty)
+            PopupMenuButton<Map<String, dynamic>>(
+              tooltip: tr('Episodes of this season'),
+              icon: const Icon(Icons.format_list_bulleted),
+              initialValue: seasonEps.where((e) => '${e['ratingKey'] ?? e['id']}' == key).firstOrNull,
+              onSelected: _openEp,
+              itemBuilder: (_) => [
+                for (final e in seasonEps)
+                  CheckedPopupMenuItem(
+                    value: e,
+                    checked: '${e['ratingKey'] ?? e['id']}' == key,
+                    child: Text('${tr('E{n}', {'n': e['index'] ?? 0})} — ${e['title'] ?? ''}', overflow: TextOverflow.ellipsis),
+                  ),
+              ],
+            ),
+          IconButton(
+            tooltip: nextEp == null ? tr('Next episode') : '${tr('Next episode')}: ${_epCode(nextEp!)} · ${nextEp!['title'] ?? ''}',
+            icon: const Icon(Icons.chevron_right),
+            onPressed: nextEp == null ? null : () => _openEp(nextEp!),
+          ),
+        ],
         if (admin) _adminMenu(item),
       ]),
       body: ListView(padding: EdgeInsets.zero, children: [
@@ -374,15 +446,7 @@ class _DetailScreenState extends State<DetailScreen> {
           Padding(
             padding: EdgeInsets.fromLTRB(pad, narrow ? 120 : 90, pad, 0),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              if (crumbs.isNotEmpty || prevEp != null || nextEp != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Row(children: [
-                    Expanded(child: Text(crumbs, style: dim, overflow: TextOverflow.ellipsis)),
-                    if (prevEp != null) _epLink(prevEp!, true, dim),
-                    if (nextEp != null) _epLink(nextEp!, false, dim),
-                  ]),
-                ),
+              if (crumbs.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(crumbs, style: dim)),
               Row(crossAxisAlignment: narrow ? CrossAxisAlignment.end : CrossAxisAlignment.start, children: [
                 SizedBox(
                   width: narrow ? 110 : 180,
@@ -418,7 +482,7 @@ class _DetailScreenState extends State<DetailScreen> {
         Padding(
           padding: EdgeInsets.fromLTRB(pad, 0, pad, 24),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (cast.isNotEmpty) ...[_h(tr('Cast')), SizedBox(height: 150, child: ListView(scrollDirection: Axis.horizontal, children: [for (final p in cast) _person(p)]))],
+        if (cast.isNotEmpty) ...[_h(tr('Cast')), SizedBox(height: 150 + 76 * (castSize - 1), child: ListView(scrollDirection: Axis.horizontal, children: [for (final p in cast) _person(p)]))],
         if (kids.isNotEmpty) ...[
           _h(type == 'show' ? tr('Seasons') : tr('Episodes')),
           if (type == 'show')
@@ -802,11 +866,11 @@ class _DetailScreenState extends State<DetailScreen> {
       borderRadius: BorderRadius.circular(8),
       onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PersonScreen(api: api, keyId: '${p['key'] ?? 'byname'}', name: name))),
       child: Container(
-      width: 100,
+      width: 100 * castSize,
       margin: const EdgeInsets.only(right: 12),
       child: Column(children: [
         CircleAvatar(
-          radius: 38,
+          radius: 38 * castSize,
           backgroundColor: context.hair,
           foregroundImage: src.isEmpty ? null : ResizeImage(NetworkImage(src, headers: api.headersFor(src)), width: 200, policy: ResizeImagePolicy.fit),
           onForegroundImageError: src.isEmpty ? null : (_, _) {},
