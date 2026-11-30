@@ -19,7 +19,7 @@ jobs:
     name: Server tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       # Some tests need ffmpeg and skip themselves without it; a test runs the bundled plugins with python3.
       - name: ffmpeg
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
@@ -33,8 +33,8 @@ jobs:
     name: Web app lint and type check
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -48,8 +48,8 @@ jobs:
       run:
         working-directory: web-vue
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -62,8 +62,8 @@ jobs:
     name: Plugin tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - name: unittest, one plugin after the other
@@ -84,7 +84,7 @@ jobs:
       run:
         working-directory: clients/lichtspiel
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       # The same Flutter as on the development machine, so analyze finds the same here as there; a newer
       # one may deprecate things (e.g. material.dart for package:material_ui). Raise it on purpose.
       - uses: subosito/flutter-action@v2
