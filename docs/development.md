@@ -20,6 +20,7 @@ For developers: where things are, how to build and test, and the conventions. Wh
 
 | What | Command (from the repo root unless noted) |
 |---|---|
+| Server tests, before a commit | `cargo test --no-default-features` (a debug build: about 10 s after a change, against about 40 s with `--release`) |
 | Server tests, as CI runs them | `cargo test --release --no-default-features` |
 | Server build (desktop, with the status window) | `cargo build --release` |
 | Client tests | `flutter test` in `clients/lichtspiel` |
