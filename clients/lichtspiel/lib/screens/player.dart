@@ -13,6 +13,7 @@ import '../widgets/poster.dart';
 import '../widgets/states.dart';
 import '../i18n.dart';
 import '../remote.dart';
+import '../tracks.dart';
 
 const _speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 /// The server's names (QUALITIES in src/playback/transcode.rs); also offered in Settings.
@@ -111,6 +112,7 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
   bool night = false; // night mode (see [applyNight])
   String subLang = '';
   String audioLang = '';
+  bool subOff = false; // "None" chosen for its movie or show: no subtitles at the start
   int? audioIdx; // the file's audio track asked from the server (when the picture is converted)
   bool converted = false; // the server sends the picture converted: the app sees one audio track only
   bool restoredAudio = false;
@@ -798,6 +800,15 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
       await loadPrefs();
       final full = await widget.api.item(id);
       it = {...full, if (widget.item['viewOffset'] != null) 'viewOffset': widget.item['viewOffset']};
+      // The sound and subtitles chosen for its movie or show (the detail page, or switched here) come first.
+      final (pickAudio, pickSub) = trackPick(it);
+      if (pickAudio.isNotEmpty) audioLang = pickAudio;
+      if (pickSub == 'off') {
+        subLang = '';
+        subOff = true;
+      } else if (pickSub.isNotEmpty) {
+        subLang = pickSub.split(':').first;
+      }
       final media = (it['Media'] as List?)?.isNotEmpty ?? false ? Map<String, dynamic>.from((it['Media'] as List).first) : <String, dynamic>{};
       externalSubs = ((media['subtitles'] as List?) ?? const []).map((e) => Map<String, dynamic>.from(e)).where((s) => s['embedded'] != true && s['key'] != null).toList();
       if (externalSubs.isNotEmpty) subTicket = await widget.api.itemTicket(id);
@@ -858,6 +869,11 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
             restoredAudio = true;
             player.setAudioTrack(a);
           }
+        }
+        if (subOff && !restoredSub) {
+          restoredSub = true;
+          player.setSubtitleTrack(SubtitleTrack.no());
+          return;
         }
         if (restoredSub || subLang.isEmpty) return;
         final cand = t.subtitle.where((s) => s.id != 'auto' && s.id != 'no' && _sameLang(s.language, subLang)).firstOrNull;
@@ -1241,6 +1257,11 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
     subLang = lang;
     restoredSub = true;
     savePref('subLang', lang);
+    if (t.id == 'no') {
+      rememberTracks(widget.api, it, subtitle: 'off');
+    } else if (lang.isNotEmpty) {
+      rememberTracks(widget.api, it, subtitle: lang2(lang));
+    }
   }
 
   /// Fetches a subtitle file again after its timing changed (the address gets a new tail so nothing is reused).
@@ -1623,6 +1644,7 @@ class _SettingsMenuState extends State<_SettingsMenu> {
                 () {
                   Navigator.pop(context);
                   s.audioIdx = (a['index'] as num).toInt();
+                  rememberTracks(s.widget.api, s.it, audio: audioCode(a));
                   s.load(s.player.state.position.inMilliseconds);
                 },
               )
@@ -1630,6 +1652,7 @@ class _SettingsMenuState extends State<_SettingsMenu> {
           for (final t in audios)
             choice(s.trackName(t), curAudio.id == t.id, () {
               p.setAudioTrack(t);
+              rememberTracks(s.widget.api, s.it, audio: lang2(t.language));
               Navigator.pop(context);
             }),
         ]);

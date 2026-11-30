@@ -134,6 +134,7 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
     ("POST", "/:/unscrobble", "Mark unwatched ?key= (several: key=1,2,3)"),
     ("POST", "/:/rate", "Your rating ?key= &rating=0-10"),
     ("PUT", "/api/items/{id}/favorite", "{favorite: true|false}"),
+    ("PUT", "/api/items/{id}/tracks", "The sound and subtitles chosen for its movie or show (an episode: its show) {audio: \"de\", subtitle: \"off\" | \"en\" | \"en:forced\" | \"en:sdh\"}; \"\" or null takes a choice away; items show it as trackPick"),
     ("POST", "/api/continue/remove", "Take titles off your Continue Watching row without marking them watched {ids: [..]}; they come back once watched again"),
     ("PUT", "/api/items/{id}/watchlist", "Put a movie, show, season or episode on your watchlist or take it off {watchlist: true|false}; watching it takes it off by itself (a show once every episode is watched)"),
     ("POST", "/api/me/prefs", "Settings that follow you from browser to browser {key: text, …}; null removes a key (GET /api/me returns them as prefs)"),

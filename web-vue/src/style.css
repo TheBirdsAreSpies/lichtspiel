@@ -302,6 +302,12 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 16
 .ep-menu .menu-row { justify-content: space-between; }
 .ep-menu .menu-row.on { color: var(--accent); font-weight: 600; }
 .ep-menu .menu-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ep-menu .menu-row[disabled] { opacity: .45; cursor: default; }
+/* a movie's or episode's sound and subtitles, to choose (under its buttons) */
+.kv.tracks { margin-top: 16px; }
+.track-pick { display: inline-flex; align-items: center; gap: 2px; background: none; border: 0; padding: 0; font: inherit; color: var(--accent); text-align: left; }
+.track-pick .icon { width: 18px; height: 18px; }
+.track-pick:hover { text-decoration: underline; }
 body.art-view .hero { position: fixed; inset: 0; width: 100vw; height: 100vh; opacity: 1; -webkit-mask-image: none; mask-image: none; z-index: 40; cursor: zoom-out; }
 body.art-view .ep-nav { background: color-mix(in srgb, var(--panel) 80%, transparent); border-radius: 10px; padding: 2px 4px; }
 .detail .poster.opens { cursor: pointer; }

@@ -160,6 +160,9 @@ pub fn item_json_ix(db: &Db, user: &User, it: &Item, detail: bool, ix: Option<&I
         // Where the recap ("Previously on") runs, for "Skip recap".
         if let Some((s, e)) = db.recap_marker(it) { o["recap"] = json!({"start": s, "end": e}); }
         if let Some(c) = catch_up(db, user, it, now()) { o["catchUp"] = c; }
+        // The sound and subtitles chosen for its movie or show (the detail page's "Audio" / "Subtitles").
+        let t = db.view(user.id, title_of(db, it));
+        if !t.audio_pick.is_empty() || !t.sub_pick.is_empty() { o["trackPick"] = json!({"audio": t.audio_pick, "subtitle": t.sub_pick}); }
     }
     // The file, then (if merged by hand) the other versions of it: 4K first.
     {
@@ -376,6 +379,18 @@ pub fn with_item(app: &Arc<App>, user: &User, iid: &str, f: impl FnOnce(&Db, &It
         Some(_) => fail(403, "You don't have access to this library"),
         None => fail(404, "Not found"),
     }
+}
+
+
+/// The movie or show an item belongs to (an episode's or season's show; else the item itself), where the sound and
+/// subtitles chosen for it are kept.
+pub fn title_of(db: &Db, it: &Item) -> u64 {
+    let mut cur = it;
+    for _ in 0..3 {
+        if cur.kind != ItemKind::Episode && cur.kind != ItemKind::Season { break; }
+        match cur.parent_id.and_then(|p| db.items.get(&p)) { Some(p) => cur = p, None => break }
+    }
+    cur.id
 }
 
 

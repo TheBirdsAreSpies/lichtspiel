@@ -66,6 +66,30 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             app.save();
             ok(json!({"ok": true, "favorite": fav}))
         }
+        ("PUT", ["api", "items", iid, "tracks"]) => {
+            // The sound and subtitles chosen for a movie or show (an episode's or season's: its show's) {audio, subtitle};
+            // a key left out stays, "" or null takes the choice away.
+            let Some(iid) = id(iid) else { return fail(404, "Not found") };
+            let pick = |k: &str| -> Result<Option<String>, ()> {
+                match ctx.body.get(k) {
+                    None => Ok(None),
+                    Some(Value::Null) => Ok(Some(String::new())),
+                    Some(Value::String(s)) if s.len() <= 40 && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, ':' | '-' | '_')) => Ok(Some(s.to_ascii_lowercase())),
+                    _ => Err(()),
+                }
+            };
+            let (Ok(audio), Ok(sub)) = (pick("audio"), pick("subtitle")) else { return fail(400, "audio and subtitle are a language like \"de\" (subtitles also \"off\" or \"en:forced\")") };
+            let mut db = app.db.lock().unwrap();
+            let Some(it) = db.items.get(&iid).filter(|it| db.can_see_item(&user, it)) else { return fail(404, "Not found") };
+            let title = crate::server::title_of(&db, it);
+            let v = db.view_mut(user.id, title);
+            if let Some(a) = audio { v.audio_pick = a; }
+            if let Some(s) = sub { v.sub_pick = s; }
+            let out = json!({"ok": true, "title": title, "audio": v.audio_pick, "subtitle": v.sub_pick});
+            drop(db);
+            app.save();
+            ok(out)
+        }
         ("PUT", ["api", "items", iid, "watchlist"]) | ("POST", ["api", "items", iid, "watchlist"]) => {
             let Some(iid) = id(iid) else { return fail(404, "Not found") };
             let on = ctx.body.get("watchlist").and_then(|v| v.as_bool()).or(ctx.param("watchlist").map(|v| v == "1" || v == "true")).unwrap_or(true);

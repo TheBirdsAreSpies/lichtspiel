@@ -106,6 +106,21 @@ that episode to be watched; for the first episode of a season it is the last one
 before (specials are left out). In the item details it is the field `catchUp`: `{"id", "from",
 "to"}` in ms, with `parentIndex`, `index` and `title` of that episode.
 
+## Sound and subtitles for a movie or show
+
+A movie's or episode's page has **Audio** and **Subtitles** under its buttons, showing what it will
+play with; a click chooses another track (in both web apps and the app). The choice holds for the
+whole movie or show: every episode starts with it. It is kept by language ("German", "English,
+forced", "German, SDH"), so an episode whose tracks are in another order still gets the right one;
+an episode without that language plays as if nothing was chosen. Switching the sound or subtitles in
+the player is kept the same way. The choice is saved on the server for each person, so it is the same
+on every device and app. Without one, Settings → Playback decides as before (preferred audio language,
+the subtitle language picked last, the subtitle mode). Tracks without a language cannot be kept.
+
+For the API: `PUT /api/items/{id}/tracks` `{"audio": "de", "subtitle": "off" | "en" | "en:forced" |
+"en:sdh"}` (an episode's or season's id means its show), and a movie's or episode's details have
+`trackPick: {"audio", "subtitle"}` once something was chosen.
+
 ## Subtitle timing
 
 A subtitle file made for another release is often a few seconds off, or drifts because it was made

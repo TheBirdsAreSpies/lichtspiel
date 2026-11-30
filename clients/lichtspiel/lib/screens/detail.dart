@@ -17,6 +17,7 @@ import '../widgets/bar.dart';
 import '../widgets/states.dart';
 import '../i18n.dart';
 import '../remote.dart';
+import '../tracks.dart';
 
 
 String fmtMs(int ms) {
@@ -40,6 +41,21 @@ String _audioTracks(Map media) {
     final title = '${a['title'] ?? ''}';
     return [if (lang.isNotEmpty) _langNames[lang.toLowerCase()] ?? lang, '${a['codec'] ?? ''}'.toUpperCase(), _channels(a['channels']), if (title.isNotEmpty && title != lang) title].where((s) => s.isNotEmpty).join(' · ');
   }).join('\n');
+}
+
+/// One audio track's name, as in the file info ("Deutsch · AC3 · 5.1").
+String _audioName(Map a) {
+  final lang = '${a['language'] ?? ''}';
+  final title = '${a['title'] ?? ''}';
+  return [if (lang.isNotEmpty) _langNames[lang.toLowerCase()] ?? lang, '${a['codec'] ?? ''}'.toUpperCase(), _channels(a['channels']), if (title.isNotEmpty && title != lang) title].where((s) => s.isNotEmpty).join(' · ');
+}
+
+/// One subtitle's name ("English · forced", "Deutsch · SDH").
+String _subName(Map s, int i) {
+  final lang = '${s['language'] ?? ''}';
+  final parts = [if (lang.isNotEmpty) _langNames[lang.toLowerCase()] ?? lang, '${s['title'] ?? ''}', if (s['forced'] == true) tr('forced'), if (s['sdh'] == true) 'SDH', if (lang.isEmpty) '${s['file'] ?? ''}'];
+  final name = parts.where((p) => p.isNotEmpty).join(' · ');
+  return name.isEmpty ? tr('Subtitles {n}', {'n': i + 1}) : name;
 }
 
 String _channels(dynamic n) => const {1: 'Mono', 2: 'Stereo', 3: '2.1', 6: '5.1', 7: '6.1', 8: '7.1'}[n] ?? (n == null ? '' : tr('{n} channels', {'n': n}));
@@ -87,7 +103,13 @@ class _DetailScreenState extends State<DetailScreen> {
     }).catchError((_) {});
     SharedPreferences.getInstance().then((p) {
       final v = p.getDouble('castSize');
-      if (v != null && mounted) setState(() => castSize = v.clamp(.7, 1.6));
+      if (mounted) {
+        setState(() {
+          if (v != null) castSize = v.clamp(.7, 1.6);
+          devAudioLang = p.getString('audioLang') ?? '';
+          devSubLang = p.getString('subLang') ?? '';
+        });
+      }
     });
     load();
   }
@@ -170,6 +192,8 @@ class _DetailScreenState extends State<DetailScreen> {
 
   /// How big the cast's pictures are (the slider in the bar), kept on this device.
   double castSize = 1;
+  // The player's last choices on this device, for what a title without its own choice plays with.
+  String devAudioLang = '', devSubLang = '';
   Future<void> setCastSize(double v) async {
     setState(() => castSize = v.clamp(.7, 1.6));
     (await SharedPreferences.getInstance()).setDouble('castSize', castSize);
@@ -387,6 +411,7 @@ class _DetailScreenState extends State<DetailScreen> {
         if (type != 'clip') _moreMenu(item, playable),
         _stars(item),
       ]),
+      if (playable && type != 'track') _trackPicker(item),
       if (links.isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 12),
@@ -684,6 +709,50 @@ class _DetailScreenState extends State<DetailScreen> {
         decoration: BoxDecoration(color: context.hair, borderRadius: BorderRadius.circular(12)),
         child: Text(t, style: const TextStyle(fontSize: 12)),
       );
+
+  /// The sound and subtitles it plays with, to choose (as in the web apps); the choice holds for its whole movie
+  /// or show and is kept on the server, so every app uses it.
+  Widget _trackPicker(Map<String, dynamic> item) {
+    final m = (item['Media'] as List?)?.isNotEmpty == true ? (item['Media'] as List).first as Map : const {};
+    if (m['streams'] == null) return const SizedBox.shrink();
+    final auds = ((m['streams'] as List?) ?? const []).whereType<Map>().where((s) => s['kind'] == 'audio').toList();
+    final subs = ((m['subtitles'] as List?) ?? const []).whereType<Map>().toList();
+    if (auds.isEmpty && subs.isEmpty) return const SizedBox.shrink();
+    final (a, sub) = chooseTracks(item, audioLang: devAudioLang, subLang: devSubLang);
+    Widget pick(String now, List<(String, bool, bool, VoidCallback)> rows) => PopupMenuButton<int>(
+          tooltip: '',
+          position: PopupMenuPosition.under,
+          onSelected: (i) {
+            rows[i].$4();
+            setState(() {});
+          },
+          itemBuilder: (_) => [for (var i = 0; i < rows.length; i++) CheckedPopupMenuItem(value: i, checked: rows[i].$2, enabled: rows[i].$3, child: Text(rows[i].$1))],
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Flexible(child: Text(now, style: TextStyle(color: context.accent))),
+            Icon(Icons.arrow_drop_down, color: context.accent),
+          ]),
+        );
+    final faint = TextStyle(color: context.faint);
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Table(columnWidths: const {0: IntrinsicColumnWidth()}, defaultVerticalAlignment: TableCellVerticalAlignment.middle, children: [
+        if (auds.isNotEmpty)
+          TableRow(children: [
+            Padding(padding: const EdgeInsets.only(right: 16), child: Text(tr('Audio'), style: faint)),
+            Align(alignment: Alignment.centerLeft, child: pick(a >= 0 ? _audioName(auds[a]) : '–', [
+              for (var i = 0; i < auds.length; i++) (_audioName(auds[i]), i == a, audioCode(auds[i]).isNotEmpty, () => rememberTracks(api, item, audio: audioCode(auds[i]))),
+            ])),
+          ]),
+        TableRow(children: [
+          Padding(padding: const EdgeInsets.only(right: 16), child: Text(tr('Subtitles'), style: faint)),
+          Align(alignment: Alignment.centerLeft, child: pick(sub >= 0 ? _subName(subs[sub], sub) : tr('none'), [
+            (tr('None'), sub < 0, true, () => rememberTracks(api, item, subtitle: 'off')),
+            for (var i = 0; i < subs.length; i++) (_subName(subs[i], i), i == sub, lang2('${subs[i]['language'] ?? ''}').isNotEmpty, () => rememberTracks(api, item, subtitle: subCode(subs[i]))),
+          ])),
+        ]),
+      ]),
+    );
+  }
 
   Widget _kv(List<List<String>> rows) => Table(
         columnWidths: const {0: IntrinsicColumnWidth()},

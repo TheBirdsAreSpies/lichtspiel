@@ -2235,6 +2235,20 @@
   ],
   "example": "/api/items/10/favorite"
  },
+ "PUT /api/items/{id}/tracks": {
+  "auth": "user",
+  "body": {
+   "audio": "de",
+   "subtitle": "en:forced"
+  },
+  "returns": {
+   "audio": "de",
+   "ok": true,
+   "subtitle": "en:forced",
+   "title": 10
+  },
+  "example": "/api/items/10/tracks"
+ },
  "POST /api/continue/remove": {
   "auth": "user",
   "body": {

@@ -261,14 +261,47 @@ fn a_reset_link_sets_the_password_once_and_signs_out_everywhere() {
 fn a_profile_cannot_mark_rate_or_favourite_what_it_may_not_see() {
     let (app, root, _, kid) = app_with_hidden_movie("can-see");
     for (m, path) in [("PUT", "/:/scrobble?key=1"), ("PUT", "/:/unscrobble?key=1"), ("PUT", "/:/rate?key=1&rating=8"), ("PUT", "/api/items/1/favorite"),
-        ("POST", "/api/continue/remove?x=1")] {
-        let body = if path.starts_with("/api/continue") { r#"{"ids":[1]}"# } else { "" };
+        ("POST", "/api/continue/remove?x=1"), ("PUT", "/api/items/1/tracks")] {
+        let body = if path.starts_with("/api/continue") { r#"{"ids":[1]}"# } else if path.ends_with("tracks") { r#"{"audio":"de"}"# } else { "" };
         let got = ask(&app, &format!("{m} {path} HTTP/1.1\r\nHost: x\r\nX-Token: {kid}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()));
         assert!(got.starts_with("HTTP/1.1 404"), "{m} {path}: {}", got.lines().next().unwrap_or(""));
     }
     let db = app.db.lock().unwrap();
     assert!(db.views.get("2:1").is_none(), "the profile wrote watch state for a hidden movie");
     drop(db);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// The sound and subtitles chosen on an episode's page are kept on its show, so every episode has them.
+#[test]
+fn sound_and_subtitles_chosen_for_an_episode_hold_for_the_whole_show() {
+    let (app, root) = test_app("tracks");
+    let tok = {
+        let mut db = app.db.lock().unwrap();
+        db.sections.push(serde_json::from_value(json!({"id": 1, "name": "Serien", "kind": "show", "paths": [], "created_at": 0})).unwrap());
+        for (id, kind, parent) in [(1u64, "show", None), (2, "season", Some(1u64)), (3, "episode", Some(2)), (4, "episode", Some(2))] {
+            let mut i: Item = serde_json::from_value(json!({"id": id, "section_id": 1, "kind": kind, "title": format!("t{id}"), "added_at": 0, "updated_at": 0})).unwrap();
+            i.parent_id = parent;
+            db.items.insert(id, i);
+        }
+        crate::api::handlers::new_token(&mut db, 1, "test")
+    };
+    let send = |m: &str, path: &str, body: &str| ask(&app, &format!("{m} {path} HTTP/1.1\r\nHost: x\r\nX-Token: {tok}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()));
+    let got = send("PUT", "/api/items/3/tracks", r#"{"audio":"de","subtitle":"en:Forced"}"#);
+    assert!(got.starts_with("HTTP/1.1 200"), "{}", got.lines().next().unwrap_or(""));
+    {
+        let db = app.db.lock().unwrap();
+        let v = db.view(1, 1);
+        assert_eq!((v.audio_pick.as_str(), v.sub_pick.as_str()), ("de", "en:forced"));
+    }
+    // The other episode has it too; a key left out stays, null takes it away.
+    let body = |r: &str| r.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
+    let ep = body(&send("GET", "/library/metadata/4", ""));
+    assert!(ep.contains(r#""trackPick":{"audio":"de","subtitle":"en:forced"}"#), "{ep}");
+    send("PUT", "/api/items/4/tracks", r#"{"subtitle":null}"#);
+    assert!(body(&send("GET", "/library/metadata/3", "")).contains(r#""trackPick":{"audio":"de","subtitle":""}"#));
+    // Only a language goes in.
+    assert!(send("PUT", "/api/items/3/tracks", r#"{"audio":"<script>"}"#).starts_with("HTTP/1.1 400"));
     let _ = std::fs::remove_dir_all(&root);
 }
 

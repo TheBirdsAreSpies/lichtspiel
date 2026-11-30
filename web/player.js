@@ -112,21 +112,9 @@ async function play(it, startAt, queue, together, small, catchUp) {
   P.audio = '';
   P.burn = null;
   P.subs = (it.Media && it.Media[0].subtitles) || [];
-  // Preferred audio language (Settings → Web), when the file has it and it isn't the first track.
-  const prefAudio = store.get('audioLang', '');
-  const aPick = prefAudio ? auds.findIndex(a => lang2(a.language) === prefAudio) : -1;
-  if (aPick > 0) P.audio = auds[aPick].index;
-  // The subtitle language picked last time comes back on its own, else the subtitle mode decides.
-  const wantLang = store.get('subLang', '');
-  P.sub = wantLang ? P.subs.findIndex(s => (s.language || s.file || '') === wantLang) : -1;
-  const subMode = store.get('subMode', 'manual'), prefSub = store.get('subPrefLang', '');
-  if (P.sub < 0 && prefSub) {
-    const playing = auds[aPick > 0 ? aPick : 0];
-    const foreign = !playing || !playing.language || lang2(playing.language) !== prefSub;
-    if (subMode !== 'manual' && (subMode === 'always' || foreign)) P.sub = pickSub(P.subs, prefSub, store.get('subSdh', 'any'), false);
-    // Forced subtitles (only the foreign lines) come on by themselves when the audio is in the preferred language.
-    else if (!foreign && store.get('subForced', '1') === '1') P.sub = pickSub(P.subs, prefSub, 'any', true);
-  }
+  const chosen = chooseTracks(it);
+  if (chosen.audio > 0) P.audio = auds[chosen.audio].index;
+  P.sub = chosen.sub;
   P.lastSub = P.sub >= 0 ? P.sub : undefined;
   // A picture-based subtitle (Blu-ray, DVD) can't be shown as text: it is burned into the video.
   if (P.sub >= 0 && isPictureSub(P.subs[P.sub])) { if (store.get('burnSubs', 'auto') === 'auto') { P.burn = P.sub; } P.sub = -1; }
@@ -438,6 +426,48 @@ async function nudgeSub(ms) {
   } catch (e) { toast(e.message, 5000); }
 }
 const subName = (s, i) => [s.language ? langName(s.language) : '', s.title, s.forced && !/forced|erzwungen/i.test(s.title || '') ? t('forced') : '', s.sdh && !/sdh|hearing|schwerh/i.test(s.title || '') ? 'SDH' : '', !s.language && s.file ? s.file : ''].filter(Boolean).join(' · ') || t('Subtitles {n}', { n: i + 1 });
+// Which sound (index among the file's audio tracks) and subtitles (index among its subtitles, -1 none) a video
+// starts with: what was chosen for its movie or show (the detail page's "Audio" / "Subtitles", or switched in
+// the player) where this file has that language; else the settings (Settings → Web) as before.
+function chooseTracks(it) {
+  const m = (it.Media && it.Media[0]) || {};
+  const auds = (m.streams || []).filter(s => s.kind === 'audio'), subs = m.subtitles || [];
+  const pick = it.trackPick || {};
+  let audio = pick.audio ? auds.findIndex(a => lang2(a.language) === pick.audio) : -1;
+  // Preferred audio language (Settings → Web), when the file has it.
+  const prefAudio = store.get('audioLang', '');
+  if (audio < 0 && prefAudio) audio = auds.findIndex(a => lang2(a.language) === prefAudio);
+  if (audio < 0) audio = auds.length ? 0 : -1;
+  if (pick.subtitle === 'off') return { audio, sub: -1 };
+  if (pick.subtitle) {
+    const [l, kind] = pick.subtitle.split(':');
+    const s = pickSub(subs, l, kind === 'sdh' ? 'prefer' : 'avoid', kind === 'forced');
+    if (s >= 0) return { audio, sub: s };
+  }
+  // The subtitle language picked last time comes back on its own, else the subtitle mode decides.
+  const wantLang = store.get('subLang', '');
+  let sub = wantLang ? subs.findIndex(s => (s.language || s.file || '') === wantLang) : -1;
+  const subMode = store.get('subMode', 'manual'), prefSub = store.get('subPrefLang', '');
+  if (sub < 0 && prefSub) {
+    const playing = auds[Math.max(audio, 0)];
+    const foreign = !playing || !playing.language || lang2(playing.language) !== prefSub;
+    if (subMode !== 'manual' && (subMode === 'always' || foreign)) sub = pickSub(subs, prefSub, store.get('subSdh', 'any'), false);
+    // Forced subtitles (only the foreign lines) come on by themselves when the audio is in the preferred language.
+    else if (!foreign && store.get('subForced', '1') === '1') sub = pickSub(subs, prefSub, 'any', true);
+  }
+  return { audio, sub };
+}
+// How a track is kept as a choice for its movie or show: its language ("de"), subtitles with ":forced" / ":sdh".
+const audioCode = a => lang2(a && a.language);
+const subCode = s => (s ? lang2(s.language) + (s.forced ? ':forced' : s.sdh ? ':sdh' : '') : 'off');
+// Keeps a choice for the video's movie or show (both apps and the app use it); a track without a language is
+// not kept (it could not be found again in another episode).
+function rememberTracks(it, pick) {
+  if (!it || !it.id) return;
+  if ((pick.audio !== undefined && !/^[a-z]{2,3}$/.test(pick.audio)) || (pick.subtitle !== undefined && !/^(off|[a-z]{2,3}(:forced|:sdh)?)$/.test(pick.subtitle))) return;
+  it.trackPick = Object.assign({}, it.trackPick, pick);
+  api('PUT', `/api/items/${it.id}/tracks`, pick).catch(() => { /* kept for this time only */ });
+}
 // The subtitle to switch on for a language: forced ones only when `forced` is asked for (else they are skipped
 // unless they are all there is); `sdh` is 'any', 'prefer' (for the hard of hearing first) or 'avoid'. -1 = none.
 function pickSub(subs, lang, sdh, forced) {
@@ -472,9 +502,10 @@ function setSub(i) {
   P.burn = null;
   if (i >= 0 && isPictureSub(P.subs[i])) {
     if (store.get('burnSubs', 'auto') !== 'auto') { toast(t('This subtitle is made of pictures; turn on burning in under Settings → Web.'), 5000); i = -1; }
-    else { P.burn = i; P.sub = -1; P.lastSub = i; store.set('subLang', P.subs[i].language || P.subs[i].file || ''); showSub(); if (before !== P.burn) load(position()); return; }
+    else { rememberTracks(P.it, { subtitle: subCode(P.subs[i]) }); P.burn = i; P.sub = -1; P.lastSub = i; store.set('subLang', P.subs[i].language || P.subs[i].file || ''); showSub(); if (before !== P.burn) load(position()); return; }
   }
   P.sub = i;
+  rememberTracks(P.it, { subtitle: subCode(i >= 0 ? P.subs[i] : null) });
   if (i >= 0) { P.lastSub = i; store.set('subLang', P.subs[i].language || P.subs[i].file || ''); } else store.set('subLang', '');
   showSub();
   // The burned-in picture has to go; a TV gets the media again with the new subtitle.
@@ -896,7 +927,7 @@ function playerMenu(name, page) {
       ...SLEEP_MINUTES.map(n => choice(t('{n} minutes', { n }), false, () => pick(n)))];
   } else if (page === 'audio') {
     kids = [back(t('Audio track')), choice(t('Default audio'), P.audio === '', () => { P.audio = ''; closePlayerMenu(); load(position()); }),
-      ...P.audios.map(a => choice(audioName(a), String(P.audio) === String(a.index), () => { P.audio = a.index; closePlayerMenu(); load(position()); }))];
+      ...P.audios.map(a => choice(audioName(a), String(P.audio) === String(a.index), () => { P.audio = a.index; rememberTracks(P.it, { audio: audioCode(a) }); closePlayerMenu(); load(position()); }))];
   }
   m.replaceChildren(...kids.filter(Boolean));
   m.style.display = 'block';

@@ -25,6 +25,13 @@ pub struct ViewState {
     /// Taken off Continue Watching at this time (unix seconds); it comes back once watched again.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub cw_hidden_at: u64,
+    /// The sound chosen for a movie or show (kept on the movie's or show's own state, so it holds for every
+    /// episode): a language ("de"); empty = not chosen, the player's settings decide.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub audio_pick: String,
+    /// The subtitles chosen the same way: "off", a language ("en"), or one with ":forced" / ":sdh" ("en:sdh").
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub sub_pick: String,
 }
 
 fn is_zero(n: &u64) -> bool {

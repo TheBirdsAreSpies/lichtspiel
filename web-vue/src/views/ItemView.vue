@@ -31,6 +31,7 @@ import Icon from '../components/Icon.vue';
 import PosterRow from '../components/PosterRow.vue';
 import PickBar from '../components/PickBar.vue';
 import EpisodeNav from '../components/EpisodeNav.vue';
+import TrackPicker from '../components/TrackPicker.vue';
 
 const props = defineProps<{ id: string }>();
 const router = useRouter();
@@ -460,6 +461,7 @@ const initials = (n?: string) => (n || '?').split(' ').map(w => w[0]).slice(0, 2
             <button v-if="session.me?.admin && it.type !== 'clip'" class="iconbtn round" :title="t('Edit details')" :aria-label="t('Edit details')" @click="editing = true"><Icon name="edit" /></button>
             <ItemMenu v-if="it.type !== 'clip'" :item="it" @changed="reload" />
           </div>
+          <TrackPicker v-if="isPlayable(it) && !it.missing && it.type !== 'track'" :key="'tp' + it.id" :it="it" />
           <MediaPanel v-if="shownMedia && !it.missing" :item="it" :media="shownMedia" :play-id="playId(it)" />
         </div>
       </div>

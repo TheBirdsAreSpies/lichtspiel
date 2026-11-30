@@ -17,7 +17,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter, type LocationQuery } from 'vue-router';
 import { playing } from '../pip';
 import { api, get, list, picture, pref, savePref, session, ticket, withTicket, type Container, type Item, type Stream, type Subtitle } from '../api';
-import { chapterName, fmtClock, fmtNum, fmtTime, langName, lang2, resumeAt } from '../format';
+import { chapterName, fmtClock, fmtNum, fmtTime, resumeAt } from '../format';
 import { t } from '../i18n';
 import Icon from '../components/Icon.vue';
 import { toast } from '../toast';
@@ -27,6 +27,7 @@ import Modal from '../components/Modal.vue';
 import TogetherPeople from '../components/TogetherPeople.vue';
 import { cast, castHooks, castLoad, castMute, castPause, castPick, castSeek, castStop, castToggle, castUrl, castVolume, initCast } from '../cast';
 import { CLIENT_CODECS } from '../codecs';
+import { audioCode, audioName, chooseTracks as pickTracks, rememberTracks, subCode, subName } from '../tracks';
 
 const props = defineProps<{ id: string, query: LocationQuery }>();
 // The address the player was opened with (kept while it plays on in the small window on other pages).
@@ -159,8 +160,6 @@ function mediaSession(i: Item) {
     on('seekto', d => { if (typeof d.seekTime === 'number') seek(d.seekTime); }); on('nexttrack', () => { if (hasNext.value) finish(); });
   } catch { /* older browser */ }
 }
-const subName = (s: Subtitle, i: number) => [s.language ? langName(s.language) : '', s.title, s.forced ? t('forced') : '', s.sdh ? 'SDH' : '', !s.language && s.file ? s.file : ''].filter(Boolean).join(' · ') || t('Subtitles {n}', { n: i + 1 });
-const audioName = (a: Stream) => [a.language ? langName(a.language) : '', String(a.codec || '').toUpperCase(), a.channels === 6 ? '5.1' : a.channels === 8 ? '7.1' : a.channels === 2 ? t('Stereo') : '', a.title || ''].filter(Boolean).join(' · ');
 
 const CODECS = CLIENT_CODECS;
 
@@ -323,31 +322,13 @@ function placeCues() {
   }
 }
 
-// The audio and subtitles a video starts with (Settings → Playback), as in the classic app: the preferred
-// audio language; the subtitle language picked last time, else the subtitle mode decides (always, or with
-// foreign audio) and forced subtitles come on with audio in the preferred language.
-function pickSub(lang: string, sdh: string, forced: boolean) {
-  const all = subs.value.map((s, i) => ({ s, i })).filter(x => lang2(x.s.language) === lang && (!isPicture(x.s) || burnOk()));
-  let pool = forced ? all.filter(x => x.s.forced) : all.filter(x => !x.s.forced);
-  if (!forced && !pool.length) pool = all;
-  if (!pool.length) return -1;
-  const rank = (x: { s: Subtitle }) => (sdh === 'prefer' ? (x.s.sdh ? 0 : 1) : sdh === 'avoid' ? (x.s.sdh ? 1 : 0) : 0);
-  return pool.map(x => [rank(x), x.i]).sort((p, q) => p[0] - q[0] || p[1] - q[1])[0][1];
-}
+// The audio and subtitles a video starts with (tracks.ts: what was chosen for its movie or show, else Settings →
+// Playback); a picture subtitle is burned in (when Settings → Playback allows it).
 function chooseTracks() {
-  const prefAudio = pref('audioLang');
-  const at = prefAudio ? audios.value.findIndex(a => lang2(a.language) === prefAudio) : -1;
-  if (at > 0) audio.value = audios.value[at].index ?? null;
-  const last = pref('subLang');
-  sub.value = last ? subs.value.findIndex(s => (s.language || '') === last && !s.forced) : -1;
-  const mode = pref('subMode', 'manual'), want = pref('subPrefLang');
-  if (sub.value < 0 && want) {
-    const playing = audios.value[at > 0 ? at : 0];
-    const foreign = !playing || !playing.language || lang2(playing.language) !== want;
-    if (mode !== 'manual' && (mode === 'always' || foreign)) sub.value = pickSub(want, pref('subSdh', 'any'), false);
-    else if (!foreign && pref('subForced', '1') === '1') sub.value = pickSub(want, 'any', true);
-  }
-  // A picture subtitle is burned in (when Settings → Playback allows it).
+  if (!it.value) return;
+  const c = pickTracks(it.value, s => !isPicture(s) || burnOk());
+  if (c.audio > 0) audio.value = audios.value[c.audio].index ?? null;
+  sub.value = c.sub;
   if (sub.value >= 0 && isPicture(subs.value[sub.value])) { if (burnOk()) burn.value = sub.value; sub.value = -1; }
 }
 const burnOk = () => pref('burnSubs', 'auto') === 'auto';
@@ -371,6 +352,7 @@ function setSub(i: number) {
     else { burn.value = i; i = -1; }
   }
   sub.value = i;
+  rememberTracks(it.value, { subtitle: subCode(i >= 0 ? s : burn.value !== null ? subs.value[burn.value] : null) });
   showSub();
   if (cast.on && before === burn.value) load(now.value); // the TV gets the subtitle with the video
   savePref('subLang', s && (i >= 0 || burn.value !== null) ? s.language || '' : '').catch(() => {});
@@ -402,6 +384,7 @@ async function nudgeSub(ms: number | null) {
 function setAudio(a: Stream, i: number) {
   menu.value = '';
   audio.value = i === 0 ? null : (a.index ?? null);
+  rememberTracks(it.value, { audio: audioCode(a) });
   load(now.value);
 }
 

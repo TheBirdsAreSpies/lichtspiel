@@ -25,6 +25,8 @@ export interface Item {
   sharedFile?: { id: number, first: number, last: number },
   /** "What happened so far": the episode before, played from `from` to `to` (ms, its credits). */
   catchUp?: { id: number, from: number, to: number, parentIndex?: number, index?: number, title?: string },
+  /** The sound and subtitles chosen for its movie or show (tracks.ts). */
+  trackPick?: { audio: string, subtitle: string },
   Media?: Media[], extra?: { cast?: Person[], directors?: string[], writers?: string[], creators?: string[], original_title?: string, collections?: string[] },
 }
 export interface Playlist {

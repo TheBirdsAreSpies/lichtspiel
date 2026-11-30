@@ -1017,6 +1017,34 @@ function episodeCards(eps, changed) {
   box._clear = () => { if (!picked.size) return false; clear(); return true; };
   return box;
 }
+// A movie's or episode's page: the sound and subtitles it plays with, to choose; the choice holds for the whole
+// movie or show (kept on the server for this person, so the other web app and the app use it too).
+function trackPicker(it) {
+  const m = it.Media && it.Media[0];
+  if (!m || !m.streams || it.type === 'track' || it.missing) return null;
+  const auds = m.streams.filter(s => s.kind === 'audio'), subs = m.subtitles || [];
+  if (!auds.length && !subs.length) return null;
+  const audB = h('button', { type: 'button', class: 'track-pick', 'aria-haspopup': 'menu' });
+  const subB = h('button', { type: 'button', class: 'track-pick', 'aria-haspopup': 'menu' });
+  const draw = () => {
+    const c = chooseTracks(it);
+    audB.replaceChildren(auds[c.audio] ? audioName(auds[c.audio]) : '–', icon('down'));
+    subB.replaceChildren(c.sub >= 0 ? subName(subs[c.sub], c.sub) : t('none'), icon('down'));
+  };
+  audB.onclick = () => {
+    const c = chooseTracks(it);
+    openMenu(audB, auds.map((a, i) => ({ label: audioName(a), checked: i === c.audio, disabled: !audioCode(a), run: () => { rememberTracks(it, { audio: audioCode(a) }); draw(); } })), null, 'left');
+  };
+  subB.onclick = () => {
+    const c = chooseTracks(it);
+    openMenu(subB, [{ label: t('None'), checked: c.sub < 0, run: () => { rememberTracks(it, { subtitle: 'off' }); draw(); } },
+      ...subs.map((s, i) => ({ label: subName(s, i), checked: i === c.sub, disabled: !s.language, run: () => { rememberTracks(it, { subtitle: subCode(s) }); draw(); } }))], null, 'left');
+  };
+  draw();
+  return h('div', { class: 'kv credits tracks' },
+    auds.length ? [h('div', { class: 'dim' }, t('Audio')), h('div', {}, audB)] : null,
+    [h('div', { class: 'dim' }, t('Subtitles')), h('div', {}, subB)]);
+}
 // A title's page: its background over the whole window, the page out of the way; a click on it, Esc or another
 // page brings the page back.
 function artView(on) {
@@ -1467,6 +1495,7 @@ async function itemPage(id) {
           S.me.admin && it.type !== 'clip' ? iconBtn('edit', t('Edit details'), async () => editItem(await fullItem(it), refresh)) : null,
           iconBtn('more', t('More'), e => itemMenu(it, e.currentTarget, refresh, { detail: true })),
           starRating(it)),
+        trackPicker(it),
         m ? h('div', { class: 'panel kv' },
           h('div', {}, t('File type')), h('div', {}, `${friendlyContainer(m)} · ${fmtSize(m.size)}`),
           it.type === 'track' ? null : [h('div', {}, t('Video')), h('div', {}, m.videoCodec ? [String(m.videoCodec).toUpperCase(), `${m.width}×${m.height}`, m.bitDepth > 8 ? t('{n}-bit', { n: m.bitDepth }) : ''].filter(Boolean).join(' · ') : t('unknown (ffprobe not available)'))],
