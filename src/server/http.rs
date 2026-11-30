@@ -79,7 +79,7 @@ pub fn vue_file(rest: &[&str]) -> Resp {
         let note = "<!doctype html><meta charset=utf-8><title>Lichtspiel</title><body style=\"font-family:sans-serif;padding:2em\">\
             <h1>The Vue web app is not built</h1><p>Run <code>npm ci</code> and <code>npm run build</code> in <code>web-vue/</code>, then build the server again. \
             The classic web app is at <a href=\"/classic/\">/classic/</a>.</p>";
-        return bytes(200, "text/html; charset=utf-8", note.as_bytes().to_vec());
+        return vue_page(bytes(200, "text/html; charset=utf-8", note.as_bytes().to_vec()));
     };
     let ext = path.rsplit('.').next().unwrap_or("");
     let ctype = if page { "text/html; charset=utf-8" } else {
@@ -96,15 +96,18 @@ pub fn vue_file(rest: &[&str]) -> Resp {
         }
     };
     let mut r = bytes(200, ctype, body.to_vec());
-    if page {
-        // Like the usual web app's (web_csp), without inline scripts: the build has none (look.js is a file).
-        // gstatic: Google's Cast library, loaded only in Chrome and Edge to send a video to a Chromecast.
-        r.add_header(header("Content-Security-Policy", "default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src * data: blob:; \
-            media-src 'self' blob: data:; frame-src https://www.youtube-nocookie.com; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"));
-        r.add_header(header("Cache-Control", "no-cache"));
-    } else {
-        r.add_header(header("Cache-Control", if path.starts_with("assets/") { "public, max-age=31536000, immutable" } else { "no-cache" }));
-    }
+    if page { return vue_page(r); }
+    r.add_header(header("Cache-Control", if path.starts_with("assets/") { "public, max-age=31536000, immutable" } else { "no-cache" }));
+    r
+}
+
+/// The headers of the Vue web app's page, also on the note shown without a build.
+fn vue_page(mut r: Resp) -> Resp {
+    // Like the usual web app's (web_csp), without inline scripts: the build has none (look.js is a file).
+    // gstatic: Google's Cast library, loaded only in Chrome and Edge to send a video to a Chromecast.
+    r.add_header(header("Content-Security-Policy", "default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src * data: blob:; \
+        media-src 'self' blob: data:; frame-src https://www.youtube-nocookie.com; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"));
+    r.add_header(header("Cache-Control", "no-cache"));
     r
 }
 
