@@ -70,6 +70,8 @@ class _DetailScreenState extends State<DetailScreen> {
   List<Map<String, dynamic>> kids = [];
   List<Map<String, dynamic>> chapters = [];
   List<Map<String, dynamic>> related = [];
+  // An episode: the one before and after it (across seasons; specials among themselves).
+  Map<String, dynamic>? prevEp, nextEp;
   Object? error;
   bool admin = false;
 
@@ -103,9 +105,40 @@ class _DetailScreenState extends State<DetailScreen> {
         chapters = results[2] as List<Map<String, dynamic>>;
         related = results[3] as List<Map<String, dynamic>>;
       });
+      if (type == 'episode' && item['grandparentRatingKey'] != null) {
+        api.allLeaves('${item['grandparentRatingKey']}').then((all) {
+          final n = episodeNeighbours(item, all);
+          if (mounted) setState(() { prevEp = n.$1; nextEp = n.$2; });
+        }).catchError((_) {});
+      }
     } catch (e) {
       if (mounted) setState(() => error = e);
     }
+  }
+
+  /// An episode's neighbours among all of its show's (in order): across seasons, the specials (season 0) only
+  /// among themselves, without missing ones and without the other episodes of the same file (S01E04E05).
+  static (Map<String, dynamic>?, Map<String, dynamic>?) episodeNeighbours(Map<String, dynamic> it, List<Map<String, dynamic>> all) {
+    bool special(Map e) => !(((e['parentIndex'] ?? 0) as num) > 0);
+    bool same(Map e) => '${e['ratingKey'] ?? e['id']}' == '${it['ratingKey'] ?? it['id']}';
+    bool sameFile(Map e) => e['sharedFile'] is Map && it['sharedFile'] is Map && '${e['sharedFile']['id']}' == '${it['sharedFile']['id']}';
+    final eps = all.where((e) => same(e) || (e['missing'] != true && special(e) == special(it))).toList();
+    final i = eps.indexWhere(same);
+    if (i < 0) return (null, null);
+    final before = eps.sublist(0, i).reversed.where((e) => !sameFile(e));
+    final after = eps.sublist(i + 1).where((e) => !sameFile(e));
+    return (before.isEmpty ? null : before.first, after.isEmpty ? null : after.first);
+  }
+
+  Widget _epLink(Map<String, dynamic> e, bool back, TextStyle style) {
+    final code = '${tr('S{n}', {'n': e['parentIndex'] ?? 0})} · ${tr('E{n}', {'n': e['index'] ?? 0})}';
+    return Tooltip(
+      message: '${back ? tr('Previous episode') : tr('Next episode')}: ${e['title'] ?? ''}',
+      child: InkWell(
+        onTap: () => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => DetailScreen(api: api, id: '${e['ratingKey'] ?? e['id']}'))),
+        child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), child: Text(back ? '‹ $code' : '$code ›', style: style)),
+      ),
+    );
   }
 
   String get key => '${it!['ratingKey'] ?? it!['id'] ?? widget.id}';
@@ -341,7 +374,15 @@ class _DetailScreenState extends State<DetailScreen> {
           Padding(
             padding: EdgeInsets.fromLTRB(pad, narrow ? 120 : 90, pad, 0),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              if (crumbs.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(crumbs, style: dim)),
+              if (crumbs.isNotEmpty || prevEp != null || nextEp != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Row(children: [
+                    Expanded(child: Text(crumbs, style: dim, overflow: TextOverflow.ellipsis)),
+                    if (prevEp != null) _epLink(prevEp!, true, dim),
+                    if (nextEp != null) _epLink(nextEp!, false, dim),
+                  ]),
+                ),
               Row(crossAxisAlignment: narrow ? CrossAxisAlignment.end : CrossAxisAlignment.start, children: [
                 SizedBox(
                   width: narrow ? 110 : 180,

@@ -1017,6 +1017,15 @@ function episodeCards(eps, changed) {
   box._clear = () => { if (!picked.size) return false; clear(); return true; };
   return box;
 }
+// An episode's neighbours among all of its show's (in order): across seasons, the specials (season 0) only among
+// themselves, without missing ones and without the other episodes of the same file (S01E04E05).
+function episodeNeighbours(it, all) {
+  const special = e => !(e.parentIndex > 0);
+  const eps = all.filter(e => String(e.id) === String(it.id) || (!e.missing && special(e) === special(it)));
+  const i = eps.findIndex(e => String(e.id) === String(it.id));
+  if (i < 0) return { prev: null, next: null };
+  return { prev: eps.slice(0, i).reverse().find(e => !sameFile(e, it)) || null, next: eps.slice(i + 1).find(e => !sameFile(e, it)) || null };
+}
 // The season a show's page opens on: the one last chosen there, else the first with something not watched yet.
 const SEASON_PICK = new Map();
 function firstSeason(showId, seasons) {
@@ -1310,6 +1319,17 @@ async function itemPage(id) {
   const crumbs = [];
   if (it.grandparentTitle) crumbs.push(h('a', { href: '#/item/' + it.grandparentRatingKey }, it.grandparentTitle), ' › ');
   if (it.parentTitle) crumbs.push(h('a', { href: '#/item/' + it.parentRatingKey }, seasonTitle(it.parentTitle)));
+  // An episode: the one before and after it at the right of that line, across seasons (specials among themselves).
+  if (it.type === 'episode' && it.grandparentRatingKey) {
+    const epNav = h('span', { class: 'ep-nav' });
+    crumbs.unshift(epNav);
+    (async () => {
+      const { prev, next } = episodeNeighbours(it, meta(await GET(`/library/metadata/${it.grandparentRatingKey}/allLeaves`).catch(() => ({ MediaContainer: {} }))));
+      const link = (e, label, back) => h('a', { href: '#/item/' + e.id, title: `${label}: ${e.title}`, 'aria-label': `${label}: ${e.title}` },
+        back ? '‹ ' : '', `${t('S{n}', { n: e.parentIndex || 0 })} · ${t('E{n}', { n: e.index || 0 })}`, back ? '' : ' ›');
+      epNav.replaceChildren(...[prev && link(prev, t('Previous episode'), true), next && link(next, t('Next episode'), false)].filter(Boolean));
+    })();
+  }
   const nextEp = () => playNextEpisode(id);
   // Online details (plot, cast, crew …) live in it.extra; seasons and episodes borrow the show's.
   const x = it.extra || {};

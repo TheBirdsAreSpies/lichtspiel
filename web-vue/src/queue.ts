@@ -20,6 +20,16 @@ export const sameFile = (a: Item, b: Item) => !!a.sharedFile && a.sharedFile.id 
 /** Without the further episodes of a file that is in the list already. */
 export const eachFileOnce = (items: Item[]) => items.filter((x, i) => !x.sharedFile || items.findIndex(y => sameFile(x, y)) === i);
 
+/** An episode's neighbours among all of its show's (in order): across seasons, the specials (season 0) only among
+ * themselves, without missing ones and without the other episodes of the same file. */
+export function episodeNeighbours(it: Item, all: Item[]): { prev: Item | null, next: Item | null } {
+  const special = (e: Item) => !((e.parentIndex || 0) > 0);
+  const eps = all.filter(e => e.id === it.id || (!e.missing && special(e) === special(it)));
+  const i = eps.findIndex(e => e.id === it.id);
+  if (i < 0) return { prev: null, next: null };
+  return { prev: eps.slice(0, i).reverse().find(e => !sameFile(e, it)) || null, next: eps.slice(i + 1).find(e => !sameFile(e, it)) || null };
+}
+
 /** Plays the first of `items` and keeps the rest for afterwards. */
 export function playAll(router: Router, items: Item[]) {
   const [first, ...rest] = eachFileOnce(items);

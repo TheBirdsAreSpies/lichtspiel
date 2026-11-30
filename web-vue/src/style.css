@@ -288,6 +288,9 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 16
 .detail .poster-col { flex: none; display: flex; flex-direction: column; gap: 8px; }
 .poster-cap { text-align: center; font-size: 13px; color: var(--dim); text-decoration: none; }
 .poster-cap:hover { color: var(--text); }
+.ep-nav { float: right; display: flex; gap: 16px; margin-left: 16px; white-space: nowrap; }
+.ep-nav a { color: inherit; text-decoration: none; }
+.ep-nav a:hover { color: var(--text); }
 .detail .poster.opens { cursor: pointer; }
 .detail .poster.opens:hover { outline: 1px solid var(--accent); outline-offset: -1px; }
 .poster-back { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 0; background: rgba(0,0,0,.6); cursor: pointer; }

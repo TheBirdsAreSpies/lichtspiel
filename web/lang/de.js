@@ -1970,6 +1970,8 @@ I18N.add('de', 'Deutsch', {
     'Listening to {n} episodes for intros — progress is shown at the top': '{n} Folgen werden auf Intros abgehört – der Fortschritt steht oben',
     'Detects show intros, showing the "Skip intro" button in the player: the first 10 minutes of sound of every episode in a season are compared, and the part most episodes share is the intro. Can also be switched off per TV library; the Libraries page has a "Detect intros" button to run it now. Needs ffmpeg.': 'Erkennt Serien-Intros für die Schaltfläche „Intro überspringen“ im Player: Die ersten 10 Minuten Ton aller Folgen einer Staffel werden verglichen, der Teil, den die meisten Folgen gemeinsam haben, ist das Intro. Lässt sich auch pro Serienbibliothek ausschalten; auf der Seite „Bibliotheken“ startet „Intros erkennen“ es sofort. Benötigt ffmpeg.',
     'Next episode ▸': 'Nächste Folge ▸',
+    'Previous episode': 'Vorherige Folge',
+    'Next episode': 'Nächste Folge',
     'Play next ▸': 'Als Nächstes ▸',
     'Credits': 'Abspann',
     'Pause': 'Pause',

@@ -154,6 +154,7 @@ const deStrings = <String, String>{
   'Play': 'Abspielen',
   'Shuffle': 'Zufallswiedergabe',
   'Next episode': 'Nächste Folge',
+  'Previous episode': 'Vorherige Folge',
   'Mark as unwatched': 'Als nicht gesehen markieren',
   'Mark as watched': 'Als gesehen markieren',
   'Remove from favourites': 'Aus Favoriten entfernen',

@@ -81,6 +81,13 @@ neither has a recap (and no episode of the season had one), the season counts as
 either has "previously on" or not. Detecting intros again for one show or season (its menu) looks
 at every episode.
 
+## The episode before and after
+
+An episode's page has the episode before and after it at the right of the line above its title
+(**‹ S1 · E2**, **S1 · E4 ›**), in both web apps and the app. They go across seasons (the last
+episode of a season leads to the first of the next); specials (season 0) lead only to other specials.
+Episodes whose file is missing and the other episodes of the same file (S01E04E05) are skipped.
+
 ## What happened so far
 
 Back to a show after a break of **14 days or more** (nothing of it watched in that time), the

@@ -13,7 +13,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { api, get, list, picture, pref, session, ticket, withTicket, type Chapter, type Hub, type Item, type Person } from '../api';
 import { chapterName, fmtDur, fmtSize, fmtTime, isPlayable, isWatched, RELEASES, releaseName, resumeAt, seasonTitle } from '../format';
-import { playAll, smartShuffle } from '../queue';
+import { episodeNeighbours, playAll, smartShuffle } from '../queue';
 import { lang, t } from '../i18n';
 import { cardsIn } from '../motion';
 import EditDetails from '../components/EditDetails.vue';
@@ -40,6 +40,9 @@ const error = ref('');
 const editing = ref(false);
 // An episode card's pencil (admins): that episode's details.
 const editingEp = ref(0);
+// An episode: the one before and after it (across seasons), at the right of the line above the title.
+const epNav = ref<{ prev: Item | null, next: Item | null }>({ prev: null, next: null });
+const epCode = (e: Item) => `${t('S{n}', { n: e.parentIndex || 0 })} · ${t('E{n}', { n: e.index || 0 })}`;
 
 async function load() {
   error.value = '';
@@ -53,6 +56,9 @@ async function load() {
     ]);
     it.value = item; kids.value = k; top.value = tp;
     startTheme(String(item.id));
+    if (item.type === 'episode' && item.grandparentRatingKey) {
+      get(`/library/metadata/${item.grandparentRatingKey}/allLeaves`).then(j => { if (it.value?.id === item.id) epNav.value = episodeNeighbours(item, list<Item>(j)); }).catch(() => {});
+    }
     if (item.Media?.length && !item.missing) loadChapters(item.id);
     // A show opens on the season last chosen there, else on the first with something left to watch.
     if (item.type === 'show' && k.length && !season.value) season.value = k.find(s => s.id === SEASON_PICK.get(String(item.id))) || k.find(s => !isWatched(s) && (s.index || 0) > 0) || k.find(s => (s.index || 0) > 0) || k[0];
@@ -76,7 +82,7 @@ async function reload() {
   const s = season.value;
   if (s) season.value = kids.value.find(k => k.id === s.id) || kids.value[0] || null;
 }
-watch(() => props.id, () => { season.value = null; related.value = []; chapters.value = []; load(); }, { immediate: true });
+watch(() => props.id, () => { season.value = null; related.value = []; chapters.value = []; epNav.value = { prev: null, next: null }; load(); }, { immediate: true });
 onBeforeUnmount(stopTheme);
 // The plot, folded to six lines; "More" under it opens it (only there when it is longer than that).
 const plotEl = ref<HTMLElement | null>(null);
@@ -371,6 +377,10 @@ const initials = (n?: string) => (n || '?').split(' ').map(w => w[0]).slice(0, 2
     <template v-else>
       <img :src="art" alt="" class="hero" @load="($event.target as HTMLElement).classList.add('in')" @error="($event.target as HTMLElement).remove()">
       <div class="crumbs dim">
+        <span v-if="epNav.prev || epNav.next" class="ep-nav">
+          <RouterLink v-if="epNav.prev" :to="'/item/' + epNav.prev.id" :title="t('Previous episode') + ': ' + epNav.prev.title" :aria-label="t('Previous episode') + ': ' + epNav.prev.title">‹ {{ epCode(epNav.prev) }}</RouterLink>
+          <RouterLink v-if="epNav.next" :to="'/item/' + epNav.next.id" :title="t('Next episode') + ': ' + epNav.next.title" :aria-label="t('Next episode') + ': ' + epNav.next.title">{{ epCode(epNav.next) }} ›</RouterLink>
+        </span>
         <template v-if="it.grandparentTitle"><RouterLink :to="'/item/' + it.grandparentRatingKey">{{ it.grandparentTitle }}</RouterLink> › </template>
         <RouterLink v-if="it.parentTitle && it.parentRatingKey" :to="'/item/' + it.parentRatingKey">{{ seasonTitle(it.parentTitle) }}</RouterLink>
       </div>
