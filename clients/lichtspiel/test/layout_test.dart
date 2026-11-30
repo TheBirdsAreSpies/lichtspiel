@@ -160,6 +160,15 @@ void main() {
 
     testWidgets('the main screens on a $name', (tester) async {
       await _show(tester, size, AppShell(api: api, onSignOut: () {}));
+      if (size == computer) {
+        // On a computer each library is in the rail on its own, as in the web app's left menu.
+        Finder rail(String s) => find.descendant(of: find.byType(NavigationRail), matching: find.text(s));
+        expect(rail('Bibliotheken'), findsNothing);
+        expect(rail('Filme'), findsOneWidget);
+        expect(rail('Musik'), findsOneWidget);
+        expect(rail('Statistik'), findsOneWidget);
+        return;
+      }
       expect(find.text('Bibliotheken'), findsOneWidget);
       await http.runWithClient(() async {
         await tester.tap(find.text('Bibliotheken'));
