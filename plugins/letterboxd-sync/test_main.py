@@ -191,7 +191,7 @@ class SignIn(Base):
         first = self.ask("panel")
         self.assertEqual(first["input"]["action"], "set_user")
         self.assertNotIn("secret", first["input"])
-        second = self.ask("set_user", query="  anna@example.org ")
+        second = self.ask("set_user", query="  anna@example.org ")["panel"]  # not bare: the page would load the first panel again
         self.assertEqual((second["input"]["action"], second["input"]["secret"], second["input"]["args"]), ("sign_in", True, {"user": "anna@example.org"}))
         self.connect()
         acc = self.person()["account"]
@@ -210,7 +210,7 @@ class SignIn(Base):
         self.assertEqual(out["panel"]["buttons"][0]["action"], "ask_code")
         self.assertNotIn("account", self.person())
         self.ask("sign_in", query="secret", args={"user": "anna"})  # right password, the code is missing
-        self.assertEqual(self.ask("ask_code")["input"]["action"], "sign_in_code")
+        self.assertEqual(self.ask("ask_code")["panel"]["input"]["action"], "sign_in_code")
         self.assertIn("error", self.ask("sign_in_code", query="000000"))
         self.assertEqual(self.ask("sign_in_code", query="123456")["message"], "Signed in as Anna B.")
         self.assertNotIn("pending", self.person())

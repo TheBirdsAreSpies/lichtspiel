@@ -732,25 +732,26 @@ def answer_call(data, server, make=None):
     args = body.get("args") if isinstance(body.get("args"), dict) else {}
     if action == "panel":
         return panel(lang, user)
+    # Any other action answers with {"panel": …}: an answer without one has the page load the first panel again.
     if action == "set_user":
         name = str(body.get("query") or "").strip()
-        return password_panel(lang, name) if name else panel(lang, user)
+        return {"panel": password_panel(lang, name) if name else panel(lang, user)}
     if action == "sign_in":
         name, password = str(args.get("user") or "").strip(), str(body.get("query") or "")
         if not name or not password:
-            return panel(lang, user)
+            return {"panel": panel(lang, user)}
         return do_sign_in(lang, user, name, password, make=make)
     if action == "ask_code":
         pending = person(load(), user).get("pending")
-        return code_panel(lang, pending["user"]) if pending else panel(lang, user)
+        return {"panel": code_panel(lang, pending["user"]) if pending else panel(lang, user)}
     if action == "sign_in_code":
         pending = person(load(), user).get("pending")
         if not pending or time.time() - pending.get("at", 0) > 600:
-            return panel(lang, user)
+            return {"panel": panel(lang, user)}
         return do_sign_in(lang, user, pending["user"], pending["password"], str(body.get("query") or "").strip(), make=make)
     if action == "forget_user":
         change(user, lambda p: (p.pop("pending", None), p.pop("account", None) if (p.get("account") or {}).get("signed_out") else None))
-        return panel(lang, user)
+        return {"panel": panel(lang, user)}
     if action == "option" and args.get("name") in ("diary", "manual"):
         change(user, lambda p: p["options"].update({args["name"]: bool(args.get("on"))}))
         return {"panel": panel(lang, user)}
