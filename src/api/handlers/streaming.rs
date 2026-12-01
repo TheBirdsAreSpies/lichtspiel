@@ -28,7 +28,8 @@ pub fn timeline(app: &Arc<App>, user: &User, iid: u64, time_ms: u64, state: &str
             v.view_offset_ms = 0;
         } else {
             v.finished = false;
-            v.view_offset_ms = time_ms;
+            // Less than a minute in (a look in, a wrong click) leaves no resume point: the title has not begun.
+            v.view_offset_ms = if time_ms < db::SESSION_MIN_MS { 0 } else { time_ms };
         }
         if watched_now {
             db.record_play(user.id, iid, false);

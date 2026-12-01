@@ -277,7 +277,8 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   (a new season brings a show back however long ago you watched it, but only when you had seen it up to that season and
   its first episode came out inside those weeks and after you stopped: by its air date where known, so a scan that adds
   an old season does not bring back a show you left years ago),
-  are under **Settings → Library settings**. Each movie or TV library also has a **Recommended** (in the app: the ✨ in its bar)
+  are under **Settings → Library settings**. Less than a minute of a title (a look in, a wrong click) leaves no resume
+  point and does not put it in Continue Watching. Each movie or TV library also has a **Recommended** (in the app: the ✨ in its bar)
   page with rows of its own.
 - **Because you watched …** — the home page has a row of titles like the movie or show you watched
   last, and a movie or TV library's **Recommended** page has two (for the last two). Only titles

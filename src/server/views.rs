@@ -504,7 +504,8 @@ pub fn continue_watching(db: &Db, user: &User) -> Vec<u64> {
     let mut started: Vec<(u64, u64)> = db
         .views
         .range(format!("{}:", user.id)..format!("{};", user.id))
-        .filter(|(_, v)| v.view_offset_ms > 0 && t_now.saturating_sub(v.last_viewed_at) <= window)
+        // Less than a minute in is a look in or a wrong click, not something begun (S09E10 stopped at 0.4 s).
+        .filter(|(_, v)| v.view_offset_ms >= crate::data::db::SESSION_MIN_MS && t_now.saturating_sub(v.last_viewed_at) <= window)
         .filter_map(|(k, v)| {
             let id = k.split_once(':')?.1.parse::<u64>().ok()?;
             let i = db.items.get(&id)?;
@@ -676,5 +677,21 @@ mod tests {
         // Not when premieres are turned off.
         db.settings.continue_watching_include_premieres = false;
         assert_eq!(on_deck(&db, &user), Vec::<u64>::new());
+    }
+
+    #[test]
+    fn a_look_in_is_not_something_begun() {
+        let mut db = Db::default();
+        // Season 1 (episodes 11, 12), nothing of it watched; episode 12 was opened for a moment.
+        for it in [item(1, ItemKind::Show, None, 0), item(10, ItemKind::Season, Some(1), 1), item(11, ItemKind::Episode, Some(10), 1),
+            item(12, ItemKind::Episode, Some(10), 2)] {
+            db.items.insert(it.id, it);
+        }
+        let user: User = serde_json::from_value(json!({"id": 1, "username": "a", "password_hash": "", "salt": "", "admin": false, "created_at": 0})).unwrap();
+        { let v = db.view_mut(1, 12); v.view_offset_ms = 407; v.last_viewed_at = now(); }
+        assert_eq!(continue_watching(&db, &user), Vec::<u64>::new());
+        // A few minutes in: begun.
+        db.view_mut(1, 12).view_offset_ms = 5 * 60000;
+        assert_eq!(continue_watching(&db, &user), vec![12]);
     }
 }
