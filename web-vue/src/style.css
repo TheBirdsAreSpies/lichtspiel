@@ -272,9 +272,10 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 16
 .lib-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 
 /* ---------- a title's page */
-.hero { position: absolute; top: 0; left: 0; right: 0; height: 520px; width: 100%; object-fit: cover; opacity: 0; transition: opacity .5s; z-index: 0;
-  -webkit-mask-image: linear-gradient(180deg, rgba(0,0,0,.45) 0%, rgba(0,0,0,.2) 55%, transparent 100%); mask-image: linear-gradient(180deg, rgba(0,0,0,.45) 0%, rgba(0,0,0,.2) 55%, transparent 100%); }
-.hero.in { opacity: 1; }
+/* Its background: behind the whole page, still while it scrolls, dimmed (as in Plex); the page's parts above it. */
+.hero { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .5s; z-index: 0; pointer-events: none; }
+.hero.in { opacity: .3; }
+:where(.item-page > *) { position: relative; }
 .crumbs { position: relative; margin-bottom: 10px; min-height: 1em; }
 .detail { position: relative; display: flex; gap: 32px; align-items: flex-start; margin-top: 30px; }
 .detail .poster { width: 240px; flex: none; aspect-ratio: 2 / 3; border-radius: var(--radius); overflow: hidden; background: var(--panel2); position: relative; box-shadow: 0 16px 40px rgba(0,0,0,.5); }
@@ -308,8 +309,6 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 16
 .track-pick { display: inline-flex; align-items: center; gap: 2px; background: none; border: 0; padding: 0; font: inherit; color: var(--accent); text-align: left; }
 .track-pick .icon { width: 18px; height: 18px; }
 .track-pick:hover { text-decoration: underline; }
-body.art-view .hero { position: fixed; inset: 0; width: 100vw; height: 100vh; opacity: 1; -webkit-mask-image: none; mask-image: none; z-index: 40; cursor: zoom-out; }
-body.art-view .ep-nav { background: color-mix(in srgb, var(--panel) 80%, transparent); border-radius: 10px; padding: 2px 4px; }
 .detail .poster.opens { cursor: pointer; }
 .detail .poster.opens:hover { outline: 1px solid var(--accent); outline-offset: -1px; }
 .poster-back { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 0; background: rgba(0,0,0,.6); cursor: pointer; }

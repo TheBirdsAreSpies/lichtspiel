@@ -1045,17 +1045,15 @@ function trackPicker(it) {
     auds.length ? [h('div', { class: 'dim' }, t('Audio')), h('div', {}, audB)] : null,
     [h('div', { class: 'dim' }, t('Subtitles')), h('div', {}, subB)]);
 }
-// A title's page: its background over the whole window, the page out of the way; a click on it, Esc or another
-// page brings the page back.
-function artView(on) {
+// A title's page: its background behind the whole page (dimmed, as in Plex) or none; the button above the title
+// switches it, remembered in this browser (both web apps).
+const artOn = () => store.get('artBg', '1') !== '0';
+function setArtBg(on) {
+  store.set('artBg', on ? '1' : '0');
   const hero = main().querySelector('img.hero');
-  on = on && !!hero;
-  document.body.classList.toggle('art-view', on);
-  document.querySelectorAll('.ep-nav [aria-pressed]').forEach(b => b.setAttribute('aria-pressed', String(on)));
-  if (on) { hero.onclick = () => artView(false); window.scrollTo({ top: 0 }); }
+  if (hero) hero.hidden = !on;
+  document.querySelectorAll('.ep-nav [data-art]').forEach(b => b.setAttribute('aria-pressed', String(on)));
 }
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('art-view')) { e.stopImmediatePropagation(); artView(false); } }, true);
-window.addEventListener('hashchange', () => document.body.classList.remove('art-view'));
 // How big the cast's pictures are (the slider above a title's page), remembered in this browser (both web apps).
 const castSize = () => Math.min(1.6, Math.max(0.7, Number(store.get('castSize', '1')) || 1));
 function setCastSize(v) { store.set('castSize', v); document.documentElement.style.setProperty('--cast-size', String(castSize())); }
@@ -1411,11 +1409,11 @@ async function itemPage(id) {
   const relatedBox = h('div', {});
   // The backdrop fades in once loaded; drawn again in place (after a change) it stays as it was.
   const heroSrc = withTok(`/library/metadata/${id}/art?v=${it.updatedAt || 0}`), oldHero = main().querySelector('img.hero.in');
-  const hero = h('img', { class: 'hero' + (oldHero && oldHero.src === new URL(heroSrc, location.href).href ? ' in' : ''), src: heroSrc, alt: '',
+  const hero = h('img', { class: 'hero' + (oldHero && oldHero.src === new URL(heroSrc, location.href).href ? ' in' : ''), src: heroSrc, alt: '', hidden: !artOn(),
     onload: e => e.target.classList.add('in'), onerror: e => { e.target.remove(); artB.hidden = true; } });
-  // At the right of the line above the title: the background alone (the page out of the way), the size of the
-  // cast's pictures, and an episode's steps.
-  const artB = h('button', { type: 'button', class: 'ep-btn', title: t('Show the background'), 'aria-label': t('Show the background'), 'aria-pressed': 'false', onclick: () => artView(!document.body.classList.contains('art-view')) }, icon('photo'));
+  // At the right of the line above the title: the background behind the page on or off, the size of the cast's
+  // pictures, and an episode's steps.
+  const artB = h('button', { type: 'button', class: 'ep-btn', 'data-art': '', title: t('Show the background'), 'aria-label': t('Show the background'), 'aria-pressed': String(artOn()), onclick: () => setArtBg(!artOn()) }, icon('photo'));
   const sizer = cast.length ? h('input', { type: 'range', class: 'cast-size', min: '0.7', max: '1.6', step: '0.05', value: String(castSize()), title: t('Size of the cast'), 'aria-label': t('Size of the cast'),
     oninput: e => setCastSize(e.target.value) }) : null;
   crumbs.unshift(h('span', { class: 'ep-nav' }, artB, sizer, epNav ? h('span', { class: 'ep-sep', 'aria-hidden': 'true' }) : null, epNav));

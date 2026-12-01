@@ -158,7 +158,6 @@ const deStrings = <String, String>{
   'Episodes of this season': 'Folgen dieser Staffel',
   'Show the background': 'Hintergrund anzeigen',
   'Size of the cast': 'Größe der Besetzung',
-  'No background picture': 'Kein Hintergrundbild',
   'Mark as unwatched': 'Als nicht gesehen markieren',
   'Mark as watched': 'Als gesehen markieren',
   'Remove from favourites': 'Aus Favoriten entfernen',

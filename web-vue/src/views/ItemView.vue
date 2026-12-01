@@ -46,16 +46,14 @@ const error = ref('');
 const editing = ref(false);
 // An episode card's pencil (admins): that episode's details.
 const editingEp = ref(0);
-// The background alone over the whole window (the page out of the way); a click on it, Esc or another page brings
-// the page back.
-const artView = ref(false), artBroken = ref(false);
-const artEsc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); setArtView(false); } };
-function setArtView(on: boolean) {
-  artView.value = on && !artBroken.value;
-  document.body.classList.toggle('art-view', artView.value);
-  if (artView.value) { document.addEventListener('keydown', artEsc, true); scrollTo({ top: 0 }); } else document.removeEventListener('keydown', artEsc, true);
+// The background behind the whole page (dimmed, as in Plex) or none; the button above the title switches it,
+// remembered in this browser (both web apps).
+const readArtOn = () => { try { return localStorage.getItem('artBg') !== '0'; } catch { return true; } };
+const artOn = ref(readArtOn()), artBroken = ref(false);
+function setArtOn(on: boolean) {
+  artOn.value = on;
+  try { localStorage.setItem('artBg', on ? '1' : '0'); } catch { /* private window */ }
 }
-onBeforeUnmount(() => setArtView(false));
 const castSize = ref(readCastSize());
 function setCastSize(v: string) {
   try { localStorage.setItem('castSize', v); } catch { /* private window */ }
@@ -98,7 +96,7 @@ async function reload() {
   const s = season.value;
   if (s) season.value = kids.value.find(k => k.id === s.id) || kids.value[0] || null;
 }
-watch(() => props.id, () => { season.value = null; related.value = []; chapters.value = []; artBroken.value = false; setArtView(false); load(); }, { immediate: true });
+watch(() => props.id, () => { season.value = null; related.value = []; chapters.value = []; artBroken.value = false; load(); }, { immediate: true });
 onBeforeUnmount(stopTheme);
 // The plot, folded to six lines; "More" under it opens it (only there when it is longer than that).
 const plotEl = ref<HTMLElement | null>(null);
@@ -387,14 +385,14 @@ const initials = (n?: string) => (n || '?').split(' ').map(w => w[0]).slice(0, 2
 </script>
 
 <template>
-  <div>
+  <div class="item-page">
     <p v-if="error" class="err">{{ error }}</p>
     <div v-else-if="!it" class="detail"><div class="poster skel"></div><div class="info"><div class="skel line"></div><div class="skel line short"></div></div></div>
     <template v-else>
-      <img v-if="!artBroken" :src="art" alt="" class="hero" @load="($event.target as HTMLElement).classList.add('in')" @error="artBroken = true; setArtView(false)" @click="setArtView(false)">
+      <img v-if="!artBroken" v-show="artOn" :src="art" alt="" class="hero" @load="($event.target as HTMLElement).classList.add('in')" @error="artBroken = true">
       <div class="crumbs dim">
         <span class="ep-nav">
-          <button v-if="!artBroken" type="button" class="ep-btn" :title="t('Show the background')" :aria-label="t('Show the background')" :aria-pressed="artView" @click="setArtView(!artView)"><Icon name="photo" /></button>
+          <button v-if="!artBroken" type="button" class="ep-btn" :title="t('Show the background')" :aria-label="t('Show the background')" :aria-pressed="artOn" @click="setArtOn(!artOn)"><Icon name="photo" /></button>
           <input v-if="cast.length" type="range" class="cast-size" min="0.7" max="1.6" step="0.05" :value="castSize" :title="t('Size of the cast')" :aria-label="t('Size of the cast')" @input="setCastSize(($event.target as HTMLInputElement).value)">
           <template v-if="it.type === 'episode'"><span class="ep-sep" aria-hidden="true"></span><EpisodeNav :it="it" /></template>
         </span>

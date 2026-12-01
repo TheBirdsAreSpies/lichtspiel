@@ -106,6 +106,7 @@ class _DetailScreenState extends State<DetailScreen> {
       if (mounted) {
         setState(() {
           if (v != null) castSize = v.clamp(.7, 1.6);
+          artOn = p.getBool('artBg') ?? true;
           devAudioLang = p.getString('audioLang') ?? '';
           devSubLang = p.getString('subLang') ?? '';
         });
@@ -171,23 +172,12 @@ class _DetailScreenState extends State<DetailScreen> {
     Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => DetailScreen(api: api, id: '${e['ratingKey'] ?? e['id']}')));
   }
 
-  /// The background picture alone over the whole screen (pinch to zoom); a tap or back closes it.
-  void _showArt(Map<String, dynamic> item) {
-    final art = api.img('/library/metadata/$key/art');
-    Navigator.push(context, PageRouteBuilder(
-      opaque: false,
-      barrierColor: Colors.black,
-      pageBuilder: (ctx, _, _) => GestureDetector(
-        onTap: () => Navigator.pop(ctx),
-        child: Container(
-          color: Colors.black,
-          child: InteractiveViewer(
-            child: Center(child: Image.network(art, headers: api.auth, fit: BoxFit.contain, errorBuilder: (_, _, _) => Text(tr('No background picture'), style: const TextStyle(color: Colors.white70)))),
-          ),
-        ),
-      ),
-      transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
-    ));
+  /// The background picture behind the whole page (dimmed, as in Plex) or none: the button in the bar switches it,
+  /// kept on this device.
+  bool artOn = true;
+  Future<void> setArtOn(bool v) async {
+    setState(() => artOn = v);
+    (await SharedPreferences.getInstance()).setBool('artBg', v);
   }
 
   /// How big the cast's pictures are (the slider in the bar), kept on this device.
@@ -425,9 +415,15 @@ class _DetailScreenState extends State<DetailScreen> {
 
     return Scaffold(
       appBar: AppBar(actions: [
-        // As in the web apps: the background alone, the size of the cast, an episode's steps and its season's list.
+        // As in the web apps: the background on or off, the size of the cast, an episode's steps and its season's list.
         if (const {'movie', 'show', 'season', 'episode'}.contains(type))
-          IconButton(tooltip: tr('Show the background'), icon: const Icon(Icons.image_outlined), onPressed: () => _showArt(item)),
+          IconButton(
+            tooltip: tr('Show the background'),
+            isSelected: artOn,
+            icon: const Icon(Icons.image_outlined),
+            selectedIcon: const Icon(Icons.image),
+            onPressed: () => setArtOn(!artOn),
+          ),
         if (cast.isNotEmpty && !narrow)
           SizedBox(
             width: 120,
@@ -465,9 +461,11 @@ class _DetailScreenState extends State<DetailScreen> {
         ],
         if (admin) _adminMenu(item),
       ]),
-      body: ListView(padding: EdgeInsets.zero, children: [
+      body: Stack(children: [
+        if (artOn) Positioned.fill(child: _backdrop(item)),
+        ListView(padding: EdgeInsets.zero, children: [
         Stack(children: [
-          _backdrop(item, narrow ? 230 : 380),
+          SizedBox(height: narrow ? 230 : 380, width: double.infinity),
           Padding(
             padding: EdgeInsets.fromLTRB(pad, narrow ? 120 : 90, pad, 0),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -598,37 +596,21 @@ class _DetailScreenState extends State<DetailScreen> {
           ]),
         ),
       ]),
+      ]),
     );
   }
 
   Widget _h(String t) => Padding(padding: const EdgeInsets.only(top: 24, bottom: 8), child: Text(t, style: Theme.of(context).textTheme.titleMedium));
 
-  /// The wide background picture at the top, fading into the page; on a computer only a faint one behind the text.
-  Widget _backdrop(Map<String, dynamic> item, double height) {
-    final bg = Theme.of(context).scaffoldBackgroundColor;
-    final narrow = isNarrow(context);
+  /// The background picture behind the whole page, still while it scrolls, dimmed so the page reads over it.
+  Widget _backdrop(Map<String, dynamic> item) {
     final id = '${item['ratingKey'] ?? item['id'] ?? widget.id}';
-    final art = const {'movie', 'show', 'season', 'episode'}.contains(item['type']) ? api.img('/library/metadata/$id/art') : '';
-    return SizedBox(
-      height: height,
-      width: double.infinity,
-      child: Stack(fit: StackFit.expand, children: [
-        if (art.isNotEmpty)
-          Opacity(
-            opacity: narrow ? .9 : .35,
-            child: Image.network(art, headers: api.auth, fit: BoxFit.cover, alignment: Alignment.topCenter, cacheWidth: 1280, errorBuilder: (_, _, _) => const SizedBox.shrink()),
-          ),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [bg.withValues(alpha: narrow ? 0 : .2), bg.withValues(alpha: narrow ? .35 : .6), bg],
-              stops: const [0, .55, 1],
-            ),
-          ),
-        ),
-      ]),
+    if (!const {'movie', 'show', 'season', 'episode'}.contains(item['type'])) return const SizedBox.shrink();
+    return IgnorePointer(
+      child: Opacity(
+        opacity: .3,
+        child: Image.network(api.img('/library/metadata/$id/art'), headers: api.auth, fit: BoxFit.cover, cacheWidth: 1920, errorBuilder: (_, _, _) => const SizedBox.shrink()),
+      ),
     );
   }
 

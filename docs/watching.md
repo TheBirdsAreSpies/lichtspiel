@@ -90,8 +90,10 @@ seasons (the last episode of a season leads to the first of the next); specials 
 to other specials. Episodes whose file is missing and the other episodes of the same file (S01E04E05)
 are skipped.
 
-The same place has, on every title's page, **Show the background** (the picture over the whole
-window; a click on it or Esc brings the page back; in the app a tap, and it zooms) and, where there
+The same place has, on every title's page, **Show the background**, which switches the title's
+background picture on or off: on, it lies dimmed behind the whole page and stays still while the page
+scrolls (as in Plex); off, the page has no picture. The choice holds for every movie and show (kept in
+the browser for both web apps, in the app on the device). It also has, where there
 is a cast, a slider for the size of its pictures (kept in the browser for both web apps, in the app
 on the device; on a phone the app leaves it out).
 
