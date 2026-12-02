@@ -387,7 +387,7 @@ class _DetailScreenState extends State<DetailScreen> {
 
     final rest = <Widget>[
       if ('${item['tagline'] ?? ''}'.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Text('${item['tagline']}', style: const TextStyle(fontStyle: FontStyle.italic))),
-      if ('${item['summary'] ?? ''}'.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Text('${item['summary']}')),
+      if ('${item['summary'] ?? ''}'.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: _Plot('${item['summary']}', key: ValueKey(item['ratingKey']))),
       if (genres.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Wrap(spacing: 6, runSpacing: 6, children: [for (final g in genres) _tag(g)])),
       if (crew.isNotEmpty || item['studio'] != null || collections.isNotEmpty || released.isNotEmpty || (x['original_title'] != null && x['original_title'] != item['title']))
         Padding(
@@ -1146,6 +1146,43 @@ class _DetailScreenState extends State<DetailScreen> {
 }
 
 /// A link in a line of text: the text's colour, the accent colour under the mouse or the remote (as in the web apps).
+/// A title's plot, folded to six lines with "More" / "Less" under it when it is longer, as in the web apps.
+class _Plot extends StatefulWidget {
+  final String text;
+  const _Plot(this.text, {super.key});
+  @override
+  State<_Plot> createState() => _PlotState();
+}
+
+class _PlotState extends State<_Plot> {
+  static const lines = 6;
+  bool open = false;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final style = DefaultTextStyle.of(context).style;
+        final tp = TextPainter(text: TextSpan(text: widget.text, style: style), maxLines: lines, textDirection: Directionality.of(context), textScaler: MediaQuery.textScalerOf(context))
+          ..layout(maxWidth: box.maxWidth);
+        final long = tp.didExceedMaxLines;
+        tp.dispose();
+        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          AnimatedSize(
+            duration: const Duration(milliseconds: 200),
+            alignment: Alignment.topCenter,
+            child: Text(widget.text, maxLines: open ? null : lines, overflow: open ? null : TextOverflow.ellipsis),
+          ),
+          if (long)
+            TextButton.icon(
+              style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 6), minimumSize: const Size(0, 32), foregroundColor: context.dim),
+              onPressed: () => setState(() => open = !open),
+              iconAlignment: IconAlignment.end,
+              icon: AnimatedRotation(turns: open ? .5 : 0, duration: const Duration(milliseconds: 200), child: const Icon(Icons.expand_more, size: 18)),
+              label: Text(open ? tr('Less') : tr('More')),
+            ),
+        ]);
+      });
+}
+
 class _Link extends StatefulWidget {
   final String text;
   final VoidCallback onTap;

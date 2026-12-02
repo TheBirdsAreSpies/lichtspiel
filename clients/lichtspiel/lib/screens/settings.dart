@@ -322,6 +322,31 @@ class _AccountTabState extends State<_AccountTab> {
                     ),
                   ),
               ]),
+              const SizedBox(height: 12),
+              // Watched posters, as the web apps' Settings → Watched indicator (kept with the account).
+              ListenableBuilder(
+                listenable: AppTheme.watchedLook,
+                builder: (context, _) => Column(children: [
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(tr('Darken watched posters')),
+                    value: AppTheme.watchedDim.value,
+                    onChanged: (v) async {
+                      await AppTheme.set(dim: v);
+                      await save({'watchedDim': v ? '1' : '0'});
+                    },
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(tr('Watched posters in black and white')),
+                    value: AppTheme.watchedGray.value,
+                    onChanged: (v) async {
+                      await AppTheme.set(gray: v);
+                      await save({'watchedGray': v ? '1' : '0'});
+                    },
+                  ),
+                ]),
+              ),
             ]);
           },
         ),

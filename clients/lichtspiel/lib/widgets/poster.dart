@@ -13,6 +13,14 @@ import '../screens/downloads.dart';
 import '../theme.dart';
 import '../i18n.dart';
 
+/// Black and white (the luminance weights CSS's grayscale(1) uses).
+const _gray = ColorFilter.matrix([
+  0.2126, 0.7152, 0.0722, 0, 0, //
+  0.2126, 0.7152, 0.0722, 0, 0,
+  0.2126, 0.7152, 0.0722, 0, 0,
+  0, 0, 0, 1, 0,
+]);
+
 /// A poster card with title, subtitle, watched mark and progress bar. Focusable (D-pad / remote ready):
 /// the focused poster grows a little and gets a frame in the accent colour.
 /// With the mouse over it (or focused), a play button, (admins) an edit pencil and a "…" menu appear, as in the web app.
@@ -231,7 +239,25 @@ class _PosterState extends State<Poster> {
                   borderRadius: BorderRadius.circular(6),
                   child: Stack(fit: StackFit.expand, children: [
                     Container(color: context.hair),
-                    Image.network(widget.api.img(thumb), headers: widget.api.auth, fit: BoxFit.cover, cacheWidth: cache, errorBuilder: (_, _, _) => Center(child: Text('$title', textAlign: TextAlign.center))),
+                    // A watched one darker and/or in black and white (Settings → Appearance), as in the web apps;
+                    // under the mouse or in focus it shows as it is.
+                    ListenableBuilder(
+                      listenable: AppTheme.watchedLook,
+                      builder: (context, _) {
+                        final look = watched && !missing && !show;
+                        Widget img = Image.network(widget.api.img(thumb), headers: widget.api.auth, fit: BoxFit.cover, cacheWidth: cache, errorBuilder: (_, _, _) => Center(child: Text('$title', textAlign: TextAlign.center)));
+                        if (look && AppTheme.watchedGray.value) img = ColorFiltered(colorFilter: _gray, child: img);
+                        return Stack(fit: StackFit.expand, children: [
+                          img,
+                          if (look && AppTheme.watchedDim.value)
+                            const DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x73000000), Color(0x33000000), Color(0x33000000)], stops: [0, .4, 1]),
+                              ),
+                            ),
+                        ]);
+                      },
+                    ),
                     if (missing) Container(color: Colors.black54),
                     BusyOverlay(item: item),
                     if (missing) Center(child: Tooltip(message: tr("File missing – in the library's trash"), child: Icon(Icons.delete, size: 56, color: Colors.redAccent, shadows: [Shadow(blurRadius: 6, color: Colors.black87)]))),

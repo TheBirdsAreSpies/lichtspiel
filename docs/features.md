@@ -32,7 +32,7 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   address; poster, background and logo also **Choose from TMDB** out of all TMDB has, the details'
   language first; a picture chosen by hand stays, also over one next to the file); **Markers** (intro and credits by hand); and advanced settings per title (its details
   language, credits detection). Fields changed by hand are locked against the next download.
-- **Title pages** — a banner picture, the scores with the sites' marks, your rating in half
+- **Title pages** — a banner picture, the plot folded to six lines with **More** / **Less**, the scores with the sites' marks, your rating in half
   stars, the cast (each actor's page has the biography, birth, more photos, which open large, and
   the filmography as a list or grid, marking what is in your libraries; a title you do not have opens on TMDB, IMDb or Letterboxd), every audio track with
   language, codec and channels, readable file info, a **chapters** row with pictures, extras and
@@ -133,7 +133,7 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
 - **Browsing a library** — sort by many fields in either direction (articles like "The" or "Der"
   ignored if you like, the sorted-by value shown under the posters), a **letter bar** to jump,
   a **poster size** slider, watched posters dimmed (which kinds get the watched mark, whether they
-  are darkened and whether they turn black and white: **Settings → Watched indicator**), the state of each library page remembered, and going back returns to the
+  are darkened and whether they turn black and white: **Settings → Watched indicator**, in the app **Settings → Appearance**), the state of each library page remembered, and going back returns to the
   same place. Picking several posters (the circle on a poster, Ctrl-click or a long press) gives a
   bar to play, shuffle, queue, mark watched, add to the watchlist or a playlist, edit, refresh,
   analyze or merge them (the episode cards of a show's or season's page pick the same way); **Add to …** is a dialog with a search. Huge libraries scroll smoothly,

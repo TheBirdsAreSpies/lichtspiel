@@ -23,6 +23,11 @@ class AppTheme {
   static final choice = ValueNotifier<String>('system');
   static final accent = ValueNotifier<String>('rose');
   static Listenable get changes => Listenable.merge([choice, accent]);
+  /// Watched posters (as the web apps' Settings → Watched indicator, prefs "watchedDim" and "watchedGray"):
+  /// darker (the default) or not, black and white or not.
+  static final watchedDim = ValueNotifier<bool>(true);
+  static final watchedGray = ValueNotifier<bool>(false);
+  static Listenable get watchedLook => Listenable.merge([watchedDim, watchedGray]);
 
   static String _theme(Object? s) => choices.contains('$s') ? '$s' : 'system';
   static String _accent(Object? s) => accents.containsKey('$s') ? '$s' : 'rose';
@@ -35,24 +40,37 @@ class AppTheme {
       final p = await SharedPreferences.getInstance();
       choice.value = _theme(p.getString('theme'));
       accent.value = _accent(p.getString('accent'));
+      watchedDim.value = p.getBool('watchedDim') ?? true;
+      watchedGray.value = p.getBool('watchedGray') ?? false;
     } catch (_) {}
   }
 
   /// New choices: shown at once and kept on the device. (The caller sends them to the account.)
-  static Future<void> set({String? theme, String? accentName}) async {
+  static Future<void> set({String? theme, String? accentName, bool? dim, bool? gray}) async {
     if (theme != null) choice.value = _theme(theme);
     if (accentName != null) accent.value = _accent(accentName);
+    if (dim != null) watchedDim.value = dim;
+    if (gray != null) watchedGray.value = gray;
     try {
       final p = await SharedPreferences.getInstance();
       if (theme != null) await p.setString('theme', choice.value);
       if (accentName != null) await p.setString('accent', accent.value);
+      if (dim != null) await p.setBool('watchedDim', dim);
+      if (gray != null) await p.setBool('watchedGray', gray);
     } catch (_) {}
   }
 
   /// The account's choices (from GET /api/me) win over the ones on the device, like the other settings.
   static Future<void> adopt(Object? me) async {
     final prefs = me is Map ? me['prefs'] : null;
-    if (prefs is Map) await set(theme: prefs['theme'] == null ? null : '${prefs['theme']}', accentName: prefs['accent'] == null ? null : '${prefs['accent']}');
+    if (prefs is! Map) return;
+    bool? flag(Object? v) => v == null ? null : '$v' == '1';
+    await set(
+      theme: prefs['theme'] == null ? null : '${prefs['theme']}',
+      accentName: prefs['accent'] == null ? null : '${prefs['accent']}',
+      dim: flag(prefs['watchedDim']),
+      gray: flag(prefs['watchedGray']),
+    );
   }
 
   static Color accentColor(bool dark) => accents[accent.value]![dark ? 0 : 1];
