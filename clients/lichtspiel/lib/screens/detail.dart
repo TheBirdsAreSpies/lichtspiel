@@ -1083,7 +1083,7 @@ class _LinkState extends State<_Link> {
         onFocusChange: (v) => setState(() => hot = v),
         borderRadius: BorderRadius.circular(4),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          if (widget.mark != null) ...[widget.mark!, const SizedBox(width: 5)],
+          if (widget.mark != null) ...[const SizedBox(width: 4), widget.mark!, const SizedBox(width: 5)],
           Text(widget.text, style: TextStyle(color: hot ? context.accent : null)),
         ]),
       );
