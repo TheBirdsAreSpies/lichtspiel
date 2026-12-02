@@ -9,8 +9,6 @@ import '../widgets/spotlight.dart';
 import '../widgets/states.dart';
 import 'calendar.dart';
 import 'detail.dart';
-import 'library.dart';
-import 'shell.dart' show sectionIcon;
 import '../i18n.dart';
 
 void openItem(BuildContext context, Api api, Map<String, dynamic> it) {
@@ -182,7 +180,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 if (snap.hasError) return ErrorView(error: snap.error!, onRetry: reload);
                 if (!snap.hasData) return const RowsSkeleton();
                 final hubs = snap.data![0] as List<Map<String, dynamic>>;
-                final sections = snap.data![1] as List<Map<String, dynamic>>;
                 final coming = snap.data![2] as List<Map<String, dynamic>>;
                 final spots = snap.data![3] == null ? const <Spot>[] : spotsOf(hubs, from: snap.data![3] as String, random: snap.data![4] as List<Spot>);
                 // After continue watching and the watchlist, like in the web app.
@@ -194,17 +191,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   onRefresh: reload,
                   child: ListView(padding: EdgeInsets.only(top: spots.isEmpty ? 12 : 0, bottom: 12), children: [
                     if (spots.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 12), child: Spotlight(api: api, spots: spots)),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Wrap(spacing: 8, runSpacing: 8, children: [
-                        for (final s in sections)
-                          ActionChip(
-                            avatar: Icon(sectionIcon(s['type'])),
-                            label: Text('${s['title']}'),
-                            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LibraryScreen(api: api, section: s))),
-                          ),
-                      ]),
-                    ),
+                    // (No buttons for the libraries here: they are in the menu at the side, or under Libraries on a phone, as in the web apps.)
                     for (final hub in before) _row(context, api, hub, short: hub == shortOn),
                     if (coming.isNotEmpty) ComingRow(api: api, entries: coming),
                     for (final hub in after) _row(context, api, hub, short: hub == shortOn),
