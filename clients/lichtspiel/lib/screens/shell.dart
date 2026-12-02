@@ -80,6 +80,35 @@ class _AppShellState extends State<AppShell> {
   /// As in the web app's left menu: each library, Playlists, Statistics and the plugins' pages, in the
   /// person's order; [hidden] gives the unpinned ones (they are under "More").
   List<_Dest> menu({required bool hidden}) {
+    final off = {for (final k in (sidebar['hidden'] as List? ?? const [])) '$k'};
+    return allMenu().where((d) => off.contains(d.key) == hidden).toList();
+  }
+
+  /// Sorts the menu and pins or unpins its entries (as the web app's "Edit the menu"); kept per person on the
+  /// server, so the web app shows the same.
+  Future<void> editMenu() async {
+    final off = {for (final k in (sidebar['hidden'] as List? ?? const [])) '$k'};
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => MenuEditScreen(
+          entries: [for (final d in allMenu()) (key: d.key, icon: d.icon, label: d.label, pinned: !off.contains(d.key))],
+          onChanged: (order, hidden) async {
+            final sb = {'order': order, 'hidden': hidden};
+            setState(() => sidebar = sb);
+            try {
+              await widget.api.put('/api/me/sidebar', sb);
+            } catch (e) {
+              if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorText(e))));
+            }
+          },
+        ),
+      ),
+    );
+  }
+
+  /// Every entry of the menu, in the person's order (pinned or not).
+  List<_Dest> allMenu() {
     final api = widget.api;
     final on = {for (final p in plugins) '${p['id']}'};
     final all = <_Dest>[
@@ -98,9 +127,8 @@ class _AppShellState extends State<AppShell> {
           (key: 'p:${p['id']}', icon: Icons.extension_outlined, on: Icons.extension, label: '${p['name']}', page: () => PluginPageScreen(api: api, id: '${p['id']}', name: '${p['name']}', on: on)),
     ];
     final order = [for (final k in (sidebar['order'] as List? ?? const [])) '$k'];
-    final off = {for (final k in (sidebar['hidden'] as List? ?? const [])) '$k'};
-    int pos(_Dest d) => order.contains(d.key) ? order.indexOf(d.key) : order.length + all.indexOf(d);
-    return (all..sort((a, b) => pos(a).compareTo(pos(b)))).where((d) => off.contains(d.key) == hidden).toList();
+    final pos = {for (var i = 0; i < all.length; i++) all[i].key: order.contains(all[i].key) ? order.indexOf(all[i].key) : order.length + i};
+    return all..sort((a, b) => pos[a.key]!.compareTo(pos[b.key]!));
   }
 
   @override
@@ -128,7 +156,7 @@ class _AppShellState extends State<AppShell> {
           icon: Icons.more_horiz,
           on: Icons.more_horiz,
           label: tr('More'),
-          page: () => MoreScreen(api: api, admin: admin, onSignOut: widget.onSignOut, stats: narrow, extra: [for (final d in extra) (icon: d.icon, label: d.label, page: d.page)]),
+          page: () => MoreScreen(api: api, admin: admin, onSignOut: widget.onSignOut, stats: narrow, onEditMenu: narrow ? null : editMenu, extra: [for (final d in extra) (icon: d.icon, label: d.label, page: d.page)]),
         );
     if (narrow) {
       return [
@@ -293,7 +321,8 @@ class MoreScreen extends StatelessWidget {
   final VoidCallback onSignOut;
   final bool stats; // the statistics here (on a phone; on a wider screen they are in the rail)
   final List<({IconData icon, String label, Widget Function() page})> extra; // the entries unpinned from the rail
-  const MoreScreen({super.key, required this.api, required this.admin, required this.onSignOut, this.stats = true, this.extra = const []});
+  final VoidCallback? onEditMenu; // sorting and pinning the rail's entries (on a wider screen)
+  const MoreScreen({super.key, required this.api, required this.admin, required this.onSignOut, this.stats = true, this.extra = const [], this.onEditMenu});
 
   Future<void> signOut(BuildContext context) async {
     final ok = await showDialog<bool>(
@@ -317,7 +346,8 @@ class MoreScreen extends StatelessWidget {
       appBar: AppBar(title: Text(tr('More'))),
       body: ListView(children: [
         for (final e in extra) ListTile(leading: Icon(e.icon), title: Text(e.label), onTap: () => push(e.page())),
-        if (extra.isNotEmpty) const Divider(),
+        if (onEditMenu != null) ListTile(leading: const Icon(Icons.edit_note), title: Text(tr('Edit the menu')), subtitle: Text(tr('Sort the libraries at the side and choose which are pinned')), onTap: onEditMenu),
+        if (extra.isNotEmpty || onEditMenu != null) const Divider(),
         ListTile(leading: const Icon(Icons.queue_music), title: Text(tr('Queue')), onTap: () => showQueueDialog(context, api)),
         ListTile(leading: const Icon(Icons.settings_remote_outlined), title: Text(tr('Remote control')), subtitle: Text(tr('Control what plays on your TV or another device')), onTap: () => remoteControlDialog(context, api)),
         ListTile(leading: const Icon(Icons.groups_outlined), title: Text(tr('Watch together')), subtitle: Text(tr('Join a room with a code')), onTap: () => joinTogetherDialog(context, api)),
@@ -333,6 +363,85 @@ class MoreScreen extends StatelessWidget {
           onTap: () => signOut(context),
         ),
       ]),
+    );
+  }
+}
+
+/// One entry of the menu while it is being edited.
+typedef MenuEntry = ({String key, IconData icon, String label, bool pinned});
+
+/// Sorting the menu at the side (drag the pinned ones) and pinning or unpinning its entries, as the web
+/// app's "Edit the menu". Each change is passed on at once: the order (pinned first) and the unpinned keys.
+class MenuEditScreen extends StatefulWidget {
+  final List<MenuEntry> entries;
+  final void Function(List<String> order, List<String> hidden) onChanged;
+  const MenuEditScreen({super.key, required this.entries, required this.onChanged});
+  @override
+  State<MenuEditScreen> createState() => _MenuEditScreenState();
+}
+
+class _MenuEditScreenState extends State<MenuEditScreen> {
+  late final pinned = [for (final e in widget.entries) if (e.pinned) e];
+  late final unpinned = [for (final e in widget.entries) if (!e.pinned) e];
+
+  void save() => widget.onChanged([for (final e in [...pinned, ...unpinned]) e.key], [for (final e in unpinned) e.key]);
+
+  void pin(MenuEntry e, bool on) {
+    setState(() {
+      if (on) {
+        unpinned.remove(e);
+        pinned.add((key: e.key, icon: e.icon, label: e.label, pinned: true));
+      } else {
+        pinned.remove(e);
+        unpinned.add((key: e.key, icon: e.icon, label: e.label, pinned: false));
+      }
+    });
+    save();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(tr('Edit the menu')), actions: [
+        if (unpinned.isNotEmpty)
+          TextButton(
+            onPressed: () {
+              setState(() {
+                pinned.addAll([for (final e in unpinned) (key: e.key, icon: e.icon, label: e.label, pinned: true)]);
+                unpinned.clear();
+              });
+              save();
+            },
+            child: Text(tr('Pin all')),
+          ),
+      ]),
+      body: ReorderableListView(
+        buildDefaultDragHandles: false,
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        header: Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 8), child: Text(tr('Drag to sort. ✕ unpins, + pins again.'), style: TextStyle(color: context.dim))),
+        onReorderItem: (from, to) {
+          setState(() => pinned.insert(to, pinned.removeAt(from)));
+          save();
+        },
+        footer: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (unpinned.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 4), child: Text(tr('NOT PINNED'), style: TextStyle(fontSize: 12, color: context.faint, letterSpacing: .5))),
+          for (final e in unpinned)
+            ListTile(
+              leading: Icon(e.icon, color: context.faint),
+              title: Text(e.label, style: TextStyle(color: context.dim)),
+              trailing: IconButton(tooltip: tr('Pin'), icon: const Icon(Icons.add), onPressed: () => pin(e, true)),
+            ),
+        ]),
+        children: [
+          for (var i = 0; i < pinned.length; i++)
+            ListTile(
+              key: ValueKey(pinned[i].key),
+              leading: ReorderableDragStartListener(index: i, child: const MouseRegion(cursor: SystemMouseCursors.grab, child: Icon(Icons.drag_indicator))),
+              title: Row(children: [Icon(pinned[i].icon, size: 20), const SizedBox(width: 12), Flexible(child: Text(pinned[i].label))]),
+              trailing: IconButton(tooltip: tr('Unpin'), icon: const Icon(Icons.close), onPressed: () => pin(pinned[i], false)),
+            ),
+        ],
+      ),
     );
   }
 }

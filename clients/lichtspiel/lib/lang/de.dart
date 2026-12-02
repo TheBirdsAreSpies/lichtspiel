@@ -1155,4 +1155,6 @@ const deStrings = <String, String>{
   'Next: {title}': 'Weiter: {title}',
   '{device} is not reachable any more. Is the app open on it?': '{device} ist nicht mehr erreichbar. Ist die App dort offen?',
   'Nothing is playing on {device}.': 'Auf {device} läuft gerade nichts.',
+  'Sort the libraries at the side and choose which are pinned': 'Die Bibliotheken an der Seite sortieren und wählen, welche angeheftet sind',
+  'Drag to sort. ✕ unpins, + pins again.': 'Zum Umsortieren ziehen. ✕ löst ab, + heftet wieder an.',
 };

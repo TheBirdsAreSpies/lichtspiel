@@ -251,7 +251,7 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   (pauses don't count); marked watched by hand counts as a whole play. Processor and memory are
   read on Linux (Synology) and Windows.
 - **The left menu is yours**: "⋯" next to *Libraries* → **Edit the menu** to sort it (drag, or
-  the arrows) and to unpin libraries or Playlists; unpinned ones wait under **More**. Kept per
+  the arrows) and to unpin libraries or Playlists; unpinned ones wait under **More** (in the app on a tablet or computer: **More → Edit the menu** for the rail at the side). Kept per
   person on the server. Each entry has an icon (a library's by its kind), and the **☰** at the
   left of the top bar folds the menu to just the icons (their names in the tooltips; kept in that browser).
 - **A library's "⋯" menu** (in the left menu, on its page and under Libraries): **Scan library

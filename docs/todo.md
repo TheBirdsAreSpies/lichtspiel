@@ -64,7 +64,6 @@ Collected on 2026-11-26; less important, most of it is set up once in the browse
 
 - **Picture in picture** for the player.
 - **Edit several titles at once** (Vue's `BulkEdit.vue`; the app selects several but edits one).
-- **Sidebar:** choose which entries are pinned (`PUT /api/me/sidebar`).
 - **Own settings:** Trakt's own panel (connect, sync, `/api/trakt/*`), webhooks with a test call.
 - **Admin:** Plex sync, import from the old server, a folder picker when adding a library
   (`/api/browse`), refreshing IMDb ratings, a test mail, uploading a plugin, the activity panel with
