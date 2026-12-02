@@ -15,6 +15,7 @@ import '../widgets/bar.dart';
 import '../theme.dart';
 import '../widgets/states.dart';
 import '../i18n.dart';
+import '../update.dart';
 
 String fmtDateTime(dynamic secs) {
   // Beyond what a date can hold (a broken line in the server log had one) it is no time either.
@@ -410,6 +411,7 @@ class _AccountTabState extends State<_AccountTab> {
         ),
       ]),
       PluginPanels(api: widget.api),
+      _panel(context, tr('The app'), [_AppVersion(api: widget.api)]),
       // Where the source code is (the AGPL asks for it to be offered); a changed copy points it at its own.
       ListTile(
         contentPadding: EdgeInsets.zero,
@@ -420,6 +422,51 @@ class _AccountTabState extends State<_AccountTab> {
       ),
     ]);
   }
+}
+
+/// This app's version and, when the server has a newer one, the button to update (lib/update.dart).
+class _AppVersion extends StatefulWidget {
+  final Api api;
+  const _AppVersion({required this.api});
+  @override
+  State<_AppVersion> createState() => _AppVersionState();
+}
+
+class _AppVersionState extends State<_AppVersion> {
+  var looking = false;
+
+  Future<void> look() async {
+    setState(() => looking = true);
+    try {
+      final r = await AppUpdate.check(widget.api);
+      if (!mounted) return;
+      if (r == null) {
+        _say(context, tr('The app is up to date'));
+      } else {
+        await AppUpdate.show(context, widget.api, r);
+      }
+    } catch (e) {
+      if (mounted) _say(context, errorText(e));
+    } finally {
+      if (mounted) setState(() => looking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<AppRelease?>(
+        valueListenable: AppUpdate.available,
+        builder: (context, r, _) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(AppUpdate.version.isEmpty ? tr('This app: a development build') : tr('This app: version {v}', {'v': AppUpdate.version})),
+          if (r != null) Text(tr('Version {v} is ready.', {'v': r.version}), style: TextStyle(color: Theme.of(context).colorScheme.primary)),
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: r != null
+                ? FilledButton(onPressed: () => AppUpdate.show(context, widget.api, r), child: Text(tr('Update')))
+                : OutlinedButton(onPressed: looking ? null : look, child: Text(tr('Look for updates'))),
+          ),
+        ]),
+      );
 }
 
 class _PlaybackTab extends StatefulWidget {

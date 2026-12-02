@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../api.dart';
@@ -20,6 +21,7 @@ import 'stats.dart';
 import 'watchlist.dart';
 import '../i18n.dart';
 import '../remote.dart';
+import '../update.dart';
 
 /// The icon of a library by its kind.
 IconData sectionIcon(Object? type) => switch ('$type') {
@@ -53,6 +55,7 @@ class _AppShellState extends State<AppShell> {
   /// Bumped when a tab is chosen again, so the watchlist and the playlists show what changed meanwhile.
   final version = <String, int>{};
   final built = <String>{'home'}; // tabs are built the first time they are chosen
+  Timer? updateLook;
 
   @override
   void initState() {
@@ -77,6 +80,12 @@ class _AppShellState extends State<AppShell> {
       if (mounted) setState(() => plugins = p);
     }).catchError((_) {});
     TogetherInvites.start(context, widget.api);
+    // A newer app on the server: offered once a session (lib/update.dart).
+    if (AppUpdate.version.isNotEmpty) {
+      updateLook = Timer(const Duration(seconds: 3), () {
+        if (mounted) AppUpdate.onStart(context, widget.api);
+      });
+    }
   }
 
   /// As in the web app's left menu: each library, Playlists, Statistics and the plugins' pages, in the
@@ -135,6 +144,7 @@ class _AppShellState extends State<AppShell> {
 
   @override
   void dispose() {
+    updateLook?.cancel();
     Activity.stop();
     TogetherInvites.stop();
     RemotePlayer.stop();

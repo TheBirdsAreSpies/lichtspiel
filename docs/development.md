@@ -105,7 +105,9 @@ notarized) and iOS (unsigned IPA, see `clients/lichtspiel/README.md`) and attach
 On Gitea the tag starts `.gitea/workflows/app.yml`: the NAS runner builds the Android APK in a Flutter
 container (`clients/lichtspiel/android.Dockerfile`) and attaches it to the Gitea release of the tag,
 which it makes when it is missing. Windows, macOS and iOS need runners with those systems, so they come
-only from GitHub. The app's version is the tag's (`v0.2.0` → 0.2.0, build number 200).
+only from GitHub. The app's version is the tag's (`v0.2.0` → 0.2.0, build number 200); the builds also
+pass it as `--dart-define=LICHTSPIEL_VERSION=0.2.0`, which the app compares with the server's `/api/app`
+to offer an update (`lib/update.dart`).
 
 1. Raise `version` in `Cargo.toml`, then run `cargo build --release --no-default-features` so
    `Cargo.lock` follows (the builds use `--locked`). Commit: `chore(release): X.Y.Z`.

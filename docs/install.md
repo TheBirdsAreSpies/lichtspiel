@@ -187,9 +187,15 @@ debugging** on, the Fire TV's address is under About → Network, then
 `adb connect 192.168.1.30` and `adb install -r lichtspiel-X.Y.Z-android.apk` (the file from
 `http://<server>:8484/app.apk` or the release page).
 
-**Updating** (phone and Fire TV): install the new APK over the old one, the same way (the
-`/app.apk` address gives the new one by itself a few hours after a release); settings and
-downloads stay. That only works while the releases are signed with the same key. If Android says
+**Updating** (phone and Fire TV): the app updates itself. A few seconds after it starts it asks
+the server (`/api/app`) which APK it hands out; when that one is newer, it offers it ("A new version
+of the app": **Update**, Later, or skip this version). **Update** loads the APK from the server with a
+progress bar and opens Android's installer; the first time, Android sends you to *Install unknown
+apps → Lichtspiel* to switch it on, and the update goes on by itself when you come back with Back.
+Settings → Account → **The app** shows the version and looks again. The app knows its version only
+in release builds (one built yourself is never asked at start). Installing the new APK over the old
+one by hand, as above, works too; settings and downloads stay. On Windows, macOS and iOS the app
+offers the newest GitHub release's page instead. That only works while the releases are signed with the same key. If Android says
 "App not installed" or "conflicts with an existing package", the old one has a different signature:
 uninstall it first (this removes the app's downloads) and install the new one.
 

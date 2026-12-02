@@ -2,14 +2,18 @@ package de.lichtspiel.lichtspiel
 
 import android.app.PictureInPictureParams
 import android.app.UiModeManager
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
+import android.net.Uri
 import android.provider.Settings
 import android.util.Rational
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 
 class MainActivity : FlutterActivity() {
     private var pip: MethodChannel? = null
@@ -19,6 +23,7 @@ class MainActivity : FlutterActivity() {
     /// "lichtspiel/device": the device's name as set in its settings ("Fabians Fire TV") and what it is,
     /// for the list of players under "Play on …" (lib/remote.dart).
     /// "lichtspiel/pip": picture in picture for the player (lib/pip.dart).
+    /// "lichtspiel/update": installing a newer APK the app loaded from its server (lib/update.dart).
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "lichtspiel/device").setMethodCallHandler { call, result ->
@@ -30,6 +35,23 @@ class MainActivity : FlutterActivity() {
                 "name" to (name?.takeIf { it.isNotBlank() } ?: Build.MODEL),
                 "product" to if (fireTv) "Fire TV" else if (tv) "Android TV" else "Android",
             ))
+        }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "lichtspiel/update").setMethodCallHandler { call, result ->
+            when (call.method) {
+                // Android 8 and newer asks per app whether it may install apps (before, one switch for all).
+                "canInstall" -> result.success(Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls())
+                // The system's page with that switch for this app (Fire TV: Install unknown apps → Lichtspiel).
+                "allow" -> result.success(open(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                    || open(Intent(Settings.ACTION_SECURITY_SETTINGS)))
+                // The system's installer for the APK, through a FileProvider (res/xml/update_paths.xml).
+                "install" -> {
+                    val path = call.argument<String>("path") ?: return@setMethodCallHandler result.error("path", "no file", null)
+                    val uri = FileProvider.getUriForFile(this, "$packageName.updates", File(path))
+                    result.success(open(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)))
+                }
+                else -> result.notImplemented()
+            }
         }
         pip = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "lichtspiel/pip").apply {
             setMethodCallHandler { call, result ->
@@ -50,6 +72,8 @@ class MainActivity : FlutterActivity() {
             }
         }
     }
+
+    private fun open(intent: Intent) = try { startActivity(intent); true } catch (e: Exception) { false }
 
     private fun pipAvailable() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
 

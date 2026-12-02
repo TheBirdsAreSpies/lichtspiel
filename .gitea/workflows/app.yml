@@ -57,7 +57,7 @@ jobs:
                 export LICHTSPIEL_KEYSTORE=/tmp/release.jks LICHTSPIEL_KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD"
               fi
               flutter pub get
-              flutter build apk --release --build-name="$NAME" --build-number="$NUMBER"'
+              flutter build apk --release --build-name="$NAME" --build-number="$NUMBER" --dart-define=LICHTSPIEL_VERSION="$NAME"'
           docker cp clients/lichtspiel/. "$BOX:/src"
           docker start -a "$BOX"
           docker cp "$BOX:/src/build/app/outputs/flutter-apk/app-release.apk" "lichtspiel-$NAME-android.apk"

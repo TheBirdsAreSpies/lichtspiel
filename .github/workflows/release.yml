@@ -96,7 +96,8 @@ jobs:
 
   # The app for the release: Android (APK), Windows (zip), macOS (zip, not notarized) and iOS (an unsigned
   # IPA: AltStore or Sideloadly signs it with the user's own Apple ID when installing; signing here would need
-  # a paid Apple account). The version comes from the tag: v0.2.0 → 0.2.0, build number 200.
+  # a paid Apple account). The version comes from the tag: v0.2.0 → 0.2.0, build number 200; the app knows it
+  # too (LICHTSPIEL_VERSION), to tell when the server has a newer one (lib/update.dart).
   app:
     name: App (${{ matrix.os }})
     needs: check
@@ -136,6 +137,11 @@ jobs:
           IFS=. read -r ma mi pa <<< "$base"
           echo "NAME=$base" >> "$GITHUB_ENV"
           echo "NUMBER=$((ma * 10000 + mi * 100 + pa))" >> "$GITHUB_ENV"
+      # window_manager's native part (cnativeapi) builds for the Linux host too when its hook runs there, and
+      # then wants GTK 3, X11 and Xi (as in ci.yml).
+      - name: Linux libraries
+        if: matrix.os == 'android'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pkg-config libgtk-3-dev libx11-dev libxi-dev
       - run: flutter pub get
       - name: Android
         if: matrix.os == 'android'
@@ -149,18 +155,18 @@ jobs:
           else
             echo "::warning::No ANDROID_KEYSTORE secret: the APK is signed with a throwaway debug key and cannot update an installed app."
           fi
-          flutter build apk --release --build-name="$NAME" --build-number="$NUMBER"
+          flutter build apk --release --build-name="$NAME" --build-number="$NUMBER" --dart-define=LICHTSPIEL_VERSION="$NAME"
           mkdir -p ../../dist && cp build/app/outputs/flutter-apk/app-release.apk "../../dist/lichtspiel-$NAME-android.apk"
       - name: Windows
         if: matrix.os == 'windows'
         run: |
-          flutter build windows --release --build-name="$NAME" --build-number="$NUMBER"
+          flutter build windows --release --build-name="$NAME" --build-number="$NUMBER" --dart-define=LICHTSPIEL_VERSION="$NAME"
           mkdir -p ../../dist
           pwsh -NoProfile -Command "Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath ../../dist/lichtspiel-$NAME-windows.zip"
       - name: macOS
         if: matrix.os == 'macos'
         run: |
-          flutter build macos --release --build-name="$NAME" --build-number="$NUMBER"
+          flutter build macos --release --build-name="$NAME" --build-number="$NUMBER" --dart-define=LICHTSPIEL_VERSION="$NAME"
           mkdir -p ../../dist
           ditto -c -k --keepParent build/macos/Build/Products/Release/Lichtspiel.app "../../dist/lichtspiel-$NAME-macos.zip"
       # `flutter build ipa` wants a signing team, so the app is built unsigned and packed as an IPA by hand
@@ -168,7 +174,7 @@ jobs:
       - name: iOS
         if: matrix.os == 'ios'
         run: |
-          flutter build ios --release --no-codesign --build-name="$NAME" --build-number="$NUMBER"
+          flutter build ios --release --no-codesign --build-name="$NAME" --build-number="$NUMBER" --dart-define=LICHTSPIEL_VERSION="$NAME"
           mkdir -p ../../dist "$RUNNER_TEMP/ipa/Payload"
           cp -R build/ios/iphoneos/Runner.app "$RUNNER_TEMP/ipa/Payload/"
           (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/dist/lichtspiel-$NAME-ios-unsigned.ipa" Payload)
