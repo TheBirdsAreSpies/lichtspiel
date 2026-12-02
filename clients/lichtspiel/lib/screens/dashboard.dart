@@ -5,6 +5,7 @@ import '../clock.dart';
 import 'home.dart';
 import '../theme.dart';
 import '../i18n.dart';
+import '../languages.dart';
 
 String fmtBits(num bytesPerSec) {
   final b = bytesPerSec * 8;
@@ -57,7 +58,7 @@ String _videoLine(Map v) {
 }
 
 String _audioLine(Map a) {
-  final lang = a['language'] ?? a['title'] ?? tr('Unknown');
+  final lang = a['language'] != null ? langName('${a['language']}') : a['title'] ?? tr('Unknown');
   final from = '$lang (${[_codec(a['codec']), _ch(a['channels'])].where((s) => s.isNotEmpty).join(' ')})';
   return a['action'] == 'transcode' ? tr('{from} → {codec} {ch} — converted', {'from': from, 'codec': _codec(a['out_codec']), 'ch': _ch(a['out_channels'])}) : tr('{from} — direct', {'from': from});
 }

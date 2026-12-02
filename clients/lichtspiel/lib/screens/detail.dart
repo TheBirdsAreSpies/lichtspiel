@@ -22,6 +22,7 @@ import '../widgets/states.dart';
 import '../i18n.dart';
 import '../remote.dart';
 import '../tracks.dart';
+import '../languages.dart';
 
 
 String fmtMs(int ms) {
@@ -34,10 +35,7 @@ String fmtSize(num b) => b > 1e9 ? '${(b / 1e9).toStringAsFixed(1)} GB' : '${(b 
 const _containers = {'matroska': 'MKV', 'mov': 'MP4', 'mp4': 'MP4', 'mpegts': 'TS', 'avi': 'AVI', 'webm': 'WebM'};
 String _container(Map m) => _containers['${m['container'] ?? ''}'.toLowerCase()] ?? '${m['container'] ?? ''}'.toUpperCase();
 
-Map<String, String> get _langNames => {'ger': tr('German'), 'deu': tr('German'), 'de': tr('German'), 'eng': tr('English'), 'en': tr('English'), 'fre': tr('French'), 'fra': tr('French'), 'fr': tr('French'), 'spa': tr('Spanish'), 'es': tr('Spanish'), 'ita': tr('Italian'), 'it': tr('Italian'), 'jpn': tr('Japanese'), 'ja': tr('Japanese'), 'por': tr('Portuguese'), 'rus': tr('Russian'), 'dut': tr('Dutch'), 'nld': tr('Dutch'), 'pol': tr('Polish'), 'tur': tr('Turkish'), 'swe': tr('Swedish'), 'dan': tr('Danish'), 'nor': tr('Norwegian'), 'fin': tr('Finnish'), 'kor': tr('Korean'), 'chi': tr('Chinese'), 'zho': tr('Chinese')};
-
-/// A language's name from its code ("eng", "fre", "pt-BR"); the code itself where the name is not known.
-String _langName(String code) => _langNames[code.toLowerCase()] ?? _langNames[lang2(code)] ?? code;
+String _langName(String code) => langName(code);
 
 /// Every audio track on its own line: "Deutsch · AC3 · 5.1".
 String _audioTracks(Map media) {

@@ -16,6 +16,7 @@ import '../i18n.dart';
 import '../pip.dart';
 import '../remote.dart';
 import '../tracks.dart';
+import '../languages.dart';
 
 const _speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 /// The server's names (QUALITIES in src/playback/transcode.rs); also offered in Settings.
@@ -1640,7 +1641,7 @@ class _SettingsMenuState extends State<_SettingsMenu> {
               Navigator.pop(context);
             }),
           for (final x in s.externalSubs)
-            choice('${x['language'] ?? x['file'] ?? tr('File')}${x['title'] != null ? ' · ${x['title']}' : ''}', curSub.uri && curSub.id.startsWith('${s.widget.api.abs('${x['key']}')}?'), () {
+            choice('${x['language'] != null ? langName('${x['language']}') : x['file'] ?? tr('File')}${x['title'] != null ? ' · ${x['title']}' : ''}', curSub.uri && curSub.id.startsWith('${s.widget.api.abs('${x['key']}')}?'), () {
               s.pickSubtitle(SubtitleTrack.uri(s.widget.api.subtitleUrl('${x['key']}', s.subTicket), title: '${x['title'] ?? ''}', language: '${x['language'] ?? ''}'), lang: '${x['language'] ?? ''}');
               Navigator.pop(context);
             }),
@@ -1684,7 +1685,7 @@ class _SettingsMenuState extends State<_SettingsMenu> {
           if (serverPick)
             for (final a in fileAudios)
               choice(
-                [a['language'] ?? tr('Sound'), '${a['codec'] ?? ''}'.toUpperCase(), if ((a['channels'] ?? 0) != 0) '${a['channels']}ch', a['title'] ?? ''].where((e) => '$e'.isNotEmpty).join(' · '),
+                [a['language'] != null ? langName('${a['language']}') : tr('Sound'), '${a['codec'] ?? ''}'.toUpperCase(), if ((a['channels'] ?? 0) != 0) '${a['channels']}ch', a['title'] ?? ''].where((e) => '$e'.isNotEmpty).join(' · '),
                 (s.audioIdx ?? fileAudios.first['index']) == a['index'],
                 () {
                   Navigator.pop(context);
