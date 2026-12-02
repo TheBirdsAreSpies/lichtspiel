@@ -93,9 +93,13 @@ class Api {
     final m = RegExp(r'^(https?://)([^/\[\]]*)(.*)$').firstMatch(s);
     if (m != null && ':'.allMatches(m[2]!).length >= 2) s = '${m[1]}[${m[2]}]${m[3]}';
     final u = Uri.tryParse(s);
-    if (u != null && u.host.isNotEmpty && !u.hasPort && u.scheme == 'http') s = u.replace(port: 8484).toString();
+    if (u != null && u.host.isNotEmpty && !_typedPort(s) && u.scheme == 'http') s = u.replace(port: 8484).toString();
     return s;
   }
+
+  /// Whether [address] names its port. Not Uri.hasPort: that is false for a typed :80 or :443 (the scheme's own).
+  static bool _typedPort(String address) =>
+      RegExp(r':\d+$').hasMatch(RegExp(r'^https?://([^/]*)').firstMatch(address)?[1] ?? '');
 
   /// How long connecting (including the TLS handshake) and a normal request may take.
   static Duration timeout = const Duration(seconds: 10);
@@ -140,7 +144,7 @@ class Api {
       var tls = e; // what the https port said: decides the fallback to http below
       // https:// without a port went to 443 (a reverse proxy); Lichtspiel's own HTTPS is on 8484.
       final u = Uri.parse(api.base);
-      if (u.scheme == 'https' && !u.hasPort) {
+      if (u.scheme == 'https' && !_typedPort(api.base)) {
         api = Api(u.replace(port: 8484).toString());
         try {
           await api.status();

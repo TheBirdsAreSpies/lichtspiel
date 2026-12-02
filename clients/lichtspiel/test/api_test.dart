@@ -17,6 +17,11 @@ void main() {
     expect(Api.normalize('https://nas.example.com:8484'), 'https://nas.example.com:8484');
     // https:// without a port is a reverse proxy on 443, as in a browser.
     expect(Api.normalize('https://lichtspiel.example.myds.me'), 'https://lichtspiel.example.myds.me');
+    // A typed port stays, also the scheme's own (Uri drops :80 and :443).
+    expect(Api.normalize('http://nas:80'), 'http://nas:80');
+    expect(Api.normalize('nas:80'), 'http://nas:80');
+    expect(Api.normalize('https://nas:443'), 'https://nas:443');
+    expect(Api.normalize('[fd00::5]:80'), 'http://[fd00::5]:80');
   });
 
   test('an IPv6 address without a port gets the default port', () {
@@ -193,6 +198,8 @@ void main() {
       await http.runWithClient(() async {
         expect((await Api.reach('https://proxy.example.com')).base, 'https://proxy.example.com');
         expect((await Api.reach('https://own.example.com')).base, 'https://own.example.com:8484');
+        // A typed port is not swapped for 8484.
+        await expectLater(Api.reach('https://own.example.com:443'), throwsA(isA<ApiError>()));
         await expectLater(Api.reach('https://gone.example.com'), throwsA(predicate((e) => e is ApiError && e.message == 'Verbindung abgelehnt – läuft der Server?')));
         // In the home network, a plain-http Lichtspiel still ends on http://…:8484.
         expect((await Api.reach('https://192.168.1.20')).base, 'http://192.168.1.20:8484');
