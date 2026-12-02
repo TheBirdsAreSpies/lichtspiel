@@ -125,16 +125,30 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
     final id = '${it['ratingKey']}';
     if (it['type'] == 'episode' || it['type'] == 'season' || logos.containsKey(id)) return;
     logos[id] = '';
-    api.item(id).then((d) {
+    api.item(id).then((d) async {
       final l = '${d['clearLogo'] ?? ''}';
-      if (l.isNotEmpty && mounted) setState(() => logos[id] = api.img(l));
+      if (l.isEmpty || !mounted) return;
+      final url = api.img(l);
+      // Loaded before it is put up, so the title does not change from text to logo in front of the eyes.
+      await precacheImage(NetworkImage(url, headers: api.auth), context, onError: (_, _) {});
+      if (mounted) setState(() => logos[id] = url);
     }).catchError((_) {});
+  }
+
+  /// The next title's logo and picture, asked for while this one shows, so it comes up whole.
+  void _ahead() {
+    final n = widget.spots.length;
+    if (n < 2) return;
+    final next = (cur + 1) % n;
+    _logo(widget.spots[next].it);
+    precacheImage(ResizeImage(NetworkImage(_art(widget.spots[next].it), headers: api.auth), width: 1600), context, onError: (_, _) {});
   }
 
   /// Starts the bar of the shown title again (or keeps it still when nothing should turn).
   void _turn() {
     if (widget.spots.isEmpty) return;
     _logo(widget.spots[cur % widget.spots.length].it);
+    _ahead();
     run.value = 0;
     if (widget.spots.length > 1 && !calm) run.forward();
   }
