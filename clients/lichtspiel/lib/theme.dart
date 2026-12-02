@@ -62,12 +62,18 @@ class AppTheme {
     return ThemeData.dark(useMaterial3: true).copyWith(
       colorScheme: ColorScheme.fromSeed(seedColor: accentColor(true), brightness: Brightness.dark, surface: oled ? Colors.black : null),
       scaffoldBackgroundColor: oled ? Colors.black : darkBg,
+      appBarTheme: _bar(oled ? Colors.black : darkBg),
     );
   }
+
+  /// The top bar in the page's colour, and it stays so when the page scrolls under it (Material 3 would tint it
+  /// then), as in the web apps.
+  static AppBarTheme _bar(Color bg) => AppBarTheme(backgroundColor: bg, surfaceTintColor: Colors.transparent, scrolledUnderElevation: 0);
 
   static ThemeData get light => ThemeData.light(useMaterial3: true).copyWith(
         colorScheme: ColorScheme.fromSeed(seedColor: accentColor(false), brightness: Brightness.light),
         scaffoldBackgroundColor: lightBg,
+        appBarTheme: _bar(lightBg),
       );
 }
 
