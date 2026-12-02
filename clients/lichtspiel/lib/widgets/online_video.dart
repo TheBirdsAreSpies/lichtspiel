@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -46,26 +48,40 @@ class _YouTube extends StatelessWidget {
   final String videoKey;
   const _YouTube({required this.videoKey});
 
+  /// Where the player's page is given on Windows; never fetched from the network.
+  static const _pageUrl = 'https://www.youtube-nocookie.com/lichtspiel-player.html';
+
   @override
   Widget build(BuildContext context) {
     final src = 'https://www.youtube-nocookie.com/embed/${Uri.encodeComponent(videoKey)}?autoplay=1&rel=0&playsinline=1';
-    // YouTube's embedded player refuses to play without a page around it that has an address (error 153), so
-    // the frame sits in a small page given an https address, as in the web apps.
+    // YouTube's embedded player refuses to play without a page around it that has an address (error 153, "Fehler
+    // bei der Konfiguration des Videoplayers"), so the frame sits in a small page given an https address, as in
+    // the web apps.
     final page = '''<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
 <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{border:0;width:100%;height:100%}</style></head>
 <body><iframe src="$src" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen
 referrerpolicy="strict-origin-when-cross-origin"></iframe></body></html>''';
+    // On Windows the web view drops the address given with a page's text (WebView2 shows it as about:blank), so
+    // there the page is asked for at that address and handed over when the web view requests it.
+    final served = Platform.isWindows;
     return ColoredBox(
       color: Colors.black,
       child: InAppWebView(
-        initialData: InAppWebViewInitialData(data: page, baseUrl: WebUri('https://www.youtube-nocookie.com')),
+        initialData: served ? null : InAppWebViewInitialData(data: page, baseUrl: WebUri('https://www.youtube-nocookie.com')),
+        initialUrlRequest: served ? URLRequest(url: WebUri(_pageUrl)) : null,
         initialSettings: InAppWebViewSettings(
           mediaPlaybackRequiresUserGesture: false,
           allowsInlineMediaPlayback: true,
           iframeAllowFullscreen: true,
           transparentBackground: true,
           useShouldOverrideUrlLoading: true,
+          useShouldInterceptRequest: served,
         ),
+        shouldInterceptRequest: served
+            ? (controller, req) async => req.url.toString() == _pageUrl
+                ? WebResourceResponse(contentType: 'text/html; charset=utf-8', contentEncoding: '', statusCode: 200, reasonPhrase: 'OK', data: Uint8List.fromList(utf8.encode(page)))
+                : null
+            : null,
         // Links out of the player (the YouTube logo, "Watch on YouTube") open in the browser, not in this frame.
         shouldOverrideUrlLoading: (controller, nav) async {
           final url = nav.request.url;
