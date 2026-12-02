@@ -72,7 +72,7 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   player, so it works on any video, also played directly, and changes at once; it is remembered
   and follows the account); picture in picture (the video goes to a small window in the corner and the
   page before comes back, so one can look around while it plays; ✕ on the window stops, "back to tab"
-  brings the big player back; in the Android app the system's small window, by its button or by leaving the app while a video plays, and closing it pauses) and full screen (double click). During the credits it offers
+  brings the big player back; in the Android app the system's small window, by its button or by leaving the app while a video plays, and closing it pauses; in the app on Windows and macOS its button or P makes the app's window small, in the corner and on top of the others: drag it anywhere, double click or its button brings the big player back, ✕ stops) and full screen (double click). During the credits it offers
   **Skip credits** / **Next episode**; at the end the next episode (or what is queued) starts
   after a 10-second countdown. Keyboard: Space/K, ←/→ (Shift: 1 min), ↑/↓, M, F, P, C, N, 0–9,
   < > — **?** lists them all. Media keys and the lock screen work too. `#/play/<id>?t=90` is a

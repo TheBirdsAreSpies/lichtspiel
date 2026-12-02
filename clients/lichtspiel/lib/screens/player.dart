@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+import 'package:window_manager/window_manager.dart' show DragToMoveArea;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../api.dart';
 import '../cast.dart';
@@ -791,8 +792,16 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
   }
 
   bool pipOk = false;
+  /// The small window's ✕ (Windows, macOS): the window back as it was, and the player closes.
+  Future<void> closePip() async {
+    await Pip.leave();
+    if (mounted) Navigator.maybePop(context);
+  }
+
   void _pipClosed() => player.pause();
   Future<void> enterPip() async {
+    if (Pip.active.value) return Pip.leave();
+    if (isFullscreen(context)) await exitFullscreen(context);
     if (!await Pip.enter(w: player.state.width ?? 16, h: player.state.height ?? 9)) tell(tr('Picture in picture is not available here'));
   }
 
@@ -1194,6 +1203,7 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
     if (Pip.onClosed == _pipClosed) {
       Pip.onClosed = null;
       Pip.auto(false);
+      Pip.leave(); // (Windows, macOS: the window back as it was)
     }
     tgTimer?.cancel();
     if (widget.together != null && !tgSwitching) widget.api.delete('/api/together/${widget.together}').catchError((_) {});
@@ -1481,6 +1491,7 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
         const SingleActivator(LogicalKeyboardKey.keyN): () => playNext(),
         const SingleActivator(LogicalKeyboardKey.keyC): () => openMenu('subs'),
         const SingleActivator(LogicalKeyboardKey.keyF): () => toggleFullscreen(context),
+        const SingleActivator(LogicalKeyboardKey.keyP): () => enterPip(),
         const SingleActivator(LogicalKeyboardKey.escape): () => isFullscreen(context) ? exitFullscreen(context) : Navigator.maybePop(context),
       },
     );
@@ -1538,7 +1549,7 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
                   // In the small window only the video (and its subtitles).
                   controls: (state) => ValueListenableBuilder<bool>(
                     valueListenable: Pip.active,
-                    builder: (_, small, controls) => small ? const SizedBox.shrink() : controls!,
+                    builder: (_, small, controls) => !small ? controls! : Pip.desktop ? _PipControls(player: player, onBack: Pip.leave, onClose: closePip) : const SizedBox.shrink(),
                     child: Listener(
                     onPointerHover: (e) { mouseMoved(); hoverPos.value = e.localPosition; },
                     onPointerDown: (_) => mouseMoved(),
@@ -1741,4 +1752,55 @@ class _SettingsMenuState extends State<_SettingsMenu> {
       ),
     );
   }
+}
+
+/// The controls of the small window on Windows and macOS: dragging it anywhere, double click back to the big
+/// window; with the mouse over it play / pause, back to big and close (stops), as the browser's small window.
+class _PipControls extends StatefulWidget {
+  final Player player;
+  final VoidCallback onBack;
+  final VoidCallback onClose;
+  const _PipControls({required this.player, required this.onBack, required this.onClose});
+  @override
+  State<_PipControls> createState() => _PipControlsState();
+}
+
+class _PipControlsState extends State<_PipControls> {
+  bool hover = false;
+
+  Widget round(IconData icon, String tip, VoidCallback onTap, {double size = 20}) => Tooltip(
+        message: tip,
+        child: Material(
+          color: Colors.black54,
+          shape: const CircleBorder(),
+          child: InkWell(customBorder: const CircleBorder(), onTap: onTap, child: Padding(padding: const EdgeInsets.all(6), child: Icon(icon, size: size, color: Colors.white))),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+        onEnter: (_) => setState(() => hover = true),
+        onExit: (_) => setState(() => hover = false),
+        child: Stack(fit: StackFit.expand, children: [
+          DragToMoveArea(child: GestureDetector(onDoubleTap: widget.onBack, child: const ColoredBox(color: Colors.transparent))),
+          if (hover) ...[
+            Positioned(
+              top: 6,
+              right: 6,
+              child: Row(children: [
+                round(Icons.open_in_full, tr('Back to the big player'), widget.onBack, size: 18),
+                const SizedBox(width: 6),
+                round(Icons.close, tr('Close'), widget.onClose, size: 18),
+              ]),
+            ),
+            Center(
+              child: StreamBuilder<bool>(
+                stream: widget.player.stream.playing,
+                initialData: widget.player.state.playing,
+                builder: (_, snap) => round(snap.data == true ? Icons.pause : Icons.play_arrow, snap.data == true ? tr('Pause') : tr('Play'), widget.player.playOrPause, size: 30),
+              ),
+            ),
+          ],
+        ]),
+      );
 }

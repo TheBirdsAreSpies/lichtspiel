@@ -62,8 +62,8 @@ Collected on 2026-11-22.
 
 Collected on 2026-11-26; less important, most of it is set up once in the browser.
 
-- **Picture in picture** for the player on Windows, macOS and iOS (Android has it; mpv has no system
-  small window there: on a computer it would be the app's own window made small and kept on top).
+- **Picture in picture** for the player on iOS (Android has the system's small window, Windows and macOS
+  the app's own window made small and kept on top; mpv has no system small window on iOS).
 - **Edit several titles at once** (Vue's `BulkEdit.vue`; the app selects several but edits one).
 - **Own settings:** Trakt's own panel (connect, sync, `/api/trakt/*`), webhooks with a test call.
 - **Admin:** Plex sync, import from the old server, a folder picker when adding a library

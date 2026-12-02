@@ -46,6 +46,7 @@ dependencies:
   image: ^4.13.1
   bonsoir: ^7.1.6
   flutter_inappwebview: 6.1.5
+  window_manager: ^0.6.0
 
 # A patched copy (third_party/README.md): the Android Gradle plugin 9 refuses the published one.
 dependency_overrides:
