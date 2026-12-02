@@ -88,6 +88,7 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
   final seen = <int>{0}; // the pictures asked for so far (each only once it is shown)
   final zoomed = <int, int>{}; // picture → the change that showed it last (its zoom runs from there, also while it fades out)
   final logos = <String, String>{}; // title id → its logo ('' while asked for or when it has none)
+  final pending = <String>{}; // titles whose logo is still being looked for: their name waits unseen meanwhile
 
   Api get api => widget.api;
   bool get calm => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
@@ -129,14 +130,20 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
     final id = '${it['ratingKey']}';
     if (it['type'] == 'episode' || it['type'] == 'season' || logos.containsKey(id)) return;
     logos[id] = '';
-    api.item(id).then((d) async {
+    pending.add(id);
+    // The name does not show as text first and then turn into the logo: it waits until the logo is loaded,
+    // or it is clear there is none, at most 2.5 seconds (a slow server shows the name then).
+    Future<void> look() async {
+      final d = await api.item(id);
       final l = '${d['clearLogo'] ?? ''}';
       if (l.isEmpty || !mounted) return;
       final url = api.img(l);
-      // Loaded before it is put up, so the title does not change from text to logo in front of the eyes.
       await precacheImage(NetworkImage(url, headers: api.auth), context, onError: (_, _) {});
-      if (mounted) setState(() => logos[id] = url);
-    }).catchError((_) {});
+      logos[id] = url;
+    }
+    look().timeout(const Duration(milliseconds: 2500)).catchError((_) {}).whenComplete(() {
+      if (mounted) setState(() => pending.remove(id));
+    });
   }
 
   /// The next title's logo and picture, asked for while this one shows, so it comes up whole.
@@ -344,7 +351,8 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
                 constraints: BoxConstraints(maxHeight: narrow ? 90 : 130, maxWidth: min(440.0, width - 28)),
                 child: Image.network(logo, headers: api.auth, fit: BoxFit.contain, alignment: Alignment.bottomLeft, semanticLabel: title, errorBuilder: (_, _, _) => heading),
               )
-            : heading,
+            // (Unseen while the logo is looked for; it keeps its room, so nothing below moves.)
+            : AnimatedOpacity(opacity: pending.contains('${it['ratingKey']}') ? 0 : 1, duration: const Duration(milliseconds: 200), child: heading),
       ),
       if (facts.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(facts, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: context.dim, fontSize: 14))),
       if ('${it['summary'] ?? ''}'.isNotEmpty)
