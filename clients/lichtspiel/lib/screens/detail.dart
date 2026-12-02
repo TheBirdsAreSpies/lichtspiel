@@ -383,7 +383,7 @@ class _DetailScreenState extends State<DetailScreen> {
             Text(tr('More: '), style: TextStyle(color: context.faint)),
             for (var i = 0; i < links.length; i++) ...[
               if (i > 0) Text(' · ', style: TextStyle(color: context.faint)),
-              _Link(links[i][0], () => _open(links[i][1])),
+              _Link(links[i][0], () => _open(links[i][1]), mark: _linkMark(links[i][0])),
             ],
           ]),
         ),
@@ -777,6 +777,41 @@ class _DetailScreenState extends State<DetailScreen> {
       );
 
   /// The mark of a review site in front of its score (drawn in code, like the web app's).
+  /// The small logo in front of a link, in the manner of the scores' marks.
+  Widget? _linkMark(String site) {
+    Widget dot(Color c) => Container(width: 7, height: 7, margin: const EdgeInsets.symmetric(horizontal: .5), decoration: BoxDecoration(color: c, shape: BoxShape.circle));
+    Widget box(String t, Color bg, Color fg) => Container(
+          height: 16,
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(3)),
+          child: Text(t, style: TextStyle(color: fg, fontWeight: FontWeight.w900, fontSize: 10, height: 1)),
+        );
+    switch (site) {
+      case 'IMDb':
+      case 'TMDB':
+        return SizedBox(height: 16, child: FittedBox(child: _mark(site.toLowerCase(), '')));
+      case 'Letterboxd':
+        return Row(mainAxisSize: MainAxisSize.min, children: [dot(const Color(0xFFFF8000)), dot(const Color(0xFF00E054)), dot(const Color(0xFF40BCF4))]);
+      case 'TVmaze':
+        return box('TV', const Color(0xFF3C948B), Colors.white);
+      case 'Wikipedia':
+        return Container(
+          width: 16,
+          height: 16,
+          alignment: Alignment.center,
+          decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+          child: const Text('W', style: TextStyle(color: Colors.black, fontFamily: 'serif', fontWeight: FontWeight.w600, fontSize: 11, height: 1)),
+        );
+      case 'Wikidata':
+        return Row(mainAxisSize: MainAxisSize.min, children: [
+          for (final (c, w) in const [(Color(0xFF990000), 2.0), (Color(0xFF339966), 3.0), (Color(0xFF006699), 2.0), (Color(0xFF990000), 3.0), (Color(0xFF339966), 2.0)])
+            Container(width: w, height: 12, margin: const EdgeInsets.only(right: 1), color: c),
+        ]);
+    }
+    return null;
+  }
+
   Widget _mark(String key, String score) {
     final n = double.tryParse(RegExp(r'[\d.]+').stringMatch(score) ?? '') ?? 0;
     Widget box(String t, Color bg, Color fg, {double w = 38, double r = 4}) => Container(
@@ -1033,7 +1068,8 @@ class _DetailScreenState extends State<DetailScreen> {
 class _Link extends StatefulWidget {
   final String text;
   final VoidCallback onTap;
-  const _Link(this.text, this.onTap);
+  final Widget? mark; // the site's logo in front
+  const _Link(this.text, this.onTap, {this.mark});
   @override
   State<_Link> createState() => _LinkState();
 }
@@ -1046,6 +1082,9 @@ class _LinkState extends State<_Link> {
         onHover: (v) => setState(() => hot = v),
         onFocusChange: (v) => setState(() => hot = v),
         borderRadius: BorderRadius.circular(4),
-        child: Text(widget.text, style: TextStyle(color: hot ? context.accent : null)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (widget.mark != null) ...[widget.mark!, const SizedBox(width: 5)],
+          Text(widget.text, style: TextStyle(color: hot ? context.accent : null)),
+        ]),
       );
 }
