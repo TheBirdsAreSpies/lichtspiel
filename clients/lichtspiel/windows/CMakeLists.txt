@@ -31,6 +31,10 @@ set(CMAKE_CXX_FLAGS_PROFILE "${CMAKE_CXX_FLAGS_RELEASE}")
 
 # Use Unicode for all projects.
 add_definitions(-DUNICODE -D_UNICODE)
+# flutter_inappwebview_windows still builds with /await and <experimental/coroutine>, which MSVC 14.52
+# (Visual Studio 18, as on GitHub's windows-latest) turns into an error (STL1011) unless this is set.
+# It reaches the plugins too, as they are added below.
+add_definitions(-D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)
 
 # Compilation settings that should be applied to most targets.
 #
