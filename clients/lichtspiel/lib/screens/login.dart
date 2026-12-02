@@ -5,6 +5,7 @@ import '../discovery.dart';
 import 'link_login.dart';
 import '../theme.dart';
 import '../i18n.dart';
+import '../widgets/tv_field.dart';
 
 class LoginScreen extends StatefulWidget {
   final void Function(Api) onSignedIn;
@@ -169,9 +170,10 @@ class _LoginScreenState extends State<LoginScreen> {
                     onTap: busy ? null : () => pick(s),
                   ),
               ],
-              TextField(
+              TvField(focusNode: serverFocus, builder: (focus, readOnly) => TextField(
                 controller: server,
-                focusNode: serverFocus,
+                focusNode: focus,
+                readOnly: readOnly,
                 keyboardType: TextInputType.url,
                 autocorrect: false,
                 onSubmitted: (_) => loadProfiles(),
@@ -182,7 +184,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       ? const Padding(padding: EdgeInsets.all(14), child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)))
                       : IconButton(tooltip: tr('Search the network'), icon: const Icon(Icons.wifi_find), onPressed: search),
                 ),
-              ),
+              )),
               if (profiles.isNotEmpty) ...[
                 Wrap(spacing: 10, runSpacing: 10, alignment: WrapAlignment.center, children: [
                   for (final p in profiles)
@@ -194,10 +196,10 @@ class _LoginScreenState extends State<LoginScreen> {
                 ]),
                 Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Center(child: Text(tr('or sign in with a password'), style: TextStyle(color: context.faint)))),
               ],
-              TextField(controller: user, autofillHints: const [AutofillHints.username], decoration: InputDecoration(labelText: tr('User name'))),
-              TextField(controller: pass, obscureText: true, autofillHints: const [AutofillHints.password], onSubmitted: (_) => submit(), decoration: InputDecoration(labelText: tr('Password'))),
+              TvField(builder: (focus, readOnly) => TextField(focusNode: focus, readOnly: readOnly, controller: user, autofillHints: const [AutofillHints.username], decoration: InputDecoration(labelText: tr('User name')))),
+              TvField(builder: (focus, readOnly) => TextField(focusNode: focus, readOnly: readOnly, controller: pass, obscureText: true, autofillHints: const [AutofillHints.password], onSubmitted: (_) => submit(), decoration: InputDecoration(labelText: tr('Password')))),
               if (needsCode)
-                TextField(controller: code, keyboardType: TextInputType.number, onSubmitted: (_) => submit(), decoration: InputDecoration(labelText: tr('Code from the authenticator app'))),
+                TvField(builder: (focus, readOnly) => TextField(focusNode: focus, readOnly: readOnly, controller: code, keyboardType: TextInputType.number, onSubmitted: (_) => submit(), decoration: InputDecoration(labelText: tr('Code from the authenticator app')))),
               if (error != null)
                 Padding(padding: const EdgeInsets.only(top: 12), child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
               const SizedBox(height: 20),

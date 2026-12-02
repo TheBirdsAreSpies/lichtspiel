@@ -177,6 +177,10 @@ does not download files at all ("Download currently not possible"), not even `/a
    Afterwards delete the APK when it offers to.
 5. Lichtspiel is then under **Apps** (the three squares on the home screen); hold the select button on
    it → Move to put it in front.
+6. **Signing in:** ▲/▼ move between the fields; the keyboard opens only when you press the select
+   button on one, and ▲/▼ leave it again. Without typing a password: go down to **Sign in with a
+   code**, and the TV shows a code and a QR code; type the code on a phone or computer that is
+   signed in already (the web app's `/#/link`, or scan the QR code), and the TV signs in by itself.
 
 From a computer it also works with `adb` (Android platform tools): Developer options → **ADB
 debugging** on, the Fire TV's address is under About → Network, then

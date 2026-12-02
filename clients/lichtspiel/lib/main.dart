@@ -10,12 +10,14 @@ import 'screens/shell.dart';
 import 'screens/login.dart';
 import 'theme.dart';
 import 'widgets/poster.dart';
+import 'widgets/tv_field.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
   await AppTheme.load();
   await I18n.load();
+  await detectTv();
   runApp(const LichtspielApp());
 }
 
