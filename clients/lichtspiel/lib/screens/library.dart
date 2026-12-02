@@ -762,8 +762,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
         ),
         if (total > 1) IconButton(tooltip: tr('Pick one at random'), onPressed: randomPick, icon: const Icon(Icons.casino_outlined)),
         SizedBox(width: 170, child: _field(search, tr('Filter by title'), icon: Icons.search)),
-        SizedBox(width: 90, child: _field(from, tr('Year from'), number: true)),
-        SizedBox(width: 90, child: _field(to, tr('Year to'), number: true)),
+        SizedBox(width: 115, child: _field(from, tr('Year from'), number: true)),
+        SizedBox(width: 115, child: _field(to, tr('Year to'), number: true)),
         PopupMenuButton<String>(
           tooltip: tr('File type'),
           onSelected: (v) {
