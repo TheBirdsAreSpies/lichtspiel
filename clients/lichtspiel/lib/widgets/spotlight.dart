@@ -76,7 +76,11 @@ class Spotlight extends StatefulWidget {
   State<Spotlight> createState() => _SpotlightState();
 }
 
-class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMixin {
+class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMixin, AutomaticKeepAliveClientMixin {
+  // Kept while the start page scrolls it out of sight: back up, it is where it was, with its logos loaded.
+  @override
+  bool get wantKeepAlive => true;
+
   static const stay = Duration(seconds: 9);
   late final AnimationController run = AnimationController(vsync: this, duration: stay)..addStatusListener(_ran);
   int cur = 0;
@@ -179,6 +183,7 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
+    super.build(context); // (keep alive)
     final narrow = isNarrow(context);
     final size = MediaQuery.sizeOf(context);
     // As tall as in the web app: with the window (58 % of it, 340 to 580 px; on a phone up to 66 %, at most 520),
