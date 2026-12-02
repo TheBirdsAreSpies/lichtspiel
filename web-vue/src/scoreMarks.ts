@@ -13,3 +13,16 @@ export const SCORE_MARKS: Record<string, (n: number) => string> = {
   tmdb: () => '<svg viewBox="0 0 70 32" aria-hidden="true"><defs><linearGradient id="tmdb-mark" x1="0" x2="1"><stop offset="0" stop-color="#90cea1"/><stop offset=".56" stop-color="#3cbec9"/><stop offset="1" stop-color="#00b3e5"/></linearGradient></defs><rect width="70" height="32" rx="16" fill="url(#tmdb-mark)"/><text x="35" y="22" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-weight="900" font-size="16" fill="#0d253f">TMDB</text></svg>',
 };
 
+// The small logos in front of a title's links ("More: IMDb · TMDB · Letterboxd"), by the link's name.
+const dots = (cs: string[]) => `<svg viewBox="0 0 46 16" aria-hidden="true">${cs.map((c, i) => `<circle cx="${8 + i * 15}" cy="8" r="7" fill="${c}"/>`).join('')}</svg>`;
+const box = (text: string, bg: string, fg: string, w = 32) => `<svg viewBox="0 0 ${w} 32" aria-hidden="true"><rect width="${w}" height="32" rx="6" fill="${bg}"/><text x="${w / 2}" y="22" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-weight="900" font-size="15" fill="${fg}">${text}</text></svg>`;
+export const LINK_MARKS: Record<string, string> = {
+  IMDb: SCORE_MARKS.imdb(0),
+  TMDB: SCORE_MARKS.tmdb(0),
+  AniList: SCORE_MARKS.anilist(0),
+  Letterboxd: dots(['#ff8000', '#00e054', '#40bcf4']),
+  TVmaze: box('TV', '#3c948b', '#fff'),
+  MyAnimeList: box('MAL', '#2e51a2', '#fff', 44),
+  Wikipedia: '<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#fff"/><text x="16" y="23" text-anchor="middle" font-family="Georgia,serif" font-weight="600" font-size="20" fill="#000">W</text></svg>',
+  Wikidata: '<svg viewBox="0 0 34 24" aria-hidden="true"><rect x="0" width="4" height="24" fill="#990000"/><rect x="6" width="6" height="24" fill="#339966"/><rect x="14" width="4" height="24" fill="#006699"/><rect x="20" width="6" height="24" fill="#990000"/><rect x="28" width="4" height="24" fill="#339966"/></svg>',
+};

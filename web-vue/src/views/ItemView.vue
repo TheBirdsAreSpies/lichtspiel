@@ -23,6 +23,7 @@ import { cardsIn } from '../motion';
 import EditDetails from '../components/EditDetails.vue';
 import ItemMenu from '../components/ItemMenu.vue';
 import ScoreBadges from '../components/ScoreBadges.vue';
+import { LINK_MARKS } from '../scoreMarks';
 import MediaPanel from '../components/MediaPanel.vue';
 import StarRating from '../components/StarRating.vue';
 import Modal from '../components/Modal.vue';
@@ -434,7 +435,7 @@ const initials = (n?: string) => (n || '?').split(' ').map(w => w[0]).slice(0, 2
               <div><template v-for="(c, i) in collections" :key="c"><template v-if="i">, </template><RouterLink :to="{ path: '/library/' + it.librarySectionID, query: { collection: c } }" class="link">{{ c }}</RouterLink></template></div>
             </template>
           </div>
-          <div v-if="links.length" class="dim links">{{ t('More: ') }}<template v-for="([n, u], i) in links" :key="n"><template v-if="i"> · </template><a :href="u" target="_blank" rel="noopener">{{ n }}</a></template></div>
+          <div v-if="links.length" class="dim links">{{ t('More: ') }}<template v-for="([n, u], i) in links" :key="n"><template v-if="i"> · </template><a :href="u" target="_blank" rel="noopener"><!-- (fixed SVG from scoreMarks.ts) --><span v-if="LINK_MARKS[n]" class="link-mark" v-html="LINK_MARKS[n]"></span>{{ n }}</a></template></div>
           <div class="actions">
             <button v-if="isPlayable(it) && it.missing" class="big" disabled>{{ t('Unavailable') }}</button>
             <template v-else-if="isPlayable(it)">
