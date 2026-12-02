@@ -47,6 +47,11 @@ dependencies:
   bonsoir: ^7.1.6
   flutter_inappwebview: 6.1.5
 
+# A patched copy (third_party/README.md): the Android Gradle plugin 9 refuses the published one.
+dependency_overrides:
+  flutter_inappwebview_android:
+    path: third_party/flutter_inappwebview_android
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
