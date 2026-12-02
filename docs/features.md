@@ -87,7 +87,9 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   stereo, and HDR video is tone mapped to normal colours when it is converted.
 - **Pre-roll and trailers** — pre-roll videos play before every movie (one at random, all in
   order, or always the first; they can be skipped). **▶ Trailer** plays a trailer file or an
-  online one from YouTube (also English ones, and red band ones if allowed: **Settings → Extras**).
+  online one from YouTube (also English ones, and red band ones if allowed: **Settings → Extras**);
+  the online one plays in a window over the page, in the web apps and in the app (Windows, Android,
+  macOS, iOS; on Linux it opens the browser).
 - **Chromecast** — in Chrome and Edge the player has a cast button when a Chromecast (or a TV
   with Chromecast built in) is on the network. The TV goes on from the same place with Google's
   standard player; the browser becomes its remote control: play / pause, the seek bar, ±10 / 30 s,
