@@ -1157,4 +1157,5 @@ const deStrings = <String, String>{
   'Nothing is playing on {device}.': 'Auf {device} läuft gerade nichts.',
   'Sort the libraries at the side and choose which are pinned': 'Die Bibliotheken an der Seite sortieren und wählen, welche angeheftet sind',
   'Drag to sort. ✕ unpins, + pins again.': 'Zum Umsortieren ziehen. ✕ löst ab, + heftet wieder an.',
+  'Picture in picture is not available here': 'Bild im Bild gibt es hier nicht',
 };

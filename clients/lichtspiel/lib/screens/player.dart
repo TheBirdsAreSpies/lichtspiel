@@ -12,6 +12,7 @@ import '../widgets/player_clock.dart';
 import '../widgets/poster.dart';
 import '../widgets/states.dart';
 import '../i18n.dart';
+import '../pip.dart';
 import '../remote.dart';
 import '../tracks.dart';
 
@@ -780,6 +781,19 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
     super.initState();
     if (widget.together == null) CastFinder.start();
     start();
+    // Picture in picture (Android): the button where the device has it; while a video plays, leaving the
+    // app goes to the small window; closing that pauses.
+    Pip.available().then((v) {
+      if (mounted && v) setState(() => pipOk = true);
+    });
+    Pip.onClosed = _pipClosed;
+    subs.add(player.stream.playing.listen((on) => Pip.auto(on && tv == null, w: player.state.width ?? 16, h: player.state.height ?? 9)));
+  }
+
+  bool pipOk = false;
+  void _pipClosed() => player.pause();
+  Future<void> enterPip() async {
+    if (!await Pip.enter(w: player.state.width ?? 16, h: player.state.height ?? 9)) tell(tr('Picture in picture is not available here'));
   }
 
   Future<void> loadPrefs() async {
@@ -1176,6 +1190,11 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
   @override
   void dispose() {
     RemotePlayer.detach(this);
+    // (The next episode's player has taken it over already when it is not ours any more.)
+    if (Pip.onClosed == _pipClosed) {
+      Pip.onClosed = null;
+      Pip.auto(false);
+    }
     tgTimer?.cancel();
     if (widget.together != null && !tgSwitching) widget.api.delete('/api/together/${widget.together}').catchError((_) {});
     ticker?.cancel();
@@ -1422,6 +1441,7 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
           valueListenable: CastFinder.devices,
           builder: (_, list, _) => list.isEmpty ? const SizedBox.shrink() : IconButton(tooltip: tr('Play on a TV (Chromecast)'), color: Colors.white, icon: const Icon(Icons.cast), onPressed: pickTv),
         ),
+      if (pipOk && tv == null) IconButton(tooltip: tr('Picture in picture'), color: Colors.white, icon: const Icon(Icons.picture_in_picture_alt), onPressed: enterPip),
       PlayerClock(player: player),
     ];
     final theme = MaterialDesktopVideoControlsThemeData(
@@ -1515,7 +1535,11 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
                   subtitleViewConfiguration: SubtitleViewConfiguration(
                     style: TextStyle(fontSize: 32 * subSize / 100, color: Colors.white, backgroundColor: const Color(0x99000000), height: 1.3),
                   ),
-                  controls: (state) => Listener(
+                  // In the small window only the video (and its subtitles).
+                  controls: (state) => ValueListenableBuilder<bool>(
+                    valueListenable: Pip.active,
+                    builder: (_, small, controls) => small ? const SizedBox.shrink() : controls!,
+                    child: Listener(
                     onPointerHover: (e) { mouseMoved(); hoverPos.value = e.localPosition; },
                     onPointerDown: (_) => mouseMoved(),
                     // Nothing under the notch, the status bar or the home indicator.
@@ -1528,6 +1552,7 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
                         overlay(),
                       ]),
                     ),
+                  ),
                   ),
                 ),
               ),
