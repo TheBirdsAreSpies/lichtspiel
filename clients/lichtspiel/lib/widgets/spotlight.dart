@@ -146,19 +146,23 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
     });
   }
 
-  /// The next title's logo and picture, asked for while this one shows, so it comes up whole.
+  /// The next title's picture, asked for while this one shows, so it comes up whole.
   void _ahead() {
     final n = widget.spots.length;
     if (n < 2) return;
     final next = (cur + 1) % n;
-    _logo(widget.spots[next].it);
     precacheImage(ResizeImage(NetworkImage(_art(widget.spots[next].it), headers: api.auth), width: 1600), context, onError: (_, _) {});
   }
 
   /// Starts the bar of the shown title again (or keeps it still when nothing should turn).
   void _turn() {
     if (widget.spots.isEmpty) return;
-    _logo(widget.spots[cur % widget.spots.length].it);
+    // All titles' logos at once (at most five, each looked for only once), the shown one first: none comes
+    // up late, also when a dot or a swipe jumps ahead.
+    final n = widget.spots.length;
+    for (var k = 0; k < n; k++) {
+      _logo(widget.spots[(cur + k) % n].it);
+    }
     _ahead();
     run.value = 0;
     if (widget.spots.length > 1 && !calm) run.forward();
