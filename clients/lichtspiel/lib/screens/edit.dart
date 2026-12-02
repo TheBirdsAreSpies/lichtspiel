@@ -267,7 +267,7 @@ class _EditDialogState extends State<_EditDialog> {
   Widget pills(List<String> names) => Wrap(spacing: 4, runSpacing: 4, children: [
         for (var i = 0; i < names.length; i++)
           Material(
-            color: i == tab ? Theme.of(context).colorScheme.surfaceContainerHighest : Colors.transparent,
+            color: i == tab ? (context.isDark ? Colors.white.withValues(alpha: .07) : Colors.black.withValues(alpha: .06)) : Colors.transparent,
             borderRadius: BorderRadius.circular(8),
             child: InkWell(
               borderRadius: BorderRadius.circular(8),

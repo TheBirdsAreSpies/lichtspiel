@@ -75,9 +75,18 @@ class AppTheme {
       colorScheme: ColorScheme.fromSeed(seedColor: accentColor(true), brightness: Brightness.dark, surface: oled ? Colors.black : null),
       scaffoldBackgroundColor: oled ? Colors.black : darkBg,
       appBarTheme: _bar(oled ? Colors.black : darkBg),
+      dialogTheme: _dialog(oled ? const Color(0xFF0B0C0D) : const Color(0xFF1C2025)),
       snackBarTheme: oled ? _snack(const Color(0xFF17191B), const Color(0xFF25282C), const Color(0xFFECEEF1), true) : _snack(const Color(0xFF252A30), const Color(0xFF2E343B), const Color(0xFFECEEF1), true),
     );
   }
+
+  /// Dialogs as the web apps' modal: the neutral panel colour (--panel), 12 corners. (Material 3 would tint
+  /// them with the accent colour, a violet grey with the violet accent.)
+  static DialogThemeData _dialog(Color bg) => DialogThemeData(
+        backgroundColor: bg,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      );
 
   /// Messages at the bottom as the web apps' toast: a small box in the panel colour with a hairline, floating
   /// in the middle, the action in the accent colour (Material 3 would put a full-width bar in the opposite
@@ -100,6 +109,7 @@ class AppTheme {
         colorScheme: ColorScheme.fromSeed(seedColor: accentColor(false), brightness: Brightness.light),
         scaffoldBackgroundColor: lightBg,
         appBarTheme: _bar(lightBg),
+        dialogTheme: _dialog(Colors.white),
         snackBarTheme: _snack(const Color(0xFFECEEF2), const Color(0xFFD9DDE3), const Color(0xFF1B1F24), false),
       );
 }
