@@ -15,17 +15,19 @@ void main() {
     expect(Api.normalize('nas'), 'http://nas:8484');
     expect(Api.normalize('192.168.1.20:9000/'), 'http://192.168.1.20:9000');
     expect(Api.normalize('https://nas.example.com:8484'), 'https://nas.example.com:8484');
+    // https:// without a port is a reverse proxy on 443, as in a browser.
+    expect(Api.normalize('https://lichtspiel.example.myds.me'), 'https://lichtspiel.example.myds.me');
   });
 
   test('an IPv6 address without a port gets the default port', () {
     expect(Api.normalize('[fd00::5]'), 'http://[fd00::5]:8484');
-    expect(Api.normalize('https://[fd00::5]'), 'https://[fd00::5]:8484');
+    expect(Api.normalize('https://[fd00::5]'), 'https://[fd00::5]');
     expect(Api.normalize('http://[fd00::5]:9000'), 'http://[fd00::5]:9000');
   });
 
   test('an IPv6 address typed without brackets gets them', () {
     expect(Api.normalize('fd00::5'), 'http://[fd00::5]:8484');
-    expect(Api.normalize('https://fe80::1:2:3/'), 'https://[fe80::1:2:3]:8484');
+    expect(Api.normalize('https://fe80::1:2:3/'), 'https://[fe80::1:2:3]');
     expect(Api.normalize('2001:db8::7/web'), 'http://[2001:db8::7]:8484/web');
   });
 
@@ -184,6 +186,26 @@ void main() {
             return http.Response('{}', 200);
           }));
       expect(tried.where((u) => u.contains('example.com')), ['https://nas.example.com:8484/api/status']);
+    });
+
+    test('https without a port tries 443, then Lichtspiels own 8484, and a failure tells of 443', () async {
+      final tried = <String>[];
+      await http.runWithClient(() async {
+        expect((await Api.reach('https://proxy.example.com')).base, 'https://proxy.example.com');
+        expect((await Api.reach('https://own.example.com')).base, 'https://own.example.com:8484');
+        await expectLater(Api.reach('https://gone.example.com'), throwsA(predicate((e) => e is ApiError && e.message == 'Verbindung abgelehnt – läuft der Server?')));
+        // In the home network, a plain-http Lichtspiel still ends on http://…:8484.
+        expect((await Api.reach('https://192.168.1.20')).base, 'http://192.168.1.20:8484');
+      }, () => MockClient((r) async {
+            tried.add('${r.url}');
+            final h = r.url.host;
+            if (h == 'proxy.example.com' && !r.url.hasPort) return http.Response('{}', 200);
+            if (h == 'own.example.com' && r.url.port == 8484) return http.Response('{}', 200);
+            if (h == '192.168.1.20' && r.url.isScheme('http')) return http.Response('{}', 200);
+            if (h == '192.168.1.20' && r.url.port == 8484) throw const HandshakeException('WRONG_VERSION_NUMBER');
+            throw const SocketException('Connection refused');
+          }));
+      expect(tried.where((u) => u.contains('proxy')), ['https://proxy.example.com/api/status']);
     });
 
     /// A server that sends the head of an answer at once and its body byte by byte, [pause] apart;

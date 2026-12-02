@@ -7,6 +7,9 @@ HTTPS, the http→https redirect, the Synology reverse proxy and the relay. Back
 The simplest way in from outside your home: use the Synology reverse proxy (Control Panel → Login
 Portal → Advanced → Reverse Proxy) with HTTPS, and put that address into Settings →
 "Address used in invite links" so invite links point to it.
+In the app type it as it is, e.g. `https://lichtspiel.example.myds.me`: an `https://` address
+without a port goes to 443 (the proxy); only if nothing answers there does the app try Lichtspiel's
+own port 8484. Without `https://` the app takes `http://` and port 8484.
 
 ## Settings → Network
 

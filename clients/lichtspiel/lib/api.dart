@@ -84,7 +84,8 @@ class Api {
     token = null;
   }
 
-  /// "nas" -> "http://nas:8484"; keeps an explicit scheme and port ("[fd00::5]" for IPv6).
+  /// "nas" -> "http://nas:8484"; keeps an explicit scheme and port ("[fd00::5]" for IPv6). An https:// address
+  /// without a port stays on 443, as in a browser: that is a reverse proxy ([reach] also tries 8484).
   /// An IPv6 address typed without brackets ("fd00::5") gets them; it can't carry a port then.
   static String normalize(String s) {
     s = s.trim().replaceAll(RegExp(r'/+$'), '');
@@ -92,7 +93,7 @@ class Api {
     final m = RegExp(r'^(https?://)([^/\[\]]*)(.*)$').firstMatch(s);
     if (m != null && ':'.allMatches(m[2]!).length >= 2) s = '${m[1]}[${m[2]}]${m[3]}';
     final u = Uri.tryParse(s);
-    if (u != null && u.host.isNotEmpty && !u.hasPort) s = u.replace(port: 8484).toString();
+    if (u != null && u.host.isNotEmpty && !u.hasPort && u.scheme == 'http') s = u.replace(port: 8484).toString();
     return s;
   }
 
@@ -130,12 +131,27 @@ class Api {
   /// is tried once with http (as the network search does). Elsewhere that could be an attacker dropping the
   /// handshake to read the password, so the user has to type http:// themselves; http is never switched to https.
   static Future<Api> reach(String address) async {
-    final api = Api(normalize(address));
+    var api = Api(normalize(address));
     try {
       await api.status();
       return api;
     } on ApiError catch (e) {
-      if (e.status != 0 || e.message != tr('The server does not speak HTTPS – use http://') || !homeNetwork(Uri.parse(api.base).host)) rethrow;
+      if (e.status != 0) rethrow;
+      var tls = e; // what the https port said: decides the fallback to http below
+      // https:// without a port went to 443 (a reverse proxy); Lichtspiel's own HTTPS is on 8484.
+      final u = Uri.parse(api.base);
+      if (u.scheme == 'https' && !u.hasPort) {
+        api = Api(u.replace(port: 8484).toString());
+        try {
+          await api.status();
+          return api;
+        } on ApiError catch (e2) {
+          if (e2.status != 0) rethrow;
+          tls = e2;
+        }
+      }
+      // A failure is told as it happened on the address typed (443), not as the guess at 8484.
+      if (tls.message != tr('The server does not speak HTTPS – use http://') || !homeNetwork(u.host)) rethrow;
       final plain = Api(api.base.replaceFirst('https://', 'http://'));
       try {
         await plain.status();

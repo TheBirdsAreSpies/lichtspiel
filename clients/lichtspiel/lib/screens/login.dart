@@ -114,13 +114,15 @@ class _LoginScreenState extends State<LoginScreen> {
     }
     setState(() { busy = true; error = null; });
     try {
-      final api = Api(Api.normalize(server.text));
-      await api.status(); // reachable?
+      final api = await Api.reach(server.text); // reachable? (https without a port may be on 8484, or http at home)
       if (!mounted) return;
       await Navigator.push(context, MaterialPageRoute(builder: (_) => LinkLoginScreen(api: api, onSignedIn: (a) {
         Navigator.of(context).popUntil((r) => r.isFirst);
         widget.onSignedIn(a);
       })));
+    } on ApiError catch (e) {
+      debugPrint('Sign-in with a code at ${Api.normalize(server.text)} failed: ${e.cause ?? e}');
+      setState(() => error = tr('{message}\nCheck the address (e.g. 192.168.1.20:8484)', {'message': e.message}));
     } catch (_) {
       setState(() => error = tr('Server not reachable. Check the address (e.g. 192.168.1.20:8484).'));
     } finally {
@@ -133,7 +135,7 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       final api = await Api.reach(server.text); // reachable? (an https address may end up on http)
       await api.login(user.text, pass.text, code: needsCode ? code.text : null);
-      if (api.base != Api.normalize(server.text) && mounted) {
+      if (api.base.startsWith('http://') && Api.normalize(server.text).startsWith('https://') && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('The server does not speak HTTPS – the connection runs unencrypted over http://'))));
       }
       widget.onSignedIn(api);
@@ -200,8 +202,6 @@ class _LoginScreenState extends State<LoginScreen> {
               TvField(builder: (focus, readOnly) => TextField(focusNode: focus, readOnly: readOnly, controller: pass, obscureText: true, autofillHints: const [AutofillHints.password], onSubmitted: (_) => submit(), decoration: InputDecoration(labelText: tr('Password')))),
               if (needsCode)
                 TvField(builder: (focus, readOnly) => TextField(focusNode: focus, readOnly: readOnly, controller: code, keyboardType: TextInputType.number, onSubmitted: (_) => submit(), decoration: InputDecoration(labelText: tr('Code from the authenticator app')))),
-              if (error != null)
-                Padding(padding: const EdgeInsets.only(top: 12), child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
               const SizedBox(height: 20),
               FilledButton(
                 onPressed: busy ? null : submit,
@@ -209,6 +209,9 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const SizedBox(height: 10),
               OutlinedButton(onPressed: busy ? null : signInWithCode, child: Text(tr('Sign in with a code'))),
+              // Below the buttons, where the remote or the finger just was.
+              if (error != null)
+                Padding(padding: const EdgeInsets.only(top: 12), child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
             ]),
           ),
         ),
