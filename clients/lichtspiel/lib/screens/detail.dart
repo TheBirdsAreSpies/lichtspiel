@@ -124,20 +124,19 @@ class _DetailScreenState extends State<DetailScreen> {
       final item = await api.item(widget.id);
       final type = item['type'];
       final top = item['grandparentRatingKey'] ?? (type == 'season' ? item['parentRatingKey'] : null);
-      final results = await Future.wait<dynamic>([
-        top != null ? api.item('$top').then<Map<String, dynamic>>((v) => v, onError: (_) => <String, dynamic>{}) : Future.value(<String, dynamic>{}),
-        (type == 'show' || type == 'season') ? api.children(widget.id) : Future.value(<Map<String, dynamic>>[]),
-        (item['Media'] as List?)?.isNotEmpty ?? false ? api.chapters(widget.id) : Future.value(<Map<String, dynamic>>[]),
-        (type == 'movie' || type == 'show') && item['extra']?['metadata_source'] != null ? api.related(widget.id) : Future.value(<Map<String, dynamic>>[]),
-      ]);
       if (!mounted) return;
-      setState(() {
-        it = item;
-        topExtra = Map<String, dynamic>.from((results[0] as Map<String, dynamic>)['extra'] ?? const {});
-        kids = results[1] as List<Map<String, dynamic>>;
-        chapters = results[2] as List<Map<String, dynamic>>;
-        related = results[3] as List<Map<String, dynamic>>;
-      });
+      // The title shows as soon as it is here; the rest (seasons, chapters, the rows of related titles) fills in
+      // as it arrives, instead of the page waiting for the slowest of them.
+      setState(() => it = item);
+      void later<T>(Future<T> f, void Function(T) put) => f.then((v) {
+            if (mounted && identical(it, item)) setState(() => put(v));
+          }).catchError((_) {});
+      if (top != null) later(api.item('$top'), (Map<String, dynamic> t) => topExtra = Map<String, dynamic>.from(t['extra'] ?? const {}));
+      if (type == 'show' || type == 'season') later(api.children(widget.id), (List<Map<String, dynamic>> v) => kids = v);
+      if ((item['Media'] as List?)?.isNotEmpty ?? false) later(api.chapters(widget.id), (List<Map<String, dynamic>> v) => chapters = v);
+      if ((type == 'movie' || type == 'show') && item['extra']?['metadata_source'] != null) {
+        later(api.related(widget.id), (List<Map<String, dynamic>> v) => related = v);
+      }
       if (type == 'episode' && item['grandparentRatingKey'] != null) {
         api.allLeaves('${item['grandparentRatingKey']}').then((all) {
           final n = episodeNeighbours(item, all);
