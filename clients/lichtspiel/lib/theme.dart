@@ -76,6 +76,10 @@ class AppTheme {
       scaffoldBackgroundColor: oled ? Colors.black : darkBg,
       appBarTheme: _bar(oled ? Colors.black : darkBg),
       dialogTheme: _dialog(oled ? const Color(0xFF0B0C0D) : const Color(0xFF1C2025)),
+      canvasColor: oled ? const Color(0xFF0B0C0D) : const Color(0xFF1C2025),
+      popupMenuTheme: oled ? _popup(const Color(0xFF0B0C0D), const Color(0xFF25282C)) : _popup(const Color(0xFF1C2025), const Color(0xFF2E343B)),
+      menuTheme: MenuThemeData(style: oled ? _menuStyle(const Color(0xFF0B0C0D), const Color(0xFF25282C)) : _menuStyle(const Color(0xFF1C2025), const Color(0xFF2E343B))),
+      dropdownMenuTheme: DropdownMenuThemeData(menuStyle: oled ? _menuStyle(const Color(0xFF0B0C0D), const Color(0xFF25282C)) : _menuStyle(const Color(0xFF1C2025), const Color(0xFF2E343B))),
       snackBarTheme: oled ? _snack(const Color(0xFF17191B), const Color(0xFF25282C), const Color(0xFFECEEF1), true) : _snack(const Color(0xFF252A30), const Color(0xFF2E343B), const Color(0xFFECEEF1), true),
     );
   }
@@ -86,6 +90,19 @@ class AppTheme {
         backgroundColor: bg,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      );
+
+  /// Open menus and drop-downs as the web apps' menu: the neutral panel colour (--panel) with a hairline (--line)
+  /// and 10 corners. (Material 3 would tint them with the accent colour; a drop-down's list took the old grey
+  /// canvas colour, #303030, hence canvasColor.)
+  static RoundedRectangleBorder _menuShape(Color line) => RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: line));
+  static PopupMenuThemeData _popup(Color bg, Color line) =>
+      PopupMenuThemeData(color: bg, surfaceTintColor: Colors.transparent, elevation: 8, shape: _menuShape(line));
+  static MenuStyle _menuStyle(Color bg, Color line) => MenuStyle(
+        backgroundColor: WidgetStatePropertyAll(bg),
+        surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+        elevation: const WidgetStatePropertyAll(8),
+        shape: WidgetStatePropertyAll(_menuShape(line)),
       );
 
   /// Messages at the bottom as the web apps' toast: a small box in the panel colour with a hairline, floating
@@ -110,6 +127,10 @@ class AppTheme {
         scaffoldBackgroundColor: lightBg,
         appBarTheme: _bar(lightBg),
         dialogTheme: _dialog(Colors.white),
+        canvasColor: Colors.white,
+        popupMenuTheme: _popup(Colors.white, const Color(0xFFD9DDE3)),
+        menuTheme: MenuThemeData(style: _menuStyle(Colors.white, const Color(0xFFD9DDE3))),
+        dropdownMenuTheme: DropdownMenuThemeData(menuStyle: _menuStyle(Colors.white, const Color(0xFFD9DDE3))),
         snackBarTheme: _snack(const Color(0xFFECEEF2), const Color(0xFFD9DDE3), const Color(0xFF1B1F24), false),
       );
 }
