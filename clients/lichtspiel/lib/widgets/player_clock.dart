@@ -3,12 +3,14 @@ import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 import '../i18n.dart';
 
-/// The time of day in the player's top bar, or (with [ends]) "ends at 21:47": when the title ends at the
-/// speed it plays, also while paused, so the end moves on with the clock as in Plex.
+/// The time of day in the player's top bar, or (with [ends]) "ends at 21:47" in the line under the title (as
+/// in the web apps): when the title ends at the speed it plays, also while paused, so the end moves on with
+/// the clock as in Plex. [lead] goes in front of it (" · " after what stands before), only when it shows.
 class PlayerClock extends StatefulWidget {
-  const PlayerClock({super.key, required this.player, this.ends = false});
+  const PlayerClock({super.key, required this.player, this.ends = false, this.lead = ''});
   final Player player;
   final bool ends;
+  final String lead;
 
   @override
   State<PlayerClock> createState() => _PlayerClockState();
@@ -42,9 +44,6 @@ class _PlayerClockState extends State<PlayerClock> {
     if (st.duration == Duration.zero || left.isNegative) return const SizedBox();
     final rate = st.rate > 0 ? st.rate : 1.0;
     final end = DateTime.now().add(Duration(milliseconds: (left.inMilliseconds / rate).round()));
-    return Padding(
-      padding: const EdgeInsets.only(left: 12),
-      child: Text(tr('ends at {time}', {'time': hm(end)}), style: const TextStyle(fontSize: 12, color: Colors.white70)),
-    );
+    return Text('${widget.lead}${tr('ends at {time}', {'time': hm(end)})}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Colors.white60));
   }
 }

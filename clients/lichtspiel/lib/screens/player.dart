@@ -1443,8 +1443,19 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
     final title = it['type'] == 'episode' ? '${widget.catchUp != null ? tr('Previously on ·') : ''}${it['grandparentTitle'] ?? ''} · S${it['parentIndex'] ?? 0}E${it['index'] ?? 0} · ${it['title']}' : '${it['title'] ?? widget.item['title'] ?? ''}';
     final top = <Widget>[
       MaterialDesktopCustomButton(icon: const Icon(Icons.arrow_back), onPressed: () => Navigator.maybePop(context)),
-      Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: _titleBar(title))),
-      if (method.isNotEmpty) Text({'direct': tr('Direct'), 'remux': tr('Remuxed'), 'transcode': tr('Converted')}[method] ?? method, style: const TextStyle(fontSize: 12, color: Colors.white60)),
+      // As in the web apps: under the title how it plays and when it ends ("Direct · ends at 21:47").
+      Expanded(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            _titleBar(title),
+            Row(children: [
+              if (method.isNotEmpty) Text({'direct': tr('Direct'), 'remux': tr('Remuxed'), 'transcode': tr('Converted')}[method] ?? method, style: const TextStyle(fontSize: 12, color: Colors.white60)),
+              Flexible(child: PlayerClock(player: player, ends: true, lead: method.isNotEmpty ? ' · ' : '')),
+            ]),
+          ]),
+        ),
+      ),
       // The cast button, once a Chromecast is found on the home network.
       if (canCast)
         ValueListenableBuilder<List<CastDevice>>(
@@ -1461,7 +1472,6 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
         if (next != null) MaterialDesktopCustomButton(icon: const Icon(Icons.skip_next), onPressed: () => playNext()),
         const MaterialDesktopVolumeButton(),
         const MaterialDesktopPositionIndicator(),
-        PlayerClock(player: player, ends: true),
         if (chapters.isNotEmpty)
           StreamBuilder<Duration>(
             stream: player.stream.position,
@@ -1513,7 +1523,6 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
       ],
       bottomButtonBar: [
         const MaterialPositionIndicator(),
-        PlayerClock(player: player, ends: true),
         const Spacer(),
         if (next != null) MaterialCustomButton(icon: const Icon(Icons.skip_next), onPressed: () => playNext()),
         if (chapters.isNotEmpty) MaterialCustomButton(icon: const Icon(Icons.list), onPressed: () => openMenu('chapters')),
