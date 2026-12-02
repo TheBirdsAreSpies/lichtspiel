@@ -317,6 +317,7 @@ const deStrings = <String, String>{
   'Search': 'Suchen',
   '{m} · match {x} %{x2}': '{m} · Treffer {x} %{x2}',
   'Close': 'Schließen',
+  'Open in the browser': 'Im Browser öffnen',
   'Search…': 'Suchen…',
   'Clear': 'Leeren',
   'Close search': 'Suche schließen',

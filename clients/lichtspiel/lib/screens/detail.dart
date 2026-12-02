@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'edit.dart';
 import 'downloads.dart';
 import '../widgets/item_extras.dart';
+import '../widgets/online_video.dart';
 import 'player.dart';
 import 'playlists.dart';
 import '../theme.dart';
@@ -388,7 +389,7 @@ class _DetailScreenState extends State<DetailScreen> {
             items: [for (var i = 0; i < (item['Media'] as List).length; i++) DropdownMenuItem(value: i, child: Text(versionName(item['Media'][i])))],
           ),
         if (trailer != null) OutlinedButton.icon(onPressed: () => play(trailer), icon: const Icon(Icons.movie_outlined), label: Text(tr('Trailer')))
-        else if (online.isNotEmpty) OutlinedButton.icon(onPressed: () => _open('https://www.youtube.com/watch?v=${online.first['key']}'), icon: const Icon(Icons.movie_outlined), label: Text(tr('Trailer (online)'))),
+        else if (online.isNotEmpty) OutlinedButton.icon(onPressed: () => playOnlineVideo(context, online.first), icon: const Icon(Icons.movie_outlined), label: Text(tr('Trailer (online)'))),
         if (leafCount > 0 && (type == 'artist' || type == 'album')) ...[
           FilledButton.icon(onPressed: () => playMusic(false), icon: const Icon(Icons.play_arrow), label: Text(tr('Play'))),
           OutlinedButton.icon(onPressed: () => playMusic(true), icon: const Icon(Icons.shuffle), label: Text(tr('Shuffle'))),
@@ -576,7 +577,7 @@ class _DetailScreenState extends State<DetailScreen> {
                 ),
               for (final v in online)
                 InkWell(
-                  onTap: () => _open('https://www.youtube.com/watch?v=${v['key']}'),
+                  onTap: () => playOnlineVideo(context, v),
                   child: Container(
                     width: 170,
                     margin: const EdgeInsets.only(right: 12),
