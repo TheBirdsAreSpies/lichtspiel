@@ -288,6 +288,23 @@ class _DetailScreenState extends State<DetailScreen> {
     }
   }
 
+  /// Your stars at once (they do not wait for the server and the page to load again); back as they were when it fails.
+  Future<void> rate(int value) async {
+    final item = it;
+    if (item == null) return;
+    final was = item['userRating'];
+    setState(() => item['userRating'] = value < 0 ? null : value);
+    try {
+      await api.rate(key, value);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => item['userRating'] = was);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorText(e))));
+      return;
+    }
+    if (mounted) load();
+  }
+
   /// Watched or not, for [id] (the page's title or one episode), with "Rückgängig".
   Future<void> setWatched(String id, bool was) async {
     if (await act(() => api.setWatched(id, !was)) && mounted) {
@@ -935,7 +952,7 @@ class _DetailScreenState extends State<DetailScreen> {
           waitDuration: const Duration(milliseconds: 600),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTapUp: (d) => act(() => api.rate(key, d.localPosition.dx < box / 2 ? i * 2 - 1 : i * 2)),
+            onTapUp: (d) => rate(d.localPosition.dx < box / 2 ? i * 2 - 1 : i * 2),
             child: SizedBox(
               width: box,
               height: box,
@@ -943,7 +960,7 @@ class _DetailScreenState extends State<DetailScreen> {
             ),
           ),
         ),
-      if (cur > 0) TextButton(onPressed: () => act(() => api.rate(key, -1)), child: Text(tr('clear'))),
+      if (cur > 0) TextButton(onPressed: () => rate(-1), child: Text(tr('clear'))),
     ]);
   }
 
