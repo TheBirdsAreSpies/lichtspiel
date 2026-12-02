@@ -43,7 +43,14 @@ class Pip {
       ? Future.value(true)
       : kIsWeb || defaultTargetPlatform != TargetPlatform.android
           ? Future.value(false)
-          : _ch.invokeMethod<bool>('available').then((v) => v == true).catchError((_) => false);
+          : _ch.invokeMethod<bool>('available').then((v) {
+              supported.value = v == true;
+              return v == true;
+            }).catchError((_) => false);
+
+  /// Whether the player shows its button: at once on Windows and macOS, on Android once the device has
+  /// answered (after the first [available]).
+  static final supported = ValueNotifier<bool>(desktop);
 
   // Desktop: the window as it was before.
   static Rect? _bounds;

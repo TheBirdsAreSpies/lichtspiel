@@ -783,16 +783,13 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
     super.initState();
     if (widget.together == null) CastFinder.start();
     start();
-    // Picture in picture (Android): the button where the device has it; while a video plays, leaving the
-    // app goes to the small window; closing that pauses.
-    Pip.available().then((v) {
-      if (mounted && v) setState(() => pipOk = true);
-    });
+    // Picture in picture: the button where the device has it (Pip.supported); on Android, while a video plays,
+    // leaving the app goes to the small window, and closing that pauses.
+    Pip.available();
     Pip.onClosed = _pipClosed;
     subs.add(player.stream.playing.listen((on) => Pip.auto(on && tv == null, w: player.state.width ?? 16, h: player.state.height ?? 9)));
   }
 
-  bool pipOk = false;
   /// The small window's ✕ (Windows, macOS): the window back as it was, and the player closes.
   Future<void> closePip() async {
     await Pip.leave();
@@ -1463,7 +1460,11 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
           valueListenable: CastFinder.devices,
           builder: (_, list, _) => list.isEmpty ? const SizedBox.shrink() : IconButton(tooltip: tr('Play on a TV (Chromecast)'), color: Colors.white, icon: const Icon(Icons.cast), onPressed: pickTv),
         ),
-      if (pipOk && tv == null) IconButton(tooltip: tr('Picture in picture'), color: Colors.white, icon: const Icon(Icons.picture_in_picture_alt), onPressed: enterPip),
+      // (Listening itself: media_kit builds its bars once, so a setState here would not reach them.)
+      ValueListenableBuilder<bool>(
+        valueListenable: Pip.supported,
+        builder: (_, ok, _) => ok && tv == null ? IconButton(tooltip: tr('Picture in picture'), color: Colors.white, icon: const Icon(Icons.picture_in_picture_alt), onPressed: enterPip) : const SizedBox.shrink(),
+      ),
       PlayerClock(player: player),
     ];
     final theme = MaterialDesktopVideoControlsThemeData(
