@@ -89,6 +89,7 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
   final zoomed = <int, int>{}; // picture → the change that showed it last (its zoom runs from there, also while it fades out)
   final logos = <String, String>{}; // title id → its logo ('' while asked for or when it has none)
   final pending = <String>{}; // titles whose logo is still being looked for: their name waits unseen meanwhile
+  final later = <String, String>{}; // logos that came after the wait: they show from the next change on
 
   Api get api => widget.api;
   bool get calm => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
@@ -126,22 +127,26 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
     super.dispose();
   }
 
-  void _logo(Map<String, dynamic> it) {
+  /// Looks for a title's logo once; done when it is loaded, when there is none, or after the wait below.
+  Future<void> _logo(Map<String, dynamic> it) {
     final id = '${it['ratingKey']}';
-    if (it['type'] == 'episode' || it['type'] == 'season' || logos.containsKey(id)) return;
+    if (it['type'] == 'episode' || it['type'] == 'season' || logos.containsKey(id)) return Future.value();
     logos[id] = '';
     pending.add(id);
-    // The name does not show as text first and then turn into the logo: it waits until the logo is loaded,
-    // or it is clear there is none, at most 2.5 seconds (a slow server shows the name then).
+    var waited = false;
+    // The name does not show as text first and then turn into the logo: the text waits until the logo is loaded,
+    // or it is clear there is none, at most 3 seconds (a slow server shows the name then).
     Future<void> look() async {
       final d = await api.item(id);
       final l = '${d['clearLogo'] ?? ''}';
       if (l.isEmpty || !mounted) return;
       final url = api.img(l);
       await precacheImage(NetworkImage(url, headers: api.auth), context, onError: (_, _) {});
-      logos[id] = url;
+      // Too late for this showing: it is kept for the next change, so it does not pop in under the name.
+      (waited ? later : logos)[id] = url;
     }
-    look().timeout(const Duration(milliseconds: 2500)).catchError((_) {}).whenComplete(() {
+    return look().timeout(const Duration(seconds: 3)).catchError((_) {}).whenComplete(() {
+      waited = true;
       if (mounted) setState(() => pending.remove(id));
     });
   }
@@ -157,12 +162,15 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
   /// Starts the bar of the shown title again (or keeps it still when nothing should turn).
   void _turn() {
     if (widget.spots.isEmpty) return;
-    // All titles' logos at once (at most five, each looked for only once), the shown one first: none comes
-    // up late, also when a dot or a swipe jumps ahead.
+    // All titles' logos (at most five, each looked for only once), so none comes up late, also when a dot or a
+    // swipe jumps ahead; the shown one first and alone, so the others do not hold it up on a cold start.
     final n = widget.spots.length;
-    for (var k = 0; k < n; k++) {
-      _logo(widget.spots[(cur + k) % n].it);
-    }
+    _logo(widget.spots[cur % n].it).whenComplete(() {
+      if (!mounted || n != widget.spots.length) return;
+      for (var k = 1; k < n; k++) {
+        _logo(widget.spots[(cur + k) % n].it);
+      }
+    });
     _ahead();
     run.value = 0;
     if (widget.spots.length > 1 && !calm) run.forward();
@@ -177,6 +185,8 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
     if (n == 0 || !mounted) return;
     // As in the web app the next one fades in over the shown one (after the last comes the first again).
     setState(() {
+      logos.addAll(later);
+      later.clear();
       cur = i % n;
       shown++;
       seen.add(cur);
