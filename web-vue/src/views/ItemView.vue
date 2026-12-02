@@ -33,6 +33,7 @@ import PosterRow from '../components/PosterRow.vue';
 import PickBar from '../components/PickBar.vue';
 import EpisodeNav from '../components/EpisodeNav.vue';
 import TrackPicker from '../components/TrackPicker.vue';
+import { pictureTint } from '../tint';
 
 const props = defineProps<{ id: string }>();
 const router = useRouter();
@@ -47,13 +48,18 @@ const error = ref('');
 const editing = ref(false);
 // An episode card's pencil (admins): that episode's details.
 const editingEp = ref(0);
-// The background behind the whole page (dimmed, as in Plex) or none; the button above the title switches it,
-// remembered in this browser (both web apps).
-const readArtOn = () => { try { return localStorage.getItem('artBg') !== '0'; } catch { return true; } };
-const artOn = ref(readArtOn()), artBroken = ref(false);
-function setArtOn(on: boolean) {
-  artOn.value = on;
-  try { localStorage.setItem('artBg', on ? '1' : '0'); } catch { /* private window */ }
+// The background: the picture dimmed behind the whole page (as in Plex), the picture at the top fading into the
+// page, or only its colours (as Plex when the picture is off). The button above the title steps through them,
+// remembered in this browser (both web apps; '1', 'top', '0').
+type ArtMode = 'page' | 'top' | 'off';
+const ART_MODES: ArtMode[] = ['page', 'top', 'off'];
+const ART_LABELS: Record<ArtMode, string> = { page: 'Background: whole page', top: 'Background: at the top', off: 'Background: colours only' };
+const readArtMode = (): ArtMode => { try { const v = localStorage.getItem('artBg'); return v === '0' ? 'off' : v === 'top' ? 'top' : 'page'; } catch { return 'page'; } };
+const artMode = ref<ArtMode>(readArtMode()), artBroken = ref(false);
+function nextArtMode() {
+  const m = ART_MODES[(ART_MODES.indexOf(artMode.value) + 1) % ART_MODES.length];
+  artMode.value = m;
+  try { localStorage.setItem('artBg', m === 'page' ? '1' : m === 'top' ? 'top' : '0'); } catch { /* private window */ }
 }
 const castSize = ref(readCastSize());
 function setCastSize(v: string) {
@@ -303,6 +309,15 @@ const ONLINE_TYPES: Record<string, string> = { Trailer: 'Trailer', Teaser: 'Teas
 const released = computed(() => (xa.value.originally_available ? new Date(xa.value.originally_available).toLocaleDateString(lang.value) : ''));
 const cast = computed<Person[]>(() => x.value.cast || (it.value && it.value.type !== 'movie' && top.value && top.value.extra ? top.value.extra.cast || [] : []));
 const art = computed(() => (it.value ? picture(`/library/metadata/${it.value.type === 'episode' ? it.value.grandparentRatingKey : it.value.id}/art?v=${it.value.updatedAt || 0}`) : ''));
+// The page's colours with the picture off: from the background picture, else the poster.
+const tint = ref('');
+watch([() => artMode.value === 'off' && it.value, artBroken], async ([on]) => {
+  if (!on || !it.value) return;
+  const i = it.value, src = !artBroken.value ? picture(`/library/metadata/${i.type === 'episode' ? i.grandparentRatingKey : i.id}/art?v=${i.updatedAt || 0}`, 320) : i.thumb ? picture(i.thumb, 320) : '';
+  const css = src ? await pictureTint(src) : '';
+  if (it.value === i) tint.value = css;
+}, { immediate: true });
+watch(() => props.id, () => { tint.value = ''; });
 const heading = computed(() => {
   const i = it.value; if (!i) return '';
   return i.type === 'episode' ? `${i.index}. ${i.title}` : i.type === 'season' ? seasonTitle(i.title) : i.title;
@@ -390,10 +405,11 @@ const initials = (n?: string) => (n || '?').split(' ').map(w => w[0]).slice(0, 2
     <p v-if="error" class="err">{{ error }}</p>
     <div v-else-if="!it" class="detail"><div class="poster skel"></div><div class="info"><div class="skel line"></div><div class="skel line short"></div></div></div>
     <template v-else>
-      <img v-if="!artBroken" v-show="artOn" :src="art" alt="" class="hero" @load="($event.target as HTMLElement).classList.add('in')" @error="artBroken = true">
+      <div v-if="artMode === 'off' && tint" class="page-tint" :style="{ background: tint }"></div>
+      <img v-if="!artBroken" v-show="artMode !== 'off'" :src="art" alt="" class="hero" :class="{ top: artMode === 'top' }" @load="($event.target as HTMLElement).classList.add('in')" @error="artBroken = true">
       <div class="crumbs dim">
         <span class="ep-nav">
-          <button v-if="!artBroken" type="button" class="ep-btn" :title="t('Show the background')" :aria-label="t('Show the background')" :aria-pressed="artOn" @click="setArtOn(!artOn)"><Icon name="photo" /></button>
+          <button type="button" class="ep-btn" :title="t(ART_LABELS[artMode])" :aria-label="t(ART_LABELS[artMode])" :aria-pressed="artMode !== 'off'" @click="nextArtMode"><Icon name="photo" /></button>
           <input v-if="cast.length" type="range" class="cast-size" min="0.7" max="1.6" step="0.05" :value="castSize" :title="t('Size of the cast')" :aria-label="t('Size of the cast')" @input="setCastSize(($event.target as HTMLInputElement).value)">
           <template v-if="it.type === 'episode'"><span class="ep-sep" aria-hidden="true"></span><EpisodeNav :it="it" /></template>
         </span>

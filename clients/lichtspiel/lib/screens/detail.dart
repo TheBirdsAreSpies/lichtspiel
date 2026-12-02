@@ -12,6 +12,7 @@ import 'edit.dart';
 import 'downloads.dart';
 import '../widgets/item_extras.dart';
 import '../widgets/online_video.dart';
+import '../widgets/page_tint.dart';
 import 'player.dart';
 import 'playlists.dart';
 import '../theme.dart';
@@ -111,7 +112,8 @@ class _DetailScreenState extends State<DetailScreen> {
       if (mounted) {
         setState(() {
           if (v != null) castSize = v.clamp(.7, 1.6);
-          artOn = p.getBool('artBg') ?? true;
+          final m = p.getString('artMode');
+          artMode = m == 'top' || m == 'off' ? m! : m == null && p.getBool('artBg') == false ? 'off' : 'page';
           devAudioLang = p.getString('audioLang') ?? '';
           devSubLang = p.getString('subLang') ?? '';
         });
@@ -176,12 +178,15 @@ class _DetailScreenState extends State<DetailScreen> {
     Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => DetailScreen(api: api, id: '${e['ratingKey'] ?? e['id']}')));
   }
 
-  /// The background picture behind the whole page (dimmed, as in Plex) or none: the button in the bar switches it,
-  /// kept on this device.
-  bool artOn = true;
-  Future<void> setArtOn(bool v) async {
-    setState(() => artOn = v);
-    (await SharedPreferences.getInstance()).setBool('artBg', v);
+  /// The background, as in the web apps: the picture dimmed behind the whole page (as in Plex, 'page'), at the top
+  /// fading into the page ('top'), or only its colours (as Plex when the picture is off, 'off'). The button in the
+  /// bar steps through them, kept on this device.
+  String artMode = 'page';
+  static const _artLabels = {'page': 'Background: whole page', 'top': 'Background: at the top', 'off': 'Background: colours only'};
+  Future<void> nextArtMode() async {
+    final m = const {'page': 'top', 'top': 'off', 'off': 'page'}[artMode]!;
+    setState(() => artMode = m);
+    (await SharedPreferences.getInstance()).setString('artMode', m);
   }
 
   /// How big the cast's pictures are (the slider in the bar), kept on this device.
@@ -458,11 +463,11 @@ class _DetailScreenState extends State<DetailScreen> {
         // As in the web apps: the background on or off, the size of the cast, an episode's steps and its season's list.
         if (const {'movie', 'show', 'season', 'episode'}.contains(type))
           IconButton(
-            tooltip: tr('Show the background'),
-            isSelected: artOn,
+            tooltip: tr(_artLabels[artMode]!),
+            isSelected: artMode != 'off',
             icon: const Icon(Icons.image_outlined),
-            selectedIcon: const Icon(Icons.image),
-            onPressed: () => setArtOn(!artOn),
+            selectedIcon: Icon(artMode == 'top' ? Icons.vertical_align_top : Icons.image),
+            onPressed: nextArtMode,
           ),
         if (cast.isNotEmpty && !narrow)
           SizedBox(
@@ -502,10 +507,12 @@ class _DetailScreenState extends State<DetailScreen> {
         if (admin) _adminMenu(item),
       ]),
       body: Stack(children: [
-        if (artOn) Positioned.fill(child: _backdrop(item)),
+        if (artMode == 'page') Positioned.fill(child: _backdrop(item)),
+        if (artMode == 'off') Positioned.fill(child: _tint(item)),
         // The body reaches under the bar: the page starts below it and scrolls under it.
         ListView(padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top), children: [
-        Stack(children: [
+        Stack(clipBehavior: Clip.none, children: [
+          if (artMode == 'top') _banner(item),
           SizedBox(height: narrow ? 230 : 380, width: double.infinity),
           Padding(
             padding: EdgeInsets.fromLTRB(pad, narrow ? 120 : 90, pad, 0),
@@ -642,6 +649,38 @@ class _DetailScreenState extends State<DetailScreen> {
   }
 
   Widget _h(String t) => Padding(padding: const EdgeInsets.only(top: 24, bottom: 8), child: Text(t, style: Theme.of(context).textTheme.titleMedium));
+
+  /// The background picture at the top of the page (from under the bar), scrolling with it and fading into it.
+  Widget _banner(Map<String, dynamic> item) {
+    final id = '${item['ratingKey'] ?? item['id'] ?? widget.id}';
+    if (!const {'movie', 'show', 'season', 'episode'}.contains(item['type'])) return const SizedBox.shrink();
+    final above = MediaQuery.paddingOf(context).top;
+    return Positioned(
+      top: -above,
+      left: 0,
+      right: 0,
+      height: 520 + above,
+      child: IgnorePointer(
+        child: ShaderMask(
+          blendMode: BlendMode.dstIn,
+          shaderCallback: (r) => LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Colors.black.withValues(alpha: .45), Colors.black.withValues(alpha: .2), Colors.transparent],
+            stops: const [0, .55, 1],
+          ).createShader(r),
+          child: Image.network(api.img('/library/metadata/$id/art'), headers: api.auth, fit: BoxFit.cover, cacheWidth: 1920, errorBuilder: (_, _, _) => const SizedBox.shrink()),
+        ),
+      ),
+    );
+  }
+
+  /// With the picture off, its colours behind the whole page (from the poster if there is no picture).
+  Widget _tint(Map<String, dynamic> item) {
+    final id = '${item['ratingKey'] ?? item['id'] ?? widget.id}';
+    if (!const {'movie', 'show', 'season', 'episode'}.contains(item['type'])) return const SizedBox.shrink();
+    return PageTint(headers: api.auth, urls: [api.img('/library/metadata/$id/art'), if (item['thumb'] != null) api.img('${item['thumb']}')]);
+  }
 
   /// The background picture behind the whole page, still while it scrolls, dimmed so the page reads over it.
   Widget _backdrop(Map<String, dynamic> item) {

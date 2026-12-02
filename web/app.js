@@ -1045,14 +1045,66 @@ function trackPicker(it) {
     auds.length ? [h('div', { class: 'dim' }, t('Audio')), h('div', {}, audB)] : null,
     [h('div', { class: 'dim' }, t('Subtitles')), h('div', {}, subB)]);
 }
-// A title's page: its background behind the whole page (dimmed, as in Plex) or none; the button above the title
-// switches it, remembered in this browser (both web apps).
-const artOn = () => store.get('artBg', '1') !== '0';
-function setArtBg(on) {
-  store.set('artBg', on ? '1' : '0');
-  const hero = main().querySelector('img.hero');
-  if (hero) hero.hidden = !on;
-  document.querySelectorAll('.ep-nav [data-art]').forEach(b => b.setAttribute('aria-pressed', String(on)));
+// A title's page: its background picture dimmed behind the whole page (as in Plex), at the top fading into the
+// page, or only its colours (as Plex when the picture is off). The button above the title steps through them,
+// remembered in this browser (both web apps; '1', 'top', '0').
+const ART_LABELS = { 1: 'Background: whole page', top: 'Background: at the top', 0: 'Background: colours only' };
+const artMode = () => { const v = store.get('artBg', '1'); return v === '0' || v === 'top' ? v : '1'; };
+function showArtMode() {
+  const m = artMode(), hero = main().querySelector('img.hero'), tint = main().querySelector('.page-tint');
+  if (hero) { hero.hidden = m === '0'; hero.classList.toggle('top', m === 'top'); }
+  if (tint) { tint.hidden = m !== '0'; if (m === '0' && !tint.style.background) tintFrom(tint); }
+  document.querySelectorAll('.ep-nav [data-art]').forEach(b => { b.setAttribute('aria-pressed', String(m !== '0')); b.title = t(ART_LABELS[m]); b.setAttribute('aria-label', b.title); });
+}
+function nextArtMode() { store.set('artBg', { 1: 'top', top: '0', 0: '1' }[artMode()]); showArtMode(); }
+// The page's colours with the picture off: from its background picture, else its poster (tint.dataset.srcs).
+async function tintFrom(tint) {
+  for (const src of (tint.dataset.srcs || '').split(' ').filter(Boolean)) {
+    const css = await pictureTint(src);
+    if (css) { tint.style.background = css; return; }
+  }
+}
+// The colours of a picture (same site) for a page's background, as in Plex: one in each corner, made dark (light
+// in the light theme) so the page reads over them; '' if it cannot be read. The Vue app has the same in tint.ts.
+const tintCache = new Map();
+function pictureTint(src) {
+  const light = document.documentElement.dataset.theme === 'light', key = (light ? 'l:' : 'd:') + src;
+  if (tintCache.has(key)) return Promise.resolve(tintCache.get(key));
+  const shade = (/** @type {number[]} */ c) => {
+    let [r, g, b] = c;
+    r /= 255; g /= 255; b /= 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min, l = (max + min) / 2;
+    let hue = 0;
+    if (d) hue = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    const sat = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
+    return `hsl(${Math.round((hue * 60 + 360) % 360)} ${Math.round(Math.min(sat, 0.55) * 100)}% ${light ? 88 : 18}%)`;
+  };
+  return new Promise(done => {
+    const img = new Image();
+    img.onload = () => {
+      let css = '';
+      try {
+        // Small, then each quarter's average: the colour of each corner.
+        const n = 32, c = document.createElement('canvas');
+        c.width = n; c.height = n;
+        const x = c.getContext('2d', { willReadFrequently: true });
+        x.drawImage(img, 0, 0, n, n);
+        const px = x.getImageData(0, 0, n, n).data, q = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
+        for (let y = 0; y < n; y++) for (let i = 0; i < n; i++) {
+          const o = (y * n + i) * 4, s = q[(y < n / 2 ? 0 : 2) + (i < n / 2 ? 0 : 1)];
+          s[0] += px[o]; s[1] += px[o + 1]; s[2] += px[o + 2];
+        }
+        const avg = q.map(s => s.map(v => v / (n * n / 4))), all = [0, 1, 2].map(k => avg.reduce((s, a) => s + a[k], 0) / 4);
+        const [tl, tr, bl, br] = avg.map(shade);
+        css = `radial-gradient(ellipse at 0% 0%, ${tl}, transparent 70%), radial-gradient(ellipse at 100% 0%, ${tr}, transparent 70%), `
+          + `radial-gradient(ellipse at 100% 100%, ${br}, transparent 70%), radial-gradient(ellipse at 0% 100%, ${bl}, transparent 70%), ${shade(all)}`;
+      } catch { /* a picture from elsewhere cannot be read */ }
+      tintCache.set(key, css);
+      done(css);
+    };
+    img.onerror = () => { tintCache.set(key, ''); done(''); };
+    img.src = src;
+  });
 }
 // How big the cast's pictures are (the slider above a title's page), remembered in this browser (both web apps).
 const castSize = () => Math.min(1.6, Math.max(0.7, Number(store.get('castSize', '1')) || 1));
@@ -1409,11 +1461,14 @@ async function itemPage(id) {
   const relatedBox = h('div', {});
   // The backdrop fades in once loaded; drawn again in place (after a change) it stays as it was.
   const heroSrc = withTok(`/library/metadata/${id}/art?v=${it.updatedAt || 0}`), oldHero = main().querySelector('img.hero.in');
-  const hero = h('img', { class: 'hero' + (oldHero && oldHero.src === new URL(heroSrc, location.href).href ? ' in' : ''), src: heroSrc, alt: '', hidden: !artOn(),
-    onload: e => e.target.classList.add('in'), onerror: e => { e.target.remove(); artB.hidden = true; } });
+  // With the picture off, its colours instead (from the poster if there is no picture).
+  const tint = h('div', { class: 'page-tint', hidden: artMode() !== '0', 'data-srcs': [withTok(`/library/metadata/${id}/art?v=${it.updatedAt || 0}&w=320`), it.thumb ? withTok(it.thumb) : ''].filter(Boolean).join(' ') });
+  if (artMode() === '0') tintFrom(tint);
+  const hero = h('img', { class: 'hero' + (artMode() === 'top' ? ' top' : '') + (oldHero && oldHero.src === new URL(heroSrc, location.href).href ? ' in' : ''), src: heroSrc, alt: '', hidden: artMode() === '0',
+    onload: e => e.target.classList.add('in'), onerror: e => e.target.remove() });
   // At the right of the line above the title: the background behind the page on or off, the size of the cast's
   // pictures, and an episode's steps.
-  const artB = h('button', { type: 'button', class: 'ep-btn', 'data-art': '', title: t('Show the background'), 'aria-label': t('Show the background'), 'aria-pressed': String(artOn()), onclick: () => setArtBg(!artOn()) }, icon('photo'));
+  const artB = h('button', { type: 'button', class: 'ep-btn', 'data-art': '', title: t(ART_LABELS[artMode()]), 'aria-label': t(ART_LABELS[artMode()]), 'aria-pressed': String(artMode() !== '0'), onclick: nextArtMode }, icon('photo'));
   const sizer = cast.length ? h('input', { type: 'range', class: 'cast-size', min: '0.7', max: '1.6', step: '0.05', value: String(castSize()), title: t('Size of the cast'), 'aria-label': t('Size of the cast'),
     oninput: e => setCastSize(e.target.value) }) : null;
   crumbs.unshift(h('span', { class: 'ep-nav' }, artB, sizer, epNav ? h('span', { class: 'ep-sep', 'aria-hidden': 'true' }) : null, epNav));
@@ -1448,7 +1503,7 @@ async function itemPage(id) {
       t('Current — {episode}', { episode: `${t('S{n}', { n: e.parentIndex || kids[nowAt].index || 0 })} · ${t('E{n}', { n: e.index || 0 })}` })));
   })();
   set(
-    hero,
+    tint, hero,
     h('div', { class: 'dim', style: 'margin-bottom:10px;position:relative' }, crumbs),
     h('div', { class: 'detail', 'data-id': id },
       h('div', { class: 'poster-col' }, poster, it.type === 'show' ? upNext : null),
