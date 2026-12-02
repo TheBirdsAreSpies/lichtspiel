@@ -75,8 +75,22 @@ class AppTheme {
       colorScheme: ColorScheme.fromSeed(seedColor: accentColor(true), brightness: Brightness.dark, surface: oled ? Colors.black : null),
       scaffoldBackgroundColor: oled ? Colors.black : darkBg,
       appBarTheme: _bar(oled ? Colors.black : darkBg),
+      snackBarTheme: oled ? _snack(const Color(0xFF17191B), const Color(0xFF25282C), const Color(0xFFECEEF1), true) : _snack(const Color(0xFF252A30), const Color(0xFF2E343B), const Color(0xFFECEEF1), true),
     );
   }
+
+  /// Messages at the bottom as the web apps' toast: a small box in the panel colour with a hairline, floating
+  /// in the middle, the action in the accent colour (Material 3 would put a full-width bar in the opposite
+  /// colour there: light on the dark theme).
+  static SnackBarThemeData _snack(Color bg, Color line, Color text, bool dark) => SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: bg,
+        contentTextStyle: TextStyle(color: text, fontSize: 14),
+        actionTextColor: accentColor(dark),
+        elevation: 4,
+        insetPadding: const EdgeInsets.fromLTRB(12, 0, 12, 22), // (the width: in main.dart)
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8), side: BorderSide(color: line)),
+      );
 
   /// The top bar in the page's colour, and it stays so when the page scrolls under it (Material 3 would tint it
   /// then), as in the web apps.
@@ -86,6 +100,7 @@ class AppTheme {
         colorScheme: ColorScheme.fromSeed(seedColor: accentColor(false), brightness: Brightness.light),
         scaffoldBackgroundColor: lightBg,
         appBarTheme: _bar(lightBg),
+        snackBarTheme: _snack(const Color(0xFFECEEF2), const Color(0xFFD9DDE3), const Color(0xFF1B1F24), false),
       );
 }
 

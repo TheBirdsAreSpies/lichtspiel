@@ -1,3 +1,4 @@
+import 'dart:math' show min;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -113,7 +114,13 @@ class _LichtspielAppState extends State<LichtspielApp> {
               onPointerDown: (e) {
                 if (e.kind == PointerDeviceKind.mouse && (e.buttons & kBackMouseButton) != 0) navKey.currentState?.maybePop();
               },
-              child: child ?? const SizedBox.shrink(),
+              // The messages at the bottom at most 480 wide, in the middle, as the web apps' toast (the window's width is not known in the theme).
+              child: Theme(
+                data: Theme.of(context).copyWith(
+                  snackBarTheme: Theme.of(context).snackBarTheme.copyWith(width: min(480.0, MediaQuery.sizeOf(context).width - 24)),
+                ),
+                child: child ?? const SizedBox.shrink(),
+              ),
             ),
           ),
         ),
