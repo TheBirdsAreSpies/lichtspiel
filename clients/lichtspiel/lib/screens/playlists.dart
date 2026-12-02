@@ -487,7 +487,39 @@ class GroupsScreen extends StatefulWidget {
 }
 
 class _GroupsScreenState extends State<GroupsScreen> {
-  late final Future<List<Map<String, dynamic>>> data = widget.api.sectionGroups('${widget.section['key']}', widget.kind);
+  late Future<List<Map<String, dynamic>>> data = widget.api.sectionGroups('${widget.section['key']}', widget.kind);
+  // "Hide watched" (kept with the account, as in the web app): each collection counts what is left, and fully
+  // seen ones go to the end.
+  bool hideSeen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.kind == 'collections') {
+      widget.api.get('/api/me').then((m) {
+        final p = m is Map ? m['prefs'] : null;
+        if (mounted && p is Map) setState(() => hideSeen = '${p['colHideWatched']}' == '1');
+      }).catchError((_) {});
+    }
+  }
+
+  void _setHideSeen(bool on) {
+    setState(() => hideSeen = on);
+    widget.api.post('/api/me/prefs', {'colHideWatched': on ? '1' : '0'}).catchError((_) => null);
+  }
+
+  /// Opens a collection (or category) as the library filtered by it; afterwards the tiles are asked for again
+  /// (for what was watched there, or put on the home page).
+  Future<void> _open(Map<String, dynamic> d) async {
+    final coll = widget.kind == 'collections';
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => coll ? LibraryScreen(api: widget.api, section: widget.section, collection: '${d['title']}') : LibraryScreen(api: widget.api, section: widget.section, initialFilters: {'genre': '${d['title']}'}),
+      ),
+    );
+    if (coll && mounted) setState(() => data = widget.api.sectionGroups('${widget.section['key']}', widget.kind));
+  }
 
   Future<void> _homeMenu(Map<String, dynamic> d) async {
     final on = d['onHome'] == true;
@@ -525,45 +557,115 @@ class _GroupsScreenState extends State<GroupsScreen> {
           if (snap.hasError) return Center(child: Text('${snap.error}'));
           if (!snap.hasData) return const Center(child: CircularProgressIndicator());
           final l = snap.data!;
-          if (l.isEmpty) return Center(child: Text(coll ? tr('No collections yet. Movie series come in with the details.') : tr('No categories yet. They come from the genres.')));
+          if (l.isEmpty) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  coll ? tr('No collections yet. Film series are added when details are downloaded; add your own under Edit details → Collections.') : tr('No categories yet. They come from the genres.'),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            );
+          }
           final grid = SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: coll ? 170 : 260, childAspectRatio: coll ? 0.55 : 1.8, crossAxisSpacing: 12, mainAxisSpacing: 12);
+          int count(Map d) => ((d['childCount'] ?? 0) as num).toInt();
+          int seen(Map d) => ((d['viewedLeafCount'] ?? 0) as num).toInt();
+          int left(Map d) => count(d) - seen(d);
+          String items(int n) => n == 1 ? tr('1 item') : tr('{n} items', {'n': n});
           Widget tile(Map<String, dynamic> d) {
             final pic = '${(coll ? d['thumb'] : d['art'] ?? d['thumb']) ?? ''}';
-            final n = d['childCount'] ?? 0;
-            return InkWell(
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LibraryScreen(api: widget.api, section: widget.section, initialFilters: {coll ? 'collection' : 'genre': '${d['title']}'}))),
-              // A long press puts a collection on the home page as a row (or takes it off).
-              onLongPress: coll ? () => _homeMenu(d) : null,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: Stack(fit: StackFit.expand, children: [
-                      pic.isEmpty ? ColoredBox(color: context.hair, child: Icon(Icons.collections_bookmark_outlined)) : Image.network(widget.api.img(pic), headers: widget.api.auth, fit: BoxFit.cover, cacheWidth: 600, errorBuilder: (_, _, _) => ColoredBox(color: context.hair)),
-                      if (d['onHome'] == true)
-                        Positioned(
-                          top: 6,
-                          right: 6,
-                          child: Tooltip(
-                            message: tr('on the home page'),
-                            child: CircleAvatar(radius: 13, backgroundColor: Colors.black54, child: Icon(Icons.home, size: 16, color: Colors.white)),
+            final n = count(d);
+            // As in the web app: all of it watched a tick (as a watched title), some of it a bar with how much,
+            // and else the number of titles (with "Hide watched" the ones left) as the badge.
+            final all = coll && n > 0 && left(d) <= 0;
+            final sub = !coll
+                ? items(n)
+                : all
+                    ? tr('All seen')
+                    : hideSeen
+                        ? tr('{n} of {total} not seen', {'n': left(d), 'total': n})
+                        : seen(d) > 0
+                            ? tr('{n} of {total} seen', {'n': seen(d), 'total': n})
+                            : items(n);
+            return Opacity(
+              opacity: hideSeen && all ? .45 : 1,
+              child: InkWell(
+                onTap: () => _open(d),
+                // A long press puts a collection on the home page as a row (or takes it off).
+                onLongPress: coll ? () => _homeMenu(d) : null,
+                borderRadius: BorderRadius.circular(6),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: Stack(fit: StackFit.expand, children: [
+                        pic.isEmpty ? ColoredBox(color: context.hair, child: Icon(Icons.collections_bookmark_outlined)) : Image.network(widget.api.img(pic), headers: widget.api.auth, fit: BoxFit.cover, cacheWidth: 600, errorBuilder: (_, _, _) => ColoredBox(color: context.hair)),
+                        if (all)
+                          Positioned(
+                            top: 6,
+                            right: 6,
+                            child: Tooltip(
+                              message: tr('Watched'),
+                              child: Container(
+                                width: 24,
+                                height: 24,
+                                decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xB80E1013), border: Border.all(color: context.accent, width: 1.5)),
+                                child: Icon(Icons.check, size: 15, color: context.accent),
+                              ),
+                            ),
+                          )
+                        else if (coll && n > 0)
+                          Positioned(
+                            top: 6,
+                            right: 6,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7),
+                              decoration: BoxDecoration(color: context.accent, borderRadius: BorderRadius.circular(10)),
+                              child: Text('${hideSeen ? left(d) : n}', style: TextStyle(color: context.onAccent, fontSize: 12, fontWeight: FontWeight.w700)),
+                            ),
                           ),
-                        ),
-                    ]),
+                        if (coll && !all && seen(d) > 0) Positioned(left: 0, right: 0, bottom: 0, child: LinearProgressIndicator(value: (seen(d) / n).clamp(0, 1).toDouble(), minHeight: 3)),
+                        if (d['onHome'] == true)
+                          Positioned(
+                            top: 6,
+                            left: 6,
+                            child: Tooltip(
+                              message: tr('on the home page'),
+                              child: CircleAvatar(radius: 13, backgroundColor: Colors.black54, child: Icon(Icons.home, size: 16, color: Colors.white)),
+                            ),
+                          ),
+                      ]),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 4),
-                Text('${d['title']}', maxLines: 1, overflow: TextOverflow.ellipsis),
-                Text(n == 1 ? tr('1 item') : tr('{n} items', {'n': n}), style: TextStyle(fontSize: 12, color: context.dim)),
-              ]),
+                  const SizedBox(height: 4),
+                  Text('${d['title']}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                  Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: context.dim)),
+                ]),
+              ),
             );
           }
 
+          List<Map<String, dynamic>> ordered(Iterable<Map<String, dynamic>> all) => hideSeen ? [...all.where((d) => left(d) > 0), ...all.where((d) => left(d) <= 0)] : all.toList();
           // The collections a plugin fills from lists (IMDb Top 250 …) first, under a heading of their own:
           // among the many film series they were hard to find.
-          final smart = l.where((d) => d['smart'] == true).toList(), rest = l.where((d) => d['smart'] != true).toList();
+          final smart = ordered(l.where((d) => d['smart'] == true)), rest = ordered(l.where((d) => d['smart'] != true));
           final sets = smart.isEmpty ? [('', rest)] : [(tr('From lists'), smart), if (rest.isNotEmpty) (tr('Film series and your own'), rest)];
           return CustomScrollView(slivers: [
+            if (coll)
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(4, 8, 16, 0),
+                sliver: SliverToBoxAdapter(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: InkWell(
+                      onTap: () => _setHideSeen(!hideSeen),
+                      borderRadius: BorderRadius.circular(6),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [Checkbox(value: hideSeen, onChanged: (v) => _setHideSeen(v == true)), Text(tr('Hide watched')), const SizedBox(width: 8)]),
+                    ),
+                  ),
+                ),
+              ),
             for (final (title, list) in sets) ...[
               if (title.isNotEmpty) SliverPadding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 0), sliver: SliverToBoxAdapter(child: Text(title, style: Theme.of(context).textTheme.titleMedium))),
               SliverPadding(

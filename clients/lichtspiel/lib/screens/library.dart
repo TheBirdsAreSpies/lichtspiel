@@ -79,7 +79,10 @@ class LibraryScreen extends StatefulWidget {
   final Api api;
   final Map<String, dynamic> section;
   final Map<String, String> initialFilters;
-  const LibraryScreen({super.key, required this.api, required this.section, this.initialFilters = const {}});
+  /// A collection to show (as the web app's ?collection=…): its name as the title, a fixed filter rather than a
+  /// chip, and a button that puts it on the home page.
+  final String collection;
+  const LibraryScreen({super.key, required this.api, required this.section, this.initialFilters = const {}, this.collection = ''});
   @override
   State<LibraryScreen> createState() => _LibraryScreenState();
 }
@@ -112,6 +115,17 @@ class _LibraryScreenState extends State<LibraryScreen> {
   String? scrubbing; // the letter under the finger while it runs down the bar (shown big in the middle)
   String? current; // the letter of the first poster on the screen
   FilterSource? _filterSource; // the kinds of filter and their values, asked for soon after the library opens
+  bool? onHome; // the open collection as a row on this person's home page (null until known)
+
+  Future<void> toggleHome() async {
+    final on = !(onHome ?? false);
+    try {
+      await widget.api.put('/library/sections/$sectionId/collections/home', {'title': widget.collection, 'on': on});
+      if (mounted) setState(() => onHome = on);
+    } catch (e) {
+      say(errorText(e));
+    }
+  }
 
   /// The filters of this library and type, counted on what the filters on now leave.
   FilterSource get filterSource {
@@ -128,6 +142,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
   void initState() {
     super.initState();
     filters.addAll(widget.initialFilters);
+    if (widget.collection.isNotEmpty) {
+      widget.api.sectionGroups(sectionId, 'collections').then((l) {
+        if (mounted) setState(() => onHome = l.any((g) => g['title'] == widget.collection && g['onHome'] == true));
+      }).catchError((_) {});
+    }
     scroll.addListener(() {
       if (scroll.hasClients && scroll.position.pixels > scroll.position.maxScrollExtent - 600) loadMore();
       _showCurrent();
@@ -351,6 +370,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         if (to.text.trim().isNotEmpty) 'year<': to.text.trim(),
         if (search.text.trim().isNotEmpty) 'q': search.text.trim(),
         if (container.isNotEmpty) 'container': container,
+        if (widget.collection.isNotEmpty) 'collection': widget.collection,
         ...filters,
         'sort': '${sortField == 'show' ? 'episode_order' : sortField}:${desc ? 'desc' : 'asc'}',
       };
@@ -693,6 +713,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     };
     final nActive = filters.length;
     final narrow = isNarrow(context);
+    final inColl = widget.collection.isNotEmpty;
     final nMore = (from.text.trim().isNotEmpty || to.text.trim().isNotEmpty ? 1 : 0) + (container.isNotEmpty ? 1 : 0);
     final countText = total == 1 ? tr('1 item') : tr('{total} items', {'total': total});
     final compact = Padding(
@@ -804,13 +825,36 @@ class _LibraryScreenState extends State<LibraryScreen> {
           );
     return Scaffold(
       appBar: AppBar(
-          title: narrow && total > 0
+          // In a collection, as in the web app: its name, the way back above it ("Movies · Collections ›").
+          title: inColl
+              ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${widget.section['title']} · ${tr('Collections')} ›', style: TextStyle(fontSize: 12, color: context.dim)),
+                  // (On a phone the bar has no room for the count: it follows the name, as the library's sits under its.)
+                  Text.rich(
+                    TextSpan(children: [
+                      TextSpan(text: widget.collection),
+                      if (narrow && total > 0) TextSpan(text: ' · $countText', style: TextStyle(fontSize: 13, color: context.dim)),
+                    ]),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ])
+              : narrow && total > 0
               ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('${widget.section['title']}'),
                   Text('${sortFields[sortField] ?? sortField} · $countText', style: TextStyle(fontSize: 12, color: context.dim)),
                 ])
               : Text('${widget.section['title']}'),
-          actions: barActions(context, labels: true, [
+          actions: inColl
+              ? [
+                  if (onHome != null)
+                    IconButton(
+                      tooltip: onHome! ? tr('Remove from home') : tr('Show on home'),
+                      onPressed: toggleHome,
+                      icon: Icon(onHome! ? Icons.home : Icons.add_home_outlined),
+                    ),
+                ]
+              : barActions(context, labels: true, [
         BarAction(Icons.auto_awesome_outlined, tr('Recommended'), () => Navigator.push(context, MaterialPageRoute(builder: (_) => RecommendedScreen(api: widget.api, section: widget.section)))),
         if (sectionType == 'movie' || sectionType == 'show') ...[
           BarAction(Icons.collections_bookmark_outlined, tr('Collections'), () => Navigator.push(context, MaterialPageRoute(builder: (_) => GroupsScreen(api: widget.api, section: widget.section, kind: 'collections')))),
@@ -829,7 +873,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   ? const GridSkeleton()
               : items.isEmpty && !loading
                   ? ErrorView(
-                      error: nActive + nMore > 0 || search.text.trim().isNotEmpty ? tr('Nothing matches these filters.') : tr('This library is still empty.'),
+                      error: inColl || nActive + nMore > 0 || search.text.trim().isNotEmpty ? tr('Nothing matches these filters.') : tr('This library is still empty.'),
                     )
                   : LayoutBuilder(builder: (context, box) {
                       gridWidth = box.maxWidth;

@@ -123,7 +123,7 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
 - **Playlists** — your own (hand-picked, drag order), **smart playlists** (rules such as
   "genre is Comedy AND year ≥ 2000 AND not watched, newest first, max 50") and six **default
   playlists** the server keeps up to date (Continue Watching, Recently Added Movies, Recently
-  Added Episodes, Unwatched Movies (in random order, new every hour), Favorites, Top Rated: movies and whole shows rated 8 or higher, not single episodes). Any playlist can be a row on the home page (**Show on home**), and so can a **collection**: **Show on home** in the bar of an opened collection (in the app: long press on it under Collections) makes it a pinned smart playlist of your own, in the order of the years. Playlists can be filtered (kind,
+  Added Episodes, Unwatched Movies (in random order, new every hour), Favorites, Top Rated: movies and whole shows rated 8 or higher, not single episodes). Any playlist can be a row on the home page (**Show on home**), and so can a **collection**: **Show on home** in the bar of an opened collection (in the app also: long press on it under Collections) makes it a pinned smart playlist of your own, in the order of the years. Playlists can be filtered (kind,
   owner, title, size, shared, pinned) and sorted (title, last changed, size, length …); the
   contents of any playlist can be filtered and sorted again (in the Vue app and the app with the library's
   filter panel, its values and counts taken from the playlist). Both the playlists and the contents
@@ -161,7 +161,8 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   only for the owner and duplicates sits apart at the end as the advanced filter. Labels, collections and edition can be set
   under **Edit details**.
 - **Library pages** — each library has **Library**, **Collections**, **Playlists** and
-  **Categories** tabs. **Hide watched** on Collections (kept per account) counts only what you have
+  **Categories** tabs (in the app: buttons in the bar). A collection tile shows how much of it you have
+  seen (a tick when all, else a bar), a title's page links the collections it is in. **Hide watched** on Collections (kept per account) counts only what you have
   not seen, puts fully seen collections last and opens a collection with the **Unwatched** filter on
   (its chip takes it off again). A movie page shows rows of other editions of the same
   film, related movies, **More by** the director and **More with** each of the first two actors

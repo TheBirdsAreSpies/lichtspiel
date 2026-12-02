@@ -5,6 +5,7 @@ import '../clock.dart';
 import '../widgets/activity.dart';
 import '../widgets/poster.dart';
 import 'home.dart';
+import 'library.dart';
 import 'person.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -348,6 +349,7 @@ class _DetailScreenState extends State<DetailScreen> {
       [tr('Created by'), ..._strings(x['creators'] ?? (type != 'show' ? topExtra['creators'] : null))],
     ].where((r) => r.length > 1).toList();
     final genres = _strings(item['genres']);
+    final collections = item['librarySectionID'] == null ? const <String>[] : _strings(x['collections']).where((c) => c.isNotEmpty).toList();
     final ids = Map<String, dynamic>.from(x['ids'] ?? topExtra['ids'] ?? const {});
     final links = <List<String>>[
       if (ids['imdb'] != null) ['IMDb', 'https://www.imdb.com/title/${ids['imdb']}'],
@@ -387,12 +389,23 @@ class _DetailScreenState extends State<DetailScreen> {
       if ('${item['tagline'] ?? ''}'.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Text('${item['tagline']}', style: const TextStyle(fontStyle: FontStyle.italic))),
       if ('${item['summary'] ?? ''}'.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Text('${item['summary']}')),
       if (genres.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Wrap(spacing: 6, runSpacing: 6, children: [for (final g in genres) _tag(g)])),
-      if (crew.isNotEmpty || item['studio'] != null || released.isNotEmpty || (x['original_title'] != null && x['original_title'] != item['title']))
+      if (crew.isNotEmpty || item['studio'] != null || collections.isNotEmpty || released.isNotEmpty || (x['original_title'] != null && x['original_title'] != item['title']))
         Padding(
           padding: const EdgeInsets.only(top: 12),
           child: _kv([
             for (final r in crew) [r.first, r.skip(1).join(', ')],
             if (item['studio'] != null) [type == 'show' ? tr('Network') : 'Studio', '${item['studio']}'],
+            // The collections it is in, each a link to its library filtered to it.
+            if (collections.isNotEmpty)
+              [
+                tr('Collections'),
+                Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  for (var i = 0; i < collections.length; i++) ...[
+                    if (i > 0) const Text(', '),
+                    _Link(collections[i], () => _openCollection(collections[i], '${item['librarySectionID']}')),
+                  ],
+                ]),
+              ],
             if (x['original_title'] != null && x['original_title'] != item['title']) [tr('Original title'), '${x['original_title']}'],
             if (released.isNotEmpty) [type == 'movie' ? tr('Released') : tr('First aired'), released.split('T').first],
           ]),
@@ -820,17 +833,29 @@ class _DetailScreenState extends State<DetailScreen> {
     );
   }
 
-  Widget _kv(List<List<String>> rows) => Table(
+  /// Name and value in rows; a value is a text or a widget (the collections' links).
+  Widget _kv(List<List<Object>> rows) => Table(
         columnWidths: const {0: IntrinsicColumnWidth()},
         defaultVerticalAlignment: TableCellVerticalAlignment.top,
         children: [
           for (final r in rows)
             TableRow(children: [
-              Padding(padding: const EdgeInsets.only(right: 16, bottom: 3), child: Text(r[0], style: TextStyle(color: context.faint))),
-              Padding(padding: const EdgeInsets.only(bottom: 3), child: Text(r[1])),
+              Padding(padding: const EdgeInsets.only(right: 16, bottom: 3), child: Text('${r[0]}', style: TextStyle(color: context.faint))),
+              Padding(padding: const EdgeInsets.only(bottom: 3), child: r[1] is Widget ? r[1] as Widget : Text('${r[1]}')),
             ]),
         ],
       );
+
+  /// Opens a collection the title is in: its library filtered to it, as in the web app.
+  Future<void> _openCollection(String name, String sectionId) async {
+    try {
+      final s = (await api.sections()).where((s) => '${s['key']}' == sectionId).firstOrNull;
+      if (s == null || !mounted) return;
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => LibraryScreen(api: api, section: s, collection: name)));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorText(e))));
+    }
+  }
 
   /// The mark of a review site in front of its score (drawn in code, like the web app's).
   /// The small logo in front of a link, in the manner of the scores' marks.
