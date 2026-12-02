@@ -57,6 +57,18 @@ class AppTheme {
 
   static Color accentColor(bool dark) => accents[accent.value]![dark ? 0 : 1];
 
+  /// What is written on the accent colour (a badge's number, a button's text): the same as the web apps'
+  /// --accent-text (web-vue/src/style.css), dark on the light accents of the dark theme. A brightness threshold
+  /// put white on violet, blue and red there, which reads badly (2.7:1).
+  static Color onAccentColor(bool dark) => switch ((accent.value, dark)) {
+        ('amber', _) => const Color(0xFF16120A),
+        ('blue', true) => const Color(0xFF08141F),
+        ('green', true) => const Color(0xFF07170D),
+        ('red', true) => const Color(0xFF1F0A08),
+        ('violet', true) => const Color(0xFF14102A),
+        _ => Colors.white,
+      };
+
   static ThemeData get dark {
     final oled = choice.value == 'oled';
     return ThemeData.dark(useMaterial3: true).copyWith(
@@ -84,7 +96,7 @@ extension Palette on BuildContext {
 
   /// The accent colour (stars, badges, marks) and the colour of what is written on it.
   Color get accent => AppTheme.accentColor(isDark);
-  Color get onAccent => accent.computeLuminance() > .4 ? const Color(0xFF16120A) : Colors.white;
+  Color get onAccent => AppTheme.onAccentColor(isDark);
 
   /// Secondary text (was white60), quieter text and icons (white54), the quietest (white38).
   Color get dim => isDark ? Colors.white60 : Colors.black54;
