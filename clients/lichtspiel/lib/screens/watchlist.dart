@@ -7,6 +7,7 @@ import '../widgets/bar.dart';
 import '../widgets/states.dart';
 import '../theme.dart';
 import '../i18n.dart';
+import 'search.dart';
 
 /// What you want to watch later, with the type, sort, year and title filters of the web app.
 class WatchlistScreen extends StatefulWidget {
@@ -158,6 +159,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                 Text(list.length == 1 ? tr('1 item') : tr('{length} items', {'length': list.length}), style: TextStyle(fontSize: 12, color: context.dim)),
               ])
             : Text(tr('Watchlist')),
+        actions: [searchButton(context, widget.api)],
       ),
       body: Column(children: [
         if (narrow) compact else Padding(

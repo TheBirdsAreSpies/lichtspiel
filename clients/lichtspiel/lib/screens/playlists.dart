@@ -10,6 +10,7 @@ import 'smart.dart';
 import '../theme.dart';
 import '../widgets/states.dart';
 import '../i18n.dart';
+import 'search.dart';
 
 String _dur(dynamic ms) {
   final m = ((ms is num ? ms : 0) / 60000).round();
@@ -186,7 +187,7 @@ class _PlaylistsScreenState extends State<PlaylistsScreen> {
   Widget build(BuildContext context) {
     final l = list;
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Playlists')), actions: barActions(context, labels: true, keep: 2, [
+      appBar: AppBar(title: Text(tr('Playlists')), actions: [if (widget.section.isEmpty) searchButton(context, widget.api), ...barActions(context, labels: true, keep: 2, [
         BarAction(Icons.add, tr('New playlist'), () async {
           final name = await askText(context, tr('Name of the new playlist'));
           if (name == null || name.isEmpty) return;
@@ -207,7 +208,7 @@ class _PlaylistsScreenState extends State<PlaylistsScreen> {
           await Navigator.push(context, MaterialPageRoute(builder: (_) => PlaylistScreen(api: widget.api, id: id)));
           reload();
         }),
-      ])),
+      ])]),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),

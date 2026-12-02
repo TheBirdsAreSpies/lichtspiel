@@ -1158,4 +1158,5 @@ const deStrings = <String, String>{
   'Sort the libraries at the side and choose which are pinned': 'Die Bibliotheken an der Seite sortieren und wählen, welche angeheftet sind',
   'Drag to sort. ✕ unpins, + pins again.': 'Zum Umsortieren ziehen. ✕ löst ab, + heftet wieder an.',
   'Picture in picture is not available here': 'Bild im Bild gibt es hier nicht',
+  'Titles, people, genres, studios and years – also with a typo, as “coup 2014”, “nolan drama” or “simpsons s02e05”.': 'Titel, Personen, Genres, Studios und Jahre – auch mit Tippfehler, etwa „coup 2014“, „nolan drama“ oder „simpsons s02e05“.',
 };

@@ -177,7 +177,9 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   "coup (2014)") finds only that year's one, while a year in the title still counts ("Blade Runner 2049").
   Words can be mixed: each has to match the title, a genre, the year, the studio or a person ("nolan 2010",
   "hanks drama", "matrix keanu"). An episode is found by its show and number ("simpsons s02e05",
-  "rick morty 3x7"). Titles that start with what you typed come first.
+  "rick morty 3x7"). Titles that start with what you typed come first. The results are grouped by kind (movies, shows,
+  episodes, collections …) when there are several. In the app the search is a page of its own, from a
+  button in each main screen's bar (on a tablet or computer at the top of the rail, and Ctrl+F).
 - **Random night** — the 🎲 button next to the sorting on a library page picks one title at
   random from what the active filters leave (e.g. unwatched comedies from the 90s) and shows it
   with its description: play it, open it, or throw again. In the app it is the dice in the

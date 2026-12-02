@@ -9,6 +9,7 @@ import '../widgets/spotlight.dart';
 import '../widgets/states.dart';
 import 'calendar.dart';
 import 'detail.dart';
+import 'search.dart';
 import '../i18n.dart';
 
 void openItem(BuildContext context, Api api, Map<String, dynamic> it) {
@@ -28,12 +29,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   late Future<List<dynamic>> data = load();
-  final search = TextEditingController();
-  List<Map<String, dynamic>>? results;
-  bool searching = false;
-  bool searchOpen = false; // phones: the search field is shown in the title
-  Timer? typing;
-  int searchGen = 0; // a slow answer to an older search is dropped
+  final search = TextEditingController(); // (wider screens) typing here opens the search with it
 
   @override
   void initState() {
@@ -48,7 +44,6 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     homeLayoutChanged.removeListener(_layoutChanged);
-    typing?.cancel();
     search.dispose();
     super.dispose();
   }
@@ -98,40 +93,12 @@ class _HomeScreenState extends State<HomeScreen> {
     await data;
   }
 
-  /// Searches a moment after the typing stops (Enter searches at once).
+  /// The first letter typed in the bar's field opens the search page with it (as the web apps' top bar).
   void typed(String q) {
-    typing?.cancel();
-    typing = Timer(const Duration(milliseconds: 300), () => doSearch(q));
+    if (q.trim().isEmpty) return;
+    search.clear();
+    openSearch(context, widget.api, q);
   }
-
-  Future<void> doSearch(String q) async {
-    typing?.cancel();
-    final my = ++searchGen;
-    if (q.trim().isEmpty) {
-      return setState(() {
-        results = null;
-        searching = false;
-      });
-    }
-    setState(() => searching = true);
-    try {
-      final r = await widget.api.search(q.trim());
-      if (mounted && my == searchGen) setState(() => results = r);
-    } catch (e) {
-      if (mounted && my == searchGen) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorText(e))));
-    } finally {
-      if (mounted && my == searchGen) setState(() => searching = false);
-    }
-  }
-
-  void closeSearch() => setState(() {
-        searchOpen = false;
-        searchGen++;
-        typing?.cancel();
-        search.clear();
-        results = null;
-        searching = false;
-      });
 
   @override
   Widget build(BuildContext context) {
@@ -139,42 +106,20 @@ class _HomeScreenState extends State<HomeScreen> {
     final narrow = isNarrow(context);
     final field = TextField(
       controller: search,
-      autofocus: narrow,
       textInputAction: TextInputAction.search,
       onChanged: typed,
-      onSubmitted: doSearch,
-      decoration: InputDecoration(
-        hintText: tr('Search…'),
-        prefixIcon: const Icon(Icons.search),
-        suffixIcon: searching
-            ? const Padding(padding: EdgeInsets.all(14), child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)))
-            : (!narrow && search.text.isNotEmpty ? IconButton(tooltip: tr('Clear'), icon: const Icon(Icons.close), onPressed: closeSearch) : null),
-        border: InputBorder.none,
-      ),
+      decoration: InputDecoration(hintText: tr('Search…'), prefixIcon: const Icon(Icons.search), border: InputBorder.none),
     );
     return Scaffold(
       appBar: AppBar(
-        // On a phone the search takes the title's place.
-        title: narrow && searchOpen ? field : const Text('Lichtspiel'),
+        title: const Text('Lichtspiel'),
         actions: [
-          if (narrow)
-            IconButton(
-              tooltip: searchOpen ? tr('Close search') : tr('Search'),
-              icon: Icon(searchOpen ? Icons.close : Icons.search),
-              onPressed: () => searchOpen ? closeSearch() : setState(() => searchOpen = true),
-            )
-          else
-            SizedBox(width: 300, child: field),
+          // The search is a page of its own (screens/search.dart); on a phone its button opens it.
+          if (narrow) searchButton(context, api) else SizedBox(width: 300, child: field),
           if (!narrow) IconButton(tooltip: tr('Refresh'), icon: const Icon(Icons.refresh), onPressed: reload),
         ],
       ),
-      body: results != null
-          ? results!.isEmpty
-              ? ErrorView(error: tr('Nothing found.'), icon: Icons.search_off)
-              : ListView(padding: const EdgeInsets.all(16), children: [
-                  Wrap(spacing: 12, runSpacing: 16, children: [for (final i in results!) Poster(api: api, item: i, onTap: () => openItem(context, api, i))]),
-                ])
-          : FutureBuilder<List<dynamic>>(
+      body: FutureBuilder<List<dynamic>>(
               future: data,
               builder: (context, snap) {
                 if (snap.hasError) return ErrorView(error: snap.error!, onRetry: reload);

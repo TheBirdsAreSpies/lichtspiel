@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../api.dart';
 import '../widgets/activity.dart';
 import '../widgets/bar.dart';
@@ -14,6 +15,7 @@ import 'library.dart';
 import 'playlists.dart';
 import 'plugins.dart' show PluginPageScreen, pluginPanels;
 import 'settings.dart';
+import 'search.dart';
 import 'stats.dart';
 import 'watchlist.dart';
 import '../i18n.dart';
@@ -182,7 +184,13 @@ class _AppShellState extends State<AppShell> {
     }
     final body = IndexedStack(index: at, children: [for (final d in list) built.contains(d.key) ? KeyedSubtree(key: ValueKey(d.key), child: d.page()) : SizedBox.shrink(key: ValueKey(d.key))]);
     void pick(int i) => go(list[i].key);
-    return PopScope(
+    // Ctrl+F (⌘F) opens the search from any main screen.
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyF, control: true): () => openSearch(context, widget.api),
+        const SingleActivator(LogicalKeyboardKey.keyF, meta: true): () => openSearch(context, widget.api),
+      },
+      child: PopScope(
       // Back on another tab goes to Start first, then leaves the app.
       canPop: tab == 'home',
       onPopInvokedWithResult: (didPop, _) {
@@ -205,6 +213,7 @@ class _AppShellState extends State<AppShell> {
                 // so the end of the list could not be scrolled to.
                 NavigationRail(
                   scrollable: true,
+                  leading: Padding(padding: const EdgeInsets.only(top: 4), child: searchButton(context, widget.api)),
                   selectedIndex: at,
                   onDestinationSelected: pick,
                   labelType: NavigationRailLabelType.all,
@@ -221,6 +230,7 @@ class _AppShellState extends State<AppShell> {
                 Expanded(child: body),
               ]),
             ),
+      ),
     );
   }
 }
@@ -270,7 +280,7 @@ class _SectionsScreenState extends State<SectionsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Libraries'))),
+      appBar: AppBar(title: Text(tr('Libraries')), actions: [searchButton(context, widget.api)]),
       body: FutureBuilder<List<Map<String, dynamic>>>(
         future: data,
         builder: (context, snap) {
@@ -343,7 +353,7 @@ class MoreScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     void push(Widget w) => Navigator.push(context, MaterialPageRoute(builder: (_) => w));
     return Scaffold(
-      appBar: AppBar(title: Text(tr('More'))),
+      appBar: AppBar(title: Text(tr('More')), actions: [searchButton(context, api)]),
       body: ListView(children: [
         for (final e in extra) ListTile(leading: Icon(e.icon), title: Text(e.label), onTap: () => push(e.page())),
         if (onEditMenu != null) ListTile(leading: const Icon(Icons.edit_note), title: Text(tr('Edit the menu')), subtitle: Text(tr('Sort the libraries at the side and choose which are pinned')), onTap: onEditMenu),
