@@ -177,24 +177,44 @@ class _EditDialogState extends State<_EditDialog> {
     }
   }
 
-  Widget tf(String k, String label, {String? help, int lines = 1, TextInputType? type}) => Padding(
+  /// One line of the form as in the web app's dialog: the name on the left (150 wide), the field right of it
+  /// and its help below; on a narrow screen the name above the field.
+  Widget row(String label, Widget field, {String? help}) => Padding(
         padding: const EdgeInsets.only(bottom: 12),
-        child: TextField(
-          controller: c[k],
-          minLines: lines,
-          maxLines: lines == 1 ? 1 : 8,
-          keyboardType: type,
-          decoration: InputDecoration(labelText: label, helperText: help, helperMaxLines: 2, border: const OutlineInputBorder()),
-        ),
+        child: LayoutBuilder(builder: (context, box) {
+          final name = Text(label, style: const TextStyle(fontSize: 14));
+          final right = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Semantics(label: label, child: field),
+            if (help != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(help, style: TextStyle(color: context.dim, fontSize: 13))),
+          ]);
+          if (box.maxWidth < 460) {
+            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [name, const SizedBox(height: 6), right]);
+          }
+          return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(width: 150, child: Padding(padding: const EdgeInsets.only(top: 10), child: name)),
+            const SizedBox(width: 18),
+            Expanded(child: right),
+          ]);
+        }),
       );
 
-  Widget mf(String k, String label, {String? help}) => Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: TextField(
-          controller: mc[k],
-          decoration: InputDecoration(labelText: label, helperText: help, helperMaxLines: 2, hintText: 'h:mm:ss', border: const OutlineInputBorder()),
-        ),
+  /// A field as the web app's: a thin frame with small corners, the accent colour when it has the focus.
+  InputDecoration dec({String? hint}) => InputDecoration(
+        isDense: true,
+        hintText: hint,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(6)),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: BorderSide(color: context.hair2)),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: BorderSide(color: context.accent)),
       );
+
+  Widget tf(String k, String label, {String? help, int lines = 1, TextInputType? type}) => row(
+        label,
+        TextField(controller: c[k], minLines: lines, maxLines: lines == 1 ? 1 : 8, keyboardType: type, decoration: dec()),
+        help: help,
+      );
+
+  Widget mf(String k, String label, {String? help}) => row(label, TextField(controller: mc[k], decoration: dec(hint: 'h:mm:ss')), help: help);
 
   Widget markerTab() {
     final m = mk!;
@@ -229,80 +249,102 @@ class _EditDialogState extends State<_EditDialog> {
     ]);
   }
 
-  Widget dd(String label, String value, Map<String, String> opts, void Function(String) on, {String? help}) => Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: DropdownButtonFormField<String>(
+  Widget dd(String label, String value, Map<String, String> opts, void Function(String) on, {String? help}) => row(
+        label,
+        DropdownButtonFormField<String>(
           initialValue: opts.containsKey(value) ? value : '',
           isExpanded: true,
-          decoration: InputDecoration(labelText: label, helperText: help, helperMaxLines: 2, border: const OutlineInputBorder()),
+          decoration: dec(),
           items: [for (final e in opts.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
           onChanged: (v) => setState(() => on(v ?? '')),
         ),
+        help: help,
       );
+
+  int tab = 0;
+
+  /// The tabs as in the web app: small pills that wrap onto a second line, the chosen one on the panel colour.
+  Widget pills(List<String> names) => Wrap(spacing: 4, runSpacing: 4, children: [
+        for (var i = 0; i < names.length; i++)
+          Material(
+            color: i == tab ? Theme.of(context).colorScheme.surfaceContainerHighest : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => setState(() => tab = i),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                child: Text(names[i], style: TextStyle(color: i == tab ? null : context.dim, fontWeight: i == tab ? FontWeight.w600 : null)),
+              ),
+            ),
+          ),
+      ]);
 
   @override
   Widget build(BuildContext context) {
-    final tabs = [tr('General'), tr('Tags'), tr('Labels'), if (mk != null) tr('Markers'), tr('Advanced'), tr('Pictures'), tr('Info')];
-    return DefaultTabController(
-      length: tabs.length,
-      child: AlertDialog(
-        title: Text(tr('Edit details · {it}', {'it': it['title']})),
-        content: SizedBox(
-          width: 640,
-          height: 520,
-          child: Column(children: [
-            TabBar(isScrollable: true, tabs: [for (final t in tabs) Tab(text: t)]),
-            const SizedBox(height: 12),
-            Expanded(
-              child: TabBarView(children: [
-                ListView(children: [
-                  tf('title', tr('Title')),
-                  tf('sort_title', tr('Sort title'), help: tr('Leave empty to derive it from the title.')),
-                  tf('original_title', tr('Original title')),
-                  if (movie) tf('edition', tr('Edition (e.g. Director’s Cut)')),
-                  tf('originally_available', tr('Released (YYYY-MM-DD)')),
-                  tf('year', tr('Year'), type: TextInputType.number),
-                  tf('content_rating', tr('Age rating')),
-                  tf('rating', tr('Rating (0-10)'), type: TextInputType.number),
-                  tf('studio', 'Studio'),
-                  tf('tagline', tr('Tagline')),
-                  tf('summary', tr('Plot'), lines: 5),
-                ]),
-                ListView(children: [
-                  tf('directors', tr('Director'), help: tr('Separate with commas')),
-                  tf('countries', tr('Countries')),
-                  tf('genres', tr('Genres')),
-                  tf('writers', tr('Writer')),
-                  tf('producers', tr('Producers')),
-                  tf('collections', tr('Collections')),
-                ]),
-                ListView(children: [tf('labels', tr('Labels (separated by commas)'))]),
-                if (mk != null) markerTab(),
-                ListView(children: [
-                  dd(tr('Details language'), langOverride, {'': tr('Library default'), for (final l in widget.langs) '${l['code']}': '${l['name']}'}, (v) => langOverride = v,
-                      help: tr('Applies the next time the details are fetched online (Refresh metadata).')),
-                  dd(tr('Detect credits'), credits, {'': tr('Library default'), 'on': tr('Yes'), 'off': tr('No')}, (v) => credits = v, help: tr('Whether this title is searched for the “Skip credits” marker.')),
-                  dd(tr('Use the original title'), useOriginal, {'': tr('Library default'), 'yes': tr('Yes'), 'no': tr('No')}, (v) => useOriginal = v, help: tr('Shows the original title instead of the translated one.')),
-                ]),
-                ListView(children: [
-                  _ImagePicker(api: widget.api, it: it, slot: 'poster', label: tr('Poster'), url: '/library/metadata/${it['ratingKey']}/thumb', has: true),
-                  _ImagePicker(api: widget.api, it: it, slot: 'art', label: tr('Background'), url: '/library/metadata/${it['ratingKey']}/art', has: true),
-                  _ImagePicker(api: widget.api, it: it, slot: 'logo', label: tr('Logo'), url: it['clearLogo'] as String?, has: it['clearLogo'] != null),
-                  _ImagePicker(api: widget.api, it: it, slot: 'square', label: tr('Square poster'), url: it['squareThumb'] as String?, has: it['squareThumb'] != null),
-                ]),
-                ListView(children: [
-                  SelectableText(tr('ID: {it}\nType: {it2}{it3}{it4}{x}', {'it': it['ratingKey'], 'it2': it['type'], 'it3': it['addedAt'] != null ? tr('\nAdded: {at}', {'at': _at(it['addedAt'])}) : '', 'it4': it['updatedAt'] != null ? tr('\nLast updated: {at}', {'at': _at(it['updatedAt'])}) : '', 'x': ((it['Media'] as List?)?.isNotEmpty ?? false) && it['Media'][0]['file'] != null ? tr('\nPath: {it}', {'it': it['Media'][0]['file']}) : ''})),
-                ]),
+    // (As in the web app "Advanced" comes last.)
+    final tabs = [tr('General'), tr('Tags'), tr('Labels'), if (mk != null) tr('Markers'), tr('Pictures'), tr('Info'), tr('Advanced')];
+    if (tab >= tabs.length) tab = 0;
+    return AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      title: Text(tr('Edit details · {it}', {'it': it['title']})),
+      content: SizedBox(
+        width: 640,
+        height: 520,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          pills(tabs),
+          const SizedBox(height: 16),
+          Expanded(
+            // All tabs stay built (what was typed or picked in one stays when another is opened).
+            child: IndexedStack(index: tab, sizing: StackFit.expand, children: [
+              ListView(children: [
+                tf('title', tr('Title')),
+                tf('sort_title', tr('Sort title'), help: tr('Leave empty to derive it from the title.')),
+                tf('original_title', tr('Original title')),
+                if (movie) tf('edition', tr('Edition (e.g. Director’s Cut)')),
+                tf('originally_available', tr('Released (YYYY-MM-DD)')),
+                tf('year', tr('Year'), type: TextInputType.number),
+                tf('content_rating', tr('Age rating')),
+                tf('rating', tr('Rating (0-10)'), type: TextInputType.number),
+                tf('studio', 'Studio'),
+                tf('tagline', tr('Tagline')),
+                tf('summary', tr('Plot'), lines: 5),
               ]),
-            ),
-            if (error != null) Text(error!, style: TextStyle(color: context.bad)),
-          ]),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Cancel'))),
-          FilledButton(onPressed: saving ? null : save, child: Text(tr('Save'))),
-        ],
+              ListView(children: [
+                Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(tr('Separate with commas'), style: TextStyle(color: context.dim, fontSize: 13))),
+                tf('directors', tr('Director')),
+                tf('countries', tr('Countries')),
+                tf('genres', tr('Genres')),
+                tf('writers', tr('Writer')),
+                tf('producers', tr('Producers')),
+                tf('collections', tr('Collections')),
+              ]),
+              ListView(children: [tf('labels', tr('Labels (separated by commas)'))]),
+              if (mk != null) markerTab(),
+              ListView(children: [
+                _ImagePicker(api: widget.api, it: it, slot: 'poster', label: tr('Poster'), url: '/library/metadata/${it['ratingKey']}/thumb', has: true),
+                _ImagePicker(api: widget.api, it: it, slot: 'art', label: tr('Background'), url: '/library/metadata/${it['ratingKey']}/art', has: true),
+                _ImagePicker(api: widget.api, it: it, slot: 'logo', label: tr('Logo'), url: it['clearLogo'] as String?, has: it['clearLogo'] != null),
+                _ImagePicker(api: widget.api, it: it, slot: 'square', label: tr('Square poster'), url: it['squareThumb'] as String?, has: it['squareThumb'] != null),
+              ]),
+              ListView(children: [
+                SelectableText(tr('ID: {it}\nType: {it2}{it3}{it4}{x}', {'it': it['ratingKey'], 'it2': it['type'], 'it3': it['addedAt'] != null ? tr('\nAdded: {at}', {'at': _at(it['addedAt'])}) : '', 'it4': it['updatedAt'] != null ? tr('\nLast updated: {at}', {'at': _at(it['updatedAt'])}) : '', 'x': ((it['Media'] as List?)?.isNotEmpty ?? false) && it['Media'][0]['file'] != null ? tr('\nPath: {it}', {'it': it['Media'][0]['file']}) : ''})),
+              ]),
+              ListView(children: [
+                dd(tr('Details language'), langOverride, {'': tr('Library default'), for (final l in widget.langs) '${l['code']}': '${l['name']}'}, (v) => langOverride = v,
+                    help: tr('Applies the next time the details are fetched online (Refresh metadata).')),
+                dd(tr('Detect credits'), credits, {'': tr('Library default'), 'on': tr('Yes'), 'off': tr('No')}, (v) => credits = v, help: tr('Whether this title is searched for the “Skip credits” marker.')),
+                dd(tr('Use the original title'), useOriginal, {'': tr('Library default'), 'yes': tr('Yes'), 'no': tr('No')}, (v) => useOriginal = v, help: tr('Shows the original title instead of the translated one.')),
+              ]),
+            ]),
+          ),
+          if (error != null) Text(error!, style: TextStyle(color: context.bad)),
+        ]),
       ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Cancel'))),
+        FilledButton(onPressed: saving ? null : save, child: Text(tr('Save'))),
+      ],
     );
   }
 
