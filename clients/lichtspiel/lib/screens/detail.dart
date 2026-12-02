@@ -33,6 +33,9 @@ String _container(Map m) => _containers['${m['container'] ?? ''}'.toLowerCase()]
 
 Map<String, String> get _langNames => {'ger': tr('German'), 'deu': tr('German'), 'de': tr('German'), 'eng': tr('English'), 'en': tr('English'), 'fre': tr('French'), 'fra': tr('French'), 'fr': tr('French'), 'spa': tr('Spanish'), 'es': tr('Spanish'), 'ita': tr('Italian'), 'it': tr('Italian'), 'jpn': tr('Japanese'), 'ja': tr('Japanese'), 'por': tr('Portuguese'), 'rus': tr('Russian'), 'dut': tr('Dutch'), 'nld': tr('Dutch'), 'pol': tr('Polish'), 'tur': tr('Turkish'), 'swe': tr('Swedish'), 'dan': tr('Danish'), 'nor': tr('Norwegian'), 'fin': tr('Finnish'), 'kor': tr('Korean'), 'chi': tr('Chinese'), 'zho': tr('Chinese')};
 
+/// A language's name from its code ("eng", "fre", "pt-BR"); the code itself where the name is not known.
+String _langName(String code) => _langNames[code.toLowerCase()] ?? _langNames[lang2(code)] ?? code;
+
 /// Every audio track on its own line: "Deutsch · AC3 · 5.1".
 String _audioTracks(Map media) {
   final auds = ((media['streams'] as List?) ?? const []).whereType<Map>().where((s) => s['kind'] == 'audio').toList();
@@ -40,7 +43,7 @@ String _audioTracks(Map media) {
   return auds.map((a) {
     final lang = '${a['language'] ?? ''}';
     final title = '${a['title'] ?? ''}';
-    return [if (lang.isNotEmpty) _langNames[lang.toLowerCase()] ?? lang, '${a['codec'] ?? ''}'.toUpperCase(), _channels(a['channels']), if (title.isNotEmpty && title != lang) title].where((s) => s.isNotEmpty).join(' · ');
+    return [if (lang.isNotEmpty) _langName(lang), '${a['codec'] ?? ''}'.toUpperCase(), _channels(a['channels']), if (title.isNotEmpty && title != lang) title].where((s) => s.isNotEmpty).join(' · ');
   }).join('\n');
 }
 
@@ -48,13 +51,13 @@ String _audioTracks(Map media) {
 String _audioName(Map a) {
   final lang = '${a['language'] ?? ''}';
   final title = '${a['title'] ?? ''}';
-  return [if (lang.isNotEmpty) _langNames[lang.toLowerCase()] ?? lang, '${a['codec'] ?? ''}'.toUpperCase(), _channels(a['channels']), if (title.isNotEmpty && title != lang) title].where((s) => s.isNotEmpty).join(' · ');
+  return [if (lang.isNotEmpty) _langName(lang), '${a['codec'] ?? ''}'.toUpperCase(), _channels(a['channels']), if (title.isNotEmpty && title != lang) title].where((s) => s.isNotEmpty).join(' · ');
 }
 
 /// One subtitle's name ("English · forced", "Deutsch · SDH").
 String _subName(Map s, int i) {
   final lang = '${s['language'] ?? ''}';
-  final parts = [if (lang.isNotEmpty) _langNames[lang.toLowerCase()] ?? lang, '${s['title'] ?? ''}', if (s['forced'] == true) tr('forced'), if (s['sdh'] == true) 'SDH', if (lang.isEmpty) '${s['file'] ?? ''}'];
+  final parts = [if (lang.isNotEmpty) _langName(lang), '${s['title'] ?? ''}', if (s['forced'] == true) tr('forced'), if (s['sdh'] == true) 'SDH', if (lang.isEmpty) '${s['file'] ?? ''}'];
   final name = parts.where((p) => p.isNotEmpty).join(' · ');
   return name.isEmpty ? tr('Subtitles {n}', {'n': i + 1}) : name;
 }
@@ -905,7 +908,13 @@ class _DetailScreenState extends State<DetailScreen> {
   Widget _fileInfo(Map<String, dynamic> item, Map media) {
     final type = item['type'];
     final parts = (media['Part'] as List?) ?? const [];
-    final subs = ((media['subtitles'] as List?) ?? const []).map((s) => '${(s is Map ? (s['language'] ?? s['file'] ?? s['codec']) : s) ?? ''}').where((s) => s.isNotEmpty).toSet().join(', ');
+    // Languages by name, as in the web apps ("English, French", not "eng, fre").
+    String subLabel(dynamic s) {
+      if (s is! Map) return '${s ?? ''}';
+      final lang = '${s['language'] ?? ''}';
+      return lang.isNotEmpty ? _langName(lang) : '${s['file'] ?? s['codec'] ?? ''}';
+    }
+    final subs = ((media['subtitles'] as List?) ?? const []).map(subLabel).where((s) => s.isNotEmpty).toSet().join(', ');
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(color: context.hair, borderRadius: BorderRadius.circular(8)),
