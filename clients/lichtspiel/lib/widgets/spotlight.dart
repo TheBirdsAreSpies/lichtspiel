@@ -355,8 +355,7 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
                 constraints: BoxConstraints(maxHeight: narrow ? 90 : 130, maxWidth: min(440.0, width - 28)),
                 child: Image.network(logo, headers: api.auth, fit: BoxFit.contain, alignment: Alignment.bottomLeft, semanticLabel: title, errorBuilder: (_, _, _) => heading),
               )
-            // (Unseen while the logo is looked for; it keeps its room, so nothing below moves.)
-            : AnimatedOpacity(opacity: pending.contains('${it['ratingKey']}') ? 0 : 1, duration: const Duration(milliseconds: 200), child: heading),
+            : heading,
       ),
       if (facts.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(facts, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: context.dim, fontSize: 14))),
       if ('${it['summary'] ?? ''}'.isNotEmpty)
@@ -401,6 +400,9 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
         ),
       ]),
     ];
+    // While the logo is still looked for the whole text waits unseen, and then rises with the logo already in it:
+    // nothing pops in afterwards and nothing moves when the name turns into the logo.
+    if (pending.contains('${it['ratingKey']}')) return const SizedBox.shrink();
     return Column(
       key: ValueKey('body$cur-$shown'),
       crossAxisAlignment: CrossAxisAlignment.start,
