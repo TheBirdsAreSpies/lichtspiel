@@ -172,28 +172,22 @@ class _AppShellState extends State<AppShell> {
             )
           : Scaffold(
               body: Row(children: [
-                // Many libraries do not fit the height: the rail scrolls then.
-                LayoutBuilder(
-                  builder: (context, box) => SingleChildScrollView(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(minHeight: box.maxHeight),
-                      child: IntrinsicHeight(
-                        child: NavigationRail(
-                          selectedIndex: at,
-                          onDestinationSelected: pick,
-                          labelType: NavigationRailLabelType.all,
-                          destinations: [
-                            for (final d in list)
-                              NavigationRailDestination(
-                                icon: Icon(d.icon),
-                                selectedIcon: Icon(d.on),
-                                label: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 88), child: Text(d.label, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis)),
-                              ),
-                          ],
-                        ),
+                // Many libraries do not fit the height: the rail scrolls then. Its own scrolling, not a
+                // scroll view around an IntrinsicHeight: that measures a label wrapped on two lines as one,
+                // so the end of the list could not be scrolled to.
+                NavigationRail(
+                  scrollable: true,
+                  selectedIndex: at,
+                  onDestinationSelected: pick,
+                  labelType: NavigationRailLabelType.all,
+                  destinations: [
+                    for (final d in list)
+                      NavigationRailDestination(
+                        icon: Icon(d.icon),
+                        selectedIcon: Icon(d.on),
+                        label: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 88), child: Text(d.label, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis)),
                       ),
-                    ),
-                  ),
+                  ],
                 ),
                 VerticalDivider(width: 1, color: context.hair),
                 Expanded(child: body),
