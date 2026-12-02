@@ -375,6 +375,18 @@ class _DetailScreenState extends State<DetailScreen> {
             if (released.isNotEmpty) [type == 'movie' ? tr('Released') : tr('First aired'), released.split('T').first],
           ]),
         ),
+      // As in the web apps: "More: IMDb · TMDB · Letterboxd" as a line of links under the facts.
+      if (links.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+            Text(tr('More: '), style: TextStyle(color: context.faint)),
+            for (var i = 0; i < links.length; i++) ...[
+              if (i > 0) Text(' · ', style: TextStyle(color: context.faint)),
+              _Link(links[i][0], () => _open(links[i][1])),
+            ],
+          ]),
+        ),
       const SizedBox(height: 16),
       Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
         if (playable && off > 0) FilledButton.icon(onPressed: () => play(item), icon: const Icon(Icons.play_arrow), label: Text(tr('Resume at {fmtClock}', {'fmtClock': fmtClock(off)}))),
@@ -405,11 +417,6 @@ class _DetailScreenState extends State<DetailScreen> {
         if (type != 'clip') _moreMenu(item, playable),
       ]),
       if (playable && type != 'track') _trackPicker(item),
-      if (links.isNotEmpty)
-        Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: Wrap(spacing: 8, runSpacing: 4, children: [for (final l in links) ActionChip(avatar: const Icon(Icons.open_in_new, size: 14), label: Text(l[0]), onPressed: () => _open(l[1]))]),
-        ),
       if (media != null) Padding(padding: const EdgeInsets.only(top: 16), child: _fileInfo(item, media)),
     ];
 
@@ -1020,4 +1027,25 @@ class _DetailScreenState extends State<DetailScreen> {
       ),
     );
   }
+}
+
+/// A link in a line of text: the text's colour, the accent colour under the mouse or the remote (as in the web apps).
+class _Link extends StatefulWidget {
+  final String text;
+  final VoidCallback onTap;
+  const _Link(this.text, this.onTap);
+  @override
+  State<_Link> createState() => _LinkState();
+}
+
+class _LinkState extends State<_Link> {
+  bool hot = false;
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: widget.onTap,
+        onHover: (v) => setState(() => hot = v),
+        onFocusChange: (v) => setState(() => hot = v),
+        borderRadius: BorderRadius.circular(4),
+        child: Text(widget.text, style: TextStyle(color: hot ? context.accent : null)),
+      );
 }
