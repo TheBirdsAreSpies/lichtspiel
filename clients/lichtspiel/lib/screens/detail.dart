@@ -1,3 +1,4 @@
+import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import '../api.dart';
 import '../clock.dart';
@@ -399,7 +400,6 @@ class _DetailScreenState extends State<DetailScreen> {
           if (await editDetailsDialog(context, api, item)) load();
         }),
         if (type != 'clip') _moreMenu(item, playable),
-        _stars(item),
       ]),
       if (playable && type != 'track') _trackPicker(item),
       if (links.isNotEmpty)
@@ -412,9 +412,22 @@ class _DetailScreenState extends State<DetailScreen> {
 
     final narrow = isNarrow(context);
     final pad = narrow ? 16.0 : 24.0;
+    // As in the web apps: the review sites' scores and your own stars side by side, under the title.
+    final rateRow = Wrap(spacing: 16, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+      if (ratings.isNotEmpty) _scores(ratings),
+      _stars(item),
+    ]);
 
+    final bg = Theme.of(context).scaffoldBackgroundColor;
     return Scaffold(
-      appBar: AppBar(actions: [
+      // As in the web apps: the bar lets the page show through, blurred, and the background lies behind it too.
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        backgroundColor: bg.withValues(alpha: .88),
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
+        flexibleSpace: ClipRect(child: BackdropFilter(filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12), child: const SizedBox.expand())),
+        actions: [
         // As in the web apps: the background on or off, the size of the cast, an episode's steps and its season's list.
         if (const {'movie', 'show', 'season', 'episode'}.contains(type))
           IconButton(
@@ -463,7 +476,8 @@ class _DetailScreenState extends State<DetailScreen> {
       ]),
       body: Stack(children: [
         if (artOn) Positioned.fill(child: _backdrop(item)),
-        ListView(padding: EdgeInsets.zero, children: [
+        // The body reaches under the bar: the page starts below it and scrolls under it.
+        ListView(padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top), children: [
         Stack(children: [
           SizedBox(height: narrow ? 230 : 380, width: double.infinity),
           Padding(
@@ -492,12 +506,12 @@ class _DetailScreenState extends State<DetailScreen> {
                     if (item['missing'] == true) Text(tr('Not available: the file is missing from the disk.'), style: TextStyle(color: context.bad)),
                     const SizedBox(height: 6),
                     Text(meta, style: dim),
-                    if (ratings.isNotEmpty && !narrow) Padding(padding: const EdgeInsets.only(top: 8), child: _scores(ratings)),
+                    if (!narrow) Padding(padding: const EdgeInsets.only(top: 8), child: rateRow),
                     if (!narrow) ...rest,
                   ]),
                 ),
               ]),
-              if (narrow && ratings.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: _scores(ratings)),
+              if (narrow) Padding(padding: const EdgeInsets.only(top: 12), child: rateRow),
               if (narrow) ...rest,
             ]),
           ),
@@ -668,17 +682,21 @@ class _DetailScreenState extends State<DetailScreen> {
         }
       },
       itemBuilder: (_) => [
-        if (matchable) PopupMenuItem(value: 'refresh', child: Text(tr('Refresh metadata'))),
-        if (item['Media'] != null) PopupMenuItem(value: 'analyze', child: Text(tr('Analyze'))),
-        PopupMenuItem(value: 'edit', child: Text(tr('Edit details'))),
-        if (type == 'movie' || type == 'episode') PopupMenuItem(value: 'credits', child: Text(tr('Credits…'))),
-        if (matchable) PopupMenuItem(value: 'match', child: Text(matched ? tr('Fix match…') : tr('Match…'))),
-        if (matchable && matched) PopupMenuItem(value: 'unmatch', child: Text(tr('Unmatch'))),
-        if (item['Media'] is List && (item['Media'] as List).length > 1) PopupMenuItem(value: 'split', child: Text(tr('Split the merged versions'))),
-        if (type == 'show') PopupMenuItem(value: 'theme', child: Text(tr('Cut theme music'))),
+        if (matchable) _entry('refresh', Icons.refresh, tr('Refresh metadata')),
+        if (item['Media'] != null) _entry('analyze', Icons.analytics_outlined, tr('Analyze')),
+        _entry('edit', Icons.edit, tr('Edit details')),
+        if (type == 'movie' || type == 'episode') _entry('credits', Icons.timer_outlined, tr('Credits…')),
+        if (matchable) _entry('match', Icons.manage_search, matched ? tr('Fix match…') : tr('Match…')),
+        if (matchable && matched) _entry('unmatch', Icons.link_off, tr('Unmatch')),
+        if (item['Media'] is List && (item['Media'] as List).length > 1) _entry('split', Icons.call_split, tr('Split the merged versions')),
+        if (type == 'show') _entry('theme', Icons.music_note_outlined, tr('Cut theme music')),
       ],
     );
   }
+
+  /// A menu entry with its icon in front.
+  PopupMenuItem<String> _entry(String value, IconData icon, String text) =>
+      PopupMenuItem(value: value, child: Row(children: [Icon(icon, size: 20), const SizedBox(width: 12), Flexible(child: Text(text))]));
 
   Future<void> _open(String url) async {
     if (!await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication) && mounted) {
