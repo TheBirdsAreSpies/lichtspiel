@@ -309,6 +309,9 @@ const ONLINE_TYPES: Record<string, string> = { Trailer: 'Trailer', Teaser: 'Teas
 const released = computed(() => (xa.value.originally_available ? new Date(xa.value.originally_available).toLocaleDateString(lang.value) : ''));
 const cast = computed<Person[]>(() => x.value.cast || (it.value && it.value.type !== 'movie' && top.value && top.value.extra ? top.value.extra.cast || [] : []));
 const art = computed(() => (it.value ? picture(`/library/metadata/${it.value.type === 'episode' ? it.value.grandparentRatingKey : it.value.id}/art?v=${it.value.updatedAt || 0}`) : ''));
+// The picture that has loaded: it fades in. Kept in the state, not as a class set by hand, which Vue would drop
+// the next time it sets the classes (switching the background mode left the page black).
+const artIn = ref('');
 // The page's colours with the picture off: from the background picture, else the poster.
 const tint = ref('');
 watch([() => artMode.value === 'off' && it.value, artBroken], async ([on]) => {
@@ -406,7 +409,7 @@ const initials = (n?: string) => (n || '?').split(' ').map(w => w[0]).slice(0, 2
     <div v-else-if="!it" class="detail"><div class="poster skel"></div><div class="info"><div class="skel line"></div><div class="skel line short"></div></div></div>
     <template v-else>
       <div v-if="artMode === 'off' && tint" class="page-tint" :style="{ background: tint }"></div>
-      <img v-if="!artBroken" v-show="artMode !== 'off'" :src="art" alt="" class="hero" :class="{ top: artMode === 'top' }" @load="($event.target as HTMLElement).classList.add('in')" @error="artBroken = true">
+      <img v-if="!artBroken" v-show="artMode !== 'off'" :src="art" alt="" class="hero" :class="{ top: artMode === 'top', in: artIn === art }" @load="artIn = art" @error="artBroken = true">
       <div class="crumbs dim">
         <span class="ep-nav">
           <button type="button" class="ep-btn" :title="t(ART_LABELS[artMode])" :aria-label="t(ART_LABELS[artMode])" :aria-pressed="artMode !== 'off'" @click="nextArtMode"><Icon name="photo" /></button>
