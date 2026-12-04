@@ -152,6 +152,8 @@ const deStrings = <String, String>{
   'Resume at {fmtClock}': 'Fortsetzen bei {fmtClock}',
   'From the start': 'Von vorn',
   'Play': 'Abspielen',
+  'Resume from {time}': 'Fortsetzen ab {time}',
+  'Play next episode': 'Nächste Folge abspielen',
   'Shuffle': 'Zufallswiedergabe',
   'Next episode': 'Nächste Folge',
   'Previous episode': 'Vorherige Folge',

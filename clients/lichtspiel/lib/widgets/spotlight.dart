@@ -207,6 +207,7 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
     super.build(context); // (keep alive)
     final narrow = isNarrow(context);
     final size = MediaQuery.sizeOf(context);
+    final low = size.height < 640; // a TV (960 × 540) or a low window: less text, so the logo is not cut off at the top
     // As tall as in the web app: with the window (58 % of it, 340 to 580 px; on a phone up to 66 %, at most 520),
     // so a big screen shows more of the picture instead of a strip of it.
     final height = narrow ? (size.height * .66).clamp(400.0, 520.0) : (size.height * .58).clamp(340.0, 580.0);
@@ -268,11 +269,17 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
                 Positioned(
                   left: narrow ? 14 : 32,
                   right: narrow ? 14 : null,
-                  bottom: narrow ? 44 : 56,
-                  child: ConstrainedBox(
-                    // The web app's width: min(580 px, 58 %).
-                    constraints: BoxConstraints(maxWidth: narrow ? double.infinity : min(580.0, size.width * .58)),
-                    child: _body(widget.spots[cur], narrow),
+                  top: 12,
+                  bottom: narrow ? 44 : low ? 40 : 56,
+                  // Should it still be too tall, the text shrinks a little rather than losing its top.
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.bottomLeft,
+                    child: ConstrainedBox(
+                      // The web app's width: min(580 px, 58 %).
+                      constraints: BoxConstraints(maxWidth: narrow ? size.width - 28 : min(580.0, size.width * .58)),
+                      child: _body(widget.spots[cur], narrow, low),
+                    ),
                   ),
                 ),
               if (n > 1)
@@ -324,7 +331,7 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
   }
 
   /// The text of a title: it rises into place (0.7 s, one part after the other) each time another is shown.
-  Widget _body(Spot s, bool narrow) {
+  Widget _body(Spot s, bool narrow, bool low) {
     final it = s.it;
     final type = '${it['type']}';
     final show = type == 'episode' || type == 'season';
@@ -356,13 +363,26 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
         ));
     const pill = StadiumBorder();
     const pad = EdgeInsets.symmetric(horizontal: 22, vertical: 14);
+    // In the accent colour, as the web app's: a drawn play icon (the ▶ character is a coloured emoji on Android).
+    Widget playButton(String label) => FilledButton.icon(
+          style: FilledButton.styleFrom(
+            shape: pill,
+            padding: const EdgeInsets.fromLTRB(16, 14, 22, 14),
+            backgroundColor: context.accent,
+            foregroundColor: context.onAccent,
+            textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          ),
+          onPressed: () => play(it),
+          icon: const Icon(Icons.play_arrow_rounded, size: 26),
+          label: Text(label),
+        );
     final parts = <Widget>[
       if (s.label.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(s.label.toUpperCase(), style: TextStyle(color: context.accent, fontWeight: FontWeight.w700, letterSpacing: 1.7, fontSize: 12))),
       Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: logo.isNotEmpty
             ? ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: narrow ? 90 : 130, maxWidth: min(440.0, width - 28)),
+                constraints: BoxConstraints(maxHeight: narrow ? 90 : low ? 84 : 130, maxWidth: min(440.0, width - 28)),
                 child: Image.network(logo, headers: api.auth, fit: BoxFit.contain, alignment: Alignment.bottomLeft, semanticLabel: title, errorBuilder: (_, _, _) => heading),
               )
             : heading,
@@ -370,25 +390,17 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
       if (facts.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(facts, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: context.dim, fontSize: 14))),
       if ('${it['summary'] ?? ''}'.isNotEmpty)
         Padding(
-          padding: EdgeInsets.only(bottom: narrow ? 14 : 20),
+          padding: EdgeInsets.only(bottom: narrow || low ? 14 : 20),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 520),
-            child: Text('${it['summary']}', maxLines: narrow ? 2 : 3, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, height: 1.55, fontSize: narrow ? 14 : 15)),
+            child: Text('${it['summary']}', maxLines: narrow || low ? 2 : 3, overflow: TextOverflow.ellipsis, style: TextStyle(color: text, height: 1.55, fontSize: narrow ? 14 : 15)),
           ),
         ),
       Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
         if (playable)
-          FilledButton(
-            style: FilledButton.styleFrom(shape: pill, padding: pad, textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-            onPressed: () => play(it),
-            child: Text(off >= 1000 ? tr('▶ Resume from {time}', {'time': fmtClock(off)}) : tr('▶ Play')),
-          )
+          playButton(off >= 1000 ? tr('Resume from {time}', {'time': fmtClock(off)}) : tr('Play'))
         else if ((type == 'show' || type == 'season') && leaves)
-          FilledButton(
-            style: FilledButton.styleFrom(shape: pill, padding: pad, textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-            onPressed: () => play(it),
-            child: Text(tr('▶ Play next episode')),
-          ),
+          playButton(tr('Play next episode')),
         // "More info" on a frosted, half see-through pill, as in the web app.
         ClipRRect(
           borderRadius: BorderRadius.circular(999),
