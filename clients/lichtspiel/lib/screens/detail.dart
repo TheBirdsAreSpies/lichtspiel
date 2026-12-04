@@ -397,7 +397,6 @@ class _DetailScreenState extends State<DetailScreen> {
       if (type == 'episode') tr('Season {item}', {'item': item['parentIndex']}),
       if (dur > 0) fmtMs(dur),
       if (item['sharedFile'] is Map) tr('Episodes {a}–{b} in one file', {'a': item['sharedFile']['first'], 'b': item['sharedFile']['last']}),
-      if (item['contentRating'] != null) '${item['contentRating']}',
       if (item['rating'] != null && ratings.isEmpty) '★ ${item['rating']}',
       if (leafCount > 0) '${item['viewedLeafCount'] ?? 0}/$leafCount gesehen',
     ].join('  ·  ');
@@ -578,7 +577,20 @@ class _DetailScreenState extends State<DetailScreen> {
                     _titleOrLogo(context, item, title, narrow),
                     if (item['missing'] == true) Text(tr('Not available: the file is missing from the disk.'), style: TextStyle(color: context.bad)),
                     const SizedBox(height: 6),
-                    Text(meta, style: dim),
+                    // The age rating stands first, framed: it is the one fact people check before they press play.
+                    Text.rich(TextSpan(style: dim, children: [
+                      if ('${item['contentRating'] ?? ''}'.isNotEmpty)
+                        WidgetSpan(
+                          alignment: PlaceholderAlignment.middle,
+                          child: Container(
+                            margin: const EdgeInsets.only(right: 10),
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                            decoration: BoxDecoration(border: Border.all(color: context.dim), borderRadius: BorderRadius.circular(4)),
+                            child: Text('${item['contentRating']}', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                          ),
+                        ),
+                      TextSpan(text: meta),
+                    ])),
                     if (!narrow) Padding(padding: const EdgeInsets.only(top: 8), child: rateRow),
                     if (!narrow) ...rest,
                   ]),

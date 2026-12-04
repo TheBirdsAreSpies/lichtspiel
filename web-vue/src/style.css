@@ -39,6 +39,8 @@ img.title-logo { display: block; max-height: 80px; max-width: min(100%, 420px); 
 h2 { font-size: 19px; margin: 0; }
 p { margin: 8px 0; }
 .dim { color: var(--dim); }
+/* The age rating stands first in a title's line, framed: it is the one fact people check before they press play. */
+.age-rating { display: inline-block; margin-right: 10px; padding: 0 6px; border: 1px solid var(--dim); border-radius: 4px; color: var(--text); font-weight: 600; font-size: .9em; line-height: 1.45; }
 .err { color: #ff7a7a; }
 .empty { color: var(--dim); padding: 40px 0; text-align: center; }
 .grow { flex: 1; min-width: 0; }

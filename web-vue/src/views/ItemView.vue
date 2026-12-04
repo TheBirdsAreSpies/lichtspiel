@@ -332,7 +332,7 @@ watch(() => it.value && it.value.id, () => { logoBroken.value = false; });
 const facts = computed(() => {
   const i = it.value; if (!i) return '';
   return [i.year, i.editionTitle, i.type === 'episode' ? t('Season {n}', { n: i.parentIndex || 0 }) : null, fmtDur(i.duration),
-    i.sharedFile ? t('Episodes {a}–{b} in one file', { a: i.sharedFile.first, b: i.sharedFile.last }) : null, i.contentRating,
+    i.sharedFile ? t('Episodes {a}–{b} in one file', { a: i.sharedFile.first, b: i.sharedFile.last }) : null,
     i.rating && !Object.keys(ratings.value || {}).length ? `★ ${i.rating.toLocaleString(lang.value)}` : null,
     i.leafCount ? t('{seen}/{all} watched', { seen: i.viewedLeafCount || 0, all: i.leafCount }) : null].filter(Boolean).join(' · ');
 });
@@ -431,7 +431,7 @@ const initials = (n?: string) => (n || '?').split(' ').map(w => w[0]).slice(0, 2
         <div class="info">
           <img v-if="logo" class="title-logo" :src="logo" alt="" @error="logoBroken = true">
           <h1>{{ heading }}</h1>
-          <div class="dim">{{ facts }}</div>
+          <div class="dim"><span v-if="it.contentRating" class="age-rating" :title="t('Age rating')">{{ it.contentRating }}</span>{{ facts }}</div>
           <!-- The review sites' scores and your own stars, side by side. -->
           <div class="rate-row">
             <ScoreBadges :ratings="ratings" />
