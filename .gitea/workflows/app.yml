@@ -42,7 +42,7 @@ jobs:
           echo "NUMBER=$((ma * 10000 + mi * 100 + pa))" >> "$GITHUB_ENV"
 
       - name: Build tools
-        run: docker build -f clients/lichtspiel/android.Dockerfile -t lichtspiel-flutter clients/lichtspiel
+        run: docker build --force-rm -f clients/lichtspiel/android.Dockerfile -t lichtspiel-flutter clients/lichtspiel
 
       - name: Build the APK
         run: |

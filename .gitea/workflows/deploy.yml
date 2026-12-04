@@ -58,15 +58,17 @@ jobs:
             echo "::warning::LICHTSPIEL_DOCKER_ARGS and LICHTSPIEL_MEDIA_GROUPS are no longer used; the container is described in docker-compose.yml (devices, group_add, network_mode). Delete the variables."
           fi
 
+      # --force-rm: the builder (Docker without BuildKit on the Synology) otherwise keeps the container of a step
+      # that failed, and with it its image (1.7 GB each), which no prune removes.
       - name: Tests
-        run: docker build --target test --build-arg GIT_SHA=${GITHUB_SHA::8} -t ${NAME}-test .
+        run: docker build --force-rm --target test --build-arg GIT_SHA=${GITHUB_SHA::8} -t ${NAME}-test .
 
       - name: Build the image
         run: |
           # Keep the version that is running now as "previous" for the way back.
           running=$(docker inspect --format '{{.Image}}' ${NAME} 2>/dev/null || true)
           [ -n "$running" ] && docker tag "$running" ${NAME}:previous || true
-          docker build --build-arg GIT_SHA=${GITHUB_SHA::8} -t ${NAME}:latest .
+          docker build --force-rm --build-arg GIT_SHA=${GITHUB_SHA::8} -t ${NAME}:latest .
 
       - name: Replace the container
         run: |
