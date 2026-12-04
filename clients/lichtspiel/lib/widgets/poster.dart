@@ -219,6 +219,8 @@ class _PosterState extends State<Poster> {
           onSecondaryTapUp: (d) => menu(d.globalPosition),
           child: InkWell(
             onFocusChange: (f) => setState(() => focused = f),
+            // In focus the poster grows and gets its frame (below): no grey box over the whole card as well.
+            focusColor: Colors.transparent,
             onTap: () {
               final pick = widget.onPick;
               if (pick != null && (widget.selecting || HardwareKeyboard.instance.isControlPressed || HardwareKeyboard.instance.isShiftPressed)) {

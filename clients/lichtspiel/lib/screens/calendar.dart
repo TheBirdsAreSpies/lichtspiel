@@ -90,40 +90,68 @@ class ComingRow extends StatelessWidget {
         height: 280,
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          // (Room above for the card that grows in focus.)
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
           itemCount: cards.length,
           separatorBuilder: (_, _) => const SizedBox(width: 12),
           itemBuilder: (context, i) {
             final (e, more) = cards[i];
-            final what = comingWhat(e);
-            return SizedBox(
-              width: 140,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(6),
-                onTap: e['show_id'] != null ? () => _open(context, api, e) : null,
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  AspectRatio(
-                    aspectRatio: 2 / 3,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
-                      child: Stack(fit: StackFit.expand, children: [
-                        Container(color: context.hair),
-                        _picture(api, e, 140),
-                        if (more > 0)
-                          Positioned(top: 6, right: 6, child: Container(padding: const EdgeInsets.symmetric(horizontal: 7), decoration: BoxDecoration(color: context.accent, borderRadius: BorderRadius.circular(10)), child: Text('+$more', style: TextStyle(color: context.onAccent, fontSize: 12, fontWeight: FontWeight.w700)))),
-                      ]),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(comingDay('${e['date']}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
-                  Text('${e['title']}${what.isEmpty ? '' : ' · $what'}', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: context.dim)),
-                ]),
-              ),
-            );
+            return _ComingCard(api: api, e: e, more: more);
           },
         ),
       ),
     ]);
+  }
+}
+
+/// One card of "Coming soon"; in focus (a TV remote) it grows and gets a frame, as a poster does.
+class _ComingCard extends StatefulWidget {
+  final Api api;
+  final Map<String, dynamic> e;
+  final int more;
+  const _ComingCard({required this.api, required this.e, required this.more});
+  @override
+  State<_ComingCard> createState() => _ComingCardState();
+}
+
+class _ComingCardState extends State<_ComingCard> {
+  bool focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final e = widget.e;
+    final what = comingWhat(e);
+    return SizedBox(
+      width: 140,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(6),
+        focusColor: Colors.transparent,
+        onFocusChange: (f) => setState(() => focused = f),
+        onTap: e['show_id'] != null ? () => _open(context, widget.api, e) : null,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          AnimatedScale(
+            scale: focused ? 1.05 : 1,
+            duration: const Duration(milliseconds: 120),
+            child: AspectRatio(
+              aspectRatio: 2 / 3,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: Stack(fit: StackFit.expand, children: [
+                  Container(color: context.hair),
+                  _picture(widget.api, e, 140),
+                  if (widget.more > 0)
+                    Positioned(top: 6, right: 6, child: Container(padding: const EdgeInsets.symmetric(horizontal: 7), decoration: BoxDecoration(color: context.accent, borderRadius: BorderRadius.circular(10)), child: Text('+${widget.more}', style: TextStyle(color: context.onAccent, fontSize: 12, fontWeight: FontWeight.w700)))),
+                  if (focused) Positioned.fill(child: DecoratedBox(decoration: BoxDecoration(border: Border.all(color: context.accent, width: 3), borderRadius: BorderRadius.circular(6)))),
+                ]),
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(comingDay('${e['date']}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+          Text('${e['title']}${what.isEmpty ? '' : ' · $what'}', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: context.dim)),
+        ]),
+      ),
+    );
   }
 }
 

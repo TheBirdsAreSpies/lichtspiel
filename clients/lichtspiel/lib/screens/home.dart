@@ -168,7 +168,8 @@ class _HomeScreenState extends State<HomeScreen> {
         height: 280,
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          // (Room above for the poster that grows in focus.)
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
           itemCount: items.length,
           separatorBuilder: (_, _) => const SizedBox(width: 12),
           itemBuilder: (_, i) => Poster(

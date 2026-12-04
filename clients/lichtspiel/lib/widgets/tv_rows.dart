@@ -12,14 +12,49 @@ import 'tv_field.dart' show onTv;
 /// Flutter's own choice goes by distance alone and, inside a scrolling page, prefers what lies directly in
 /// the page over the posters of a sideways row in it: ▼ from the banner landed on "Calendar ›" two rows down.
 /// Elsewhere than on a TV both widgets only pass their child through.
-class TvRows extends StatelessWidget {
+class TvRows extends StatefulWidget {
   final Widget child;
   const TvRows({super.key, required this.child});
+  @override
+  State<TvRows> createState() => _TvRowsState();
+}
+
+class _TvRowsState extends State<TvRows> {
+  final page = FocusNode(canRequestFocus: false, skipTraversal: true, debugLabel: 'TvRows');
+
+  @override
+  void initState() {
+    super.initState();
+    if (onTv) FocusManager.instance.addListener(_moved);
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeListener(_moved);
+    page.dispose();
+    super.dispose();
+  }
+
+  /// A row's first poster in focus: the row all the way at its start, with its margin (Flutter's own step
+  /// back along a row leaves the poster at the very edge, its margin scrolled away).
+  void _moved() {
+    final now = FocusManager.instance.primaryFocus;
+    final ctx = now?.context;
+    if (now == null || ctx == null || !now.ancestors.contains(page)) return;
+    final along = Scrollable.maybeOf(ctx, axis: Axis.horizontal)?.position;
+    if (along == null || along.pixels <= 0 || along.pixels > 40) return;
+    // Only the first one: it lies at the row's start (a later one there would mean the row is scrolled further).
+    final box = along.context.notificationContext?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize || now.rect.left > box.localToGlobal(Offset.zero).dx + 40) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (along.hasPixels && along.pixels > 0 && along.pixels <= 40) along.animateTo(0, duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    if (!onTv) return child;
-    return Focus(canRequestFocus: false, skipTraversal: true, onKeyEvent: _key, child: child);
+    if (!onTv) return widget.child;
+    return Focus(focusNode: page, onKeyEvent: _key, child: widget.child);
   }
 
   KeyEventResult _key(FocusNode page, KeyEvent e) {
