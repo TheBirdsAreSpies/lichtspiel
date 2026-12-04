@@ -147,6 +147,14 @@ impl Db {
 
     /// Updates that apply to a library however it was read.
     pub fn after_load(&mut self) {
+        // The "Rotten Tomatoes audience" score used to be the critics' average from Wikidata ("5.2/10");
+        // the audience's is the Popcornmeter, a percentage, that the next fetch brings where Wikidata has it.
+        for it in self.items.values_mut() {
+            let Some(r) = it.extra.get_mut("ratings").and_then(|r| r.as_object_mut()) else { continue };
+            if r.get("rotten_tomatoes_audience").is_some_and(|a| !a["score"].as_str().is_some_and(|s| s.ends_with('%'))) {
+                r.remove("rotten_tomatoes_audience");
+            }
+        }
         // Servers still called by the old default name get the new one; a name
         // chosen by the owner stays.
         if matches!(self.settings.server_name.trim(), "Home Media Server" | "Media Server") {

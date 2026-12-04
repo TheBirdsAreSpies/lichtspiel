@@ -940,7 +940,9 @@ class _DetailScreenState extends State<DetailScreen> {
             : const Icon(Icons.star, size: 26, color: Color(0xFF0AC855));
       case 'rotten_tomatoes_audience':
         final pct = score.contains('/5') ? n * 20 : (score.contains('/10') ? n * 10 : n);
-        return Text('🍿', style: TextStyle(fontSize: 22, color: pct >= 60 ? null : Colors.grey));
+        // (Below 60 % tipped over, as Rotten Tomatoes shows it.)
+        const corn = Text('🍿', style: TextStyle(fontSize: 22));
+        return pct >= 60 ? corn : Transform.rotate(angle: 1.75, child: const Opacity(opacity: .6, child: corn));
       case 'metacritic':
         return box('M', n >= 61 ? const Color(0xFF00CE7A) : (n >= 40 ? const Color(0xFFFFBD3F) : const Color(0xFFFF6874)), const Color(0xFF1A1A1A), w: 26, r: 5);
       default:

@@ -12,6 +12,10 @@ const BY_ROTTEN_TOMATOES: &str = "Q105584";
 const BY_METACRITIC: &str = "Q150248";
 /// Preferred methods: IMDb user rating, Tomatometer, Metascore.
 const PREFERRED_METHODS: &[&str] = &["Q107218751", "Q108403393", "Q106515043"];
+/// Rotten Tomatoes' audience score (the share of audience reviews that are positive). Its other
+/// non-Tomatometer value on Wikidata, "average of rated reviews" (Q108403540, "5.2/10"), is the
+/// critics' average, not the audience's.
+const POPCORNMETER: &str = "Q131100566";
 
 #[derive(Debug, Clone, Default)]
 pub struct ReviewScore {
@@ -33,9 +37,8 @@ pub fn pick_scores(all: &[ReviewScore], rt_id: Option<&str>, mc_id: Option<&str>
         let best = all
             .iter()
             .filter(|s| s.by == by && !s.score.is_empty())
-            // Rotten Tomatoes also has an audience average ("8.8/10"); the
-            // Tomatometer is the percentage.
-            .filter(|s| by != BY_ROTTEN_TOMATOES || s.score.ends_with('%'))
+            // Of Rotten Tomatoes the Tomatometer: a percentage, not the Popcornmeter's.
+            .filter(|s| by != BY_ROTTEN_TOMATOES || (s.score.ends_with('%') && s.method != POPCORNMETER))
             .max_by_key(|s| (PREFERRED_METHODS.contains(&s.method.as_str()), s.time.clone()));
         if let Some(s) = best {
             let mut v = json!({"score": s.score, "source": "Wikidata", "as_of": s.time.get(..10).unwrap_or("")});
@@ -44,9 +47,9 @@ pub fn pick_scores(all: &[ReviewScore], rt_id: Option<&str>, mc_id: Option<&str>
             out[key] = v;
         }
     }
-    // Rotten Tomatoes' audience score ("8.8/10", "4.4/5") next to the Tomatometer.
-    let aud = all.iter().filter(|s| s.by == BY_ROTTEN_TOMATOES && !s.score.is_empty() && !s.score.ends_with('%'))
-        .max_by_key(|s| (PREFERRED_METHODS.contains(&s.method.as_str()), s.time.clone()));
+    // Rotten Tomatoes' audience score (the Popcornmeter, "51%") next to the Tomatometer.
+    let aud = all.iter().filter(|s| s.by == BY_ROTTEN_TOMATOES && s.method == POPCORNMETER && s.score.ends_with('%'))
+        .max_by_key(|s| s.time.clone());
     if let Some(s) = aud {
         let mut v = json!({"score": s.score, "source": "Wikidata", "as_of": s.time.get(..10).unwrap_or("")});
         if let Some(n) = s.count { v["count"] = json!(n); v["count_label"] = json!("ratings"); }

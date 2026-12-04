@@ -239,3 +239,17 @@ fn review_scores_stay_when_wikidata_could_not_be_asked() {
     let h = 3600;
     assert_eq!([1, 2, 3, 4, 5, 30].map(review_scores_wait), [h, 4 * h, 16 * h, 64 * h, 7 * 24 * h, 7 * 24 * h]);
 }
+
+#[test]
+fn the_rotten_tomatoes_audience_score_is_the_popcornmeter_not_the_critics_average() {
+    let rs = |method: &str, score: &str| ReviewScore { by: "Q105584".into(), method: method.into(), time: "2021-10-05".into(), score: score.into(), count: None };
+    // Sleuth (2007) on Wikidata: the Tomatometer and the critics' average, no Popcornmeter.
+    let r = pick_scores(&[rs("Q108403393", "36%"), rs("Q108403540", "5.2/10")], Some("m/sleuth"), None, None);
+    assert_eq!(r["rotten_tomatoes"]["score"], "36%");
+    assert!(r.get("rotten_tomatoes_audience").is_none(), "the critics' average is no audience score");
+    // With a Popcornmeter it is the audience score, and never taken for the Tomatometer.
+    let r = pick_scores(&[rs("Q131100566", "51%"), rs("Q108403393", "36%")], None, None, None);
+    assert_eq!((r["rotten_tomatoes"]["score"].as_str(), r["rotten_tomatoes_audience"]["score"].as_str()), (Some("36%"), Some("51%")));
+    let r = pick_scores(&[rs("Q131100566", "51%")], None, None, None);
+    assert!(r.get("rotten_tomatoes").is_none() && r["rotten_tomatoes_audience"]["score"] == "51%");
+}

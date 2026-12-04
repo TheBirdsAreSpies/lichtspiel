@@ -28,7 +28,8 @@ Wikipedia.
   themselves when new details arrive.
 - **Ratings:** the page shows scores from **IMDb**, **Rotten Tomatoes** (Tomatometer),
   **Metacritic** and **TMDB**, each with the site's mark (drawn by the web app; Rotten
-  Tomatoes shows the tomato from 60 % and the splat below, Metacritic's square takes the
+  Tomatoes shows the tomato from 60 % and the splat below, its audience score (Popcornmeter, only
+  where Wikidata has it) a full bucket of popcorn from 60 % and a tipped one below, Metacritic's square takes the
   colour of the score). Rotten Tomatoes and Metacritic come from
   Wikidata (when Wikidata does not answer while details are fetched, the scores from before stay,
   the server log says so, and it is asked again after an hour, then 4, 16 and 64 hours, at last once
