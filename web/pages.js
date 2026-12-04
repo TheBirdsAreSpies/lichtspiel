@@ -6,9 +6,15 @@ const kindName = k => ({ manual: t('normal'), smart: t('smart'), default: t('def
 
 async function playlistsPage(qs) {
   markNav('playlists');
-  const p = new URLSearchParams(qs || '');
+  // Kind, owner and order are kept in this browser (shared with the Vue app): opened without them, the last ones.
+  const p = new URLSearchParams(qs || store.get('playlistsFilter', ''));
   const st = { kind: p.get('kind') || '', owner: p.get('owner') || '', sort: p.get('sort') || 'pinned:desc,title', title: p.get('title') || '' };
-  const go = () => { const n = new URLSearchParams(); for (const [k, v] of Object.entries(st)) if (v) n.set(k, v); location.hash = '#/playlists?' + n; };
+  const go = () => {
+    const n = new URLSearchParams(); for (const [k, v] of Object.entries(st)) if (v) n.set(k, v);
+    const keep = new URLSearchParams(); for (const k of ['kind', 'owner', 'sort']) if (st[k] && st[k] !== 'pinned:desc,title') keep.set(k, st[k]);
+    store.set('playlistsFilter', keep.toString());
+    location.hash = '#/playlists?' + n;
+  };
   const q = new URLSearchParams(); for (const [k, v] of Object.entries(st)) if (v) q.set(k, v);
   const wait = skeletonSoon(() => set(h('h1', {}, t('Playlists')), skeletonGrid(12)));
   const list = meta(await GET('/playlists?' + q));

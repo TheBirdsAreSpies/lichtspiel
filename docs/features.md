@@ -124,7 +124,8 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   "genre is Comedy AND year ≥ 2000 AND not watched, newest first, max 50") and six **default
   playlists** the server keeps up to date (Continue Watching, Recently Added Movies, Recently
   Added Episodes, Unwatched Movies (in random order, new every hour), Favorites, Top Rated: movies and whole shows rated 8 or higher, not single episodes). Any playlist can be a row on the home page (**Show on home**), and so can a **collection**: **Show on home** in the bar of an opened collection (in the app also: long press on it under Collections) makes it a pinned smart playlist of your own, in the order of the years. Playlists can be filtered (kind,
-  owner, title, size, shared, pinned) and sorted (title, last changed, size, length …); the
+  owner, title, size, shared, pinned) and sorted (title, last changed, size, length …; on the web the
+  kind, owner and order chosen are kept per browser); the
   contents of any playlist can be filtered and sorted again (in the Vue app and the app with the library's
   filter panel, its values and counts taken from the playlist). Both the playlists and the contents
   of one can be shown as a list or as posters (kept per browser). In the Vue app a playlist loads like a

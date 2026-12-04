@@ -28,9 +28,18 @@ const error = ref('');
 const asking = ref(false);
 const smartNew = ref(false);
 
+// Kind, owner and order are kept in this browser (the classic app's key): opened without them, the last ones.
+const KEEP = ['kind', 'owner', 'sort'];
 function go(change: Record<string, string>) {
   const next: Record<string, string> = { kind: kind.value, owner: owner.value, sort: sort.value, title: q.value.trim(), ...change };
+  const keep = new URLSearchParams(KEEP.filter(k => next[k] && next[k] !== 'pinned:desc,title').map(k => [k, next[k]]));
+  try { localStorage.setItem('playlistsFilter', keep.toString()); } catch { /* storage blocked */ }
   router.replace({ query: Object.fromEntries(Object.entries(next).filter(([, v]) => v)) });
+}
+if (!Object.keys(route.query).length) {
+  const kept = (() => { try { return new URLSearchParams(localStorage.getItem('playlistsFilter') || ''); } catch { return new URLSearchParams(); } })();
+  const query = Object.fromEntries(KEEP.filter(k => kept.get(k)).map(k => [k, kept.get(k) as string]));
+  if (Object.keys(query).length) router.replace({ query });
 }
 let typing = 0;
 watch(q, () => { clearTimeout(typing); typing = window.setTimeout(() => go({}), 300); });
