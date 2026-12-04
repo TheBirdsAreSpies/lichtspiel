@@ -70,7 +70,12 @@ function filterParams() {
   if (w) p.set('q', w);
   return p;
 }
-const filtersUrl = computed(() => `/playlists/${props.id}/filters?${filterParams()}`);
+// The menu takes the kind as ?type= (which filters it offers); ?kind= would only narrow its counts.
+const filtersUrl = computed(() => {
+  const p = filterParams();
+  if (type.value) { p.delete('kind'); p.set('type', type.value); }
+  return `/playlists/${props.id}/filters?${p}`;
+});
 function itemsUrl(start?: number) {
   const p = filterParams();
   if (sort.value) p.set('sort', sort.value);
