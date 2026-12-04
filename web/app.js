@@ -646,7 +646,9 @@ function posterCard(it, opts = {}) {
       it.leafCount && unseen > 0 ? h('span', { class: 'badge' }, unseen) : null,
       seen ? h('span', { class: 'seen', title: t('Watched'), 'aria-label': t('Watched') }, icon('check')) : null,
       opts.pick ? h('span', { class: 'pick', title: t('Select'), onclick: e => { e.preventDefault(); e.stopPropagation(); opts.pick(e, true); } }) : null,
-      isPlayable(it) && !it.missing ? h('button', { class: 'play', title: t('Play'), 'aria-label': t('Play'), onclick: e => { e.preventDefault(); e.stopPropagation(); if (opts.play) opts.play(); else play(it, (it.viewOffset || 0) / 1000); } }, icon('play')) : null,
+      isPlayable(it) && !it.missing ? h('button', { class: 'play', title: t('Play'), 'aria-label': t('Play'), onclick: e => { e.preventDefault(); e.stopPropagation(); if (opts.play) opts.play(); else play(it, (it.viewOffset || 0) / 1000); } }, icon('play'))
+        // A show or season: its episode up next, as the button on its page.
+        : (it.type === 'show' || it.type === 'season') && it.leafCount && !it.missing ? h('button', { class: 'play', title: t('Next episode'), 'aria-label': t('Next episode'), onclick: e => { e.preventDefault(); e.stopPropagation(); playNextEpisode(it.id).catch(err => toast(err.message)); } }, icon('play')) : null,
       S.me.admin && it.type !== 'clip' ? h('button', { class: 'edit', title: t('Edit details'), 'aria-label': t('Edit details'), onclick: edit }, icon('edit')) : null,
       it.type === 'clip' ? null : h('button', { class: 'more', title: t('More'), 'aria-label': t('More'), onclick: more }, icon('more'))),
     h('div', { class: 't', title }, title), h('div', { class: 's' }, (opts.caption && opts.caption(it)) || sub));
@@ -1167,9 +1169,11 @@ function seasonTabs(showId, seasons, at, firstEps, changed, picked = (/** @type 
   if (!tabs) return [h('h2', {}, t('Episodes'), ' ', h('span', { class: 'dim', style: 'font-weight:normal' }, '· ' + seasonTitle(seasons[0].title))), box];
   return [h('h2', {}, t('Seasons')), h('div', { class: 'stabs-row' }, tabs), box];
 }
-// A show or season: the first episode not watched yet (else the first), the rest of them queued after it.
+// A show or season: the first episode not watched yet (else the first), the rest of them queued after it;
+// specials only after the rest (as the app).
 async function playNextEpisode(id) {
-  const l = meta(await GET(`/library/metadata/${id}/allLeaves`));
+  const all = meta(await GET(`/library/metadata/${id}/allLeaves`));
+  const l = [...all.filter(x => x.parentIndex !== 0), ...all.filter(x => x.parentIndex === 0)];
   const e = l.find(x => !x.viewCount) || l[0];
   if (e) play(e, e.viewOffset ? e.viewOffset / 1000 : 0, l.slice(l.indexOf(e) + 1));
 }

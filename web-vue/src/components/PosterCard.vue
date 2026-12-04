@@ -45,6 +45,14 @@ const srcset = computed(() => (img.value && !props.wide ? [240, 360, 600].map(w 
 function play() {
   router.push({ name: 'play', params: { id: it.value.id }, query: { t: String(Math.floor(resumeAt(it.value))) } });
 }
+// A show or season: its episode up next, the first not watched (specials last; all watched, the first again).
+const series = computed(() => (it.value.type === 'show' || it.value.type === 'season') && !!it.value.leafCount && !it.value.missing);
+async function playNext() {
+  const all = list<Item>(await get(`/library/metadata/${it.value.id}/allLeaves`).catch(() => null));
+  const eps = [...all.filter(e => e.parentIndex !== 0), ...all.filter(e => e.parentIndex === 0)];
+  const next = eps.find(e => !e.viewCount) || eps[0];
+  if (next) router.push({ name: 'play', params: { id: next.id }, query: { t: String(Math.floor(resumeAt(next))) } });
+}
 </script>
 
 <template>
@@ -59,6 +67,7 @@ function play() {
       <button v-if="admin" type="button" class="edit" :title="t('Edit details')" :aria-label="t('Edit details')" @click.prevent.stop="editing = true"><Icon name="edit" /></button>
       <ItemMenu v-if="!plain && it.type !== 'clip'" :item="it" card :selectable="pickable" :cont="cont" @changed="changed" @removed="emit('removed', props.item.id)" @select="selectMe" />
       <button v-if="isPlayable(it) && !it.missing" class="play" :title="t('Play')" :aria-label="t('Play')" @click.prevent.stop="play"><Icon name="play" /></button>
+      <button v-else-if="series" class="play" :title="t('Next episode')" :aria-label="t('Next episode')" @click.prevent.stop="playNext"><Icon name="play" /></button>
     </div>
     <div class="t" :title="lines[0]">{{ lines[0] }}</div>
     <div v-if="cap" class="s" :title="cap.tip"><!-- (The mark is fixed SVG from scoreMarks.ts, not text from the server.) --><span v-if="cap.mark" class="cap-mark" :title="cap.src" v-html="cap.mark"></span><b v-else-if="cap.src" class="src">{{ cap.src }}</b> {{ cap.text }}</div>
