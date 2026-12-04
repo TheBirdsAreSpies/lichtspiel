@@ -23,6 +23,14 @@ watched on either side stays watched and a rating set on either side is kept.
 Under **Direction** you can make one side the master instead: *Plex → here only* or
 *Here → Plex only* copy the master's state as it is and never send anything the other way.
 
+**Playlists (from Plex)** copies each person's normal Plex video playlists here, with Plex as
+their master (not with *Here → Plex only*): a new one is created, a changed one (name, summary,
+titles, order) is changed here too, and one removed in Plex is removed here. A playlist here of
+the same name (from the import, say) is taken over instead of made a second time. Titles not found
+here are left out, and a playlist with none of them is not created. Smart playlists are only
+counted (their rules are Plex's own). Changes to these playlists here are overwritten by the next
+sync; your other playlists here are left alone.
+
 ## Import everything from your old server
 
 On the **Libraries** page, under **Import from your old server**, point the server at

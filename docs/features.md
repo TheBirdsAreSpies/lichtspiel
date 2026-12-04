@@ -377,7 +377,7 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   from a title's menu.
 - **Plex** — **Sync with Plex** keeps watched state, resume points and ratings in step with a
   running Plex server (both ways, or one way), and takes over Plex's matches and its intro and
-  credits markers where this server has none. **Import from your old server** brings over the
+  credits markers where this server has none, and each person's Plex playlists. **Import from your old server** brings over the
   libraries, watched state, play history, resume points, ratings, markers, edited details, cast
   and playlists from its database. Details: [libraries.md](libraries.md).
 - **The app** — Lichtspiel for Windows, Android (also Fire TV), macOS, iPhone and iPad (Flutter,

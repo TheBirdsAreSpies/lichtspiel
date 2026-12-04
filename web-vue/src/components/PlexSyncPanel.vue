@@ -15,10 +15,10 @@ interface Account { id?: number, plex_name?: string, token_hint?: string, user_i
 interface Counts { watched: number, unwatched: number, resume: number, ratings: number }
 interface Last {
   finished_at?: number, error?: string,
-  accounts?: { plex_name?: string, user_id: number, error?: string, plex_items?: number, matched?: number, to_here?: Counts, to_plex?: Counts, matches?: number, markers?: number, not_found?: number, not_found_examples?: string[] }[],
+  accounts?: { plex_name?: string, user_id: number, error?: string, plex_items?: number, matched?: number, to_here?: Counts, to_plex?: Counts, matches?: number, markers?: number, playlists?: { created: number, updated: number, removed: number, smart_skipped: number, error?: string } | null, not_found?: number, not_found_examples?: string[] }[],
 }
 interface State {
-  enabled: boolean, url: string, interval_minutes: number, direction?: string, watched: boolean, resume: boolean, ratings: boolean, markers: boolean, matches: boolean,
+  enabled: boolean, url: string, interval_minutes: number, direction?: string, watched: boolean, resume: boolean, ratings: boolean, markers: boolean, matches: boolean, playlists?: boolean,
   accounts: Account[], path_map: { from: string, to: string }[], last?: Last | null, running?: boolean,
 }
 interface Test { server?: string, version?: string, plex_name?: string, libraries: { title: string, type: string, folders: { plex: string, here?: string, in_a_library?: boolean, suggested?: string }[] }[] }
@@ -30,7 +30,7 @@ const users = ref<User[]>([]);
 // The tokens typed in, one per account row (saved ones stay on the server; the fields empty again).
 const rows = ref<{ id?: number, hint?: string, plex_name?: string, token: string, user_id: number }[]>([]);
 const maps = ref<{ from: string, to: string }[]>([]);
-const form = reactive({ enabled: false, url: '', interval_minutes: 15, direction: 'both', watched: true, resume: true, ratings: true, markers: false, matches: false });
+const form = reactive({ enabled: false, url: '', interval_minutes: 15, direction: 'both', watched: true, resume: true, ratings: true, markers: false, matches: false, playlists: true });
 const test = ref<Test | null>(null);
 const testing = ref(false);
 const testError = ref('');
@@ -47,7 +47,7 @@ onMounted(async () => {
     const [s, u] = await Promise.all([get<State>('/api/plex-sync'), get<{ users: User[] }>('/api/users')]);
     users.value = u.users;
     st.value = s;
-    Object.assign(form, { enabled: s.enabled, url: s.url, interval_minutes: s.interval_minutes, direction: s.direction || 'both', watched: !!s.watched, resume: !!s.resume, ratings: !!s.ratings, markers: !!s.markers, matches: !!s.matches });
+    Object.assign(form, { enabled: s.enabled, url: s.url, interval_minutes: s.interval_minutes, direction: s.direction || 'both', watched: !!s.watched, resume: !!s.resume, ratings: !!s.ratings, markers: !!s.markers, matches: !!s.matches, playlists: s.playlists !== false });
     rows.value = s.accounts.map(a => ({ id: a.id, hint: a.token_hint, plex_name: a.plex_name, token: '', user_id: a.user_id }));
     maps.value = s.path_map.map(m => ({ ...m }));
     last.value = s.last || null; running.value = !!s.running;
@@ -141,6 +141,7 @@ const userName = (id: number) => shown(users.value.find(u => u.id === id));
         <label><input v-model="form.ratings" type="checkbox"> {{ t('Ratings') }}</label>
         <label><input v-model="form.markers" type="checkbox"> {{ t('Intro and credits markers (from Plex)') }}</label>
         <label><input v-model="form.matches" type="checkbox"> {{ t('Online match of titles (from Plex)') }}</label>
+        <label><input v-model="form.playlists" type="checkbox"> {{ t('Playlists (from Plex)') }}</label>
       </div>
       <label for="px-dir">{{ t('Direction') }}</label>
       <div>
@@ -193,6 +194,10 @@ const userName = (id: number) => shown(users.value.find(u => u.id === id));
           <div>{{ t('To Plex') }}</div><div>{{ counts(a.to_plex) }}</div>
           <template v-if="a.matches"><div>{{ t('Matches from Plex') }}</div><div>{{ t('{n} items', { n: a.matches }) }}</div></template>
           <template v-if="a.markers"><div>{{ t('Markers from Plex') }}</div><div>{{ t('{n} items', { n: a.markers }) }}</div></template>
+          <template v-if="a.playlists"><div>{{ t('Playlists from Plex') }}</div>
+            <div v-if="a.playlists.error" class="err">{{ t(a.playlists.error) }}</div>
+            <div v-else>{{ t('{c} new, {u} updated, {r} removed', { c: a.playlists.created, u: a.playlists.updated, r: a.playlists.removed }) }}<template v-if="a.playlists.smart_skipped"> · {{ t('{n} smart ones not taken (their rules are Plex’s own)', { n: a.playlists.smart_skipped }) }}</template></div>
+          </template>
         </div>
         <details v-if="a.not_found">
           <summary class="dim">{{ t('{n} files were not found here — check the folder translation', { n: a.not_found }) }}</summary>

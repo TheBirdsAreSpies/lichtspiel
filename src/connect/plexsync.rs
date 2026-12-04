@@ -13,7 +13,7 @@
 //! data/plex-sync-state.json and the last run's report in
 //! data/cache/plex-sync-last.json.
 
-use crate::data::db::{now, ItemKind};
+use crate::data::db::{now, ItemKind, Playlist, PlaylistKind};
 use crate::data::migrate::{map_path, path_key};
 use crate::server::App;
 use serde::{Deserialize, Serialize};
@@ -89,6 +89,9 @@ pub struct Config {
     /// Takes over which online entry (IMDb/TMDB/TVDB) Plex matched a movie or show with, where this server has no match of its own.
     #[serde(default = "yes")]
     pub matches: bool,
+    /// Copies each person's normal Plex video playlists here (Plex is their master; not with "to_plex").
+    #[serde(default = "yes")]
+    pub playlists: bool,
     /// "both", "from_plex" (Plex is the master: this server copies it) or "to_plex" (this server is the master).
     #[serde(default = "both")]
     pub direction: String,
@@ -114,7 +117,7 @@ fn both() -> String {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { enabled: false, url: String::new(), interval_minutes: interval(), watched: true, resume: true, ratings: true, markers: true, matches: true, direction: both(), path_map: vec![], accounts: vec![], client_id: String::new() }
+        Config { enabled: false, url: String::new(), interval_minutes: interval(), watched: true, resume: true, ratings: true, markers: true, matches: true, playlists: true, direction: both(), path_map: vec![], accounts: vec![], client_id: String::new() }
     }
 }
 
@@ -144,6 +147,9 @@ struct State {
     /// "user id:item id"
     #[serde(default)]
     items: BTreeMap<String, Snap>,
+    /// "user id:Plex playlist key" → the playlist here kept in step with it.
+    #[serde(default)]
+    playlists: BTreeMap<String, u64>,
 }
 
 fn config_path(app: &App) -> PathBuf {
@@ -190,7 +196,7 @@ pub fn public(app: &App) -> Value {
     let last = std::fs::read(last_path(app)).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok());
     json!({
         "enabled": c.enabled, "url": c.url, "interval_minutes": c.interval_minutes,
-        "watched": c.watched, "resume": c.resume, "ratings": c.ratings, "markers": c.markers, "matches": c.matches, "direction": c.direction,
+        "watched": c.watched, "resume": c.resume, "ratings": c.ratings, "markers": c.markers, "matches": c.matches, "playlists": c.playlists, "direction": c.direction,
         "path_map": c.path_map,
         "accounts": c.accounts.iter().map(|a| json!({"id": a.id, "token_hint": hint(&a.token), "user_id": a.user_id, "plex_name": a.plex_name,
             "username": db.user(a.user_id).map(|u| u.username.clone())})).collect::<Vec<_>>(),
@@ -199,7 +205,7 @@ pub fn public(app: &App) -> Value {
     })
 }
 
-/// Saves new settings: {enabled, url, interval_minutes, watched, resume, ratings,
+/// Saves new settings: {enabled, url, interval_minutes, watched, resume, ratings, markers, matches, playlists, direction,
 /// path_map: [{from, to}], accounts: [{id?, token?, user_id}]} (a known id
 /// without a token keeps its token).
 pub fn update(app: &App, body: &Value) -> Result<Value, String> {
@@ -207,7 +213,7 @@ pub fn update(app: &App, body: &Value) -> Result<Value, String> {
     if let Some(v) = body.get("enabled").and_then(Value::as_bool) { c.enabled = v; }
     if let Some(v) = body.get("url").and_then(Value::as_str) { c.url = v.trim().to_string(); }
     if let Some(v) = body.get("interval_minutes").and_then(Value::as_u64) { c.interval_minutes = v.clamp(1, 24 * 60); }
-    for (k, f) in [("watched", &mut c.watched), ("resume", &mut c.resume), ("ratings", &mut c.ratings), ("markers", &mut c.markers), ("matches", &mut c.matches)] {
+    for (k, f) in [("watched", &mut c.watched), ("resume", &mut c.resume), ("ratings", &mut c.ratings), ("markers", &mut c.markers), ("matches", &mut c.matches), ("playlists", &mut c.playlists)] {
         if let Some(v) = body.get(k).and_then(Value::as_bool) { *f = v; }
     }
     if let Some(v) = body.get("direction").and_then(Value::as_str) {
@@ -535,7 +541,7 @@ fn run_inner(app: &Arc<App>, c: &Config) -> Result<Vec<Value>, String> {
     let url = base(&c.url);
     let mut state: State = std::fs::read(state_path(app)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     if state.url != url {
-        state = State { url: url.clone(), items: BTreeMap::new() };
+        state = State { url: url.clone(), ..Default::default() };
     }
     let maps: Vec<(String, String)> = c.path_map.iter().map(|r| (r.from.clone(), r.to.clone())).collect();
     // Files here → movie or episode.
@@ -747,6 +753,14 @@ fn sync_account(app: &Arc<App>, c: &Config, url: &str, acc: &Account, maps: &[(S
         }
         if markers_taken > 0 { app.save(); }
     }
+    // The person's playlists, from Plex (a failure there does not stop the rest).
+    let playlists = if c.playlists && c.direction != "to_plex" {
+        progress(app, "Syncing with Plex: playlists", 0, 1);
+        let by_rk: HashMap<String, u64> = matched.iter().map(|(p, id)| (p.rk.clone(), *id)).collect();
+        sync_playlists(app, url, c, acc, &by_rk, state).unwrap_or_else(|e| json!({"error": e}))
+    } else {
+        Value::Null
+    };
     // Then tell Plex. What could not be sent is agreed again next time.
     let mut errors: Vec<String> = vec![];
     let total = pushes.len();
@@ -775,9 +789,89 @@ fn sync_account(app: &Arc<App>, c: &Config, url: &str, acc: &Account, maps: &[(S
     Ok(json!({
         "plex_items": plex_items, "matched": matched.len(), "not_found": missing.len(),
         "not_found_examples": missing.iter().take(8).collect::<Vec<_>>(),
-        "to_here": here.json(), "to_plex": there.json(), "markers": markers_taken, "matches": matches_taken,
+        "to_here": here.json(), "to_plex": there.json(), "markers": markers_taken, "matches": matches_taken, "playlists": playlists,
         "error": if errors.is_empty() { Value::Null } else { json!(format!("Not everything reached Plex: {}", errors.join("; "))) },
     }))
+}
+
+/// A Plex key as text (Plex sends it as a string, sometimes as a number).
+fn key_str(v: &Value) -> String {
+    v.as_str().map(String::from).unwrap_or_else(|| v.to_string())
+}
+
+/// The person's normal Plex video playlists, copied here with Plex as their master: created, kept in step
+/// (name, summary, the titles and their order) and removed when they are removed in Plex. A list here of the
+/// same name (from the import, say) is taken over instead of a second one. Titles not found here are left
+/// out; a list with none of them is not created. Smart lists are only counted (their rules are Plex's own).
+/// `by_rk`: Plex's movie and episode keys → the item here.
+fn sync_playlists(app: &App, url: &str, c: &Config, acc: &Account, by_rk: &HashMap<String, u64>, state: &mut State) -> Result<Value, String> {
+    let u = acc.user_id;
+    let v = request("GET", &format!("{url}/playlists?playlistType=video"), &c.client_id, &acc.token)?;
+    let mut plex: Vec<(String, String, String, Vec<u64>)> = vec![];
+    let mut smart = 0;
+    for p in v["MediaContainer"]["Metadata"].as_array().into_iter().flatten() {
+        if p["smart"].as_bool() == Some(true) || num(&p["smart"]) == Some(1.0) {
+            smart += 1;
+            continue;
+        }
+        let rk = key_str(&p["ratingKey"]);
+        let mut ids: Vec<u64> = vec![];
+        let mut start = 0;
+        loop {
+            let l = request("GET", &format!("{url}/playlists/{rk}/items?X-Plex-Container-Start={start}&X-Plex-Container-Size={PAGE}"), &c.client_id, &acc.token)?;
+            let mc = &l["MediaContainer"];
+            let list = mc["Metadata"].as_array().cloned().unwrap_or_default();
+            let n = list.len();
+            for m in &list {
+                if let Some(id) = by_rk.get(&key_str(&m["ratingKey"])) {
+                    if !ids.contains(id) { ids.push(*id); }
+                }
+            }
+            let total = num(&mc["totalSize"]).map(|t| t as usize).unwrap_or(0);
+            start += n;
+            if n == 0 || n < PAGE || start >= total { break; }
+        }
+        plex.push((rk, p["title"].as_str().unwrap_or("").to_string(), p["summary"].as_str().unwrap_or("").to_string(), ids));
+    }
+    let (mut made, mut updated, mut removed) = (0, 0, 0);
+    let mut db = app.db.lock().unwrap();
+    let mut kept: std::collections::HashSet<String> = Default::default();
+    for (rk, title, summary, ids) in plex {
+        let key = format!("{u}:{rk}");
+        kept.insert(key.clone());
+        let ours = |x: &Playlist| x.owner_id == u && x.kind == PlaylistKind::Manual;
+        let at = state.playlists.get(&key).and_then(|id| db.playlists.iter().position(|x| x.id == *id && ours(x)))
+            .or_else(|| db.playlists.iter().position(|x| ours(x) && x.title == title && !state.playlists.values().any(|v| *v == x.id)));
+        match at {
+            Some(i) => {
+                let pl = &mut db.playlists[i];
+                if pl.items != ids || pl.title != title || pl.summary != summary {
+                    (pl.items, pl.title, pl.summary, pl.updated_at) = (ids, title, summary, now());
+                    updated += 1;
+                }
+                state.playlists.insert(key, pl.id);
+            }
+            None if ids.is_empty() => {}
+            None => {
+                let (id, t) = (db.new_id(), now());
+                db.playlists.push(Playlist { id, owner_id: u, title, summary, kind: PlaylistKind::Manual, items: ids, query: None, default_key: None, shared: false, pinned: false, created_at: t, updated_at: t });
+                state.playlists.insert(key, id);
+                made += 1;
+            }
+        }
+    }
+    // Removed in Plex: removed here too (only the lists this sync keeps in step).
+    let prefix = format!("{u}:");
+    let gone: Vec<(String, u64)> = state.playlists.iter().filter(|(k, _)| k.starts_with(&prefix) && !kept.contains(*k)).map(|(k, id)| (k.clone(), *id)).collect();
+    for (k, id) in gone {
+        state.playlists.remove(&k);
+        let before = db.playlists.len();
+        db.playlists.retain(|x| !(x.id == id && x.owner_id == u && x.kind == PlaylistKind::Manual));
+        removed += before - db.playlists.len();
+    }
+    drop(db);
+    if made + updated + removed > 0 { app.save(); }
+    Ok(json!({"created": made, "updated": updated, "removed": removed, "smart_skipped": smart}))
 }
 
 #[cfg(test)]
@@ -855,6 +949,77 @@ mod tests {
         assert_eq!(r["to_here"]["resume"], json!(1));
         // Nothing goes back to Plex: it already has it so.
         assert_eq!(r["to_plex"]["resume"], json!(0));
+    }
+
+    /// A Plex server answering each path (without its query) from `answers`, which the test can change between runs.
+    fn fake_plex_with(answers: std::sync::Arc<std::sync::Mutex<HashMap<String, Value>>>) -> String {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = l.local_addr().unwrap().to_string();
+        std::thread::spawn(move || for mut s in l.incoming().flatten() {
+            let mut buf = [0u8; 4096];
+            let n = s.read(&mut buf).unwrap_or(0);
+            let req = String::from_utf8_lossy(&buf[..n]).to_string();
+            let path = req.split_whitespace().nth(1).unwrap_or("").split('?').next().unwrap_or("").to_string();
+            let body = answers.lock().unwrap().get(&path).cloned().unwrap_or(json!({})).to_string();
+            let _ = s.write_all(format!("HTTP/1.1 200 OK
+Content-Type: application/json
+Content-Length: {}
+Connection: close
+
+{body}", body.len()).as_bytes());
+        });
+        format!("http://{addr}")
+    }
+
+    #[test]
+    fn playlists_come_over_from_plex_and_go_when_removed_there() {
+        let (app, root) = crate::server::tests::test_app("plexsync-playlists");
+        {
+            let mut db = app.db.lock().unwrap();
+            for (id, title) in [(50, "Heat"), (51, "Ronin")] {
+                let mut it: crate::data::db::Item = serde_json::from_value(json!({"id": id, "section_id": 1, "kind": "movie", "title": title, "sort_title": title, "added_at": 0, "updated_at": 0})).unwrap();
+                it.file = Some(crate::data::db::MediaFile { path: format!("/m/{title}.mkv"), ..Default::default() });
+                db.items.insert(id, it);
+            }
+            // From the import earlier: taken over, not doubled.
+            db.playlists.push(Playlist { id: 900, owner_id: 1, title: "Krimis".into(), summary: String::new(), kind: PlaylistKind::Manual, items: vec![50], query: None, default_key: None, shared: false, pinned: false, created_at: 0, updated_at: 0 });
+        }
+        let answers = std::sync::Arc::new(std::sync::Mutex::new(HashMap::from([
+            ("/library/sections".to_string(), json!({"MediaContainer": {"Directory": [{"key": "1", "type": "movie", "title": "Movies"}]}})),
+            ("/library/sections/1/all".to_string(), json!({"MediaContainer": {"totalSize": 2, "Metadata": [
+                {"ratingKey": "7", "Media": [{"Part": [{"file": "/m/Heat.mkv"}]}]},
+                {"ratingKey": "8", "Media": [{"Part": [{"file": "/m/Ronin.mkv"}]}]}]}})),
+            ("/playlists".to_string(), json!({"MediaContainer": {"Metadata": [
+                {"ratingKey": "100", "title": "Abend", "summary": "Für heute", "smart": false},
+                {"ratingKey": "101", "title": "Krimis", "smart": false},
+                {"ratingKey": "102", "title": "Neu", "smart": true}]}})),
+            // Ronin first, then Heat; 99 is not here.
+            ("/playlists/100/items".to_string(), json!({"MediaContainer": {"totalSize": 3, "Metadata": [{"ratingKey": "8"}, {"ratingKey": "99"}, {"ratingKey": 7}]}})),
+            ("/playlists/101/items".to_string(), json!({"MediaContainer": {"totalSize": 2, "Metadata": [{"ratingKey": "7"}, {"ratingKey": "8"}]}})),
+        ])));
+        let url = fake_plex_with(answers.clone());
+        let c: Config = serde_json::from_value(json!({"url": url, "markers": false, "matches": false, "watched": false, "resume": false, "ratings": false})).unwrap();
+        let acc = Account { id: "a".into(), token: "t".into(), user_id: 1, plex_name: String::new() };
+        let by_path: HashMap<String, u64> = [(path_key("/m/Heat.mkv"), 50), (path_key("/m/Ronin.mkv"), 51)].into();
+        let mut state = State::default();
+        let r = sync_account(&app, &c, &url, &acc, &[], &by_path, &mut state).unwrap();
+        let lists = |app: &App| app.db.lock().unwrap().playlists.iter().filter(|p| p.owner_id == 1).map(|p| (p.title.clone(), p.summary.clone(), p.items.clone())).collect::<Vec<_>>();
+        let first = lists(&app);
+        let r1 = r["playlists"].clone();
+        // Removed in Plex: removed here too; the other stays.
+        answers.lock().unwrap().insert("/playlists".into(), json!({"MediaContainer": {"Metadata": [{"ratingKey": "101", "title": "Krimis", "smart": false}]}}));
+        let r = sync_account(&app, &c, &url, &acc, &[], &by_path, &mut state).unwrap();
+        let second = lists(&app);
+        // Plex as the master only the other way round: nothing is taken.
+        let c2: Config = serde_json::from_value(json!({"url": url, "direction": "to_plex", "markers": false, "matches": false})).unwrap();
+        let r3 = sync_account(&app, &c2, &url, &acc, &[], &by_path, &mut state).unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(first, vec![("Krimis".into(), String::new(), vec![50, 51]), ("Abend".into(), "Für heute".into(), vec![51, 50])], "{r1}");
+        assert_eq!(r1, json!({"created": 1, "updated": 1, "removed": 0, "smart_skipped": 1}));
+        assert_eq!(second, vec![("Krimis".into(), String::new(), vec![50, 51])]);
+        assert_eq!(r["playlists"]["removed"], json!(1));
+        assert!(r3["playlists"].is_null());
     }
 
     #[test]

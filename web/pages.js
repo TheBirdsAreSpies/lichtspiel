@@ -356,7 +356,7 @@ async function plexSyncPanel() {
   };
   st.path_map.forEach(r => addMap(r.from, r.to));
   const body = () => ({ enabled: on.checked, url: url.value.trim(), interval_minutes: Number(every.value) || 15,
-    watched: what.watched.checked, resume: what.resume.checked, ratings: what.ratings.checked, markers: what.markers.checked, matches: what.matches.checked, direction: dir.value,
+    watched: what.watched.checked, resume: what.resume.checked, ratings: what.ratings.checked, markers: what.markers.checked, matches: what.matches.checked, playlists: what.playlists.checked, direction: dir.value,
     path_map: maps.map(m => ({ from: m.f.value.trim(), to: m.tt.value.trim() })).filter(m => m.from && m.to),
     accounts: rows.map(r => ({ id: r.id || undefined, token: r.token.value.trim() || undefined, user_id: Number(r.who.value) })) });
   // Saved tokens are kept by the server; the fields empty again.
@@ -404,7 +404,9 @@ async function plexSyncPanel() {
         h('div', {}, t('From Plex')), h('div', {}, counts(a.to_here)),
         h('div', {}, t('To Plex')), h('div', {}, counts(a.to_plex)),
         a.matches ? [h('div', {}, t('Matches from Plex')), h('div', {}, t('{n} items', { n: a.matches }))] : null,
-        a.markers ? [h('div', {}, t('Markers from Plex')), h('div', {}, t('{n} items', { n: a.markers }))] : null) : null,
+        a.markers ? [h('div', {}, t('Markers from Plex')), h('div', {}, t('{n} items', { n: a.markers }))] : null,
+        a.playlists ? [h('div', {}, t('Playlists from Plex')), h('div', { class: a.playlists.error ? 'err' : '' }, a.playlists.error ? t(a.playlists.error)
+          : t('{c} new, {u} updated, {r} removed', { c: a.playlists.created, u: a.playlists.updated, r: a.playlists.removed }) + (a.playlists.smart_skipped ? ' · ' + t('{n} smart ones not taken (their rules are Plex’s own)', { n: a.playlists.smart_skipped }) : ''))] : null) : null,
       a.not_found ? h('details', { style: 'margin-top:6px' }, h('summary', { class: 'dim' }, t('{n} files were not found here — check the folder translation', { n: a.not_found })),
         h('pre', { style: 'white-space:pre-wrap;font-size:12px' }, (a.not_found_examples || []).join('\n'))) : null))));
   showLast(st.last, st.running);
@@ -425,7 +427,7 @@ async function plexSyncPanel() {
       t('One X-Plex-Token per person. Find it in Plex Web: ⋯ on any movie → Get info → View XML; the address ends in X-Plex-Token=….'), true),
     formRow(t('Folder translation'), h('div', {}, mapBox, h('button', { class: 'small', style: 'margin-top:6px', onclick: () => addMap('', '') }, t('Add a translation'))),
       t('Only needed when Plex sees the videos under other paths than this server (e.g. /data/Filme there, /media/Filme here). Test connection lists the folders of Plex, choose the matching folder here for each.'), true),
-    formRow(t('Sync'), h('div', { class: 'checks' }, box('watched', t('Watched')), box('resume', t('Resume points')), box('ratings', t('Ratings')), box('markers', t('Intro and credits markers (from Plex)')), box('matches', t('Online match of titles (from Plex)')))),
+    formRow(t('Sync'), h('div', { class: 'checks' }, box('watched', t('Watched')), box('resume', t('Resume points')), box('ratings', t('Ratings')), box('markers', t('Intro and credits markers (from Plex)')), box('matches', t('Online match of titles (from Plex)')), box('playlists', t('Playlists (from Plex)')))),
     formRow(t('Direction'), dir, t('With one direction only, the master side is copied as it is: a video unwatched on the master becomes unwatched on the other side too, and nothing is ever sent the other way.')),
     formRow(t('Automatically'), h('label', { style: 'display:flex;gap:8px;align-items:center;margin:0' }, on, h('span', { class: 'nowrap' }, t('every')), every, h('span', { class: 'nowrap' }, t('minutes')))),
     h('div', { class: 'actions' },

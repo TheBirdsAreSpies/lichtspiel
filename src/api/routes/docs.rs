@@ -225,7 +225,7 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
     ("POST", "/api/trakt/disconnect", "Forget (and revoke) your Trakt login"),
     ("POST", "/api/trakt/sync", "Sync your watched titles, ratings and watchlist with Trakt now, in both directions (in the background; the result is in GET /api/trakt)"),
     ("GET", "/api/plex-sync", "Admin: syncing with a Plex server: address, interval, what is synced, folder translations, Plex accounts (tokens shown as their last letters), whether it runs and the last run's report"),
-    ("PUT", "/api/plex-sync", "Admin: change {enabled, url, interval_minutes, watched, resume, ratings, path_map: [{from, to}], accounts: [{id?, token?, user_id}]} (a known id without a token keeps its token)"),
+    ("PUT", "/api/plex-sync", "Admin: change {enabled, url, interval_minutes, watched, resume, ratings, markers, matches, playlists, direction, path_map: [{from, to}], accounts: [{id?, token?, user_id}]} (a known id without a token keeps its token)"),
     ("POST", "/api/plex-sync/test", "Admin: check {url?, token? or account_id?}: the Plex server's name, its movie and show libraries and their folders with the folder here"),
     ("POST", "/api/plex-sync/run", "Admin: sync with Plex now (in the background; the report is in GET /api/plex-sync)"),
     ("POST", "/api/import/old-server", "Admin: import {db, path_map: [{from, to}], accounts: {oldAccountId: userId}, libraries, watched, playlists, markers, details} (in the background; progress in /api/metadata/status)"),
