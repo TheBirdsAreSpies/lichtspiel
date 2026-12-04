@@ -337,7 +337,7 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
                   const SizedBox(width: 12),
                   Expanded(child: LinearProgressIndicator(value: total > 0 ? (ms / total).clamp(0, 1) : 0, minHeight: 4, backgroundColor: Colors.white24)),
                   const SizedBox(width: 12),
-                  Text(fmtClock(total), style: const TextStyle(color: Colors.white70, fontSize: 16)),
+                  Text('-${fmtClock((total - ms).clamp(0, total))}', style: const TextStyle(color: Colors.white70, fontSize: 16)),
                 ]),
               ),
             ]);
@@ -1717,8 +1717,10 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
         const Spacer(flex: 2),
       ],
       bottomButtonBar: [
-        const MaterialPositionIndicator(),
+        _TimeLabel(player: player),
         const Spacer(),
+        _TimeLabel(player: player, remaining: true),
+        const SizedBox(width: 8),
         if (next != null) MaterialCustomButton(icon: const Icon(Icons.skip_next), onPressed: () => playNext()),
         if (chapters.isNotEmpty) MaterialCustomButton(icon: const Icon(Icons.list), onPressed: () => openMenu('chapters')),
         if (lyrics.isNotEmpty) MaterialCustomButton(icon: Icon(lyricsOn ? Icons.lyrics : Icons.lyrics_outlined), onPressed: () => setState(() => lyricsOn = !lyricsOn)),
@@ -1972,6 +1974,25 @@ class _SettingsMenuState extends State<_SettingsMenu> {
 
 /// The controls of the small window on Windows and macOS: dragging it anywhere, double click back to the big
 /// window; with the mouse over it play / pause, back to big and close (stops), as the browser's small window.
+/// Under the seek bar on phones and TVs, as in Plex: the time played (left) or still to go (right, "-37:01").
+class _TimeLabel extends StatelessWidget {
+  const _TimeLabel({required this.player, this.remaining = false});
+  final Player player;
+  final bool remaining;
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<Duration>(
+        stream: player.stream.position,
+        builder: (_, snap) {
+          final pos = (snap.data ?? player.state.position).inMilliseconds;
+          final dur = player.state.duration.inMilliseconds;
+          if (remaining && dur <= 0) return const SizedBox();
+          return Text(remaining ? '-${fmtClock((dur - pos).clamp(0, dur))}' : fmtClock(pos),
+              style: TextStyle(height: 1, fontSize: onTv ? 16 : 13, color: Colors.white));
+        },
+      );
+}
+
 class _PipControls extends StatefulWidget {
   final Player player;
   final VoidCallback onBack;

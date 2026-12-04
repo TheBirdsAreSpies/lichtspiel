@@ -392,6 +392,7 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   remote works the player as in Plex: ◀ / ▶ jump back 10 s / on 30 s; held down (or ⏪ / ⏩) they
   scan at ×2, and each further press goes ×4, ×8, ×16 (the other arrow slower, then backwards),
   with a still of the place; OK or play goes on from there, Back returns to where the scan began.
+  Under the seek bar (phones, TVs) the time played stands left and the time still to go right ("-37:01").
   On Android the player has a media session, so on a Fire TV Alexa works it too ("Alexa, pause",
   "… play", "… rewind 30 minutes", "… start over", "… next"; "… previous" in an episode's first
   10 seconds goes to the one before, later to its start), as do Android's own media controls;
