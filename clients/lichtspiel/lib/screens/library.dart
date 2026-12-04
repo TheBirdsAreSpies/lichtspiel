@@ -674,6 +674,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
     }
   }
 
+  /// "Etwas Kurzes": what in this library is not watched yet and fits into the time there is.
+  void shortPick() => shortDialog(context, widget.api, library: (id: sectionId, name: '${widget.section['title']}', type: sectionType));
+  bool get hasShort => sectionType == 'movie' || sectionType == 'show';
+
   void setSort(String f) {
     sortField = f;
     desc = !_sortAsc.contains(f);
@@ -809,6 +813,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             ],
           ),
           if (total > 1) IconButton(tooltip: tr('Pick one at random'), onPressed: randomPick, icon: const Icon(Icons.casino_outlined)),
+          if (hasShort) IconButton(tooltip: tr('Something short'), onPressed: shortPick, icon: const Icon(Icons.timer_outlined)),
           IconButton(tooltip: tr('Year and file type'), onPressed: openMore,icon: Badge(isLabelVisible: nMore > 0, label: Text('$nMore'), child: const Icon(Icons.tune))),
           // (The filters on stand in the same row, as Plex's, not in one of their own.)
           if (onTv) ...[
@@ -851,6 +856,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           icon: Icon(desc ? Icons.arrow_downward : Icons.arrow_upward),
         ),
         if (total > 1) IconButton(tooltip: tr('Pick one at random'), onPressed: randomPick, icon: const Icon(Icons.casino_outlined)),
+        if (hasShort) IconButton(tooltip: tr('Something short'), onPressed: shortPick, icon: const Icon(Icons.timer_outlined)),
         SizedBox(width: 170, child: _field(search, tr('Filter by title'), icon: Icons.search)),
         SizedBox(width: 115, child: _field(from, tr('Year from'), number: true)),
         SizedBox(width: 115, child: _field(to, tr('Year to'), number: true)),

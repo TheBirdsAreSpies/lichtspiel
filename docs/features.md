@@ -192,7 +192,7 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   get what fits into it, from what you are watching (a title begun counts with the time left,
   the next episode of your shows) and from your watchlist (a show there gives its next unseen
   episode). The app has it on the same row (**Etwas Kurzes**). `GET /api/short?minutes=40`.
-  A library has it too (**⏱** beside the dice): what in that library is not watched yet and fits,
+  A library has it too (**⏱** beside the dice, in the app the timer beside it): what in that library is not watched yet and fits,
   in random order (a TV show library: its episodes).
   A playlist has it as well (**⏱ Something short** beside Shuffle; in the app **Etwas Kurzes** in its bar): what in the playlist is not
   watched yet and fits, in random order. The app's playlist also shows as posters (the button
