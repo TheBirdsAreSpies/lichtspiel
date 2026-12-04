@@ -264,29 +264,36 @@ impl Occasion {
 
 /// The occasion rows for a day: movies and shows that fit, best fit first and
 /// then the best rated; episodes only when their own title fits (a show's
-/// Halloween episode).
+/// Halloween episode), at most one per show, and ranked like a fitting genre,
+/// after the movies and shows of the same fit (else a show's many Christmas
+/// episodes, often rated higher, fill the row and leave no room for films).
 pub fn occasion_rows(db: &Db, user: &User, day: (u32, u32), count: usize) -> Vec<Hub> {
+    use std::collections::HashSet;
     let mut hubs = vec![];
     for o in OCCASIONS.iter().filter(|o| o.on(day)) {
-        let mut list: Vec<(u8, &Item)> = db
+        let mut list: Vec<(u8, bool, &Item)> = db
             .items
             .values()
             .filter(|i| db.can_see_item(user, i))
             .filter_map(|i| {
                 let fit = o.fit(i);
-                let wanted = match i.kind {
-                    ItemKind::Movie | ItemKind::Show => fit > 0,
-                    ItemKind::Episode => fit == 3,
-                    _ => false,
-                };
-                wanted.then_some((fit, i))
+                match i.kind {
+                    ItemKind::Movie | ItemKind::Show if fit > 0 => Some((fit, false, i)),
+                    ItemKind::Episode if fit == 3 => Some((2, true, i)),
+                    _ => None,
+                }
             })
             .collect();
         list.sort_by(|a, b| {
             b.0.cmp(&a.0)
-                .then(b.1.rating.partial_cmp(&a.1.rating).unwrap_or(std::cmp::Ordering::Equal))
-                .then(a.1.sort_title.cmp(&b.1.sort_title))
+                .then(a.1.cmp(&b.1))
+                .then(b.2.rating.partial_cmp(&a.2.rating).unwrap_or(std::cmp::Ordering::Equal))
+                .then(a.2.sort_title.cmp(&b.2.sort_title))
         });
+        // One episode per show: its best.
+        let mut shows: HashSet<u64> = HashSet::new();
+        list.retain(|(_, ep, i)| !*ep || shows.insert(show_of(db, i).map_or(i.id, |s| s.id)));
+        let mut list: Vec<(u8, &Item)> = list.into_iter().map(|(f, _, i)| (f, i)).collect();
         if list.is_empty() {
             continue;
         }
@@ -823,17 +830,25 @@ mod tests {
             mk(6, "episode", "Pilot", &[], 0.0, "On Halloween night"),
             mk(7, "movie", "Die Hard", &["Actionfilm"], 8.2, "On Christmas Eve, a cop"),
             mk(8, "movie", "Weihnachtsfilm", &["Weihnachtsfilm"], 5.0, ""),
+            mk(10, "show", "Sitcom", &["Comedy"], 7.0, ""),
+            mk(11, "season", "Season 1", &[], 0.0, ""),
+            mk(12, "episode", "The Christmas Party", &[], 9.5, ""),
+            mk(13, "episode", "Christmas Again", &[], 9.0, ""),
         ] {
             db.items.insert(it.id, it);
         }
+        db.items.get_mut(&11).unwrap().parent_id = Some(10);
+        db.items.get_mut(&12).unwrap().parent_id = Some(11);
+        db.items.get_mut(&13).unwrap().parent_id = Some(11);
         let user: User = serde_json::from_value(json!({"id": 1, "username": "o", "admin": true, "password_hash": "", "salt": "", "created_at": 0})).unwrap();
         let rows = occasion_rows(&db, &user, (10, 31), 20);
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].title, "Halloween");
-        // Title first (film, then the episode), then horror by rating; the plain episode not.
-        assert_eq!(rows[0].ids, vec![2, 5, 3, 1]);
+        // The film named for the day first, then horror by rating, then the episode named for it; the plain episode not.
+        assert_eq!(rows[0].ids, vec![2, 3, 1, 5]);
+        // Only the show's best Christmas episode, after the film named for it, before the film whose plot fits.
         let rows = occasion_rows(&db, &user, (12, 24), 20);
-        assert_eq!(rows[0].ids, vec![8, 7]);
+        assert_eq!(rows[0].ids, vec![8, 12, 7]);
         assert!(occasion_rows(&db, &user, (6, 1), 20).is_empty());
     }
 }
