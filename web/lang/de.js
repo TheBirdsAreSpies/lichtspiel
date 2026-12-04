@@ -570,6 +570,8 @@ I18N.add('de', 'Deutsch', {
     'Added to playlist': 'Zur Wiedergabeliste hinzugefügt',
     'Already in that playlist': 'Schon in dieser Wiedergabeliste',
     'Select': 'Auswählen',
+    'Remove from playlist': 'Aus der Wiedergabeliste entfernen',
+    '{n} removed from the playlist': '{n} aus der Wiedergabeliste entfernt',
     'Select all': 'Alle auswählen',
     'Clear selection': 'Auswahl aufheben',
     '1 selected': '1 ausgewählt',

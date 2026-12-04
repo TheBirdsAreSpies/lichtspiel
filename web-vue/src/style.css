@@ -928,6 +928,14 @@ code.m-delete { color: #e5534b; }
 .card.picked .pick { background: var(--accent); border-color: var(--accent); }
 .card.picked .pick::after { content: "\2713"; }
 .card.picked .poster { outline: 3px solid var(--accent); }
+/* the same before a row of a list (a playlist) */
+.li-pick { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--dim); opacity: 0; transition: opacity .15s; cursor: pointer; color: #fff; font-size: 13px; font-weight: 800; line-height: 18px; text-align: center; }
+.li-pick:hover { border-color: var(--accent); }
+.li:hover .li-pick, .picking .li-pick, .li.picked .li-pick { opacity: 1; }
+.li.picked { outline: 2px solid var(--accent); }
+.li.picked .li-pick { background: var(--accent); border-color: var(--accent); }
+.li.picked .li-pick::after { content: "¹3"; }
+@media (hover: none) { .li-pick { opacity: 1; } }
 /* centred over the page beside the menu, as wide as its buttons need (in rows only when the window is too narrow) */
 .pickbar { position: fixed; bottom: 22px; left: calc(50% + var(--side) / 2); transform: translateX(-50%); width: max-content; z-index: 35; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; box-shadow: 0 6px 24px rgba(0,0,0,.5); max-width: calc(100vw - var(--side) - 48px); }
 .pickbar b { margin-right: 4px; white-space: nowrap; }

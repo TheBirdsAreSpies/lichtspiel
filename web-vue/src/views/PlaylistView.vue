@@ -3,7 +3,8 @@
 // page by page (a smart playlist can hold thousands of episodes), with sorting and filters (the library's
 // filter panel, counted within the playlist: ?f.genre=Drama). In a normal
 // playlist in its own order, the titles move up and down and come out again. A smart playlist's rules are
-// edited here too (SmartEditor).
+// edited here too (SmartEditor). Titles can be selected as in a library (the circle on a poster or before a row,
+// Ctrl or Shift with a click); the bar at the bottom acts on them, in a normal playlist also taking them out.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api, get, list, picture, type Item, type Playlist } from '../api';
@@ -18,6 +19,7 @@ import Modal from '../components/Modal.vue';
 import SmartEditor from '../components/SmartEditor.vue';
 import FilterButton from '../components/FilterButton.vue';
 import ShortDialog from '../components/ShortDialog.vue';
+import PickBar from '../components/PickBar.vue';
 
 const props = defineProps<{ id: string }>();
 const route = useRoute();
@@ -90,7 +92,7 @@ async function more() {
   } catch (e) { error.value = (e as Error).message; } finally { if (mine === seq) loading.value = false; }
   requestAnimationFrame(() => { if (inView()) more(); });
 }
-function restart() { seq++; items.value = []; total.value = null; loading.value = false; more(); }
+function restart() { seq++; clearPicks(); items.value = []; total.value = null; loading.value = false; more(); }
 watch(() => route.query, restart);
 const reload = () => { loadPlaylist(); restart(); };
 const editingRules = ref(false);
@@ -105,7 +107,30 @@ onMounted(async () => {
   io = new IntersectionObserver(e => { if (e.some(x => x.isIntersecting)) more(); }, { rootMargin: '900px' });
   if (sentinel.value) io.observe(sentinel.value);
 });
-onBeforeUnmount(() => { if (io) io.disconnect(); });
+onBeforeUnmount(() => { if (io) io.disconnect(); window.removeEventListener('keydown', onKey); });
+
+// What is selected, by id: a title that left the list is not selected any more.
+const picked = ref(new Set<number>());
+let lastPick = -1;
+function pick(i: number, e: { shiftKey: boolean }) {
+  const all = items.value, s = new Set(picked.value), id = all[i].id;
+  if (e.shiftKey && lastPick >= 0) { for (let k = Math.min(lastPick, i); k <= Math.max(lastPick, i); k++) s.add(all[k].id); }
+  else if (s.has(id)) s.delete(id); else s.add(id);
+  lastPick = i; picked.value = s;
+}
+const pickedItems = computed(() => items.value.filter(x => picked.value.has(x.id)));
+function clearPicks() { picked.value = new Set(); lastPick = -1; }
+const pickAll = () => { picked.value = new Set(items.value.map(x => x.id)); };
+// In the list: Ctrl or Shift with a click on a row's title selects it (on a touch screen a tap while something is).
+const picks = (e: MouseEvent) => e.ctrlKey || e.metaKey || e.shiftKey || (pickedItems.value.length > 0 && matchMedia('(hover: none)').matches);
+function rowClick(e: MouseEvent, i: number) { if (picks(e)) { e.preventDefault(); e.stopPropagation(); pick(i, e); } }
+const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && pickedItems.value.length && !document.querySelector('.modal')) clearPicks(); };
+onMounted(() => window.addEventListener('keydown', onKey));
+// Taken out of the playlist from the bar at the bottom.
+async function takeOut(list: Item[]) {
+  await Promise.all(list.map(it => api('DELETE', `/playlists/${props.id}/items/${it.id}`)));
+  reload();
+}
 
 // "Play all" and "Shuffle" take the whole playlist as it is filtered, not only the rows loaded so far.
 async function playEvery(shuffle: boolean) {
@@ -185,9 +210,9 @@ const rowInfo = (it: Item) => [it.type === 'track' ? it.parentTitle : null, it.y
         <button v-for="(v, f) in active" :key="f" class="chip" :title="t('Remove this filter')" @click="setFilter(String(f), '')">{{ chipLabel(String(f), v) }} <span aria-hidden="true">×</span></button>
         <button v-if="Object.keys(active).length > 1" class="linkbtn" @click="clearFilters">{{ t('Clear filters') }}</button>
       </div>
-      <div v-if="posters" class="grid">
+      <div v-if="posters" class="grid" :class="{ picking: pickedItems.length > 0 }">
         <div v-for="(it, i) in items" :key="it.id">
-          <PosterCard :item="it" />
+          <PosterCard :item="it" pickable :picked="picked.has(it.id)" :picking="pickedItems.length > 0" @pick="pick(i, $event)" @changed="reload" />
           <div v-if="reorder || (manual && editable)" class="pl-tools">
             <template v-if="reorder">
               <button class="small" :disabled="i === 0" :title="t('Move up')" :aria-label="t('Move up')" @click="move(i, -1)">←</button>
@@ -197,8 +222,9 @@ const rowInfo = (it: Item) => [it.type === 'track' ? it.parentTitle : null, it.y
           </div>
         </div>
       </div>
-      <div v-else class="episodes">
-        <div v-for="(it, i) in items" :key="it.id" class="ep li">
+      <div v-else class="episodes" :class="{ picking: pickedItems.length > 0 }">
+        <div v-for="(it, i) in items" :key="it.id" class="ep li" :class="{ picked: picked.has(it.id) }" @click.capture="rowClick($event, i)">
+          <span class="li-pick" role="checkbox" :aria-checked="picked.has(it.id)" :title="t('Select')" :aria-label="t('Select')" @click.stop="pick(i, $event)"></span>
           <RouterLink :to="'/item/' + it.id" class="li-thumb"><img v-if="thumb(it)" :src="thumb(it)" loading="lazy" alt=""></RouterLink>
           <div class="grow">
             <RouterLink :to="'/item/' + it.id"><b>{{ rowTitle(it) }}</b></RouterLink>
@@ -215,6 +241,7 @@ const rowInfo = (it: Item) => [it.type === 'track' ? it.parentTitle : null, it.y
       </div>
       <p v-if="total === 0" class="empty">{{ manual && !(type || route.query.q || filtered) ? t('Empty. Open a movie or episode and use "Add to playlist".') : t('Nothing matches these rules right now.') }}</p>
       <div ref="sentinel" class="sentinel"></div>
+      <PickBar v-if="pickedItems.length" :items="pickedItems" :changed="reload" :take-out="manual && editable ? takeOut : undefined" @clear="clearPicks" @all="pickAll" />
       <AskDialog v-if="renaming" :title="t('New name')" :value="plTitle(pl)" @done="rename" />
       <ShortDialog v-if="short" :playlist="{ id: pl.id, title: plTitle(pl) }" @close="short = false" />
       <SmartEditor v-if="editingRules" :pl="pl" @close="editingRules = false" @saved="reload" />

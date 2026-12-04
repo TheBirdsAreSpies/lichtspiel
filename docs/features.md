@@ -128,6 +128,9 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   contents of any playlist can be filtered and sorted again (in the Vue app and the app with the library's
   filter panel, its values and counts taken from the playlist). Both the playlists and the contents
   of one can be shown as a list or as posters (kept per browser).
+  In the Vue app the titles of a playlist can be selected as in a library (the circle on a poster or
+  before a row, Ctrl or Shift with a click); the bar at the bottom plays them, marks them and so on,
+  and in a normal playlist of your own takes them out (**Remove from playlist**).
   The **queue** (Add to queue in a "⋯" menu or for picked posters) can be looked at, reordered and
   cleared; **Smart shuffle** keeps the same show or artist from coming twice in a row.
 - **Browsing a library** — sort by many fields in either direction (articles like "The" or "Der"

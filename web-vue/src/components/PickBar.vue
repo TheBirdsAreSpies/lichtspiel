@@ -16,9 +16,10 @@ import BulkEdit from './BulkEdit.vue';
 import Modal from './Modal.vue';
 
 // onWatchlist: on the watchlist's page, where the button takes the titles off it.
+// takeOut: on a normal playlist of one's own, takes the titles out of it.
 // changed: called with the titles that changed (none: any of them). A function and not an event: "Undo" comes
 // when the selection is cleared and this bar is gone, and Vue drops the events of what is gone.
-const props = defineProps<{ items: Item[], onWatchlist?: boolean, changed: (ids: number[]) => void }>();
+const props = defineProps<{ items: Item[], onWatchlist?: boolean, changed: (ids: number[]) => void, takeOut?: (items: Item[]) => Promise<void> }>();
 const emit = defineEmits<{ clear: [], all: [] }>();
 const router = useRouter();
 const pls = ref<Playlist[]>([]);
@@ -84,6 +85,11 @@ const each = (path: (it: Item) => string, msg: (n: number) => string) => run(asy
   for (const it of props.items) await api('POST', path(it));
   toast(msg(props.items.length), 5000); poke();
 });
+const takeOut = () => run(async () => {
+  const list = props.items.slice();
+  await props.takeOut!(list);
+  toast(t('{n} removed from the playlist', { n: list.length })); emit('clear');
+});
 const canMerge = () => props.items.length > 1 && props.items.every(x => x.type === props.items[0].type && (x.type === 'movie' || x.type === 'episode'));
 const merge = () => run(async () => {
   merging.value = false;
@@ -101,6 +107,7 @@ const merge = () => run(async () => {
     <button class="small" @click="watchlist">{{ onWatchlist ? t('Remove from watchlist') : t('+ Watchlist') }}</button>
     <button class="small" @click="mark(true)">{{ t('Mark watched') }}</button>
     <button class="small" @click="mark(false)">{{ t('Mark unwatched') }}</button>
+    <button v-if="takeOut" class="small danger" @click="takeOut">{{ t('Remove from playlist') }}</button>
     <select class="small" :aria-label="t('+ Add to playlist')" @change="toPlaylist">
       <option value="">{{ t('+ Add to playlist') }}</option>
       <option v-for="p in pls" :key="p.id" :value="p.id">{{ p.title }}</option>
