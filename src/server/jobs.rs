@@ -648,6 +648,69 @@ impl App {
     }
 
 
+    /// Titles whose review scores Wikidata could not give when their details were fetched, due again
+    /// (`review_scores_wait`), at most `limit` of them, the longest waiting first.
+    pub fn review_scores_due(&self, t: u64, limit: usize) -> Vec<u64> {
+        let db = self.db.lock().unwrap();
+        let num = |i: &crate::data::db::Item, k: &str| i.extra.get(k).and_then(|v| v.as_u64());
+        let mut due: Vec<(u64, u64)> = db.items.values()
+            .filter(|i| matches!(i.kind, ItemKind::Movie | ItemKind::Show))
+            .filter_map(|i| {
+                let tries = num(i, "review_scores_tries")?;
+                let at = num(i, "review_scores_at").unwrap_or(0);
+                (t.saturating_sub(at) >= crate::library::metadata::review_scores_wait(tries)).then_some((at, i.id))
+            })
+            .collect();
+        due.sort();
+        due.into_iter().take(limit).map(|(_, id)| id).collect()
+    }
+
+
+    /// Asks Wikidata again for the review scores of the titles it could not give them for (a few each
+    /// time, see the background loop); stops at the first failure, as Wikidata is busy then.
+    pub fn retry_review_scores(self: &Arc<Self>) {
+        let ids = self.review_scores_due(now(), 10);
+        if ids.is_empty() {
+            return;
+        }
+        let on = self.settings().meta_ratings;
+        for id in ids {
+            let (ids, show) = {
+                let db = self.db.lock().unwrap();
+                let Some(it) = db.items.get(&id) else { continue };
+                (it.extra.get("ids").cloned().unwrap_or(Value::Null), it.kind == ItemKind::Show)
+            };
+            let got = if on { Some(crate::library::metadata::scores_by_ids(&ids, show)) } else { None };
+            let mut db = self.db.lock().unwrap();
+            let Some(it) = db.items.get_mut(&id) else { continue };
+            // (The title was matched again meanwhile: that fetch brought its own scores.)
+            if it.extra.get("ids").cloned().unwrap_or(Value::Null) != ids {
+                continue;
+            }
+            match got {
+                Some(Err(e)) => {
+                    let tries = it.extra.get("review_scores_tries").and_then(|v| v.as_u64()).unwrap_or(0) + 1;
+                    it.extra.insert("review_scores_tries".into(), json!(tries));
+                    it.extra.insert("review_scores_at".into(), json!(now()));
+                    let title = it.title.clone();
+                    drop(db);
+                    elog!("review scores for item {id} ({title}): {e}; asked again later");
+                    self.save();
+                    return;
+                }
+                Some(Ok(fresh)) if !it.locked.iter().any(|l| l == "ratings") => {
+                    let old = it.extra.get("ratings").cloned().unwrap_or(Value::Null);
+                    it.extra.insert("ratings".into(), crate::library::metadata::take_review_scores(&old, &fresh));
+                }
+                _ => {}
+            }
+            it.extra.remove("review_scores_tries");
+            it.extra.remove("review_scores_at");
+        }
+        self.save();
+    }
+
+
     /// The IMDb rating of one title from the ratings file already downloaded (none when the file is
     /// missing or switched off), with the file's stamp for `imdb_ratings_checked`. Used when details are
     /// fetched, so a refreshed title shows its IMDb rating at once instead of after the next run above.

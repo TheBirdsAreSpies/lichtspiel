@@ -259,6 +259,10 @@ pub fn start_background(app: &Arc<App>) {
                     continue;
                 }
             }
+            // Review scores Wikidata could not give when the details were fetched.
+            if idle {
+                a.retry_review_scores();
+            }
             if idle && Instant::now() >= imdb_retry && a.settings().imdb_ratings_file {
                 if let Err(e) = a.update_imdb_ratings(false) {
                     elog!("IMDb ratings: {e}");
@@ -674,6 +678,25 @@ mod tests {
         assert_eq!(got, vec![1, 4, 6, 9]);
         db.settings.meta_artwork = false;
         assert!(poster_retry_list(&db).is_empty());
+    }
+
+    #[test]
+    fn review_scores_wikidata_could_not_give_are_asked_again_later() {
+        let (app, root) = test_app("review-retry");
+        const H: u64 = 3600;
+        let t = 1_000 * H;
+        let failed = |tries: u64, ago: u64| json!({"ids": {"imdb": "tt0857265"}, "review_scores_tries": tries, "review_scores_at": t - ago});
+        {
+            let mut db = app.db.lock().unwrap();
+            for i in [item(1, "movie", failed(1, 2 * H)), item(2, "movie", failed(1, H / 2)), item(3, "show", failed(2, 5 * H)),
+                item(4, "movie", failed(3, 10 * H)), item(5, "movie", json!({"ids": {"imdb": "tt1"}})), item(6, "episode", failed(1, 9 * H))] {
+                db.items.insert(i.id, i);
+            }
+        }
+        // Due: 1 (an hour after the first failure), 3 (4 hours after the second); the longest waiting first.
+        assert_eq!(app.review_scores_due(t, 10), vec![3, 1]);
+        assert_eq!(app.review_scores_due(t, 1), vec![3]);
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

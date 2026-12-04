@@ -30,7 +30,9 @@ Wikipedia.
   **Metacritic** and **TMDB**, each with the site's mark (drawn by the web app; Rotten
   Tomatoes shows the tomato from 60 % and the splat below, Metacritic's square takes the
   colour of the score). Rotten Tomatoes and Metacritic come from
-  Wikidata; IMDb from IMDb's free ratings file (about 9 MB, downloaded once a week; can be
+  Wikidata (when Wikidata does not answer while details are fetched, the scores from before stay,
+  the server log says so, and it is asked again after an hour, then 4, 16 and 64 hours, at last once
+  a week); IMDb from IMDb's free ratings file (about 9 MB, downloaded once a week; can be
   switched off in Settings; **Refresh metadata** and a new match take the title's IMDb rating
   from that file at once); TMDB needs a TMDB key. Your own rating is given with **five
   stars, half stars included**: click the left half of a star for a half star (each half star

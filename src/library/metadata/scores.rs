@@ -75,8 +75,9 @@ pub fn scores_from_entity(e: &Value) -> Value {
 }
 
 /// Review scores for a movie or show known by its IMDb, TMDB or TVmaze id
-/// (one Wikidata query).
-pub fn scores_by_ids(ids: &Value, show: bool) -> Value {
+/// (one Wikidata query). An error when Wikidata could not be asked (busy, too slow): the
+/// scores known from before then stay, see `keep_review_scores`.
+pub fn scores_by_ids(ids: &Value, show: bool) -> Result<Value, String> {
     let ok = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric());
     let mut conds = vec![];
     if let Some(i) = ids["imdb"].as_str().filter(|i| i.starts_with("tt") && ok(i)) {
@@ -91,7 +92,7 @@ pub fn scores_by_ids(ids: &Value, show: bool) -> Value {
         conds.push(format!("{{ ?item wdt:P8600 \"{t}\" }}"));
     }
     if conds.is_empty() {
-        return json!({});
+        return Ok(json!({}));
     }
     let q = format!(
         "SELECT ?item ?score ?by ?method ?time ?n ?rt ?mc ?imdb WHERE {{ {{ SELECT ?item WHERE {{ {} }} LIMIT 1 }} \
@@ -99,8 +100,8 @@ pub fn scores_by_ids(ids: &Value, show: bool) -> Value {
          OPTIONAL {{ ?item wdt:P1258 ?rt }} OPTIONAL {{ ?item wdt:P1712 ?mc }} OPTIONAL {{ ?item wdt:P345 ?imdb }} }}",
         conds.join(" UNION ")
     );
-    let Ok(v) = get_json(&format!("https://query.wikidata.org/sparql?format=json&query={}", enc(&q)), None) else { return json!({}) };
-    let rows = v["results"]["bindings"].as_array().cloned().unwrap_or_default();
+    let v = get_json(&format!("https://query.wikidata.org/sparql?format=json&query={}", enc(&q)), None)?;
+    let rows = v["results"]["bindings"].as_array().cloned().ok_or("Wikidata sent no results")?;
     let s = |b: &Value, k: &str| b[k]["value"].as_str().unwrap_or("").to_string();
     let tail = |x: String| x.rsplit('/').next().unwrap_or("").to_string();
     let all: Vec<ReviewScore> = rows
@@ -110,7 +111,44 @@ pub fn scores_by_ids(ids: &Value, show: bool) -> Value {
         .collect();
     let first = |k: &str| rows.iter().map(|b| s(b, k)).find(|x| !x.is_empty());
     let imdb = ids["imdb"].as_str().map(String::from).or(first("imdb"));
-    pick_scores(&all, first("rt").as_deref(), first("mc").as_deref(), imdb.as_deref())
+    Ok(pick_scores(&all, first("rt").as_deref(), first("mc").as_deref(), imdb.as_deref()))
+}
+
+/// The review sites' scores that come from Wikidata (IMDb's own comes from its ratings file).
+pub const WIKIDATA_SCORES: [&str; 3] = ["rotten_tomatoes", "rotten_tomatoes_audience", "metacritic"];
+
+/// `new` with the Wikidata scores of `old` it is missing, for when Wikidata could not be asked:
+/// what was known stays instead of going away until the next refresh.
+pub fn keep_review_scores(new: &Value, old: &Value) -> Value {
+    let mut out = if new.is_object() { new.clone() } else { json!({}) };
+    for k in WIKIDATA_SCORES.iter().chain(["imdb"].iter()) {
+        if out.get(*k).is_none() && old.get(*k).is_some_and(|v| v.is_object()) {
+            out[*k] = old[*k].clone();
+        }
+    }
+    out
+}
+
+/// `old` with the Wikidata scores in place of its own (asked again after a failure): the review
+/// sites from `fresh`, IMDb only when there was none (the ratings file's is newer).
+pub fn take_review_scores(old: &Value, fresh: &Value) -> Value {
+    let mut out = if old.is_object() { old.clone() } else { json!({}) };
+    for k in WIKIDATA_SCORES {
+        match fresh.get(k) {
+            Some(v) => out[k] = v.clone(),
+            None => { out.as_object_mut().map(|o| o.remove(k)); }
+        }
+    }
+    if out.get("imdb").is_none() {
+        if let Some(v) = fresh.get("imdb") { out["imdb"] = v.clone(); }
+    }
+    out
+}
+
+/// Seconds to wait before Wikidata is asked again for a title's scores after `tries` failures in a
+/// row: 1 hour, then 4, 16 and 64 hours, from then on once a week.
+pub fn review_scores_wait(tries: u64) -> u64 {
+    (3600u64 << (2 * tries.saturating_sub(1)).min(20)).min(7 * 86400)
 }
 
 /// The IMDb rating as stored from IMDb's own ratings file.

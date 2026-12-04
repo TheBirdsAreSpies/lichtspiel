@@ -385,7 +385,7 @@ impl App {
         }
         if !settings.meta_ratings {
             if let Some(o) = d.meta.as_object_mut() { o.remove("rating"); o.remove("audienceRating"); }
-            if let Some(o) = d.meta["extra"].as_object_mut() { o.remove("ratings"); }
+            if let Some(o) = d.meta["extra"].as_object_mut() { o.remove("ratings"); o.remove("review_scores_failed"); }
         }
         // Pictures (downloaded without holding the library lock).
         let dir = self.metadata_dir(id);
@@ -480,8 +480,19 @@ impl App {
         } else {
             vec![]
         };
+        // Wikidata could not be asked for the review scores: the ones from before stay (when it is still
+        // the same title) and Wikidata is asked again later (retry_review_scores).
+        if let Some(e) = d.meta["extra"].as_object_mut().and_then(|o| o.remove("review_scores_failed")) {
+            let same = it.extra.get("ids").and_then(|i| i["imdb"].as_str()).is_some_and(|i| Some(i) == d.meta["extra"]["ids"]["imdb"].as_str());
+            let old = it.extra.get("ratings").cloned().filter(|_| same).unwrap_or(Value::Null);
+            d.meta["extra"]["ratings"] = metadata::keep_review_scores(&d.meta["extra"]["ratings"], &old);
+            let tries = it.extra.get("review_scores_tries").and_then(|v| v.as_u64()).unwrap_or(0) + 1;
+            d.meta["extra"]["review_scores_tries"] = json!(tries);
+            d.meta["extra"]["review_scores_at"] = json!(now());
+            elog!("review scores for item {id} ({}): {}; {}asked again later", it.title, e.as_str().unwrap_or(""), if same { "the ones from before stay, " } else { "" });
+        }
         // Forget what an earlier match said before applying this one.
-        for k in ["cast", "directors", "writers", "producers", "countries", "creators", "ids", "art", "original_title", "runtime_minutes", "originally_available", "metadata_status", "metadata_checked_at", "ratings", "imdb_ratings_checked", "unmatched_by_hand", "trailers"] {
+        for k in ["cast", "directors", "writers", "producers", "countries", "creators", "ids", "art", "original_title", "runtime_minutes", "originally_available", "metadata_status", "metadata_checked_at", "ratings", "imdb_ratings_checked", "unmatched_by_hand", "trailers", "review_scores_tries", "review_scores_at"] {
             if it.locked.iter().any(|l| l == k) { continue; }
             it.extra.remove(k);
         }

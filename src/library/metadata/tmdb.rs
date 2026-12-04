@@ -259,7 +259,10 @@ pub(super) fn tmdb_fetch(settings: &Settings, kind: ItemKind, id: &str, seasons_
     });
     if show { extra["creators"] = json!(directors) } else { extra["directors"] = json!(directors); extra["writers"] = json!(writers); }
     // Review sites (from Wikidata) plus TMDB's own user score.
-    let mut ratings = scores_by_ids(&extra["ids"], show);
+    let mut ratings = scores_by_ids(&extra["ids"], show).unwrap_or_else(|e| {
+        extra["review_scores_failed"] = json!(e);
+        json!({})
+    });
     if let Some(r) = rating {
         ratings["tmdb"] = json!({"score": format!("{r:.1}/10"), "count": v["vote_count"].as_u64(), "count_label": "votes", "source": "TMDB",
             "url": format!("https://www.themoviedb.org/{}/{id}", if show { "tv" } else { "movie" }), "as_of": crate::data::db::today()});

@@ -63,7 +63,13 @@ pub(super) fn tvmaze_fetch(settings: &Settings, id: &str) -> Result<Details, Str
     if let Some(y) = year_of(&date) { meta["year"] = json!(y); }
     if let Some(r) = v["rating"]["average"].as_f64() { meta["rating"] = json!(r); }
     meta["extra"]["metadata_language"] = json!("en");
-    meta["extra"]["ratings"] = scores_by_ids(&meta["extra"]["ids"], true);
+    match scores_by_ids(&meta["extra"]["ids"], true) {
+        Ok(r) => meta["extra"]["ratings"] = r,
+        Err(e) => {
+            meta["extra"]["ratings"] = json!({});
+            meta["extra"]["review_scores_failed"] = json!(e);
+        }
+    }
     if lang != "en" {
         if let Some((t, s)) = localize_show(&lang, id, v["externals"]["imdb"].as_str()) {
             if !t.is_empty() {

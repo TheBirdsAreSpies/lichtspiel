@@ -221,3 +221,21 @@ mod count_through_tests {
         assert_eq!(count_through(&mut none, &files(&FIVE)), Ok(false));
     }
 }
+
+#[test]
+fn review_scores_stay_when_wikidata_could_not_be_asked() {
+    let rt = json!({"score": "36%"});
+    let old = json!({"imdb": {"score": "6.5/10"}, "rotten_tomatoes": rt, "metacritic": {"score": "49/100"}, "tmdb": {"score": "6.1/10"}});
+    // A failed fetch keeps the review sites; what the fetch did bring (TMDB's own) wins.
+    let kept = keep_review_scores(&json!({"tmdb": {"score": "6.2/10"}}), &old);
+    assert_eq!(kept, json!({"imdb": {"score": "6.5/10"}, "rotten_tomatoes": rt, "metacritic": {"score": "49/100"}, "tmdb": {"score": "6.2/10"}}));
+    assert_eq!(keep_review_scores(&json!({}), &Value::Null), json!({}));
+    // Asked again: Wikidata's answer counts (a site it no longer has goes), IMDb's file rating stays.
+    let fresh = json!({"imdb": {"score": "6.4/10"}, "rotten_tomatoes": {"score": "37%"}});
+    let took = take_review_scores(&old, &fresh);
+    assert_eq!(took, json!({"imdb": {"score": "6.5/10"}, "rotten_tomatoes": {"score": "37%"}, "tmdb": {"score": "6.1/10"}}));
+    assert_eq!(take_review_scores(&json!({}), &fresh)["imdb"], fresh["imdb"]);
+    // 1 hour, 4, 16, 64, then a week.
+    let h = 3600;
+    assert_eq!([1, 2, 3, 4, 5, 30].map(review_scores_wait), [h, 4 * h, 16 * h, 64 * h, 7 * 24 * h, 7 * 24 * h]);
+}
