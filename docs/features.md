@@ -399,6 +399,8 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   Collections · Categories · Playlists) instead of a title bar, as Plex on a Fire TV. The tabs and the
   bar under them (with the filters that are on) scroll away with the posters, and each poster takes
   only the room of its two lines, so more rows fit on the screen.
+  ▶ from the posters' right edge reaches the letters at the side (▲ / ▼ along them, OK jumps there,
+  ◀ back to the posters), and on the Fire TV's home screen the app has its own banner (logo and name).
   A text field reached with the remote keeps the keyboard closed until OK, and ▲ / ▼ leave it again.
   Under the seek bar (phones, TVs) the time played stands left and the time still to go right ("-37:01").
   On Android the player has a media session, so on a Fire TV Alexa works it too ("Alexa, pause",

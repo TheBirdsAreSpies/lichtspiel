@@ -120,6 +120,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   int? _target; // the poster a letter asked for; a newer letter replaces it while the pages load
   String? scrubbing; // the letter under the finger while it runs down the bar (shown big in the middle)
   String? current; // the letter of the first poster on the screen
+  String? _tvLetter; // TV: the letter the remote is on (▶ from the posters' right edge leads there, OK jumps)
   FilterSource? _filterSource; // the kinds of filter and their values, asked for soon after the library opens
   bool? onHome; // the open collection as a row on this person's home page (null until known)
 
@@ -524,19 +525,39 @@ class _LibraryScreenState extends State<LibraryScreen> {
               SizedBox(
                 height: step,
                 child: Center(
-                  child: FittedBox(
+                  child: _tvKey(l, step, FittedBox(
                     child: Text(l.key,
                         style: TextStyle(
                           fontSize: 11,
-                          color: l.key == (scrubbing ?? current) ? context.accent : context.dim,
-                          fontWeight: l.key == (scrubbing ?? current) ? FontWeight.w700 : FontWeight.normal,
+                          color: l.key == _tvLetter ? context.onAccent : l.key == (scrubbing ?? current) ? context.accent : context.dim,
+                          fontWeight: l.key == (scrubbing ?? current) || l.key == _tvLetter ? FontWeight.w700 : FontWeight.normal,
                         )),
-                  ),
+                  )),
                 ),
               ),
           ]),
         );
       });
+
+  /// A TV: a letter the remote can reach (as Plex's bar): ▲ / ▼ go along the bar, OK jumps to the letter,
+  /// ◀ back to the posters. The letter in focus stands in a circle. Elsewhere only the letter.
+  Widget _tvKey(({String key, int offset, List<(int, int)> ranges}) l, double step, Widget child) {
+    if (!onTv) return child;
+    final on = l.key == _tvLetter;
+    return InkWell(
+      customBorder: const CircleBorder(),
+      focusColor: Colors.transparent,
+      onFocusChange: (f) => setState(() => f ? _tvLetter = l.key : (_tvLetter == l.key ? _tvLetter = null : null)),
+      onTap: () => jumpTo(l.offset),
+      child: Container(
+        width: step,
+        height: step,
+        padding: const EdgeInsets.all(3),
+        decoration: on ? BoxDecoration(shape: BoxShape.circle, color: context.accent) : null,
+        child: child,
+      ),
+    );
+  }
 
   /// Adds a page. While the server is changing titles (a scan, updating details) the sorting can move
   /// a title from one page to the next, so one that is already shown is left out.
