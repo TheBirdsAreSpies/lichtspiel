@@ -965,7 +965,7 @@ code.m-delete { color: #e5534b; }
 /* the library's bar, as the classic app's: one panel with the controls, the poster size and "Scan now" at the right */
 .bar-tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 20px; padding: 12px; background: var(--panel); border-radius: 10px; }
 .bar-tools .grow { flex: 1; }
-.wl-tools .tabs.flat { margin: 0; max-width: 100%; }
+.wl-tools .tabs.flat, .bar-tools .tabs.flat { margin: 0; max-width: 100%; }
 .wl-tools .size { margin-left: auto; }
 /* a library's page: the bar stays on top; the title and the tabs scroll away */
 .libtop h1 { display: flex; align-items: center; gap: 12px; min-width: 0; }

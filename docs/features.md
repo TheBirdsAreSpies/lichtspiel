@@ -127,7 +127,8 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   owner, title, size, shared, pinned) and sorted (title, last changed, size, length …); the
   contents of any playlist can be filtered and sorted again (in the Vue app and the app with the library's
   filter panel, its values and counts taken from the playlist). Both the playlists and the contents
-  of one can be shown as a list or as posters (kept per browser).
+  of one can be shown as a list or as posters (kept per browser). In the Vue app the kind (All, Movies,
+  Episodes) is chosen with tabs before the filter menu, which then offers that kind's filters.
   In the Vue app the titles of a playlist can be selected as in a library (the circle on a poster or
   before a row, Ctrl or Shift with a click); the bar at the bottom plays them, marks them and so on,
   and in a normal playlist of your own takes them out (**Remove from playlist**).

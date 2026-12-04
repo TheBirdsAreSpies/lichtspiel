@@ -29,6 +29,7 @@ const SORTS: [string, string][] = [['title', 'Title'], ['year:desc', 'Year (newe
   ['rating:desc', 'Rating'], ['duration:desc', 'Length'], ['last_viewed_at:desc', 'Recently watched'], ['view_count:desc', 'Most watched'],
   ['random', 'Random'], ['episode_order', 'Show, season, episode']];
 
+const KINDS: [string, string][] = [['', 'All'], ['movie', 'Movies'], ['episode', 'Episodes']];
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const sort = computed(() => str(route.query.sort));
 const type = computed(() => str(route.query.type));
@@ -196,13 +197,14 @@ const rowInfo = (it: Item) => [it.type === 'track' ? it.parentTitle : null, it.y
         <button v-if="editable && !pl.default" class="danger" @click="deleting = true">{{ t('Delete') }}</button>
       </div>
       <div class="bar-tools">
+        <!-- The kind as tabs (as on the watchlist): it decides which filters the menu offers, so it stands before it. -->
+        <div class="tabs flat" role="tablist" :aria-label="t('Kind')">
+          <button v-for="[v, l] in KINDS" :key="v" role="tab" :aria-selected="type === v" :class="{ on: type === v }" @click="go({ type: v })">{{ t(l) }}</button>
+        </div>
         <FilterButton :url="filtersUrl" :active="active" remember-key="vue-libFilter:playlist" @set="setFilter" />
         <select :value="sort" :aria-label="t('Sort')" @change="go({ sort: ($event.target as HTMLSelectElement).value })">
           <option value="">{{ manual ? t('Playlist order') : t('Rule order') }}</option>
           <option v-for="[v, l] in SORTS" :key="v" :value="v">{{ t(l) }}</option>
-        </select>
-        <select :value="type" :aria-label="t('Kind')" @change="go({ type: ($event.target as HTMLSelectElement).value })">
-          <option value="">{{ t('Movies and episodes') }}</option><option value="movie">{{ t('Movies') }}</option><option value="episode">{{ t('Episodes') }}</option>
         </select>
         <input v-model="q" type="search" :placeholder="t('Filter by title')" :aria-label="t('Filter by title')">
         <select :value="posters ? 'grid' : 'list'" :title="t('Show as')" :aria-label="t('Show as')" @change="setView(($event.target as HTMLSelectElement).value)">
