@@ -191,6 +191,9 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   episode). The app has it on the same row (**Etwas Kurzes**). `GET /api/short?minutes=40`.
   A library has it too (**⏱** beside the dice): what in that library is not watched yet and fits,
   in random order (a TV show library: its episodes).
+  In the app a playlist has it as well (**Etwas Kurzes** in its bar): what in the playlist is not
+  watched yet and fits, in random order. The app's playlist also shows as posters (the button
+  beside the title filter, kept on the device) and loads a page at a time as it is scrolled.
 - **The "⋯" menu** on every poster and on a title's page: **Watch together** (tick people
   registered here, who get the invitation in the app, or send a link; whoever plays, pauses or
   jumps moves everyone), Share, Add to queue, Add to (playlist or collection),

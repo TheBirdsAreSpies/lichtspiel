@@ -109,11 +109,15 @@ String shortCaption(Map<String, dynamic> it) {
 }
 
 /// "Etwas Kurzes": how much time there is, and what fits into it from what you are watching (a title begun
-/// counts with the time left) and from your watchlist.
-Future<void> shortDialog(BuildContext context, Api api) async {
+/// counts with the time left) and from your watchlist. With [playlist] (its id and name) what fits comes from
+/// it instead: not watched yet, in random order.
+Future<void> shortDialog(BuildContext context, Api api, {({String id, String name})? playlist}) async {
   final prefs = await SharedPreferences.getInstance();
   var minutes = prefs.getInt('shortMinutes') ?? 30;
-  var data = api.short(minutes);
+  Future<List<Map<String, dynamic>>> load(int m) => playlist == null
+      ? api.short(m)
+      : api.playlistPage(playlist.id, {'watched': 'false', 'duration>': '1', 'duration<': '$m', 'sort': 'random'}, size: 30).then((r) => r.items);
+  var data = load(minutes);
   final own = TextEditingController(text: shortTimes.contains(minutes) ? '' : '$minutes');
   if (!context.mounted) return;
   await showDialog<void>(
@@ -124,7 +128,7 @@ Future<void> shortDialog(BuildContext context, Api api) async {
         prefs.setInt('shortMinutes', m);
         set(() {
           minutes = m;
-          data = api.short(m);
+          data = load(m);
           if (shortTimes.contains(m)) own.clear();
         });
       }
@@ -134,7 +138,11 @@ Future<void> shortDialog(BuildContext context, Api api) async {
         content: SizedBox(
           width: 640,
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(tr('How much time do you have? What fits comes from what you are watching and from your watchlist.'), style: TextStyle(color: ctx.dim)),
+            Text(
+                playlist == null
+                    ? tr('How much time do you have? What fits comes from what you are watching and from your watchlist.')
+                    : tr('How much time do you have? What fits comes from “{name}”, not watched yet, in random order.', {'name': playlist.name}),
+                style: TextStyle(color: ctx.dim)),
             const SizedBox(height: 12),
             Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
               for (final m in shortTimes) ChoiceChip(label: Text('$m min'), selected: m == minutes, onSelected: (_) => choose(m)),
@@ -159,7 +167,13 @@ Future<void> shortDialog(BuildContext context, Api api) async {
                   if (snap.hasError) return Text(errorText(snap.error!));
                   if (!snap.hasData) return const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()));
                   final items = snap.data!;
-                  if (items.isEmpty) return Text(tr('Nothing you are watching or have on your watchlist fits into {minutes} minutes.', {'minutes': minutes}), style: TextStyle(color: ctx.dim));
+                  if (items.isEmpty) {
+                    return Text(
+                        playlist == null
+                            ? tr('Nothing you are watching or have on your watchlist fits into {minutes} minutes.', {'minutes': minutes})
+                            : tr('Nothing in “{name}” that you have not watched fits into {minutes} minutes.', {'name': playlist.name, 'minutes': minutes}),
+                        style: TextStyle(color: ctx.dim));
+                  }
                   return SingleChildScrollView(
                     child: Wrap(spacing: 12, runSpacing: 16, children: [
                       for (final it in items)

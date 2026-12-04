@@ -373,8 +373,15 @@ class Api {
 
   Future<Map<String, dynamic>> playlist(String id) async => metadata(await get('/playlists/$id')).first;
   /// A playlist's titles; [q]: the library's filters by name (genre=Drama, unwatched=true, ...).
+  /// All at once (to play them): a big playlist ("Unwatched Movies") may take the server a while.
   Future<List<Map<String, dynamic>>> playlistItems(String id, [Map<String, String> q = const {}]) async =>
-      metadata(await get('/playlists/$id/items${q.isEmpty ? '' : '?${query(q)}'}'));
+      metadata(await get('/playlists/$id/items${q.isEmpty ? '' : '?${query(q)}'}', slow: true));
+  /// One page of a playlist's titles and how many there are in all; [q] as for [playlistItems], also watched, q, sort.
+  Future<({List<Map<String, dynamic>> items, int total})> playlistPage(String id, Map<String, String> q, {int start = 0, int size = 100}) async {
+    final r = await get('/playlists/$id/items?${query({...q, 'start': '$start', 'size': '$size'})}');
+    final items = metadata(r);
+    return (items: items, total: (r?['MediaContainer']?['totalSize'] ?? items.length) as int);
+  }
   Future<Map<String, dynamic>> createPlaylist(String title, {List<String> ids = const []}) async =>
       metadata(await post('/playlists', {'title': title, 'kind': 'manual', if (ids.isNotEmpty) 'ids': ids})).first;
   Future<bool> addToPlaylist(String id, String itemId, {List<String>? ids}) async {

@@ -1,8 +1,12 @@
+import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../api.dart';
 import '../widgets/bar.dart';
+import '../widgets/pick.dart';
 import '../widgets/poster.dart';
+import '../widgets/tv_field.dart';
 import 'detail.dart';
 import 'library.dart';
 import 'player.dart';
@@ -262,7 +266,17 @@ class PlaylistScreen extends StatefulWidget {
 
 class _PlaylistScreenState extends State<PlaylistScreen> {
   Map<String, dynamic>? pl;
+  /// The titles loaded so far, a page at a time as the list is scrolled (a big playlist, "Unwatched Movies",
+  /// all at once took the server longer than the app waits); [total]: how many the filters leave in all.
   List<Map<String, dynamic>> items = [];
+  int total = 0;
+  bool loading = false;
+  static const _page = 100;
+  final scroll = ScrollController();
+  final search = TextEditingController();
+  Timer? _typing;
+  /// Posters instead of the list (kept on this device, as the web app keeps it in the browser).
+  bool posters = false;
   String? error;
   String watched = '', q = '';
   /// The library's filters (genre, actor, unwatched …), applied by the server; their values come from the playlist.
@@ -280,24 +294,79 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
   @override
   void initState() {
     super.initState();
+    scroll.addListener(() {
+      if (scroll.hasClients && scroll.position.extentAfter < 1200) more();
+    });
+    SharedPreferences.getInstance().then((p) {
+      if (mounted && p.getString('playlistView') == 'grid') setState(() => posters = true);
+    });
     reload();
     filterSource.prefetch();
   }
 
+  @override
+  void dispose() {
+    scroll.dispose();
+    search.dispose();
+    _typing?.cancel();
+    super.dispose();
+  }
+
+  void setPosters(bool on) {
+    setState(() => posters = on);
+    SharedPreferences.getInstance().then((p) => p.setString('playlistView', on ? 'grid' : 'list'));
+  }
+
+  /// The filters as the server takes them: the library's, seen or not, a word of the title.
+  Map<String, String> get _query => {
+        ...filters,
+        if (watched.isNotEmpty) 'watched': watched == 'watched' ? 'true' : 'false',
+        if (q.isNotEmpty) 'q': q,
+      };
+
+  /// The playlist and its first page anew.
   Future<void> reload() async {
     final my = ++gen;
+    loading = true;
     try {
       final p = await api.playlist(widget.id);
-      final r = await api.playlistItems(widget.id, filters);
+      final r = await api.playlistPage(widget.id, _query, size: _page);
       if (my != gen) return;
       if (mounted) {
         setState(() {
           pl = p;
-          items = r;
+          items = r.items;
+          total = r.total;
+          error = null;
         });
       }
     } catch (e) {
-      if (mounted) setState(() => error = errorText(e));
+      if (my == gen && mounted) setState(() => error = errorText(e));
+    } finally {
+      if (my == gen) loading = false;
+    }
+    // A screen not yet full: the next page at once.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && scroll.hasClients && scroll.position.extentAfter < 1200) more();
+    });
+  }
+
+  /// The next page, while there is more.
+  Future<void> more() async {
+    if (loading || items.length >= total) return;
+    final my = gen;
+    setState(() => loading = true);
+    try {
+      final r = await api.playlistPage(widget.id, _query, start: items.length, size: _page);
+      if (my != gen || !mounted) return;
+      setState(() {
+        items = [...items, ...r.items];
+        total = r.total;
+      });
+    } catch (e) {
+      if (my == gen && mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorText(e))));
+    } finally {
+      if (my == gen && mounted) setState(() => loading = false);
     }
   }
 
@@ -327,13 +396,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
     if (error != null) return Scaffold(appBar: AppBar(), body: Center(child: Text(error!)));
     if (p == null) return Scaffold(appBar: AppBar(), body: const Center(child: CircularProgressIndicator()));
     final editable = p['editable'] == true, manual = p['kind'] == 'manual', isDefault = p['default'] == true;
-    final shown = items.where((it) {
-      if (q.isNotEmpty && !'${it['title']}'.toLowerCase().contains(q.toLowerCase())) return false;
-      final w = ((it['viewCount'] ?? 0) as num) > 0;
-      if (watched == 'watched' && !w) return false;
-      if (watched == 'unwatched' && w) return false;
-      return true;
-    }).toList();
+    final shown = items;
     final reorder = manual && editable && q.isEmpty && watched.isEmpty && filters.isEmpty;
     return Scaffold(
       appBar: AppBar(title: Text(plTitle(p)), actions: [
@@ -384,11 +447,19 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
           child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
             FilledButton.icon(onPressed: () => playPlaylist(context, api, widget.id), icon: const Icon(Icons.play_arrow), label: Text(tr('Play all'))),
             OutlinedButton.icon(onPressed: () => playPlaylist(context, api, widget.id, shuffle: true), icon: const Icon(Icons.shuffle), label: Text(tr('Random'))),
+            OutlinedButton.icon(
+              onPressed: () => shortDialog(context, api, playlist: (id: widget.id, name: plTitle(p))),
+              icon: const Icon(Icons.timer_outlined),
+              label: Text(tr('Something short')),
+            ),
             SegmentedButton<String>(
               showSelectedIcon: false,
               segments: [ButtonSegment(value: '', label: Text(tr('All'))), ButtonSegment(value: 'unwatched', label: Text(tr('Unwatched'))), ButtonSegment(value: 'watched', label: Text(tr('Watched')))],
               selected: {watched},
-              onSelectionChanged: (s) => setState(() => watched = s.first),
+              onSelectionChanged: (s) {
+                watched = s.first;
+                reload();
+              },
             ),
             OutlinedButton.icon(
               onPressed: () async {
@@ -402,8 +473,31 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
               icon: const Icon(Icons.filter_list),
               label: Text(filters.isNotEmpty ? tr('Filter ({nActive})', {'nActive': filters.length}) : 'Filter'),
             ),
-            SizedBox(width: 170, child: TextField(decoration: InputDecoration(isDense: true, hintText: tr('Filter by title'), border: OutlineInputBorder()), onChanged: (v) => setState(() => q = v.trim()))),
-            Text(tr('{length} of {length2} items · {dur}', {'length': shown.length, 'length2': filters.isEmpty ? items.length : (p['leafCount'] ?? items.length), 'dur': _dur(p['duration'])}), style: TextStyle(color: context.dim)),
+            SizedBox(
+              width: 170,
+              // (On a TV the remote passes the field; OK opens the keyboard.)
+              child: TvField(
+                builder: (focus, readOnly) => TextField(
+                  focusNode: focus,
+                  readOnly: readOnly,
+                  controller: search,
+                  decoration: InputDecoration(isDense: true, hintText: tr('Filter by title'), border: const OutlineInputBorder()),
+                  onChanged: (v) {
+                    _typing?.cancel();
+                    _typing = Timer(const Duration(milliseconds: 300), () {
+                      q = v.trim();
+                      reload();
+                    });
+                  },
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: posters ? tr('Show as a list') : tr('Show as posters'),
+              onPressed: () => setPosters(!posters),
+              icon: Icon(posters ? Icons.view_list_outlined : Icons.grid_view_outlined),
+            ),
+            Text(tr('{length} of {length2} items · {dur}', {'length': total, 'length2': p['leafCount'] ?? total, 'dur': _dur(p['duration'])}), style: TextStyle(color: context.dim)),
           ]),
         ),
         if (filters.isNotEmpty)
@@ -429,16 +523,35 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
             ]),
           ),
         if (p['summary'] != null && '${p['summary']}'.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: Text('${p['summary']}', style: TextStyle(color: context.dim))),
+        const SizedBox(height: 8),
         Expanded(
+          // (The rows' focus and touch shading is drawn on this layer, cut off at the list's edge; on the page's
+          // own it showed over the buttons and the count above when a row was half scrolled away.)
+          child: ClipRect(
+            child: Material(
+              type: MaterialType.transparency,
           child: shown.isEmpty
-              ? Center(child: Text(manual && filters.isEmpty ? tr('Empty. Open a movie or an episode and choose “Add to playlist”.') : tr('Nothing matches these rules at the moment.')))
+              ? Center(child: Text(manual && filters.isEmpty && watched.isEmpty && q.isEmpty ? tr('Empty. Open a movie or an episode and choose “Add to playlist”.') : tr('Nothing matches these rules at the moment.')))
+              : posters
+              ? GridView.builder(
+                  controller: scroll,
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 170, childAspectRatio: 0.48, crossAxisSpacing: 12, mainAxisSpacing: 12),
+                  itemCount: shown.length + (loading ? 1 : 0),
+                  itemBuilder: (_, n) => n >= shown.length
+                      ? const Center(child: CircularProgressIndicator())
+                      : Poster(api: api, item: shown[n], width: 170, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => DetailScreen(api: api, id: '${shown[n]['ratingKey']}')))),
+                )
               : ListView.builder(
-                  itemCount: shown.length,
+                  controller: scroll,
+                  itemCount: shown.length + (loading ? 1 : 0),
                   itemBuilder: (_, n) {
+                    if (n >= shown.length) return const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()));
                     final it = shown[n];
                     final i = items.indexOf(it);
                     final thumb = '${it['squareThumb'] ?? (it['type'] == 'episode' && it['grandparentThumb'] != null ? it['grandparentThumb'] : it['thumb']) ?? ''}';
                     return ListTile(
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                       leading: thumb.isEmpty ? const Icon(Icons.movie_outlined) : ClipRRect(borderRadius: BorderRadius.circular(4), child: Image.network(api.img(thumb), headers: api.auth, width: 40, height: 60, fit: BoxFit.cover, cacheWidth: 100, errorBuilder: (_, _, _) => const Icon(Icons.movie_outlined))),
                       title: Text(label(it), maxLines: 1, overflow: TextOverflow.ellipsis),
                       subtitle: Text([if (it['year'] != null) '${it['year']}', _dur(it['duration']), if (((it['viewCount'] ?? 0) as num) > 0) tr('✓ watched')].where((e) => e.isNotEmpty).join(' · ')),
@@ -471,6 +584,8 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                     );
                   },
                 ),
+            ),
+          ),
         ),
       ]),
     );
