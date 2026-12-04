@@ -961,7 +961,16 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
     Pip.available();
     Pip.onClosed = _pipClosed;
     subs.add(player.stream.playing.listen((on) => Pip.auto(on && tv == null, w: player.state.width ?? 16, h: player.state.height ?? 9)));
+    // Android: the app left without the small window, or the device gone to sleep (the TV switched off):
+    // the player pauses instead of playing on unseen (and marking the rest as watched). Not while a TV plays it.
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      life = AppLifecycleListener(onHide: () {
+        if (!Pip.active.value && tv == null) player.pause();
+      });
+    }
   }
+
+  AppLifecycleListener? life;
 
   /// The small window's ✕ (Windows, macOS): the window back as it was, and the player closes.
   Future<void> closePip() async {
@@ -1398,6 +1407,7 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
 
   @override
   void dispose() {
+    life?.dispose();
     RemotePlayer.detach(this);
     MediaSession.detach(this);
     // (The next episode's player has taken it over already when it is not ours any more.)
