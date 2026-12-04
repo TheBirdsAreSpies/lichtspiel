@@ -6,6 +6,8 @@ import '../screens/edit.dart';
 import '../screens/player.dart';
 import 'activity.dart';
 import 'together.dart';
+import 'tv_field.dart' show onTv;
+import 'dart:async';
 import 'item_extras.dart';
 import 'states.dart';
 import '../screens/playlists.dart' show addToPlaylistDialog;
@@ -25,6 +27,8 @@ const _gray = ColorFilter.matrix([
 /// the focused poster grows a little and gets a frame in the accent colour.
 /// With the mouse over it (or focused), a play button, (admins) an edit pencil and a "…" menu appear, as in the web app.
 /// On a phone or tablet the picture stays clear: a tap opens the title, a long press opens the menu.
+/// On a TV, where the remote reaches only the poster itself, it stays clear too (only its frame in focus):
+/// OK opens the title, OK held down opens the menu (play, pick several, edit details … all of it there).
 class Poster extends StatefulWidget {
   /// Set once the signed-in person is known to be the owner.
   static bool admin = false;
@@ -51,6 +55,8 @@ class Poster extends StatefulWidget {
 class _PosterState extends State<Poster> {
   bool hover = false;
   bool focused = false;
+  Timer? _hold; // TV: OK is down; when it runs out, OK is being held
+  bool _held = false;
 
   Map<String, dynamic> get item => widget.item;
   String get id => '${item['ratingKey'] ?? item['id']}';
@@ -181,6 +187,44 @@ class _PosterState extends State<Poster> {
     menu(b.localToGlobal(b.size.center(Offset.zero)));
   }
 
+  static bool _isOk(LogicalKeyboardKey k) =>
+      k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter || k == LogicalKeyboardKey.gameButtonA;
+
+  /// TV: OK opens the title when it comes up again; held down half a second, the menu opens instead (at the poster).
+  KeyEventResult _key(FocusNode _, KeyEvent e) {
+    if (!_isOk(e.logicalKey)) return KeyEventResult.ignored;
+    if (e is KeyDownEvent) {
+      _held = false;
+      _hold?.cancel();
+      _hold = Timer(const Duration(milliseconds: 500), () {
+        _held = true;
+        final b = context.findRenderObject() as RenderBox?;
+        if (mounted && b != null) menu(b.localToGlobal(b.size.center(Offset.zero)));
+      });
+    } else if (e is KeyUpEvent) {
+      _hold?.cancel();
+      _hold = null;
+      if (!_held) tap();
+      _held = false;
+    }
+    return KeyEventResult.handled;
+  }
+
+  @override
+  void dispose() {
+    _hold?.cancel();
+    super.dispose();
+  }
+
+  void tap() {
+    final pick = widget.onPick;
+    if (pick != null && (widget.selecting || HardwareKeyboard.instance.isControlPressed || HardwareKeyboard.instance.isShiftPressed)) {
+      pick();
+    } else {
+      widget.onTap();
+    }
+  }
+
   Future<void> edit() async {
     final item = await widget.api.item(id);
     if (!mounted) return;
@@ -208,27 +252,26 @@ class _PosterState extends State<Poster> {
     final missing = item['missing'] == true;
     final leaves = ((item['leafCount'] ?? 0) as num).toInt();
     final unseen = leaves > 0 ? leaves - ((item['viewedLeafCount'] ?? 0) as num).toInt() : 0;
-    final show = hover || focused;
+    // The buttons over the picture: for a mouse (or in focus by keyboard); a TV remote reaches only the poster.
+    final lit = hover || focused;
+    final show = lit && !onTv;
     final cache = (widget.width * MediaQuery.devicePixelRatioOf(context)).round();
     return SizedBox(
       width: widget.width,
       child: MouseRegion(
         onEnter: (_) => setState(() => hover = true),
         onExit: (_) => setState(() => hover = false),
-        child: GestureDetector(
+        child: Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onKeyEvent: onTv ? _key : null,
+          child: GestureDetector(
           onSecondaryTapUp: (d) => menu(d.globalPosition),
           child: InkWell(
             onFocusChange: (f) => setState(() => focused = f),
             // In focus the poster grows and gets its frame (below): no grey box over the whole card as well.
             focusColor: Colors.transparent,
-            onTap: () {
-              final pick = widget.onPick;
-              if (pick != null && (widget.selecting || HardwareKeyboard.instance.isControlPressed || HardwareKeyboard.instance.isShiftPressed)) {
-                pick();
-              } else {
-                widget.onTap();
-              }
-            },
+            onTap: tap,
             onLongPress: longPress,
             borderRadius: BorderRadius.circular(6),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -246,7 +289,7 @@ class _PosterState extends State<Poster> {
                     ListenableBuilder(
                       listenable: AppTheme.watchedLook,
                       builder: (context, _) {
-                        final look = watched && !missing && !show;
+                        final look = watched && !missing && !lit;
                         Widget img = Image.network(widget.api.img(thumb), headers: widget.api.auth, fit: BoxFit.cover, cacheWidth: cache, errorBuilder: (_, _, _) => Center(child: Text('$title', textAlign: TextAlign.center)));
                         if (look && AppTheme.watchedGray.value) img = ColorFiltered(colorFilter: _gray, child: img);
                         return Stack(fit: StackFit.expand, children: [
@@ -314,6 +357,7 @@ class _PosterState extends State<Poster> {
               Text(widget.caption != null && widget.caption!.isNotEmpty ? widget.caption! : sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: context.faint)),
             ]),
           ),
+        ),
         ),
       ),
     );
