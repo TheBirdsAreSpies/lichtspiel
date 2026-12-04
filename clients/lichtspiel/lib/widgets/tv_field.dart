@@ -87,3 +87,91 @@ class _TvFieldState extends State<TvField> {
     return Focus(canRequestFocus: false, skipTraversal: true, onKeyEvent: _key, child: widget.builder(focus, !editing));
   }
 }
+
+/// Every text field of the app made passable for a TV remote (put around the whole app, in MaterialApp's
+/// builder), as [TvField] does for one: a field reached with the arrows does not open the keyboard (Android
+/// would open it at once, and the keyboard then takes the remote's keys, so nothing below could be reached);
+/// OK opens it, ▲ / ▼ leave the field again (in a field of several lines while typing, they move in the text).
+/// A field that takes the focus by itself (a dialog to type a name, a PIN …) opens the keyboard as before.
+/// Elsewhere than on a TV it only passes its child through.
+class TvKeys extends StatefulWidget {
+  final Widget child;
+  const TvKeys({super.key, required this.child});
+  @override
+  State<TvKeys> createState() => _TvKeysState();
+}
+
+class _TvKeysState extends State<TvKeys> {
+  static final _arrows = {LogicalKeyboardKey.arrowUp, LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowLeft, LogicalKeyboardKey.arrowRight};
+  DateTime arrowAt = DateTime(0); // when an arrow was last pressed (whoever handled it)
+  bool editing = false; // the keyboard is meant to be open for the focused field
+
+  @override
+  void initState() {
+    super.initState();
+    if (!onTv) return;
+    HardwareKeyboard.instance.addHandler(_saw);
+    FocusManager.instance.addListener(_moved);
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_saw);
+    FocusManager.instance.removeListener(_moved);
+    super.dispose();
+  }
+
+  /// Only looks: an arrow, wherever it goes.
+  bool _saw(KeyEvent e) {
+    if (e is KeyDownEvent && _arrows.contains(e.logicalKey)) arrowAt = DateTime.now();
+    return false;
+  }
+
+  EditableTextState? get _field => FocusManager.instance.primaryFocus?.context?.findAncestorStateOfType<EditableTextState>();
+
+  void _hide() {
+    SystemChannels.textInput.invokeMethod('TextInput.hide');
+    // (Again once the field has asked for the keyboard, whichever of the two came first.)
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!editing && _field != null) SystemChannels.textInput.invokeMethod('TextInput.hide');
+    });
+  }
+
+  void _moved() {
+    final f = _field;
+    if (f == null || f.widget.readOnly) {
+      editing = false;
+      return;
+    }
+    if (DateTime.now().difference(arrowAt) < const Duration(milliseconds: 600)) {
+      editing = false;
+      _hide();
+    } else {
+      editing = true;
+    }
+  }
+
+  KeyEventResult _key(FocusNode _, KeyEvent e) {
+    if (e is KeyUpEvent) return KeyEventResult.ignored;
+    final f = _field;
+    if (f == null || f.widget.readOnly) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    if ((k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowDown) && !(editing && f.widget.maxLines != 1)) {
+      editing = false;
+      _hide();
+      FocusManager.instance.primaryFocus?.focusInDirection(k == LogicalKeyboardKey.arrowUp ? TraversalDirection.up : TraversalDirection.down);
+      return KeyEventResult.handled;
+    }
+    final ok = k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter || k == LogicalKeyboardKey.gameButtonA;
+    if (ok && !editing) {
+      editing = true;
+      f.requestKeyboard();
+      SystemChannels.textInput.invokeMethod('TextInput.show'); // (the field's link to the keyboard is open already)
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  @override
+  Widget build(BuildContext context) => onTv ? Focus(canRequestFocus: false, skipTraversal: true, onKeyEvent: _key, child: widget.child) : widget.child;
+}

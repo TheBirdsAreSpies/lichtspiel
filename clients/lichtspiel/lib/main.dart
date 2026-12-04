@@ -119,7 +119,8 @@ class _LichtspielAppState extends State<LichtspielApp> {
                 data: Theme.of(context).copyWith(
                   snackBarTheme: Theme.of(context).snackBarTheme.copyWith(width: min(480.0, MediaQuery.sizeOf(context).width - 24)),
                 ),
-                child: child ?? const SizedBox.shrink(),
+                // (On a TV the remote passes text fields; OK opens the keyboard.)
+                child: TvKeys(child: child ?? const SizedBox.shrink()),
               ),
             ),
           ),
