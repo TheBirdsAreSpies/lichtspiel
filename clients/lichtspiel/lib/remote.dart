@@ -196,7 +196,7 @@ class RemotePlayer {
 abstract class RemoteTarget {
   /// {item, title, subtitle, position, duration, paused, volume, next, thumb} or null.
   Map<String, dynamic>? remoteState();
-  /// pause, resume, toggle, seek (to [value] ms), skip (by [value] ms), next, stop, volume (0–100).
+  /// pause, resume, toggle, seek (to [value] ms), skip (by [value] ms), next, previous, stop, volume (0–100).
   void remoteCommand(String action, num? value);
 }
 

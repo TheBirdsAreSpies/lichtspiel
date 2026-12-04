@@ -5,7 +5,12 @@ import android.app.UiModeManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.media.MediaMetadata
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
 import android.os.Build
+import android.os.SystemClock
+import android.util.Log
 import android.net.Uri
 import android.provider.Settings
 import android.util.Rational
@@ -19,11 +24,14 @@ class MainActivity : FlutterActivity() {
     private var pip: MethodChannel? = null
     private var pipAuto = false // the player plays: leaving the app (home button) goes to picture in picture
     private var pipRatio = Rational(16, 9)
+    private var media: MethodChannel? = null
+    private var session: MediaSession? = null
 
     /// "lichtspiel/device": the device's name as set in its settings ("Fabians Fire TV") and what it is,
     /// for the list of players under "Play on …" (lib/remote.dart).
     /// "lichtspiel/pip": picture in picture for the player (lib/pip.dart).
     /// "lichtspiel/update": installing a newer APK the app loaded from its server (lib/update.dart).
+    /// "lichtspiel/media": the player's media session, for Alexa on a Fire TV (lib/media_session.dart).
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "lichtspiel/device").setMethodCallHandler { call, result ->
@@ -53,6 +61,24 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+        media = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "lichtspiel/media").apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "state" -> {
+                        sessionState(call.argument<String>("title") ?: "", call.argument<String>("subtitle") ?: "",
+                            call.argument<Number>("position")?.toLong() ?: 0, call.argument<Number>("duration")?.toLong() ?: 0,
+                            call.argument<Boolean>("paused") == true)
+                        result.success(null)
+                    }
+                    "stop" -> {
+                        session?.run { isActive = false; release() }
+                        session = null
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
         pip = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "lichtspiel/pip").apply {
             setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -71,6 +97,51 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+    }
+
+    /// The player's media session: Fire OS hands Alexa's "pause", "play", "rewind 30 minutes", "start over" …
+    /// to the app with the active one. Each call goes to the player as one of its remote control commands
+    /// (pause, resume, seek, skip, next, stop; lib/remote.dart). What arrives is logged (adb logcat -s lichtspiel-media).
+    @Suppress("DEPRECATION")
+    private fun sessionState(title: String, subtitle: String, position: Long, duration: Long, paused: Boolean) {
+        val s = session ?: MediaSession(this, "Lichtspiel").also {
+            it.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS)
+            it.setCallback(object : MediaSession.Callback() {
+                override fun onPlay() = command("resume")
+                override fun onPause() = command("pause")
+                override fun onStop() = command("stop")
+                override fun onSeekTo(pos: Long) = command("seek", pos)
+                override fun onFastForward() = command("skip", 30_000)
+                override fun onRewind() = command("skip", -10_000)
+                override fun onSkipToNext() = command("next")
+                // In the first seconds of an episode the one before, else back to the start (lib/screens/player.dart).
+                override fun onSkipToPrevious() = command("previous")
+            })
+            it.isActive = true
+            session = it
+        }
+        s.setMetadata(MediaMetadata.Builder()
+            .putString(MediaMetadata.METADATA_KEY_TITLE, title)
+            .putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, subtitle)
+            .putLong(MediaMetadata.METADATA_KEY_DURATION, duration)
+            .build())
+        s.setPlaybackState(PlaybackState.Builder()
+            .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
+                PlaybackState.ACTION_STOP or PlaybackState.ACTION_SEEK_TO or PlaybackState.ACTION_FAST_FORWARD or
+                PlaybackState.ACTION_REWIND or PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS)
+            .setState(if (paused) PlaybackState.STATE_PAUSED else PlaybackState.STATE_PLAYING, position, if (paused) 0f else 1f, SystemClock.elapsedRealtime())
+            .build())
+    }
+
+    private fun command(action: String, value: Long? = null) {
+        Log.i("lichtspiel-media", if (value == null) action else "$action $value")
+        media?.invokeMethod("command", mapOf("action" to action, "value" to value))
+    }
+
+    override fun onDestroy() {
+        session?.release()
+        session = null
+        super.onDestroy()
     }
 
     private fun open(intent: Intent) = try { startActivity(intent); true } catch (e: Exception) { false }

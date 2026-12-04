@@ -391,7 +391,11 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   it without a link to GitHub ([install.md](install.md#the-app-on-your-devices)). On a TV the
   remote works the player as in Plex: ◀ / ▶ jump back 10 s / on 30 s; held down (or ⏪ / ⏩) they
   scan at ×2, and each further press goes ×4, ×8, ×16 (the other arrow slower, then backwards),
-  with a still of the place; OK or play goes on from there, Back returns to where the scan began. See
+  with a still of the place; OK or play goes on from there, Back returns to where the scan began.
+  On Android the player has a media session, so on a Fire TV Alexa works it too ("Alexa, pause",
+  "… play", "… rewind 30 minutes", "… start over", "… next"; "… previous" in an episode's first
+  10 seconds goes to the one before, later to its start), as do Android's own media controls;
+  what arrives shows in `adb logcat -s lichtspiel-media`. See
   [clients/lichtspiel/README.md](../clients/lichtspiel/README.md). The server
   itself has an optional desktop status window (`--console`).
 - **Plugins (mods)** — drop a folder into the `plugins` folder; plugins can fill in movie

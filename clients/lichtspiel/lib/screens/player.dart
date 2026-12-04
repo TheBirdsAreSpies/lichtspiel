@@ -14,6 +14,7 @@ import '../widgets/poster.dart';
 import '../widgets/states.dart';
 import '../widgets/tv_field.dart' show onTv;
 import '../i18n.dart';
+import '../media_session.dart';
 import '../pip.dart';
 import '../remote.dart';
 import '../tracks.dart';
@@ -259,6 +260,7 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
     final rew = k == LogicalKeyboardKey.mediaRewind;
     final ok = k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter || k == LogicalKeyboardKey.gameButtonA;
     final play = k == LogicalKeyboardKey.mediaPlayPause || k == LogicalKeyboardKey.mediaPlay;
+    final pause = k == LogicalKeyboardKey.mediaPause;
     if (scan != 0) {
       if (e is KeyDownEvent) {
         if (right || ff) stepScan(1);
@@ -283,8 +285,9 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
       }
       return KeyEventResult.handled;
     }
-    if (play && e is KeyDownEvent) {
-      player.playOrPause();
+    if ((play || pause) && e is KeyDownEvent) {
+      // (⏯ switches; a key for play only or pause only, as Alexa may send, does just that.)
+      k == LogicalKeyboardKey.mediaPlay ? player.play() : pause ? player.pause() : player.playOrPause();
       showBar();
       return KeyEventResult.handled;
     }
@@ -1065,6 +1068,8 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
       sleepTimer = Timer.periodic(const Duration(seconds: 1), (_) => sleepTick());
       if (widget.together != null) tgStart();
       RemotePlayer.attach(this); // a phone can control it ("Remote control")
+      MediaSession.attach(this); // and Alexa on a Fire TV ("Alexa, pause"), Android's media controls
+      subs.add(player.stream.playing.listen((_) => MediaSession.update()));
     } catch (e) {
       if (mounted) setState(() => error = '$e');
     }
@@ -1301,6 +1306,31 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
     );
   }
 
+  /// "Previous" (Alexa, Android's media controls): in the first 10 seconds of an episode the one before it
+  /// (from its start), else back to the start of this one.
+  Future<void> playPrevious() async {
+    Future<void> restart() async => remoteCommand('seek', 0);
+    if (posMs > 10000 || it['type'] != 'episode' || it['grandparentRatingKey'] == null || widget.together != null) return restart();
+    Map<String, dynamic>? prev;
+    try {
+      final all = await widget.api.allLeaves('${it['grandparentRatingKey']}');
+      final i = all.indexWhere((x) => '${x['ratingKey'] ?? x['id']}' == id);
+      // (Episodes in the same file as this one are this one.)
+      final file = it['sharedFile']?['id'];
+      for (var j = i - 1; j >= 0; j--) {
+        if (file == null || all[j]['sharedFile']?['id'] != file) {
+          prev = all[j];
+          break;
+        }
+      }
+    } catch (_) {}
+    if (!mounted) return;
+    if (prev == null) return restart();
+    countdown?.cancel();
+    goingOn = true; // (the sleep timer stays)
+    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => PlayerScreen(api: widget.api, item: {...prev!, 'viewOffset': 0})));
+  }
+
   // ---------------------------------------------------------------- remote control from another device
 
   @override
@@ -1340,6 +1370,8 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
         s != null ? tvSeek(to) : player.seek(Duration(milliseconds: to));
       case 'next':
         playNext();
+      case 'previous':
+        playPrevious();
       case 'stop':
         // Closes what is open over the player (a menu) and the player itself.
         final route = ModalRoute.of(context);
@@ -1354,6 +1386,7 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
   @override
   void dispose() {
     RemotePlayer.detach(this);
+    MediaSession.detach(this);
     // (The next episode's player has taken it over already when it is not ours any more.)
     if (Pip.onClosed == _pipClosed) {
       Pip.onClosed = null;
