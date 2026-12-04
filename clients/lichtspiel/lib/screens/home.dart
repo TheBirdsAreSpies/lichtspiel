@@ -7,6 +7,7 @@ import '../widgets/pick.dart';
 import '../widgets/poster.dart';
 import '../widgets/spotlight.dart';
 import '../widgets/states.dart';
+import '../widgets/tv_rows.dart';
 import 'calendar.dart';
 import 'detail.dart';
 import 'search.dart';
@@ -134,14 +135,15 @@ class _HomeScreenState extends State<HomeScreen> {
                 final shortOn = hubs.where((h) => ['continueWatching', 'watchlist'].contains(h['hubIdentifier']) && ((h['Metadata'] as List?) ?? const []).isNotEmpty).firstOrNull;
                 return RefreshIndicator(
                   onRefresh: reload,
-                  child: ListView(padding: EdgeInsets.only(top: spots.isEmpty ? 12 : 0, bottom: 12), children: [
-                    if (spots.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 12), child: Spotlight(api: api, spots: spots)),
+                  // (A TV remote goes row by row with ▲ / ▼.)
+                  child: TvRows(child: ListView(padding: EdgeInsets.only(top: spots.isEmpty ? 12 : 0, bottom: 12), children: [
+                    if (spots.isNotEmpty) TvRow(child: Padding(padding: const EdgeInsets.only(bottom: 12), child: Spotlight(api: api, spots: spots))),
                     // (No buttons for the libraries here: they are in the menu at the side, or under Libraries on a phone, as in the web apps.)
-                    for (final hub in before) _row(context, api, hub, short: hub == shortOn),
-                    if (coming.isNotEmpty) ComingRow(api: api, entries: coming),
-                    for (final hub in after) _row(context, api, hub, short: hub == shortOn),
+                    for (final hub in before) TvRow(child: _row(context, api, hub, short: hub == shortOn)),
+                    if (coming.isNotEmpty) TvRow(child: ComingRow(api: api, entries: coming)),
+                    for (final hub in after) TvRow(child: _row(context, api, hub, short: hub == shortOn)),
                     if (hubs.isEmpty) Padding(padding: EdgeInsets.all(32), child: Center(child: Text(tr('Nothing here yet. The libraries may still be being scanned.')))),
-                  ]),
+                  ])),
                 );
               },
             ),

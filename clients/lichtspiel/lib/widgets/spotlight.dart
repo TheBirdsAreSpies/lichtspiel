@@ -9,6 +9,7 @@ import '../screens/player.dart';
 import '../theme.dart';
 import 'bar.dart';
 import 'pick.dart' show minutesText, playNext;
+import 'tv_field.dart' show onTv;
 import '../i18n.dart';
 
 /// One title of the banner and the row it comes from ("Weiterschauen", "Neu hinzugefügt" …).
@@ -293,6 +294,7 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
                         message: '${widget.spots[k].it['grandparentTitle'] ?? widget.spots[k].it['title']}',
                         child: InkWell(
                           onTap: () => go(k),
+                          canRequestFocus: !onTv, // (a remote goes from the buttons to the rows below, not to the dots)
                           customBorder: const StadiumBorder(),
                           // A bigger place to tap than the dot.
                           child: Padding(padding: EdgeInsets.symmetric(horizontal: narrow ? 6 : 4, vertical: narrow ? 14 : 10), child: _dot(k)),
