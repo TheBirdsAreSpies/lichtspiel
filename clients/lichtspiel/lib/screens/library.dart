@@ -837,8 +837,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 ),
             ]),
           );
+    final recommended = BarAction(Icons.auto_awesome_outlined, tr('Recommended'), () => Navigator.push(context, MaterialPageRoute(builder: (_) => RecommendedScreen(api: widget.api, section: widget.section))));
+    final places = [
+      if (sectionType == 'movie' || sectionType == 'show') ...[
+        BarAction(Icons.collections_bookmark_outlined, tr('Collections'), () => Navigator.push(context, MaterialPageRoute(builder: (_) => GroupsScreen(api: widget.api, section: widget.section, kind: 'collections')))),
+        BarAction(Icons.category_outlined, tr('Categories'), () => Navigator.push(context, MaterialPageRoute(builder: (_) => GroupsScreen(api: widget.api, section: widget.section, kind: 'categories')))),
+      ],
+      BarAction(Icons.playlist_play, tr('Playlists'), () => Navigator.push(context, MaterialPageRoute(builder: (_) => PlaylistsScreen(api: widget.api, section: '${widget.section['key']}')))),
+    ];
+    // A TV: no title bar (the menu at the side shows the library), the places as tabs over the posters, as Plex.
+    final tabs = onTv && !inColl;
     return Scaffold(
-      appBar: AppBar(
+      appBar: tabs ? null : AppBar(
           // In a collection, as in the web app: its name, the way back above it ("Movies · Collections ›").
           title: inColl
               ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -868,16 +878,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       icon: Icon(onHome! ? Icons.home : Icons.add_home_outlined),
                     ),
                 ]
-              : barActions(context, labels: true, [
-        BarAction(Icons.auto_awesome_outlined, tr('Recommended'), () => Navigator.push(context, MaterialPageRoute(builder: (_) => RecommendedScreen(api: widget.api, section: widget.section)))),
-        if (sectionType == 'movie' || sectionType == 'show') ...[
-          BarAction(Icons.collections_bookmark_outlined, tr('Collections'), () => Navigator.push(context, MaterialPageRoute(builder: (_) => GroupsScreen(api: widget.api, section: widget.section, kind: 'collections')))),
-          BarAction(Icons.category_outlined, tr('Categories'), () => Navigator.push(context, MaterialPageRoute(builder: (_) => GroupsScreen(api: widget.api, section: widget.section, kind: 'categories')))),
-        ],
-        BarAction(Icons.playlist_play, tr('Playlists'), () => Navigator.push(context, MaterialPageRoute(builder: (_) => PlaylistsScreen(api: widget.api, section: '${widget.section['key']}')))),
-      ])),
+              : barActions(context, labels: true, [recommended, ...places])),
       bottomNavigationBar: selectionBar(),
       body: Column(children: [
+        if (tabs) SafeArea(bottom: false, child: tvTabs(context, tr('Library'), before: [recommended], after: places)),
         bar,
         ?chips,
         Expanded(

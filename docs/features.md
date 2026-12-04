@@ -395,7 +395,8 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   On the home page ▲ / ▼ go row by row (to the nearest poster across, the banner's buttons at the top,
   never into the menu at the side); OK on an entry of that menu takes the remote into its page (a
   library: its first poster). The menu shows only its icons there and opens with its names while the remote
-  is in it, and a library has six big posters in a row, as Plex on a Fire TV.
+  is in it, and a library has six big posters in a row under its places as tabs (Recommended · Library ·
+  Collections · Categories · Playlists) instead of a title bar, as Plex on a Fire TV.
   Under the seek bar (phones, TVs) the time played stands left and the time still to go right ("-37:01").
   On Android the player has a media session, so on a Fire TV Alexa works it too ("Alexa, pause",
   "… play", "… rewind 30 minutes", "… start over", "… next"; "… previous" in an episode's first

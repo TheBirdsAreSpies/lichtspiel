@@ -35,3 +35,37 @@ List<Widget> barActions(BuildContext context, List<BarAction> actions, {bool lab
       ),
   ];
 }
+
+/// A TV's top bar, as Plex shows it: the page's places as tabs in one slim pill-shaped row ([current] is the
+/// page shown, marked), in place of a title bar with buttons. A tab opens its page as the bar's button did.
+Widget tvTabs(BuildContext context, String current, {List<BarAction> before = const [], List<BarAction> after = const []}) {
+  final scheme = Theme.of(context).colorScheme;
+  Widget tab(String label, VoidCallback? onPressed, {bool on = false}) => TextButton(
+        onPressed: onPressed ?? () {},
+        style: TextButton.styleFrom(
+          shape: const StadiumBorder(),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          minimumSize: const Size(0, 36),
+          foregroundColor: scheme.onSurface,
+          backgroundColor: on ? scheme.onSurface.withValues(alpha: .14) : null,
+          side: on ? BorderSide(color: scheme.onSurface.withValues(alpha: .6)) : null,
+          textStyle: TextStyle(fontSize: 15, fontWeight: on ? FontWeight.w600 : FontWeight.w400),
+        ),
+        child: Text(label),
+      );
+  return Padding(
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+    child: Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(color: scheme.onSurface.withValues(alpha: .07), borderRadius: BorderRadius.circular(999)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          for (final a in before) tab(a.label, a.onPressed),
+          tab(current, null, on: true),
+          for (final a in after) tab(a.label, a.onPressed),
+        ]),
+      ),
+    ),
+  );
+}
