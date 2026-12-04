@@ -13,6 +13,7 @@ import 'recommended.dart';
 import '../widgets/bar.dart';
 import '../theme.dart';
 import '../widgets/states.dart';
+import '../widgets/tv_field.dart';
 import '../i18n.dart';
 
 Map<String, String> get _sortFields => {
@@ -427,9 +428,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
     } catch (_) {}
   }
 
+  /// The widest a poster in the grid gets. A TV (960 points across) gets seven in a row, as Plex shows, not five.
+  double get _posterMax => onTv ? 120 : 170;
+
   /// How the grid is laid out: posters per row and the height of a row (as SliverGridDelegateWithMaxCrossAxisExtent does it).
   ({int cols, double rowH}) get _layout {
-    const maxExtent = 170.0, spacing = 12.0, aspect = 0.48;
+    const spacing = 12.0, aspect = 0.48;
+    final maxExtent = _posterMax;
     final inner = gridWidth - 16 - (letters.isEmpty ? 16 : 32);
     final cols = (inner / (maxExtent + spacing)).ceil().clamp(1, 1000);
     final w = (inner - (cols - 1) * spacing) / cols;
@@ -731,7 +736,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
           ),
         if (types != null) const SizedBox(height: 8),
         Row(children: [
-          Expanded(child: _field(search, tr('Filter by title'), icon: Icons.search)),
+          // (A TV: one slim row, the search at its end; year and file type behind ⚙ as on a phone.)
+          if (!onTv) Expanded(child: _field(search, tr('Filter by title'), icon: Icons.search)),
           IconButton(tooltip: 'Filter', onPressed: openFilters, icon: Badge(isLabelVisible: nActive > 0, label: Text('$nActive'), child: const Icon(Icons.filter_list))),
           PopupMenuButton<String>(
             tooltip: tr('Sort: {sortFields}', {'sortFields': sortFields[sortField] ?? sortField}),
@@ -753,10 +759,16 @@ class _LibraryScreenState extends State<LibraryScreen> {
           ),
           if (total > 1) IconButton(tooltip: tr('Pick one at random'), onPressed: randomPick, icon: const Icon(Icons.casino_outlined)),
           IconButton(tooltip: tr('Year and file type'), onPressed: openMore,icon: Badge(isLabelVisible: nMore > 0, label: Text('$nMore'), child: const Icon(Icons.tune))),
+          if (onTv) ...[
+            const SizedBox(width: 8),
+            if (loading || total > 0 || error == null) Text('${sortFields[sortField] ?? sortField}${desc ? ' ↓' : ' ↑'} · $countText', style: TextStyle(color: context.dim)),
+            const Spacer(),
+            SizedBox(width: 240, child: _field(search, tr('Filter by title'), icon: Icons.search)),
+          ],
         ]),
       ]),
     );
-    final bar = narrow ? compact : Padding(
+    final bar = narrow || onTv ? compact : Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
         if (types != null)
@@ -881,11 +893,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         GridView.builder(
                           controller: scroll,
                           padding: EdgeInsets.fromLTRB(16, 16, letters.isEmpty ? 16 : 32, 16),
-                          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 170, childAspectRatio: 0.48, crossAxisSpacing: 12, mainAxisSpacing: 12),
+                          gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: _posterMax, childAspectRatio: 0.48, crossAxisSpacing: 12, mainAxisSpacing: 12),
                           itemCount: items.length + (loading ? 1 : 0),
                           itemBuilder: (_, i) => i >= items.length
                               ? const Center(child: CircularProgressIndicator())
-                              : Poster(api: widget.api, item: items[i], width: 170, caption: sortCaption(items[i]), onTap: () => openItem(context, widget.api, items[i]), onPick: () => toggle(items[i]), picked: picked.contains(_id(items[i])), selecting: picked.isNotEmpty),
+                              : Poster(api: widget.api, item: items[i], width: _posterMax, caption: sortCaption(items[i]), onTap: () => openItem(context, widget.api, items[i]), onPick: () => toggle(items[i]), picked: picked.contains(_id(items[i])), selecting: picked.isNotEmpty),
                         ),
                         if (letters.isNotEmpty) Positioned(right: 0, top: 8, bottom: 8, width: 28, child: _letterBar()),
                         if (scrubbing != null)
@@ -907,7 +919,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
-  Widget _field(TextEditingController c, String hint, {IconData? icon, bool number = false}) => TextField(
+  // (On a TV the remote passes a field; OK opens the keyboard.)
+  Widget _field(TextEditingController c, String hint, {IconData? icon, bool number = false}) => TvField(builder: (focus, readOnly) => TextField(
+        focusNode: focus,
+        readOnly: readOnly,
         controller: c,
         keyboardType: number ? TextInputType.number : TextInputType.text,
         decoration: InputDecoration(isDense: true, hintText: hint, prefixIcon: icon == null ? null : Icon(icon, size: 18), border: const OutlineInputBorder()),
@@ -915,7 +930,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         onTapOutside: (_) {
           FocusManager.instance.primaryFocus?.unfocus();
         },
-      );
+      ));
 }
 
 /// Opens the filter menu: a dialog with two columns on a computer, a sheet from the bottom on a phone.
