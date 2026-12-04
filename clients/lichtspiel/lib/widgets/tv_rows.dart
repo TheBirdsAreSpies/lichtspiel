@@ -63,7 +63,10 @@ class _TvRowsState extends State<TvRows> {
     if (!down && e.logicalKey != LogicalKeyboardKey.arrowUp) return KeyEventResult.ignored;
     final now = FocusManager.instance.primaryFocus;
     if (now == null || now.context == null) return KeyEventResult.ignored;
-    final rows = page.descendants.whereType<_RowNode>().toList();
+    // In their order on the screen: the focus tree keeps them in the order they joined it, and rows built
+    // anew (Start loading again) joined later than the ones around them, so ▼ skipped over a row and came back.
+    final rows = page.descendants.whereType<_RowNode>().where((r) => r.context != null && r.context!.mounted).toList()
+      ..sort((a, b) => a.rect.top.compareTo(b.rect.top));
     final at = rows.indexWhere((r) => now.ancestors.contains(r));
     if (at < 0) return KeyEventResult.ignored;
     final from = now.rect;
@@ -242,5 +245,7 @@ class _TvStartState extends State<TvStart> {
   }
 
   @override
-  Widget build(BuildContext context) => onTv ? Focus(focusNode: node, child: widget.child) : widget.child;
+  // (No semantics of its own: those are a box, and the child may be a sliver, as a library's posters on a TV;
+  // with them the whole library was a grey page.)
+  Widget build(BuildContext context) => onTv ? Focus(focusNode: node, includeSemantics: false, child: widget.child) : widget.child;
 }
