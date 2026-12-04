@@ -296,16 +296,14 @@ class _DetailScreenState extends State<DetailScreen> {
   }
 
   Future<void> playNextEpisode() async {
-    final List<Map<String, dynamic>> leaves;
+    final Map<String, dynamic>? e;
     try {
-      leaves = await api.allLeaves(widget.id);
+      e = await nextEpisodeOf(api, widget.id);
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorText(e))));
       return;
     }
-    if (leaves.isEmpty) return;
-    final e = leaves.firstWhere((x) => ((x['viewCount'] ?? 0) as int) == 0, orElse: () => leaves.first);
-    play(e);
+    if (e != null) play(e);
   }
 
   /// Runs a change and shows the page again; false when it failed (the error is shown).

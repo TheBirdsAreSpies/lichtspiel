@@ -406,6 +406,8 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   The remote's ☰ opens the menu at the side (on the open page's entry); pressed again it goes back into the page.
   A poster in focus shows only its frame (the buttons over it are for a mouse); OK held down opens its
   menu: play, pick several, edit details and the rest.
+  In the app a show's or season's poster plays its episode up next (▶ over it, or "Next episode" in its
+  menu): the first not watched to the end, specials last; all watched, the first again.
   A text field reached with the remote keeps the keyboard closed until OK, and ▲ / ▼ leave it again.
   Under the seek bar (phones, TVs) the time played stands left and the time still to go right ("-37:01").
   On Android the player has a media session, so on a Fire TV Alexa works it too ("Alexa, pause",

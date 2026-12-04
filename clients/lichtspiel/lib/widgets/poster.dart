@@ -23,6 +23,15 @@ const _gray = ColorFilter.matrix([
   0, 0, 0, 1, 0,
 ]);
 
+/// The episode up next of a show or season: the first not watched to the end (one started included, it goes
+/// on where it stopped), specials only after the rest; all watched, the first again. Null without episodes.
+Future<Map<String, dynamic>?> nextEpisodeOf(Api api, String id) async {
+  final leaves = await api.allLeaves(id);
+  if (leaves.isEmpty) return null;
+  final ordered = [...leaves.where((e) => e['parentIndex'] != 0), ...leaves.where((e) => e['parentIndex'] == 0)];
+  return ordered.firstWhere((x) => ((x['viewCount'] ?? 0) as num) == 0, orElse: () => ordered.first);
+}
+
 /// A poster card with title, subtitle, watched mark and progress bar. Focusable (D-pad / remote ready):
 /// the focused poster grows a little and gets a frame in the accent colour.
 /// With the mouse over it (or focused), a play button, (admins) an edit pencil and a "…" menu appear, as in the web app.
@@ -61,6 +70,8 @@ class _PosterState extends State<Poster> {
   Map<String, dynamic> get item => widget.item;
   String get id => '${item['ratingKey'] ?? item['id']}';
   bool get playable => const {'movie', 'episode', 'track', 'clip'}.contains(item['type']);
+  /// A show or season: ▶ plays its episode up next ([nextEpisodeOf]).
+  bool get series => const {'show', 'season'}.contains(item['type']) && ((item['leafCount'] ?? 0) as num) > 0;
   bool get touch => defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
 
   bool get watched {
@@ -83,7 +94,18 @@ class _PosterState extends State<Poster> {
   }
 
   Future<void> play() async {
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerScreen(api: widget.api, item: item)));
+    var what = item;
+    if (series) {
+      try {
+        final next = await nextEpisodeOf(widget.api, id);
+        if (next == null || !mounted) return;
+        what = next;
+      } catch (e) {
+        say(errorText(e));
+        return;
+      }
+    }
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerScreen(api: widget.api, item: what)));
     reload();
   }
 
@@ -96,6 +118,7 @@ class _PosterState extends State<Poster> {
       position: RelativeRect.fromLTRB(at.dx, at.dy, size.width - at.dx, size.height - at.dy),
       items: [
         if (touch && playable && item['missing'] != true) PopupMenuItem(value: 'play', child: Text(tr('Play'))),
+        if (series && item['missing'] != true) PopupMenuItem(value: 'play', child: Text(tr('Next episode'))),
         if (widget.onPick != null && !widget.picked) PopupMenuItem(value: 'pick', child: Text(tr('Pick'))),
         if (playable && !(item['missing'] == true)) PopupMenuItem(value: 'queue', child: Text(tr('Add to queue'))),
         if (widget.onRemoved != null) PopupMenuItem(value: 'unresume', child: Text(tr('Remove from “Continue watching”'))),
@@ -337,7 +360,7 @@ class _PosterState extends State<Poster> {
                       ),
                     if (off > 0 && dur > 0)
                       Positioned(left: 0, right: 0, bottom: 0, child: LinearProgressIndicator(value: (off / dur).clamp(0, 1).toDouble(), minHeight: 3)),
-                    if (show && playable && !missing) Center(child: round(Icons.play_arrow, tr('Play'), play, size: 30, pad: 10)),
+                    if (show && (playable || series) && !missing) Center(child: round(Icons.play_arrow, series ? tr('Next episode') : tr('Play'), play, size: 30, pad: 10)),
                     if (show && Poster.admin && item['type'] != 'clip') Positioned(left: 6, bottom: 10, child: round(Icons.edit_outlined, tr('Edit details'), edit)),
                     if (show && item['type'] != 'clip')
                       Positioned(
