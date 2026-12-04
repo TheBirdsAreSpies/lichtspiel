@@ -112,6 +112,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
   /// The letters at the side: each with its first poster and the parts of the list it stands for.
   List<({String key, int offset, List<(int, int)> ranges})> letters = [];
   double gridWidth = 0;
+  /// TV: the tabs and the bar over the posters, which scroll away with them as in Plex (the posters get the screen).
+  final _head = GlobalKey();
+  /// TV: the height of the title and the line under a poster, by the text size (set in build).
+  double _textH = 50;
   bool jumping = false;
   int? _target; // the poster a letter asked for; a newer letter replaces it while the pages load
   String? scrubbing; // the letter under the finger while it runs down the bar (shown big in the middle)
@@ -434,20 +438,25 @@ class _LibraryScreenState extends State<LibraryScreen> {
   double get _posterMax => onTv ? 140 : 170;
 
   /// How the grid is laid out: posters per row and the height of a row (as SliverGridDelegateWithMaxCrossAxisExtent does it).
-  ({int cols, double rowH}) get _layout {
+  /// A TV: each cell as high as its poster and the two lines under it, no room to spare, so more rows fit (as Plex).
+  ({int cols, double rowH, double? extent}) get _layout {
     const spacing = 12.0, aspect = 0.48;
     final maxExtent = _posterMax;
     final inner = gridWidth - 16 - (letters.isEmpty ? 16 : 32);
     final cols = (inner / (maxExtent + spacing)).ceil().clamp(1, 1000);
     final w = (inner - (cols - 1) * spacing) / cols;
-    return (cols: cols, rowH: w / aspect + spacing);
+    final extent = onTv ? w * 3 / 2 + _textH : null;
+    return (cols: cols, rowH: (extent ?? w / aspect) + spacing, extent: extent);
   }
+
+  /// TV: how high the tabs and the bar are, which lie in the scrolling list before the posters.
+  double get _headH => onTv ? ((_head.currentContext?.findRenderObject() as RenderBox?)?.size.height ?? 0) : 0;
 
   /// Lights the letter of the first poster on the screen.
   void _showCurrent() {
     if (letters.isEmpty || !scroll.hasClients || gridWidth <= 0) return;
     final l = _layout;
-    final at = (max(0.0, scroll.position.pixels - 16) / l.rowH).round() * l.cols;
+    final at = (max(0.0, scroll.position.pixels - _headH - 16) / l.rowH).round() * l.cols;
     final now = letters.where((x) => x.ranges.any((r) => at >= r.$1 && at < r.$2)).firstOrNull?.key;
     if (now != current && mounted) setState(() => current = now);
   }
@@ -474,7 +483,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
         // The new posters are laid out first: before that the list is as long as it was, and the jump stopped at its end.
         await WidgetsBinding.instance.endOfFrame;
         if (!mounted || !scroll.hasClients || gridWidth <= 0) return;
-        final y = ((t ~/ _layout.cols) * _layout.rowH).clamp(0.0, scroll.position.maxScrollExtent);
+        final row = t ~/ _layout.cols;
+        final y = (row == 0 ? 0.0 : _headH + row * _layout.rowH).clamp(0.0, scroll.position.maxScrollExtent);
         if (animate && _target == null) {
           scroll.animateTo(y, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
         } else {
@@ -723,6 +733,24 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final inColl = widget.collection.isNotEmpty;
     final nMore = (from.text.trim().isNotEmpty || to.text.trim().isNotEmpty ? 1 : 0) + (container.isNotEmpty ? 1 : 0);
     final countText = total == 1 ? tr('1 item') : tr('{total} items', {'total': total});
+    final filterChips = [
+      for (final e in filters.entries)
+        InputChip(
+          label: Text(e.value == 'true' ? filterName(e.key) : e.value == 'false' ? tr('{filterName}: no', {'filterName': filterName(e.key)}) : '${filterName(e.key)}: ${valueName(e.key, e.value)}'),
+          onDeleted: () {
+            filters.remove(e.key);
+            reload();
+          },
+        ),
+      if (nActive > 1)
+        TextButton(
+          onPressed: () {
+            filters.clear();
+            reload();
+          },
+          child: Text(tr('Clear filters')),
+        ),
+    ];
     final compact = Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 4, 0),
       child: Column(children: [
@@ -761,11 +789,16 @@ class _LibraryScreenState extends State<LibraryScreen> {
           ),
           if (total > 1) IconButton(tooltip: tr('Pick one at random'), onPressed: randomPick, icon: const Icon(Icons.casino_outlined)),
           IconButton(tooltip: tr('Year and file type'), onPressed: openMore,icon: Badge(isLabelVisible: nMore > 0, label: Text('$nMore'), child: const Icon(Icons.tune))),
+          // (The filters on stand in the same row, as Plex's, not in one of their own.)
           if (onTv) ...[
             const SizedBox(width: 8),
-            if (loading || total > 0 || error == null) Text('${sortFields[sortField] ?? sortField}${desc ? ' ↓' : ' ↑'} · $countText', style: TextStyle(color: context.dim)),
-            const Spacer(),
-            SizedBox(width: 240, child: _field(search, tr('Filter by title'), icon: Icons.search)),
+            Expanded(
+              child: Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                if (loading || total > 0 || error == null) Text('${sortFields[sortField] ?? sortField}${desc ? ' ↓' : ' ↑'} · $countText', style: TextStyle(color: context.dim)),
+                ...filterChips,
+              ]),
+            ),
+            SizedBox(width: 220, child: _field(search, tr('Filter by title'), icon: Icons.search)),
           ],
         ]),
       ]),
@@ -814,28 +847,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
         if (loading || total > 0 || error == null) Text(countText, style: TextStyle(color: context.dim)),
       ]),
     );
-    final chips = nActive == 0
+    final chips = nActive == 0 || onTv
         ? null
         : Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: Wrap(spacing: 8, runSpacing: 4, children: [
-              for (final e in filters.entries)
-                InputChip(
-                  label: Text(e.value == 'true' ? filterName(e.key) : e.value == 'false' ? tr('{filterName}: no', {'filterName': filterName(e.key)}) : '${filterName(e.key)}: ${valueName(e.key, e.value)}'),
-                  onDeleted: () {
-                    filters.remove(e.key);
-                    reload();
-                  },
-                ),
-              if (nActive > 1)
-                TextButton(
-                  onPressed: () {
-                    filters.clear();
-                    reload();
-                  },
-                  child: Text(tr('Clear filters')),
-                ),
-            ]),
+            child: Wrap(spacing: 8, runSpacing: 4, children: filterChips),
           );
     final recommended = BarAction(Icons.auto_awesome_outlined, tr('Recommended'), () => Navigator.push(context, MaterialPageRoute(builder: (_) => RecommendedScreen(api: widget.api, section: widget.section))));
     final places = [
@@ -847,6 +863,16 @@ class _LibraryScreenState extends State<LibraryScreen> {
     ];
     // A TV: no title bar (the menu at the side shows the library), the places as tabs over the posters, as Plex.
     final tabs = onTv && !inColl;
+    // The title and the line under a poster: two lines of text, a gap over them, room for a poster in focus to grow.
+    _textH = MediaQuery.textScalerOf(context).scale(26) * 1.45 + 14;
+    // A TV: the tabs and the bar scroll away with the posters, as in Plex; elsewhere they stay over them.
+    final head = Column(key: _head, children: [
+      if (tabs) SafeArea(bottom: false, child: tvTabs(context, tr('Library'), before: [recommended], after: places)),
+      Padding(padding: EdgeInsets.only(right: onTv && letters.isNotEmpty ? 24 : 0), child: bar),
+      ?chips,
+    ]);
+    Poster poster(int i) => Poster(api: widget.api, item: items[i], width: _posterMax, caption: sortCaption(items[i]), onTap: () => openItem(context, widget.api, items[i]), onPick: () => toggle(items[i]), picked: picked.contains(_id(items[i])), selecting: picked.isNotEmpty);
+    final showGrid = items.isNotEmpty;
     return Scaffold(
       appBar: tabs ? null : AppBar(
           // In a collection, as in the web app: its name, the way back above it ("Movies · Collections ›").
@@ -881,12 +907,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
               : barActions(context, labels: true, [recommended, ...places])),
       bottomNavigationBar: selectionBar(),
       body: Column(children: [
-        if (tabs) SafeArea(bottom: false, child: tvTabs(context, tr('Library'), before: [recommended], after: places)),
-        bar,
-        ?chips,
+        if (!onTv || !showGrid) head,
         Expanded(
-          // (A TV remote coming from the menu starts on the first poster.)
-          child: TvStart(child: error != null && items.isEmpty
+          // (A TV remote coming from the menu starts on the first poster; with the bar in the list, on its posters alone.)
+          child: (onTv && showGrid ? (Widget c) => c : (Widget c) => TvStart(child: c))(error != null && items.isEmpty
               ? ErrorView(error: error!, onRetry: reload)
               : items.isEmpty && loading
                   ? const GridSkeleton()
@@ -897,15 +921,25 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   : LayoutBuilder(builder: (context, box) {
                       gridWidth = box.maxWidth;
                       return Stack(children: [
-                        GridView.builder(
-                          controller: scroll,
-                          padding: EdgeInsets.fromLTRB(16, 16, letters.isEmpty ? 16 : 32, 16),
-                          gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: _posterMax, childAspectRatio: 0.48, crossAxisSpacing: 12, mainAxisSpacing: 12),
-                          itemCount: items.length + (loading ? 1 : 0),
-                          itemBuilder: (_, i) => i >= items.length
-                              ? const Center(child: CircularProgressIndicator())
-                              : Poster(api: widget.api, item: items[i], width: _posterMax, caption: sortCaption(items[i]), onTap: () => openItem(context, widget.api, items[i]), onPick: () => toggle(items[i]), picked: picked.contains(_id(items[i])), selecting: picked.isNotEmpty),
-                        ),
+                        onTv
+                            ? CustomScrollView(controller: scroll, slivers: [
+                                SliverToBoxAdapter(child: head),
+                                TvStart(child: SliverPadding(
+                                  padding: EdgeInsets.fromLTRB(16, 16, letters.isEmpty ? 16 : 32, 16),
+                                  sliver: SliverGrid.builder(
+                                    gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: _posterMax, mainAxisExtent: _layout.extent, crossAxisSpacing: 12, mainAxisSpacing: 12),
+                                    itemCount: items.length + (loading ? 1 : 0),
+                                    itemBuilder: (_, i) => i >= items.length ? const Center(child: CircularProgressIndicator()) : poster(i),
+                                  ),
+                                )),
+                              ])
+                            : GridView.builder(
+                                controller: scroll,
+                                padding: EdgeInsets.fromLTRB(16, 16, letters.isEmpty ? 16 : 32, 16),
+                                gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: _posterMax, childAspectRatio: 0.48, crossAxisSpacing: 12, mainAxisSpacing: 12),
+                                itemCount: items.length + (loading ? 1 : 0),
+                                itemBuilder: (_, i) => i >= items.length ? const Center(child: CircularProgressIndicator()) : poster(i),
+                              ),
                         if (letters.isNotEmpty) Positioned(right: 0, top: 8, bottom: 8, width: 28, child: _letterBar()),
                         if (scrubbing != null)
                           IgnorePointer(
