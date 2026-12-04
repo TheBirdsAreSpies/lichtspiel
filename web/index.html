@@ -190,9 +190,11 @@ h2{font-size:19px;margin:28px 0 12px}
 .poster .bar{position:absolute;left:0;right:0;bottom:0;height:5px;background:rgba(0,0,0,.6)}
 .poster .bar i{display:block;height:100%;background:var(--accent)}
 .poster .badge{position:absolute;top:6px;right:6px;background:var(--accent);color:var(--on-accent);font-size:12px;font-weight:700;border-radius:10px;padding:0 7px}
-.card.watched .poster::before{content:"";position:absolute;inset:0;background:linear-gradient(to bottom,rgba(0,0,0,.45),rgba(0,0,0,.2) 40%,rgba(0,0,0,.2));pointer-events:none;transition:opacity .15s}
-.card.watched:hover .poster::before{opacity:0}
-:root[data-wdim="0"] .card.watched .poster::before{background:none}
+.card .poster::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .15s}
+.card.watched .poster::before{background:linear-gradient(to bottom,rgba(0,0,0,.45),rgba(0,0,0,.2) 40%,rgba(0,0,0,.2));opacity:1}
+/* under the mouse a light shade, darker at the top and bottom where the buttons sit, so they stand out on bright posters */
+@media (hover:hover){.card:hover .poster::before{background:linear-gradient(to bottom,rgba(0,0,0,.42),rgba(0,0,0,.1) 32%,rgba(0,0,0,.1) 62%,rgba(0,0,0,.5));opacity:1}}
+:root[data-wdim="0"] .card.watched:not(:hover) .poster::before{background:none}
 .card.watched .poster img{transition:filter .3s}
 :root[data-wgray="1"] .card.watched:not(.missing):not(:hover) .poster:not(.busy) img{filter:grayscale(1)}
 .poster .seen{position:absolute;top:7px;right:7px;width:24px;height:24px;border-radius:50%;background:rgba(14,16,19,.72);border:1.5px solid var(--accent);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.45);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}

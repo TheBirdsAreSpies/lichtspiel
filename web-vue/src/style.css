@@ -165,11 +165,13 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 16
 .poster img.in, .detail .poster img { opacity: 1; }
 .card:hover .poster { outline: 2px solid var(--accent); outline-offset: -2px; }
 .card.missing .poster img { filter: grayscale(1) brightness(.6); }
-/* a watched title: darker, as in the classic app (light again under the mouse) */
-.card.watched .poster::before { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(0,0,0,.45), rgba(0,0,0,.2) 40%, rgba(0,0,0,.2)); pointer-events: none; transition: opacity .15s; }
-.card.watched:hover .poster::before { opacity: 0; }
+/* a watched title: darker, as in the classic app */
+.card .poster::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .15s; }
+.card.watched .poster::before { background: linear-gradient(to bottom, rgba(0,0,0,.45), rgba(0,0,0,.2) 40%, rgba(0,0,0,.2)); opacity: 1; }
+/* under the mouse a light shade, darker at the top and bottom where the buttons sit, so they stand out on bright posters */
+@media (hover: hover) { .card:hover .poster::before { background: linear-gradient(to bottom, rgba(0, 0, 0, .42), rgba(0, 0, 0, .1) 32%, rgba(0, 0, 0, .1) 62%, rgba(0, 0, 0, .5)); opacity: 1; } }
 /* Settings → Playback: not darker, or black and white (look.ts sets these on <html>) */
-:root[data-wdim="0"] .card.watched .poster::before { background: none; }
+:root[data-wdim="0"] .card.watched:not(:hover) .poster::before { background: none; }
 /* on the image itself (a backdrop-filter over it only turned grey once the image had painted) */
 .poster img { transition: opacity .3s, filter .3s; }
 :root[data-wgray="1"] .card.watched:not(.missing):not(:hover) .poster img { filter: grayscale(1); }
