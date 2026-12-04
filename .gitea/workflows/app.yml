@@ -56,6 +56,7 @@ jobs:
                 echo "$KEYSTORE" | base64 -d > /tmp/release.jks
                 export LICHTSPIEL_KEYSTORE=/tmp/release.jks LICHTSPIEL_KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD"
               fi
+              flutter --version
               flutter pub get
               flutter build apk --release --build-name="$NAME" --build-number="$NUMBER" --dart-define=LICHTSPIEL_VERSION="$NAME"'
           docker cp clients/lichtspiel/. "$BOX:/src"
