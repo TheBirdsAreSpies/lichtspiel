@@ -8,6 +8,7 @@ import '../widgets/poster.dart';
 import '../widgets/queue.dart';
 import '../widgets/states.dart';
 import '../widgets/together.dart';
+import '../widgets/tv_field.dart' show onTv;
 import '../theme.dart';
 import 'dashboard.dart';
 import 'downloads.dart';
@@ -142,8 +143,40 @@ class _AppShellState extends State<AppShell> {
     return all..sort((a, b) => pos[a.key]!.compareTo(pos[b.key]!));
   }
 
+  /// Each page's place in the focus tree, so a TV remote can be sent into it.
+  final pageFocus = <String, FocusNode>{};
+  Timer? entering;
+
+  /// TV: OK on a menu entry takes the remote into its page, as in Plex: to what comes first there (top left,
+  /// not the bar at the top, not a text field). The page may still be loading: it is looked for again for a few
+  /// seconds, and given up as soon as the remote moves on in the menu.
+  void enter(String key) {
+    entering?.cancel();
+    final from = FocusManager.instance.primaryFocus;
+    var tries = 0;
+    entering = Timer.periodic(const Duration(milliseconds: 100), (t) {
+      final node = pageFocus[key];
+      if (!mounted || node == null || FocusManager.instance.primaryFocus != from || ++tries > 40) return t.cancel();
+      final all = [
+        for (final n in node.descendants)
+          if (n.canRequestFocus && !n.skipTraversal && n is! FocusScopeNode && n.context != null && n.context!.mounted &&
+              n.context!.findAncestorWidgetOfExactType<AppBar>() == null && n.context!.findAncestorWidgetOfExactType<EditableText>() == null)
+            n,
+      ];
+      if (all.isEmpty) return;
+      t.cancel();
+      // Top left first (rows within a few points count as one).
+      all.sort((a, b) => (a.rect.top - b.rect.top).abs() > 8 ? a.rect.top.compareTo(b.rect.top) : a.rect.left.compareTo(b.rect.left));
+      all.first.requestFocus();
+    });
+  }
+
   @override
   void dispose() {
+    entering?.cancel();
+    for (final n in pageFocus.values) {
+      n.dispose();
+    }
     updateLook?.cancel();
     Activity.stop();
     TogetherInvites.stop();
@@ -192,8 +225,16 @@ class _AppShellState extends State<AppShell> {
       at = 0;
       tab = 'home';
     }
-    final body = IndexedStack(index: at, children: [for (final d in list) built.contains(d.key) ? KeyedSubtree(key: ValueKey(d.key), child: d.page()) : SizedBox.shrink(key: ValueKey(d.key))]);
-    void pick(int i) => go(list[i].key);
+    final body = IndexedStack(index: at, children: [
+      for (final d in list)
+        built.contains(d.key)
+            ? KeyedSubtree(key: ValueKey(d.key), child: Focus(focusNode: pageFocus.putIfAbsent(d.key, () => FocusNode(canRequestFocus: false, skipTraversal: true, debugLabel: 'page ${d.key}')), child: d.page()))
+            : SizedBox.shrink(key: ValueKey(d.key)),
+    ]);
+    void pick(int i) {
+      go(list[i].key);
+      if (onTv) enter(list[i].key);
+    }
     // Ctrl+F (⌘F) opens the search from any main screen.
     return CallbackShortcuts(
       bindings: {
