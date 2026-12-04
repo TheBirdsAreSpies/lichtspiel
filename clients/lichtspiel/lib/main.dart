@@ -10,6 +10,7 @@ import 'screens/player.dart';
 import 'screens/shell.dart';
 import 'screens/login.dart';
 import 'theme.dart';
+import 'theme_music.dart';
 import 'widgets/poster.dart';
 import 'widgets/tv_field.dart';
 
@@ -19,6 +20,7 @@ Future<void> main() async {
   await AppTheme.load();
   await I18n.load();
   await detectTv();
+  ThemeMusic.instance.watchApp();
   runApp(const LichtspielApp());
 }
 
@@ -99,6 +101,7 @@ class _LichtspielAppState extends State<LichtspielApp> {
       builder: (context, _) => MaterialApp(
         key: ValueKey(I18n.lang.value),
         navigatorKey: navKey,
+        navigatorObservers: [ThemeMusic.instance],
         locale: Locale(I18n.lang.value),
         supportedLocales: [for (final c in I18n.names.keys) Locale(c)],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,

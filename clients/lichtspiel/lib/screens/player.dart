@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../api.dart';
 import '../cast.dart';
 import '../clock.dart';
+import '../theme_music.dart';
 import '../widgets/player_clock.dart';
 import '../widgets/poster.dart';
 import '../widgets/states.dart';
@@ -936,6 +937,18 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
     }
     if (st['paused'] == true && player.state.playing) await player.pause();
     if (st['paused'] != true && !player.state.playing) await player.play();
+  }
+
+  bool _themeOff = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // A title page's theme music fades out as the video starts.
+    if (!_themeOff) {
+      _themeOff = true;
+      ThemeMusic.instance.player(ModalRoute.of(context));
+    }
   }
 
   @override

@@ -1182,4 +1182,7 @@ const deStrings = <String, String>{
   'Later': 'Später',
   'Open the release page': 'Release-Seite öffnen',
   'Install': 'Installieren',
+  'Theme music': 'Titelmusik',
+  'Quietly on the page of a movie or show (also its seasons and episodes): a theme.mp3 from its folder, or for a show the music cut from its intro.': 'Leise auf der Seite eines Films oder einer Serie (auch ihrer Staffeln und Folgen): eine theme.mp3 aus dem Ordner oder bei Serien die aus dem Intro geschnittene Musik.',
+  'Off: it plays once.': 'Aus: sie spielt einmal.',
 };

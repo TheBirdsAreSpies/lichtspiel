@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../theme_music.dart';
 import '../api.dart';
 import 'home.dart' show homeLayoutChanged;
 import 'libraries.dart';
@@ -583,6 +584,25 @@ class _PlaybackTabState extends State<_PlaybackTab> {
             items: [for (final e in playerSubSizes.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
             onChanged: (v) => save('subSize', v ?? 100),
           ),
+        ),
+      ]),
+      // Kept on this device only, as the web app keeps it in the browser.
+      _panel(context, tr('Theme music'), [
+        row(
+          tr('Play theme music'),
+          Switch(value: s.getBool(ThemeMusic.playKey) ?? true, onChanged: (v) async {
+            await s.setBool(ThemeMusic.playKey, v);
+            setState(() {});
+          }),
+          tr('Quietly on the page of a movie or show (also its seasons and episodes): a theme.mp3 from its folder, or for a show the music cut from its intro.'),
+        ),
+        row(
+          tr('Theme music repeats'),
+          Switch(value: s.getBool(ThemeMusic.loopKey) ?? true, onChanged: (v) async {
+            await s.setBool(ThemeMusic.loopKey, v);
+            setState(() {});
+          }),
+          tr('Off: it plays once.'),
         ),
       ]),
     ]);

@@ -38,6 +38,11 @@ one episode (the first with a found intro of 10 s to 3 min, specials last) and k
 the speaker button in the top bar mutes it; muted stays for the next pages in this browser until you
 unmute it there.
 
+The app plays it too, as Plex: on a movie's or show's page, and on a season's or episode's page its
+show's, so it goes on from the show down to an episode. It fades out when a video starts (and does not
+start again on that page afterwards), on any other kind of page and when the app goes to the
+background. **Settings → Playback → Theme music** turns it off or plays it only once, on that device.
+
 ## Skip intro (TV shows)
 
 The server finds a show's intro by **listening**: it reads the sound of the first 10 minutes

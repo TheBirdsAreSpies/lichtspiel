@@ -17,6 +17,7 @@ import '../widgets/page_tint.dart';
 import 'player.dart';
 import 'playlists.dart';
 import '../theme.dart';
+import '../theme_music.dart';
 import '../widgets/bar.dart';
 import '../widgets/states.dart';
 import '../i18n.dart';
@@ -99,6 +100,22 @@ class _DetailScreenState extends State<DetailScreen> {
   bool admin = false;
 
   Api get api => widget.api;
+  Route<dynamic>? _route; // this page's, for its theme music
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_route == null) {
+      _route = ModalRoute.of(context);
+      ThemeMusic.instance.pending(_route);
+    }
+  }
+
+  @override
+  void dispose() {
+    ThemeMusic.instance.gone(_route);
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -130,6 +147,13 @@ class _DetailScreenState extends State<DetailScreen> {
       // The title shows as soon as it is here; the rest (seasons, chapters, the rows of related titles) fills in
       // as it arrives, instead of the page waiting for the slowest of them.
       setState(() => it = item);
+      // Its theme music: a movie's or show's own, on a season's or episode's page its show's.
+      ThemeMusic.instance.page(_route, api, switch (type) {
+        'movie' || 'show' => widget.id,
+        'season' => '${item['parentRatingKey'] ?? ''}',
+        'episode' => '${item['grandparentRatingKey'] ?? ''}',
+        _ => '',
+      });
       void later<T>(Future<T> f, void Function(T) put) => f.then((v) {
             if (mounted && identical(it, item)) setState(() => put(v));
           }).catchError((_) {});
