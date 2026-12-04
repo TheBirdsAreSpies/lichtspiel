@@ -1517,6 +1517,7 @@ I18N.add('de', 'Deutsch', {
     'How much time do you have? What fits comes from “{name}”, not watched yet, in random order.': 'Wie viel Zeit hast du? Was passt, kommt aus „{name}“, noch nicht gesehen, in zufälliger Reihenfolge.',
     'Nothing in “{name}” that you have not watched fits into {m} minutes.': 'Nichts Ungesehenes aus „{name}“ passt in {m} Minuten.',
     '⏱ Something short': '⏱ Etwas Kurzes',
+    'What in this playlist is not watched yet and fits into the time you have': 'Was in dieser Wiedergabeliste noch nicht gesehen ist und in die Zeit passt, die du hast',
     'How much time do you have? What fits comes from what you are watching and from your watchlist.': 'Wie viel Zeit hast du? Was hineinpasst, kommt aus dem, was du gerade schaust, und von deiner Watchlist.',
     'Nothing you are watching or have on your watchlist fits into {m} minutes.': 'Nichts, was du gerade schaust oder auf deiner Watchlist hast, passt in {m} Minuten.',
     '{time} left': 'noch {time}',

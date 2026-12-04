@@ -17,6 +17,7 @@ import Icon from '../components/Icon.vue';
 import Modal from '../components/Modal.vue';
 import SmartEditor from '../components/SmartEditor.vue';
 import FilterButton from '../components/FilterButton.vue';
+import ShortDialog from '../components/ShortDialog.vue';
 
 const props = defineProps<{ id: string }>();
 const route = useRoute();
@@ -29,7 +30,6 @@ const SORTS: [string, string][] = [['title', 'Title'], ['year:desc', 'Year (newe
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const sort = computed(() => str(route.query.sort));
 const type = computed(() => str(route.query.type));
-const watched = computed(() => str(route.query.watched));
 const q = ref(str(route.query.q));
 const active = computed(() => fromQuery(route.query));
 const filtered = computed(() => Object.keys(active.value).length > 0);
@@ -47,11 +47,11 @@ let seq = 0;
 const manual = computed(() => !!pl.value && pl.value.kind === 'manual');
 const editable = computed(() => !!pl.value && !!pl.value.editable);
 // Moving only makes sense in the playlist's own order with nothing left out.
-const reorder = computed(() => manual.value && editable.value && !sort.value && !type.value && !watched.value && !str(route.query.q) && !filtered.value);
+const reorder = computed(() => manual.value && editable.value && !sort.value && !type.value && !str(route.query.q) && !filtered.value);
 
 function go(change: Record<string, string>) {
   const kept = Object.fromEntries(Object.entries(active.value).map(([f, v]) => ['f.' + f, v]));
-  const next: Record<string, string> = { sort: sort.value, type: type.value, watched: watched.value, q: q.value.trim(), ...kept, ...change };
+  const next: Record<string, string> = { sort: sort.value, type: type.value, q: q.value.trim(), ...kept, ...change };
   router.replace({ query: Object.fromEntries(Object.entries(next).filter(([, v]) => v)) });
 }
 let typing = 0;
@@ -63,7 +63,6 @@ watch(q, () => { clearTimeout(typing); typing = window.setTimeout(() => go({}), 
 function filterParams() {
   const p = new URLSearchParams();
   if (type.value) p.set('kind', type.value);
-  if (watched.value) p.set('watched', watched.value === 'watched' ? 'true' : 'false');
   for (const [f, v] of Object.entries(active.value)) p.set(f, v);
   const w = str(route.query.q);
   if (w) p.set('q', w);
@@ -95,6 +94,7 @@ function restart() { seq++; items.value = []; total.value = null; loading.value 
 watch(() => route.query, restart);
 const reload = () => { loadPlaylist(); restart(); };
 const editingRules = ref(false);
+const short = ref(false);
 
 const inView = () => { const el = sentinel.value; return !!el && el.getBoundingClientRect().top < innerHeight + 900; };
 let io: IntersectionObserver | null = null;
@@ -157,6 +157,7 @@ const rowInfo = (it: Item) => [it.type === 'track' ? it.parentTitle : null, it.y
       <div class="actions">
         <button class="primary" :disabled="!pl.leafCount" @click="playEvery(false)">{{ t('▶ Play all') }}</button>
         <button :disabled="!pl.leafCount" :title="t('Random order; the same show or artist does not come twice in a row while others are left')" @click="playEvery(true)"><Icon name="shuffle" />{{ t('Shuffle') }}</button>
+        <button :disabled="!pl.leafCount" :title="t('What in this playlist is not watched yet and fits into the time you have')" @click="short = true">{{ t('⏱ Something short') }}</button>
         <button v-if="editable" @click="renaming = true">{{ t('Rename') }}</button>
         <button v-if="editable" @click="togglePin">{{ pl.pinned ? t('Remove from home') : t('Show on home') }}</button>
         <button v-if="editable && !pl.default" @click="toggleShare">{{ pl.shared ? t('Stop sharing') : t('Share with everyone') }}</button>
@@ -172,9 +173,6 @@ const rowInfo = (it: Item) => [it.type === 'track' ? it.parentTitle : null, it.y
         </select>
         <select :value="type" :aria-label="t('Kind')" @change="go({ type: ($event.target as HTMLSelectElement).value })">
           <option value="">{{ t('Movies and episodes') }}</option><option value="movie">{{ t('Movies') }}</option><option value="episode">{{ t('Episodes') }}</option>
-        </select>
-        <select :value="watched" :aria-label="t('Watched')" @change="go({ watched: ($event.target as HTMLSelectElement).value })">
-          <option value="">{{ t('Watched or not') }}</option><option value="unwatched">{{ t('Unwatched') }}</option><option value="watched">{{ t('Watched') }}</option>
         </select>
         <input v-model="q" type="search" :placeholder="t('Filter by title')" :aria-label="t('Filter by title')">
         <select :value="posters ? 'grid' : 'list'" :title="t('Show as')" :aria-label="t('Show as')" @change="setView(($event.target as HTMLSelectElement).value)">
@@ -215,9 +213,10 @@ const rowInfo = (it: Item) => [it.type === 'track' ? it.parentTitle : null, it.y
         </div>
         <div v-if="loading && !items.length" class="skel line"></div>
       </div>
-      <p v-if="total === 0" class="empty">{{ manual && !(type || watched || route.query.q || filtered) ? t('Empty. Open a movie or episode and use "Add to playlist".') : t('Nothing matches these rules right now.') }}</p>
+      <p v-if="total === 0" class="empty">{{ manual && !(type || route.query.q || filtered) ? t('Empty. Open a movie or episode and use "Add to playlist".') : t('Nothing matches these rules right now.') }}</p>
       <div ref="sentinel" class="sentinel"></div>
       <AskDialog v-if="renaming" :title="t('New name')" :value="plTitle(pl)" @done="rename" />
+      <ShortDialog v-if="short" :playlist="{ id: pl.id, title: plTitle(pl) }" @close="short = false" />
       <SmartEditor v-if="editingRules" :pl="pl" @close="editingRules = false" @saved="reload" />
       <Modal v-if="removing" :title="t('Remove “{title}” from this playlist?', { title: removing.title })" @close="removing = null">
         <template #actions>

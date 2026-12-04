@@ -135,6 +135,7 @@ async function playlistPage(id, qs) {
     h('div', { class: 'actions' },
       h('button', { class: 'primary', onclick: () => playPlaylist(id) }, t('▶ Play all')),
       h('button', { title: t('Random order; the same show or artist does not come twice in a row while others are left'), onclick: () => playPlaylist(id, true) }, t('Shuffle')),
+      pl.leafCount ? h('button', { title: t('What in this playlist is not watched yet and fits into the time you have'), onclick: () => shortDialog({ playlist: id, title: plTitle(pl) }) }, t('⏱ Something short')) : null,
       pl.smart && pl.editable ? h('button', { onclick: () => smartEditor(pl) }, t('Edit rules')) : null,
       pl.editable ? h('button', { onclick: async () => { const name = await ask(t('New name'), { value: plTitle(pl) }); if (name) { await api('PUT', '/playlists/' + id, { title: name }); reload(); } } }, t('Rename')) : null,
       pl.editable ? h('button', { onclick: async () => { await api('PUT', '/playlists/' + id, { pinned: !pl.pinned }); reload(); } }, pl.pinned ? t('Remove from home') : t('Show on home')) : null,

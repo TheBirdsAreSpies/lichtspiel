@@ -564,7 +564,8 @@ function randomDialog(it, again) {
 
 // "Something short": say how much time there is, and get what fits into it from what you are watching
 // (titles begun count with the time left) and from your watchlist; from a library's page (sec), what in that
-// library is not watched yet and fits, in random order (a show library: its episodes).
+// library is not watched yet and fits, in random order (a show library: its episodes); from a playlist's
+// page ({ playlist, title }), the same from that playlist.
 const SHORT_TIMES = [20, 30, 45, 60, 90];
 function shortDialog(sec) {
   let minutes = Number(store.get('shortMinutes', '30')) || 30;
@@ -582,7 +583,10 @@ function shortDialog(sec) {
     list.replaceChildren(h('div', { class: 'dim' }, t('Loading…')));
     try {
       let url = `/api/short?minutes=${m}`;
-      if (sec) {
+      if (sec && sec.playlist) {
+        const q = new URLSearchParams({ sort: 'random', start: '0', size: '30', 'duration>': '1', 'duration<': String(m), watched: 'false' });
+        url = `/playlists/${sec.playlist}/items?${q}`;
+      } else if (sec) {
         const q = new URLSearchParams({ sort: 'random:asc', start: '0', size: '30', 'duration>': '1', 'duration<': String(m), unwatched: 'true' });
         if (sec.type === 'show') q.set('type', 'episode');
         url = `/library/sections/${sec.id}/all?${q}`;
