@@ -20,6 +20,8 @@ import '../theme.dart';
 import '../theme_music.dart';
 import '../widgets/bar.dart';
 import '../widgets/states.dart';
+import '../widgets/tv_field.dart' show onTv;
+import '../widgets/tv_rows.dart' show TvScroll;
 import '../i18n.dart';
 import '../remote.dart';
 import '../tracks.dart';
@@ -101,6 +103,7 @@ class _DetailScreenState extends State<DetailScreen> {
 
   Api get api => widget.api;
   Route<dynamic>? _route; // this page's, for its theme music
+  final _scroll = ScrollController();
 
   @override
   void didChangeDependencies() {
@@ -114,6 +117,7 @@ class _DetailScreenState extends State<DetailScreen> {
   @override
   void dispose() {
     ThemeMusic.instance.gone(_route);
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -486,7 +490,8 @@ class _DetailScreenState extends State<DetailScreen> {
     ]);
 
     final bg = Theme.of(context).scaffoldBackgroundColor;
-    return Scaffold(
+    // (A TV: ▲ / ▼ through the page and over what has nothing to focus, never into the menu at the side.)
+    return TvScroll(controller: _scroll, child: Scaffold(
       // As in the web apps: the bar lets the page show through, blurred, and the background lies behind it too.
       extendBodyBehindAppBar: true,
       appBar: AppBar(
@@ -504,7 +509,8 @@ class _DetailScreenState extends State<DetailScreen> {
             selectedIcon: Icon(artMode == 'top' ? Icons.vertical_align_top : Icons.image),
             onPressed: nextArtMode,
           ),
-        if (cast.isNotEmpty && !narrow)
+        // (Not on a TV: the slider keeps ▲ / ▼ for itself, and the remote could not leave it.)
+        if (cast.isNotEmpty && !narrow && !onTv)
           SizedBox(
             width: 120,
             child: Tooltip(
@@ -545,7 +551,7 @@ class _DetailScreenState extends State<DetailScreen> {
         if (artMode == 'page') Positioned.fill(child: _backdrop(item)),
         if (artMode == 'off') Positioned.fill(child: _tint(item)),
         // The body reaches under the bar: the page starts below it and scrolls under it.
-        ListView(padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top), children: [
+        ListView(controller: _scroll, padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top), children: [
         Stack(clipBehavior: Clip.none, children: [
           if (artMode == 'top') _banner(item),
           SizedBox(height: narrow ? 230 : 380, width: double.infinity),
@@ -680,7 +686,7 @@ class _DetailScreenState extends State<DetailScreen> {
         ),
       ]),
       ]),
-    );
+    ));
   }
 
   Widget _h(String t) => Padding(padding: const EdgeInsets.only(top: 24, bottom: 8), child: Text(t, style: Theme.of(context).textTheme.titleMedium));

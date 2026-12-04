@@ -5,6 +5,7 @@ import 'dashboard.dart';
 import 'home.dart';
 import 'person.dart';
 import '../i18n.dart';
+import '../widgets/tv_rows.dart' show TvScroll;
 
 /// Statistik, like the web page (#/stats): one's own viewing (an admin: everyone's or one person's)
 /// over 30 or 90 days, a year or everything: totals (compared with the same time before), the longest
@@ -88,6 +89,7 @@ String compareText(num cur, num prev, int days) {
 }
 
 class _StatsScreenState extends State<StatsScreen> {
+  final _scroll = ScrollController();
   int days = 365;
   bool hours = true;
   String user = '';
@@ -282,12 +284,19 @@ class _StatsScreenState extends State<StatsScreen> {
   }
 
   @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    // (A TV: ▼ scrolls through the charts, which have nothing to focus, instead of slipping into the menu.)
+    return TvScroll(controller: _scroll, child: Scaffold(
       appBar: AppBar(title: Text(tr('Statistics'))),
       body: RefreshIndicator(
         onRefresh: load,
-        child: ListView(padding: const EdgeInsets.all(12), children: [
+        child: ListView(controller: _scroll, padding: const EdgeInsets.all(12), children: [
           // On a phone the choices scroll sideways.
           SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
             SegmentedButton<int>(
@@ -319,7 +328,7 @@ class _StatsScreenState extends State<StatsScreen> {
           if (error != null) Text(error!, style: TextStyle(color: context.bad)) else if (data == null) const Center(child: CircularProgressIndicator()) else ...body(data!),
         ]),
       ),
-    );
+    ));
   }
 
   List<Widget> body(Map<String, dynamic> r) {
