@@ -2261,6 +2261,23 @@
   },
   "example": "/api/continue/remove"
  },
+ "GET /api/items/{id}/activity": {
+  "auth": "user",
+  "returns": {
+   "entries": [
+    {"user": 1, "kind": "watching", "at": 1764840000, "progress": 40, "item": {"id": 23, "type": "episode", "title": "Pilot", "index": 1, "parentIndex": 2}},
+    {"user": 2, "kind": "rated", "at": 1764750000, "rating": 8, "item": null},
+    {"user": 1, "kind": "watched", "at": 1764700000, "item": null},
+    {"user": 2, "kind": "watchlist", "at": 1764600000, "item": null}
+   ],
+   "people": [
+    {"id": 1, "name": "Fabian", "me": true},
+    {"id": 2, "name": "Lizzie", "me": false}
+   ]
+  },
+  "example": "/api/items/10/activity",
+  "try": true
+ },
  "PUT /api/items/{id}/watchlist": {
   "auth": "user",
   "body": {

@@ -251,6 +251,23 @@ class _AccountTabState extends State<_AccountTab> {
           alignment: Alignment.centerLeft,
           child: FilledButton(onPressed: () => run(() async => widget.api.post('/api/me/profile', {'full_name': name.text}), tr('Saved')), child: Text(tr('Save'))),
         ),
+        const SizedBox(height: 8),
+        // Whether others see on a title what this person watched, rated or put on their watchlist (pref "shareActivity").
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(tr('Show others what I watch')),
+          subtitle: Text(tr('On a title, others see who watched it, is watching it, rated it or put it on their watchlist. Admins always see it.')),
+          value: '${(m['prefs'] as Map?)?['shareActivity'] ?? '1'}' != '0',
+          onChanged: (v) async {
+            final val = v ? '1' : '0';
+            setState(() => m['prefs'] = {...?(m['prefs'] as Map?), 'shareActivity': val});
+            try {
+              await widget.api.post('/api/me/prefs', {'shareActivity': val});
+            } catch (e) {
+              if (context.mounted) _say(context, errorText(e));
+            }
+          },
+        ),
       ]),
       _panel(context, tr('Home page'), [_HomeBanner(api: widget.api, me: m)]),
       _panel(context, tr('Appearance'), [

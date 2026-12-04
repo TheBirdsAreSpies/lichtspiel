@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'edit.dart';
 import 'downloads.dart';
 import '../widgets/item_extras.dart';
+import '../widgets/item_activity.dart';
 import '../widgets/online_video.dart';
 import '../widgets/page_tint.dart';
 import 'player.dart';
@@ -481,9 +482,13 @@ class _DetailScreenState extends State<DetailScreen> {
     final narrow = isNarrow(context);
     final pad = narrow ? 16.0 : 24.0;
     // As in the web apps: the review sites' scores and your own stars side by side, under the title.
-    final rateRow = Wrap(spacing: 16, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-      if (ratings.isNotEmpty) _scores(ratings),
-      _stars(item),
+    // Under it, who watched, rated or put it on their watchlist (a tap shows it all).
+    final rateRow = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Wrap(spacing: 16, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        if (ratings.isNotEmpty) _scores(ratings),
+        _stars(item),
+      ]),
+      if (const ['movie', 'show', 'season', 'episode'].contains(type)) ItemActivity(api: api, id: key),
     ]);
 
     final bg = Theme.of(context).scaffoldBackgroundColor;

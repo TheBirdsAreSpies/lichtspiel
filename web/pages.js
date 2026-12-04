@@ -902,12 +902,23 @@ function accountPanel(dataDir) {
       formRow(t('User name'), h('b', {}, me.username)),
       formRow(t('Full name'), name, ''),
       formRow(t('E-mail address'), mail, t('For a new password when you forgot yours.')),
+      shareBox(),
       h('div', { class: 'actions' }, h('button', { onclick: async () => {
         try { const x = await api('POST', '/api/me/profile', { full_name: name.value, email: mail.value }); S.me.full_name = x.full_name; S.me.email = x.email; S.me.display_name = S.me.full_name || S.me.username; toast(t('Saved')); } catch (e) { toast(e.message, 5000); }
       } }, t('Save')))),
     h('div', { class: 'panel' }, h('h2', { style: 'margin-top:0' }, t('Two-step sign-in')), box),
     linkPanel(),
     accountPasswordPanel(dataDir)];
+}
+// Whether others see on a title what this person watched, rated or put on their watchlist (saved at once).
+function shareBox() {
+  const c = h('input', { type: 'checkbox' });
+  c.checked = ((S.me.prefs || {}).shareActivity ?? '1') !== '0';
+  c.onchange = async () => {
+    const v = c.checked ? '1' : '0';
+    try { await api('POST', '/api/me/prefs', { shareActivity: v }); S.me.prefs = { ...(S.me.prefs || {}), shareActivity: v }; toast(t('Saved')); } catch (e) { toast(e.message, 5000); c.checked = !c.checked; }
+  };
+  return checkRow(c, t('Show others what I watch'), t('On a title, others see who watched it, is watching it, rated it or put it on their watchlist. Admins always see it.'));
 }
 function accountPasswordPanel(dataDir) {
   return h('div', { class: 'panel' }, h('h2', { style: 'margin-top:0' }, t('Password')),

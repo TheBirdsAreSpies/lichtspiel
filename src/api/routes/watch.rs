@@ -49,7 +49,9 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             let mut db = app.db.lock().unwrap();
             if !db.items.get(&iid).is_some_and(|it| db.can_see_item(&user, it)) { return fail(404, "Not found"); }
             let rating = rating.map(|r| r.min(10.0));
-            let before = std::mem::replace(&mut db.view_mut(user.id, iid).rating, rating);
+            let v = db.view_mut(user.id, iid);
+            let before = std::mem::replace(&mut v.rating, rating);
+            if before != rating { v.rated_at = if rating.is_some() { now() } else { 0 }; }
             drop(db);
             app.save();
             // For plugins (Letterboxd sync …); null when the rating was taken away.
@@ -89,6 +91,12 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             drop(db);
             app.save();
             ok(out)
+        }
+        ("GET", ["api", "items", iid, "activity"]) => {
+            let Some(iid) = id(iid) else { return fail(404, "Not found") };
+            let db = app.db.lock().unwrap();
+            if !db.items.get(&iid).is_some_and(|it| db.can_see_item(&user, it)) { return fail(404, "Not found"); }
+            ok(crate::api::dashboard::item_activity(&db, &user, iid))
         }
         ("PUT", ["api", "items", iid, "watchlist"]) | ("POST", ["api", "items", iid, "watchlist"]) => {
             let Some(iid) = id(iid) else { return fail(404, "Not found") };

@@ -13,6 +13,9 @@ pub struct ViewState {
     pub last_viewed_at: u64,
     #[serde(default)]
     pub rating: Option<f32>,
+    /// When the rating was given (unix seconds); 0 = before this was kept.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub rated_at: u64,
     #[serde(default)]
     pub favorite: bool,
     /// On this person's watchlist since (unix seconds); 0 = not on it.

@@ -541,6 +541,13 @@ code.m-get{color:var(--get)}code.m-post{color:var(--green)}code.m-put,code.m-pat
 .stars button.half{background:linear-gradient(90deg,var(--accent) 50%,var(--line2) 50%);-webkit-background-clip:text;background-clip:text;color:transparent}
 .stars .clear{font-size:13px;color:var(--dim);margin-left:8px;background:none;border:0;cursor:pointer}
 .scores{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.act-row{display:inline-flex;align-items:center;gap:10px;margin:4px 0 6px;padding:4px 10px 4px 4px;background:none;border:0;border-radius:999px;color:inherit;font:inherit;font-size:14px;cursor:pointer}
+.act-row:hover{background:var(--panel2)}
+.act-faces{display:inline-flex}.act-faces .act-face+.act-face{margin-left:-9px}
+.act-face{flex:none;width:30px;height:30px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-weight:600;font-size:14px;box-shadow:0 0 0 2px var(--bg)}
+.act-list{display:flex;flex-direction:column;gap:14px}
+.act-entry{display:flex;gap:12px;align-items:flex-start}.act-entry .act-face{width:36px;height:36px;font-size:16px;box-shadow:none}
+.act-stars{margin-left:8px;color:var(--accent);letter-spacing:1px}.act-when{font-size:13px}
 .score{display:inline-flex;align-items:center;gap:10px;background:var(--panel2);border-radius:8px;padding:6px 12px;color:inherit;text-decoration:none}
 .score .mark{display:flex;flex:none}
 .score .mark svg{height:26px;width:auto;display:block}

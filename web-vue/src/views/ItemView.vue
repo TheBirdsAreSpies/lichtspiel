@@ -23,6 +23,7 @@ import { cardsIn } from '../motion';
 import EditDetails from '../components/EditDetails.vue';
 import ItemMenu from '../components/ItemMenu.vue';
 import ScoreBadges from '../components/ScoreBadges.vue';
+import ActivityRow from '../components/ActivityRow.vue';
 import { LINK_MARKS } from '../scoreMarks';
 import MediaPanel from '../components/MediaPanel.vue';
 import StarRating from '../components/StarRating.vue';
@@ -437,6 +438,7 @@ const initials = (n?: string) => (n || '?').split(' ').map(w => w[0]).slice(0, 2
             <ScoreBadges :ratings="ratings" />
             <StarRating :id="it.id" :key="it.id" :rating="(it as Any).userRating" />
           </div>
+          <ActivityRow v-if="['movie', 'show', 'season', 'episode'].includes(it.type)" :id="it.id" />
           <p v-if="it.tagline" class="tagline">{{ it.tagline }}</p>
           <template v-if="it.summary">
             <p ref="plotEl" class="plot" :class="{ folded: !plotOpen }">{{ it.summary }}</p>

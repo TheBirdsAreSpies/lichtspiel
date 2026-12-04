@@ -1518,6 +1518,7 @@ async function itemPage(id) {
           null),
         h('div', { class: 'dim' }, it.contentRating ? h('span', { class: 'age-rating', title: t('Age rating') }, it.contentRating) : null, [it.year, it.editionTitle, it.type === 'episode' ? t('Season {n}', { n: it.parentIndex }) : null, fmtDur(it.duration), it.sharedFile ? t('Episodes {a}–{b} in one file', { a: it.sharedFile.first, b: it.sharedFile.last }) : null, (it.rating && !Object.keys(x.ratings || (it.type === 'season' ? topX.ratings : null) || {}).length) ? `★ ${fmtNum(it.rating)}` : null, it.leafCount ? t('{seen}/{all} watched', { seen: it.viewedLeafCount, all: it.leafCount }) : null].filter(Boolean).join(' · ')),
         scoreBadges(x.ratings || (it.type === 'season' ? topX.ratings : null)),
+        ['movie', 'show', 'season', 'episode'].includes(it.type) ? activityRow(it.id) : null,
         it.tagline ? h('p', { style: 'font-style:italic' }, it.tagline) : null,
         it.summary ? foldedPlot(it.summary) : (S.me.admin && matchable && !x.metadata_source ? h('p', { class: 'dim' }, x.unmatched_by_hand ? t('The match was removed — use "Match" to pick one, or "Refresh metadata" to look again.') : x.metadata_status === 'unmatched' ? t('No details were found online for this title — use "Match" to pick the right one.') : t('Details are being looked up online…')) : null),
         it.genres && it.genres.length ? h('div', {}, it.genres.map(g => h('span', { class: 'tag' }, g))) : null,
@@ -1652,6 +1653,43 @@ const SCORE_MARKS = {
 };
 
 // Scores from review sites with their marks. Values are as the source gives them.
+// Who watched, is watching, rated or put a title on their watchlist: the people's initials and a line, and on a click
+// the list of it all (GET /api/items/{id}/activity). Each person decides in Settings → Your account whether others see theirs.
+function activityRow(id) {
+  const slot = h('div');
+  GET(`/api/items/${id}/activity`).then(a => {
+    if (!a.entries || !a.entries.length) return;
+    const people = new Map(a.people.map(p => [p.id, p]));
+    const others = a.people.filter(p => !p.me).map(p => p.name);
+    const list = new Intl.ListFormat(I18N.lang, { type: 'conjunction' }).format(others);
+    const line = a.people.some(p => p.me) ? (others.length ? t('Activity from you and {names}', { names: list }) : t('Activity from you')) : t('Activity from {names}', { names: list });
+    slot.replaceChildren(h('button', { class: 'act-row', onclick: () => activityModal(a, people) },
+      h('span', { class: 'act-faces' }, a.people.slice(0, 5).map(p => avatar(p))), h('span', { class: 'dim' }, line)));
+  }).catch(() => {});
+  return slot;
+}
+// A round badge with the first letter of the name, in a colour of its own per person.
+function avatar(p) {
+  return h('span', { class: 'act-face', style: `background:hsl(${(p.id * 67) % 360} 38% 52%)`, title: p.name }, (p.name || '?').trim().charAt(0).toUpperCase());
+}
+function activityModal(a, people) {
+  const ago = s => { const d = Date.now() / 1000 - s; return d < 3600 ? new Intl.RelativeTimeFormat(I18N.lang, { numeric: 'auto' }).format(-Math.max(1, Math.round(d / 60)), 'minute') : d < 86400 ? new Intl.RelativeTimeFormat(I18N.lang).format(-Math.round(d / 3600), 'hour') : relTime(s); };
+  const rows = a.entries.map(e => {
+    const p = people.get(e.user) || { id: e.user, name: '?' }, name = p.name;
+    const what = {
+      watched: p.me ? t('You watched it') : t('{name} watched it', { name }),
+      watching: p.me ? t('You are watching it ({p} %)', { p: e.progress }) : t('{name} is watching it ({p} %)', { name, p: e.progress }),
+      rated: p.me ? t('You rated it') : t('{name} rated it', { name }),
+      watchlist: p.me ? t('You put it on your watchlist') : t('{name} put it on their watchlist', { name }),
+    }[e.kind] || e.kind;
+    const stars = e.kind === 'rated' ? h('span', { class: 'act-stars' }, '★'.repeat(Math.round(e.rating / 2)), h('span', { class: 'dim' }, '★'.repeat(5 - Math.round(e.rating / 2)))) : null;
+    const ep = e.item ? (e.item.type === 'episode' ? `S${e.item.parentIndex ?? '?'} E${e.item.index ?? '?'} · ${e.item.title}` : e.item.title) : null;
+    return h('div', { class: 'act-entry' }, avatar(p), h('div', {}, h('div', {}, what, stars),
+      ep ? h('div', { class: 'dim' }, e.item.type === 'episode' || e.item.type === 'season' ? h('a', { href: `#/item/${e.item.id}`, onclick: () => box.remove() }, ep) : ep) : null,
+      h('div', { class: 'dim act-when', title: e.at ? new Date(e.at * 1000).toLocaleString(I18N.lang) : '' }, e.at ? ago(e.at) : t('some time ago'))));
+  });
+  const box = modal(t('Activity'), h('div', { class: 'act-list' }, rows));
+}
 function scoreBadges(r) {
   if (!r) return null;
   const names = [['imdb', 'IMDb'], ['rotten_tomatoes', 'Rotten Tomatoes'], ['rotten_tomatoes_audience', 'Rotten Tomatoes audience'], ['metacritic', 'Metacritic'], ['tmdb', 'TMDB'], ['anilist', 'AniList']];

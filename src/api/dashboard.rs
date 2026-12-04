@@ -83,6 +83,67 @@ pub fn set_watchlist(db: &mut Db, user: &User, ids: &[u64], on: bool) -> Result<
     Ok(changed)
 }
 
+/// Whether other people see what this person watches, rates and puts on their watchlist
+/// (Settings → Your account; admins see everyone's).
+pub fn shares_activity(user: &User) -> bool {
+    user.prefs.get("shareActivity").is_none_or(|v| v != "0")
+}
+
+/// Who did what with a title (its episodes too, for a show or season), newest first: watched,
+/// watching (how far), rated, put on the watchlist. The viewer always sees their own; other
+/// people's only when they share it, an admin everyone's. Ratings from before the time was
+/// kept have `at` 0 and come last.
+pub fn item_activity(db: &Db, viewer: &User, id: u64) -> Value {
+    if !db.items.contains_key(&id) { return json!({"entries": [], "people": []}) }
+    let leaves: Vec<u64> = db.leaves(id).into_iter().filter(|l| *l != id).collect();
+    let people: Vec<&User> = db.users.iter().filter(|u| u.id == viewer.id || viewer.admin || shares_activity(u)).collect();
+    let what = |iid: u64| -> Value {
+        if iid == id { return Value::Null; }
+        let Some(it) = db.items.get(&iid) else { return Value::Null };
+        let season = it.parent_id.and_then(|p| db.items.get(&p)).and_then(|s| s.index);
+        json!({"id": iid, "type": it.kind.as_str(), "title": it.title, "index": it.index, "parentIndex": season})
+    };
+    let mut out: Vec<(u64, Value)> = vec![];
+    let mut seen: std::collections::HashSet<(u64, u64)> = Default::default();
+    let mine: std::collections::HashSet<u64> = leaves.iter().copied().chain([id]).collect();
+    for e in db.counted_history() {
+        if !mine.contains(&e.item_id) || !people.iter().any(|u| u.id == e.user_id) { continue; }
+        seen.insert((e.user_id, e.item_id));
+        out.push((e.at, json!({"user": e.user_id, "kind": "watched", "at": e.at, "item": what(e.item_id)})));
+    }
+    for u in &people {
+        for &leaf in mine.iter() {
+            let Some(v) = db.views.get(&format!("{}:{leaf}", u.id)) else { continue };
+            // Watched without a line in the history (from before it was kept, or imported).
+            if v.view_count > 0 && v.last_viewed_at > 0 && !seen.contains(&(u.id, leaf)) {
+                out.push((v.last_viewed_at, json!({"user": u.id, "kind": "watched", "at": v.last_viewed_at, "item": what(leaf)})));
+            }
+            let len = db.items.get(&leaf).map_or(0, |i| i.duration_ms);
+            if v.view_offset_ms > 0 && len > 0 {
+                let pct = (v.view_offset_ms * 100 / len).min(99);
+                out.push((v.last_viewed_at, json!({"user": u.id, "kind": "watching", "at": v.last_viewed_at, "progress": pct, "item": what(leaf)})));
+            }
+        }
+        for &iid in mine.iter() {
+            let Some(v) = db.views.get(&format!("{}:{iid}", u.id)) else { continue };
+            if let Some(r) = v.rating {
+                out.push((v.rated_at, json!({"user": u.id, "kind": "rated", "at": v.rated_at, "rating": r, "item": what(iid)})));
+            }
+            if v.watchlist_at > 0 {
+                out.push((v.watchlist_at, json!({"user": u.id, "kind": "watchlist", "at": v.watchlist_at, "item": what(iid)})));
+            }
+        }
+    }
+    out.sort_by(|a, b| b.0.cmp(&a.0));
+    out.truncate(300);
+    // The people in it, the viewer first, then who did something last.
+    let mut order: Vec<u64> = vec![];
+    for (_, e) in &out { let u = e["user"].as_u64().unwrap_or(0); if !order.contains(&u) { order.push(u); } }
+    order.sort_by_key(|u| *u != viewer.id);
+    let people: Vec<Value> = order.iter().filter_map(|u| people.iter().find(|p| p.id == *u)).map(|u| json!({"id": u.id, "name": u.display_name(), "me": u.id == viewer.id})).collect();
+    json!({"entries": out.into_iter().map(|(_, e)| e).collect::<Vec<_>>(), "people": people})
+}
+
 // ---------------------------------------------------------------- dashboard
 
 /// Seconds since the last request after which a person no longer counts as active.
@@ -815,6 +876,35 @@ mod tests {
         db.view_mut(1, 23).view_count = 1;
         db.record_play(1, 23, false);
         assert!(watchlist_ids(&db, &user, "", None).is_empty());
+    }
+
+    #[test]
+    fn activity_shows_who_did_what_unless_they_keep_it_to_themselves() {
+        let (mut db, admin) = setup();
+        let mut other: User = serde_json::from_value(json!({"id": 2, "username": "b", "full_name": "Lizzie", "password_hash": "", "salt": "", "admin": false, "created_at": 0})).unwrap();
+        db.users.push(other.clone());
+        db.items.get_mut(&22).unwrap().duration_ms = 1000;
+        db.items.get_mut(&23).unwrap().duration_ms = 1000;
+        db.items.get_mut(&21).unwrap().index = Some(2);
+        db.history.push(crate::data::db::PlayEvent { user_id: 2, item_id: 22, at: 100, manual: false });
+        { let v = db.view_mut(1, 23); v.view_offset_ms = 400; v.last_viewed_at = 300; }
+        { let v = db.view_mut(2, 20); v.rating = Some(8.0); v.rated_at = 200; }
+        db.view_mut(2, 10).watchlist_at = 50;
+        let a = item_activity(&db, &admin, 20);
+        let kinds: Vec<(u64, &str)> = a["entries"].as_array().unwrap().iter().map(|e| (e["user"].as_u64().unwrap(), e["kind"].as_str().unwrap())).collect();
+        assert_eq!(kinds, vec![(1, "watching"), (2, "rated"), (2, "watched")]);
+        assert_eq!(a["entries"][0]["progress"], 40);
+        assert_eq!(a["entries"][2]["item"]["parentIndex"], 2);
+        assert_eq!(a["people"][0]["me"], true);
+        assert_eq!(a["people"][1]["name"], "Lizzie");
+        // Lizzie keeps hers to herself: another (not an admin) sees only their own, an admin all.
+        other.prefs.insert("shareActivity".into(), "0".into());
+        db.users[1] = other;
+        let third: User = serde_json::from_value(json!({"id": 3, "username": "c", "password_hash": "", "salt": "", "admin": false, "created_at": 0})).unwrap();
+        db.users.push(third.clone());
+        assert_eq!(item_activity(&db, &third, 20)["entries"].as_array().unwrap().len(), 1);
+        assert_eq!(item_activity(&db, &admin, 20)["entries"].as_array().unwrap().len(), 3);
+        assert_eq!(item_activity(&db, &admin, 10)["entries"][0]["kind"], "watchlist");
     }
 
     #[test]

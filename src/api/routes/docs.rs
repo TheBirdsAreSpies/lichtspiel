@@ -136,6 +136,7 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
     ("PUT", "/api/items/{id}/favorite", "{favorite: true|false}"),
     ("PUT", "/api/items/{id}/tracks", "The sound and subtitles chosen for its movie or show (an episode: its show) {audio: \"de\", subtitle: \"off\" | \"en\" | \"en:forced\" | \"en:sdh\"}; \"\" or null takes a choice away; items show it as trackPick"),
     ("POST", "/api/continue/remove", "Take titles off your Continue Watching row without marking them watched {ids: [..]}; they come back once watched again"),
+    ("GET", "/api/items/{id}/activity", "Who watched, is watching, rated or put this title on their watchlist (a show or season: its episodes too), newest first; your own always, other people's when they share it (shareActivity pref), an admin sees everyone's"),
     ("PUT", "/api/items/{id}/watchlist", "Put a movie, show, season or episode on your watchlist or take it off {watchlist: true|false}; watching it takes it off by itself (a show once every episode is watched)"),
     ("POST", "/api/me/prefs", "Settings that follow you from browser to browser {key: text, …}; null removes a key (GET /api/me returns them as prefs)"),
     ("POST", "/api/me/profile", "Your full name and e-mail address {full_name, email} (each only when sent)"),

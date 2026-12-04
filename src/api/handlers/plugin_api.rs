@@ -198,7 +198,7 @@ pub fn apply_plugin_user_changes(app: &Arc<App>, user: &User, v: &mut Value) -> 
         for e in list.as_array().into_iter().flatten().take(20_000) {
             let (Some(id), Some(r)) = (e["id"].as_u64(), e["rating"].as_f64()) else { continue };
             if !(0.0..=10.0).contains(&r) || !visible(&db, id) || db.view(user.id, id).rating.is_some() { continue; }
-            db.view_mut(user.id, id).rating = Some(r as f32);
+            { let v = db.view_mut(user.id, id); if v.rating != Some(r as f32) { v.rated_at = now(); } v.rating = Some(r as f32); }
             rated += 1;
         }
         o.insert("rated".into(), json!(rated));

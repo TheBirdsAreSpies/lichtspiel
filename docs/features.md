@@ -214,6 +214,12 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   ones), and the home page shows it as a row. A movie or episode leaves the list once you have watched it, a show once every episode is watched. Smart playlists
   can use it too (*On your watchlist*). Picking several posters on the page takes them off together.
   Kept per person.
+- **Activity** — under the scores on a title's page, the initials of who watched it, is watching it
+  (how far), rated it or put it on their watchlist, with a line such as *Activity from you and Lizzie*
+  (a show or season counts its episodes). A click opens the list of it all, newest first, each episode
+  a link. You always see your own; other people's only if they share it (**Settings → Your account →
+  Show others what I watch**, on by default); an admin sees everyone's. Ratings remember when they were
+  given from now on; older ones say *some time ago* (web, Vue, app; `GET /api/items/{id}/activity`).
 - **Downloads** — **Download…** on a title's page, in any poster's "⋯" menu (movies,
   episodes, seasons, whole shows) or for several picked posters. Pick a quality: *Original*
   hands out the file as it is, right away; 1080p 8 Mbps down to 320p converts it on the server to

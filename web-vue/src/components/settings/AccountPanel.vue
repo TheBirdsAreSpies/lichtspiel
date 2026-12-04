@@ -28,6 +28,12 @@ async function saveProfile() {
   } catch (e) { say('profile', (e as Error).message, true); }
 }
 
+// Whether others see on a title what this person watched, rated or put on their watchlist (kept on the server).
+const share = ref((me.prefs || {}).shareActivity !== '0');
+function setShare(v: boolean) {
+  share.value = v;
+  savePref('shareActivity', v ? '1' : '0').then(() => toast(t('Saved'))).catch(e => toast((e as Error).message));
+}
 function chooseLang(code: string) { setLang(code); savePref('lang', code).catch(() => {}); }
 const keep = ref((() => { try { return localStorage.getItem('autoLogin') !== '0'; } catch { return true; } })());
 function setKeep(v: boolean) {
@@ -128,6 +134,13 @@ async function disable() {
           <option value="1">{{ t('Yes') }}</option><option value="0">{{ t('No') }}</option>
         </select>
         <p class="dim hint">{{ t('No: you are signed out when the browser is closed.') }}</p>
+      </div>
+      <label for="s-share">{{ t('Show others what I watch') }}</label>
+      <div>
+        <select id="s-share" :value="share ? '1' : '0'" @change="setShare(($event.target as HTMLSelectElement).value === '1')">
+          <option value="1">{{ t('Yes') }}</option><option value="0">{{ t('No') }}</option>
+        </select>
+        <p class="dim hint">{{ t('On a title, others see who watched it, is watching it, rated it or put it on their watchlist. Admins always see it.') }}</p>
       </div>
       <template v-for="row in ROWS" :key="row.key">
         <label :for="'s-' + row.key">{{ t(row.label) }}</label>
