@@ -14,6 +14,7 @@ import '../widgets/bar.dart';
 import '../theme.dart';
 import '../widgets/states.dart';
 import '../widgets/tv_field.dart';
+import '../widgets/tv_rows.dart' show TvStart;
 import '../i18n.dart';
 
 Map<String, String> get _sortFields => {
@@ -428,8 +429,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
     } catch (_) {}
   }
 
-  /// The widest a poster in the grid gets. A TV (960 points across) gets seven in a row, as Plex shows, not five.
-  double get _posterMax => onTv ? 120 : 170;
+  /// The widest a poster in the grid gets. A TV (960 points across, the menu at the side only icons) gets six
+  /// big ones in a row, as Plex shows, not five.
+  double get _posterMax => onTv ? 140 : 170;
 
   /// How the grid is laid out: posters per row and the height of a row (as SliverGridDelegateWithMaxCrossAxisExtent does it).
   ({int cols, double rowH}) get _layout {
@@ -879,7 +881,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
         bar,
         ?chips,
         Expanded(
-          child: error != null && items.isEmpty
+          // (A TV remote coming from the menu starts on the first poster.)
+          child: TvStart(child: error != null && items.isEmpty
               ? ErrorView(error: error!, onRetry: reload)
               : items.isEmpty && loading
                   ? const GridSkeleton()
@@ -913,7 +916,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                             ),
                           ),
                       ]);
-                    }),
+                    })),
         ),
       ]),
     );

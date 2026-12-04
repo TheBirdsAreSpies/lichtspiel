@@ -9,6 +9,7 @@ import '../widgets/queue.dart';
 import '../widgets/states.dart';
 import '../widgets/together.dart';
 import '../widgets/tv_field.dart' show onTv;
+import '../widgets/tv_rows.dart' show TvStartNode;
 import '../theme.dart';
 import 'dashboard.dart';
 import 'downloads.dart';
@@ -49,6 +50,7 @@ typedef _Dest = ({String key, IconData icon, IconData on, String label, Widget F
 
 class _AppShellState extends State<AppShell> {
   String tab = 'home';
+  bool railOpen = false; // TV: the remote is in the menu at the side, which then shows its names
   bool admin = false;
   List<Map<String, dynamic>> sections = [], plugins = [];
   Map<String, dynamic> sidebar = {}; // the person's order of the left menu and what is unpinned (shared with the web app)
@@ -157,8 +159,10 @@ class _AppShellState extends State<AppShell> {
     entering = Timer.periodic(const Duration(milliseconds: 100), (t) {
       final node = pageFocus[key];
       if (!mounted || node == null || FocusManager.instance.primaryFocus != from || ++tries > 40) return t.cancel();
+      // Where the page says to start (a library's posters), waiting for it while it loads; else anywhere.
+      final start = node.descendants.whereType<TvStartNode>().firstOrNull;
       final all = [
-        for (final n in node.descendants)
+        for (final n in (start != null && tries < 40 ? start : node).descendants)
           if (n.canRequestFocus && !n.skipTraversal && n is! FocusScopeNode && n.context != null && n.context!.mounted &&
               n.context!.findAncestorWidgetOfExactType<AppBar>() == null && n.context!.findAncestorWidgetOfExactType<EditableText>() == null)
             n,
@@ -215,6 +219,27 @@ class _AppShellState extends State<AppShell> {
     return [home, watchlist, ...menu(hidden: false), more(menu(hidden: true))];
   }
 
+  /// The menu at the side. Many libraries do not fit the height: it scrolls then. Its own scrolling, not a
+  /// scroll view around an IntrinsicHeight: that measures a label wrapped on two lines as one, so the end of
+  /// the list could not be scrolled to. On a TV only its icons, with [open] its names beside them.
+  Widget rail(List<_Dest> list, int at, void Function(int) pick, {bool open = false}) => NavigationRail(
+        scrollable: true,
+        leading: Padding(padding: const EdgeInsets.only(top: 4), child: searchButton(context, widget.api)),
+        selectedIndex: at,
+        onDestinationSelected: pick,
+        extended: onTv && open,
+        minWidth: onTv ? 72 : 80,
+        labelType: onTv ? NavigationRailLabelType.none : NavigationRailLabelType.all,
+        destinations: [
+          for (final d in list)
+            NavigationRailDestination(
+              icon: Icon(d.icon),
+              selectedIcon: Icon(d.on),
+              label: ConstrainedBox(constraints: BoxConstraints(maxWidth: onTv ? 180 : 88), child: Text(d.label, textAlign: onTv ? TextAlign.start : TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis)),
+            ),
+        ],
+      );
+
   @override
   Widget build(BuildContext context) {
     final narrow = isNarrow(context);
@@ -257,26 +282,32 @@ class _AppShellState extends State<AppShell> {
                 destinations: [for (final d in list) NavigationDestination(icon: Icon(d.icon), selectedIcon: Icon(d.on), label: d.label)],
               ),
             )
+          : onTv
+          // A TV, as Plex: the menu only as icons, so the page gets the width; with the remote in it, it opens
+          // over the page with the names.
+          ? Scaffold(
+              body: Stack(children: [
+                Positioned.fill(left: 73, child: body),
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  child: Focus(
+                    canRequestFocus: false,
+                    skipTraversal: true,
+                    onFocusChange: (f) => setState(() => railOpen = f),
+                    child: Material(
+                      elevation: railOpen ? 12 : 0,
+                      color: Theme.of(context).scaffoldBackgroundColor,
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [rail(list, at, pick, open: railOpen), VerticalDivider(width: 1, color: context.hair)]),
+                    ),
+                  ),
+                ),
+              ]),
+            )
           : Scaffold(
               body: Row(children: [
-                // Many libraries do not fit the height: the rail scrolls then. Its own scrolling, not a
-                // scroll view around an IntrinsicHeight: that measures a label wrapped on two lines as one,
-                // so the end of the list could not be scrolled to.
-                NavigationRail(
-                  scrollable: true,
-                  leading: Padding(padding: const EdgeInsets.only(top: 4), child: searchButton(context, widget.api)),
-                  selectedIndex: at,
-                  onDestinationSelected: pick,
-                  labelType: NavigationRailLabelType.all,
-                  destinations: [
-                    for (final d in list)
-                      NavigationRailDestination(
-                        icon: Icon(d.icon),
-                        selectedIcon: Icon(d.on),
-                        label: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 88), child: Text(d.label, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis)),
-                      ),
-                  ],
-                ),
+                rail(list, at, pick),
                 VerticalDivider(width: 1, color: context.hair),
                 Expanded(child: body),
               ]),

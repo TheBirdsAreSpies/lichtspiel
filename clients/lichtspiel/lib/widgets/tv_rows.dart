@@ -137,3 +137,29 @@ class _TvRowState extends State<TvRow> {
   @override
   Widget build(BuildContext context) => onTv ? Focus(focusNode: node, child: widget.child) : widget.child;
 }
+
+/// Marks where a TV remote starts on a page reached from the menu at the side (screens/shell.dart): a
+/// library's posters rather than the buttons over them. Only a mark: it changes nothing else.
+class TvStart extends StatefulWidget {
+  final Widget child;
+  const TvStart({super.key, required this.child});
+  @override
+  State<TvStart> createState() => _TvStartState();
+}
+
+class TvStartNode extends FocusNode {
+  TvStartNode() : super(canRequestFocus: false, skipTraversal: true, debugLabel: 'TvStart');
+}
+
+class _TvStartState extends State<TvStart> {
+  final node = TvStartNode();
+
+  @override
+  void dispose() {
+    node.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => onTv ? Focus(focusNode: node, child: widget.child) : widget.child;
+}
