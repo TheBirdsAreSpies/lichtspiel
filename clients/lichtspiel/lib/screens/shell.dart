@@ -192,6 +192,7 @@ class _AppShellState extends State<AppShell> {
 
   void go(String key) => setState(() {
         if (key != tab && (key == 'watchlist' || key == 'playlists')) version[key] = (version[key] ?? 0) + 1;
+        if (key != tab && key == 'home' && built.contains('home')) homeShownAgain.value++;
         tab = key;
         built.add(key);
       });

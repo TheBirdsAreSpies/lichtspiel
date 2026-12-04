@@ -404,6 +404,8 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   On a title's page and the statistics ▲ / ▼ go to the nearest button above or below and scroll over
   what has nothing to focus (text, charts), never into the menu at the side.
   The remote's ☰ opens the menu at the side (on the open page's entry); pressed again it goes back into the page.
+  Start has no bar there, as Plex: the banner begins at the very top (the search is in the menu at the
+  side), and Start loads anew each time it is opened again from the menu.
   A poster in focus shows only its frame (the buttons over it are for a mouse); OK held down opens its
   menu: play, pick several, edit details and the rest.
   A show's or season's poster plays its episode up next (▶ over it in the app and both web apps, or

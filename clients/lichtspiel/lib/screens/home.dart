@@ -7,6 +7,7 @@ import '../widgets/pick.dart';
 import '../widgets/poster.dart';
 import '../widgets/spotlight.dart';
 import '../widgets/states.dart';
+import '../widgets/tv_field.dart' show onTv;
 import '../widgets/tv_rows.dart';
 import 'calendar.dart';
 import 'detail.dart';
@@ -19,6 +20,10 @@ void openItem(BuildContext context, Api api, Map<String, dynamic> it) {
 
 /// Bumped when the settings change the banner (Settings → Home page): the start screen loads again.
 final homeLayoutChanged = ValueNotifier<int>(0);
+
+/// Bumped when Start is opened again from the menu (screens/shell.dart): its rows load anew, quietly (what is
+/// shown stays until the new rows are there). On a TV there is no Refresh button for it.
+final homeShownAgain = ValueNotifier<int>(0);
 
 /// The start screen: the libraries as chips, the rows (continue watching, recently added, ...) and the search.
 class HomeScreen extends StatefulWidget {
@@ -36,6 +41,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     homeLayoutChanged.addListener(_layoutChanged);
+    homeShownAgain.addListener(_layoutChanged);
   }
 
   void _layoutChanged() {
@@ -45,6 +51,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     homeLayoutChanged.removeListener(_layoutChanged);
+    homeShownAgain.removeListener(_layoutChanged);
     search.dispose();
     super.dispose();
   }
@@ -112,7 +119,9 @@ class _HomeScreenState extends State<HomeScreen> {
       decoration: InputDecoration(hintText: tr('Search…'), prefixIcon: const Icon(Icons.search), border: InputBorder.none),
     );
     return Scaffold(
-      appBar: AppBar(
+      // A TV, as Plex: no bar, the banner at the very top. The search is in the menu at the side, and the
+      // page loads anew when it is opened again from there.
+      appBar: onTv ? null : AppBar(
         title: const Text('Lichtspiel'),
         actions: [
           // The search is a page of its own (screens/search.dart); on a phone its button opens it.
