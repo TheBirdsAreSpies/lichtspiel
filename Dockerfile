@@ -3,7 +3,7 @@
 
 # The Vue web app (web-vue/, served at /): built here, its dist/ goes into the program below.
 # It reads the language packs of web/lang at build time.
-FROM node:22-slim AS web
+FROM node:26-slim AS web
 WORKDIR /src/web-vue
 COPY web-vue/package.json web-vue/package-lock.json ./
 RUN npm ci --no-audit --no-fund
