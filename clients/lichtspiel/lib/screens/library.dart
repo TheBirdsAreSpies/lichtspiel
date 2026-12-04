@@ -835,11 +835,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
             onSelectionChanged: (s) => setType(s.first),
           ),
         OutlinedButton.icon(onPressed: openFilters, icon: const Icon(Icons.filter_list), label: Text(nActive > 0 ? tr('Filter ({nActive})', {'nActive': nActive}) : 'Filter')),
-        PopupMenuButton<String>(
+        MenuChip<String>(
           tooltip: tr('Sort'),
           onSelected: setSort,
-          itemBuilder: (_) => [for (final e in sortFields.entries) CheckedPopupMenuItem(value: e.key, checked: e.key == sortField, child: Text(e.value))],
-          child: Chip(avatar: const Icon(Icons.sort, size: 18), label: Text(sortFields[sortField] ?? sortField)),
+          items: () => [for (final e in sortFields.entries) CheckedPopupMenuItem(value: e.key, checked: e.key == sortField, child: Text(e.value))],
+          avatar: const Icon(Icons.sort, size: 18),
+          label: Text(sortFields[sortField] ?? sortField),
         ),
         IconButton(
           tooltip: desc ? tr('Descending') : tr('Ascending'),
@@ -853,17 +854,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
         SizedBox(width: 170, child: _field(search, tr('Filter by title'), icon: Icons.search)),
         SizedBox(width: 115, child: _field(from, tr('Year from'), number: true)),
         SizedBox(width: 115, child: _field(to, tr('Year to'), number: true)),
-        PopupMenuButton<String>(
+        MenuChip<String>(
           tooltip: tr('File type'),
           onSelected: (v) {
             container = v;
             reload();
           },
-          itemBuilder: (_) => [
+          items: () => [
             CheckedPopupMenuItem(value: '', checked: container.isEmpty, child: Text(tr('Any file type'))),
             for (final c in _containers) CheckedPopupMenuItem(value: c, checked: container == c, child: Text(c.toUpperCase())),
           ],
-          child: Chip(avatar: const Icon(Icons.insert_drive_file_outlined, size: 18), label: Text(container.isEmpty ? tr('File type') : container.toUpperCase())),
+          avatar: const Icon(Icons.insert_drive_file_outlined, size: 18),
+          label: Text(container.isEmpty ? tr('File type') : container.toUpperCase()),
         ),
         if (loading || total > 0 || error == null) Text(countText, style: TextStyle(color: context.dim)),
       ]),

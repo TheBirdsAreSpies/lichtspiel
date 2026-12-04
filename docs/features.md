@@ -403,6 +403,7 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   ◀ back to the posters), and on the Fire TV's home screen the app has its own banner (logo and name).
   On a title's page and the statistics ▲ / ▼ go to the nearest button above or below and scroll over
   what has nothing to focus (text, charts), never into the menu at the side.
+  The remote's ☰ opens the menu at the side (on the open page's entry); pressed again it goes back into the page.
   A text field reached with the remote keeps the keyboard closed until OK, and ▲ / ▼ leave it again.
   Under the seek bar (phones, TVs) the time played stands left and the time still to go right ("-37:01").
   On Android the player has a media session, so on a Fire TV Alexa works it too ("Alexa, pause",

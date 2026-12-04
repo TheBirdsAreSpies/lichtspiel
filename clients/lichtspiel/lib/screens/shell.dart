@@ -51,6 +51,7 @@ typedef _Dest = ({String key, IconData icon, IconData on, String label, Widget F
 class _AppShellState extends State<AppShell> {
   String tab = 'home';
   bool railOpen = false; // TV: the remote is in the menu at the side, which then shows its names
+  final railFocus = FocusNode(canRequestFocus: false, skipTraversal: true, debugLabel: 'rail');
   bool admin = false;
   List<Map<String, dynamic>> sections = [], plugins = [];
   Map<String, dynamic> sidebar = {}; // the person's order of the left menu and what is unpinned (shared with the web app)
@@ -178,6 +179,7 @@ class _AppShellState extends State<AppShell> {
   @override
   void dispose() {
     entering?.cancel();
+    railFocus.dispose();
     for (final n in pageFocus.values) {
       n.dispose();
     }
@@ -217,6 +219,18 @@ class _AppShellState extends State<AppShell> {
       ];
     }
     return [home, watchlist, ...menu(hidden: false), more(menu(hidden: true))];
+  }
+
+  /// TV, the remote's ☰: into the menu at the side, on the open page's entry; from there back into the page.
+  void toggleRail(List<_Dest> list, int at) {
+    if (railOpen) return enter(list[at].key);
+    // The search at the top first, then the entries in their order.
+    final all = railFocus.descendants.where((n) => n.canRequestFocus && !n.skipTraversal && n.context != null && n.rect.isFinite).toList()
+      ..sort((a, b) => a.rect.top.compareTo(b.rect.top));
+    if (all.isEmpty) return;
+    final to = all[(at + 1).clamp(0, all.length - 1)];
+    to.requestFocus();
+    if (to.context != null) Scrollable.ensureVisible(to.context!);
   }
 
   /// The menu at the side. Many libraries do not fit the height: it scrolls then. Its own scrolling, not a
@@ -265,6 +279,8 @@ class _AppShellState extends State<AppShell> {
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyF, control: true): () => openSearch(context, widget.api),
         const SingleActivator(LogicalKeyboardKey.keyF, meta: true): () => openSearch(context, widget.api),
+        // A TV remote's ☰: into the menu at the side (on the page open), again: back into the page.
+        if (onTv) const SingleActivator(LogicalKeyboardKey.contextMenu): () => toggleRail(list, at),
       },
       child: PopScope(
       // Back on another tab goes to Start first, then leaves the app.
@@ -293,8 +309,7 @@ class _AppShellState extends State<AppShell> {
                   top: 0,
                   bottom: 0,
                   child: Focus(
-                    canRequestFocus: false,
-                    skipTraversal: true,
+                    focusNode: railFocus,
                     onFocusChange: (f) => setState(() => railOpen = f),
                     child: Material(
                       elevation: railOpen ? 12 : 0,

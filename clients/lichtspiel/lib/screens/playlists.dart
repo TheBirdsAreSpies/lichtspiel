@@ -174,13 +174,13 @@ class _PlaylistsScreenState extends State<PlaylistsScreen> {
     }
   }
 
-  Widget menu(Map<String, String> opts, String cur, void Function(String) on) => PopupMenuButton<String>(
+  Widget menu(Map<String, String> opts, String cur, void Function(String) on) => MenuChip<String>(
         onSelected: (v) {
           on(v);
           reload();
         },
-        itemBuilder: (_) => [for (final e in opts.entries) CheckedPopupMenuItem(value: e.key, checked: e.key == cur, child: Text(e.value))],
-        child: Chip(label: Text(opts[cur] ?? cur)),
+        items: () => [for (final e in opts.entries) CheckedPopupMenuItem(value: e.key, checked: e.key == cur, child: Text(e.value))],
+        label: Text(opts[cur] ?? cur),
       );
 
   @override
