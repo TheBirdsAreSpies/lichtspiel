@@ -22,6 +22,7 @@ import PosterCard from '../components/PosterCard.vue';
 import RandomPick from '../components/RandomPick.vue';
 import PickBar from '../components/PickBar.vue';
 import ShortDialog from '../components/ShortDialog.vue';
+import { usePaged } from '../paged';
 
 const props = defineProps<{ id: string }>();
 const PAGE = 60;
@@ -88,13 +89,10 @@ const rules = computed<Rule[]>(() => { try { return rulesText.value ? JSON.parse
 const advancedOpen = ref(false);
 const q = ref('');
 // Every title has its place from the first page on (null until its page is loaded), so the scroll bar is
-// right at once and a letter can jump anywhere; the empty cards near the screen load their page.
-const items = ref<(Item | null)[]>([]);
-const total = ref<number | null>(null);
+// right at once and a letter can jump anywhere; the empty cards near the screen load their page (paged.ts).
 const error = ref('');
+const { items, total, loadPage, reset, generation, vPending } = usePaged({ url, size: PAGE, first: () => loadLetters(), error: m => { error.value = m; } });
 const gridEl = ref<HTMLElement | null>(null);
-let seq = 0;
-const have = new Set<number>(), busy = new Set<number>();
 
 // A big library (more than ALL titles) draws only the cards within MARGIN px of the screen, as the classic
 // app does (pickGrid in web/app.js): thousands of cards at once would keep the page empty for a long while.
@@ -190,26 +188,6 @@ function url(start: number) {
   return `/library/sections/${props.id}/all?${p}`;
 }
 
-async function loadPage(n: number) {
-  if (have.has(n) || busy.has(n)) return;
-  busy.add(n);
-  const mine = seq;
-  try {
-    const j = await get<{ MediaContainer: { totalSize?: number } }>(url(n * PAGE));
-    if (mine !== seq) return;
-    const got = list<Item>(j);
-    if (total.value === null) {
-      total.value = j.MediaContainer.totalSize ?? got.length;
-      items.value = new Array<Item | null>(total.value).fill(null);
-      loadLetters();
-    }
-    items.value.splice(n * PAGE, got.length, ...got);
-    have.add(n);
-  } catch (e) { if (mine === seq) error.value = (e as Error).message; } finally {
-    if (mine === seq) busy.delete(n);
-  }
-}
-
 // ---- selecting titles (the circle on a poster, Ctrl or Shift with a click): the bar at the bottom acts on them.
 const picked = ref(new Set<number>());
 let lastPick = -1;
@@ -235,8 +213,8 @@ const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && picked.value.siz
 
 function restart() {
   clearPicks();
-  seq++; items.value = []; total.value = null; error.value = ''; lo.value = hi.value = 0;
-  have.clear(); busy.clear(); marks.value = []; pos.value = -1;
+  reset(); error.value = ''; lo.value = hi.value = 0;
+  marks.value = []; pos.value = -1;
   // (Not while the collections show: their address has no filters, and the kept ones stay.)
   if (!tab.value) try { localStorage.setItem('vue-lib:' + props.id, JSON.stringify({ sort: sort.value, filters: active.value, rules: rulesText.value, rmatch: rmatch.value, extra: extra.value })); } catch { /* none */ }
   loadPage(0);
@@ -280,22 +258,6 @@ const restoring = !tab.value && !collection.value && !Object.keys(active.value).
 if (restoring) router.replace({ query: asQuery({ filters: saved, rules: kept.rules, rmatch: kept.rmatch, extra: kept.extra }) });
 watch(q, () => { clearTimeout(typing); typing = window.setTimeout(restart, 300); });
 
-// Empty cards that come near the screen load their page, unless they are only passed (dragging the scroll bar).
-const near = new Set<Element>();
-const io = new IntersectionObserver(es => {
-  for (const e of es) {
-    if (!e.isIntersecting) { near.delete(e.target); continue; }
-    near.add(e.target);
-    window.setTimeout(() => {
-      if (!near.has(e.target) || !e.target.isConnected) return;
-      near.delete(e.target);
-      loadPage(Math.floor(Number((e.target as HTMLElement).dataset.i) / PAGE));
-    }, 150);
-  }
-}, { rootMargin: '900px' });
-/** v-pending on an empty card: watched while it is there. */
-const vPending = { mounted: (el: Element) => io.observe(el), beforeUnmount: (el: Element) => { io.unobserve(el); near.delete(el); } };
-
 // ---- the letters at the side (sorted by title): a click jumps to the letter's first title; on a phone the
 // finger, resting a moment on the bar, runs down it and the list follows.
 interface Mark { key: string, size: number, ranges: [number, number][] }
@@ -304,10 +266,10 @@ const current = ref('');
 const letterBox = ref<HTMLElement | null>(null);
 async function loadLetters() {
   if (sort.value !== 'title:asc' || (total.value || 0) <= PAGE / 2) return;
-  const mine = seq;
+  const mine = generation();
   try {
     const r = await get<{ MediaContainer: { Directory?: { key: string, size: number, start?: number, end?: number }[] } }>(`/library/sections/${props.id}/firstCharacter?${filterParams()}`);
-    if (mine !== seq) return;
+    if (mine !== generation()) return;
     // A letter can have several runs in the list (Ä/Ö/Ü sort behind Z): one button, all its places.
     const by = new Map<string, Mark>();
     let sum = 0;
@@ -431,7 +393,7 @@ onMounted(() => {
   window.addEventListener('scroll', onScroll, { passive: true }); window.addEventListener('keydown', onKey);
   if (tab.value) loadTab(tab.value); else if (!restoring) loadPage(0);
 });
-onBeforeUnmount(() => { io.disconnect(); resized.disconnect(); headSized.disconnect(); window.removeEventListener('scroll', onScroll); window.removeEventListener('keydown', onKey); cancelAnimationFrame(raf); scrubEnd(); });
+onBeforeUnmount(() => { resized.disconnect(); headSized.disconnect(); window.removeEventListener('scroll', onScroll); window.removeEventListener('keydown', onKey); cancelAnimationFrame(raf); scrubEnd(); });
 
 // ---- collections
 const groups = ref<Group[] | null>(null);

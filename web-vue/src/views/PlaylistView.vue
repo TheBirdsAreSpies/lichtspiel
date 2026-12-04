@@ -1,11 +1,12 @@
 <script setup lang="ts">
 // One playlist: play all or shuffled, rename, show on home, share, delete; its titles as a list, loaded
-// page by page (a smart playlist can hold thousands of episodes), with sorting and filters (the library's
+// page by page as the library's (paged.ts: every title has its place at once, so the scroll bar is right;
+// a smart playlist can hold thousands of episodes), with sorting and filters (the library's
 // filter panel, counted within the playlist: ?f.genre=Drama). In a normal
 // playlist in its own order, the titles move up and down and come out again. A smart playlist's rules are
 // edited here too (SmartEditor). Titles can be selected as in a library (the circle on a poster or before a row,
 // Ctrl or Shift with a click); the bar at the bottom acts on them, in a normal playlist also taking them out.
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api, get, list, picture, type Item, type Playlist } from '../api';
 import { fmtDur, fmtTime, kindName, plTitle, resumeAt } from '../format';
@@ -20,6 +21,7 @@ import SmartEditor from '../components/SmartEditor.vue';
 import FilterButton from '../components/FilterButton.vue';
 import ShortDialog from '../components/ShortDialog.vue';
 import PickBar from '../components/PickBar.vue';
+import { usePaged } from '../paged';
 
 const props = defineProps<{ id: string }>();
 const route = useRoute();
@@ -37,15 +39,10 @@ const q = ref(str(route.query.q));
 const active = computed(() => fromQuery(route.query));
 const filtered = computed(() => Object.keys(active.value).length > 0);
 const pl = ref<Playlist | null>(null);
-const items = ref<Item[]>([]);
-const total = ref<number | null>(null);
-const loading = ref(false);
 const error = ref('');
 const renaming = ref(false);
 const deleting = ref(false);
 const removing = ref<Item | null>(null);
-const sentinel = ref<HTMLElement | null>(null);
-let seq = 0;
 
 const manual = computed(() => !!pl.value && pl.value.kind === 'manual');
 const editable = computed(() => !!pl.value && !!pl.value.editable);
@@ -86,56 +83,59 @@ function itemsUrl(start?: number) {
 async function loadPlaylist() {
   try { pl.value = list<Playlist>(await get('/playlists/' + props.id))[0] || null; if (!pl.value) error.value = t('Not found'); } catch (e) { error.value = (e as Error).message; }
 }
-async function more() {
-  if (loading.value || (total.value !== null && items.value.length >= total.value)) return;
-  loading.value = true;
-  const mine = seq;
-  try {
-    const j = await get<{ MediaContainer: { totalSize?: number } }>(itemsUrl(items.value.length));
-    if (mine !== seq) return;
-    items.value.push(...list<Item>(j));
-    total.value = j.MediaContainer.totalSize ?? items.value.length;
-  } catch (e) { error.value = (e as Error).message; } finally { if (mine === seq) loading.value = false; }
-  requestAnimationFrame(() => { if (inView()) more(); });
-}
-function restart() { seq++; clearPicks(); items.value = []; total.value = null; loading.value = false; more(); }
+// Every title has its place from the first page on (null until its page is in); the empty places near the
+// screen load their page.
+const { items, total, loadPage, reset, removeAt, vPending } = usePaged({ url: itemsUrl, size: PAGE, error: m => { error.value = m; } });
+const loading = computed(() => total.value === null && !error.value);
+function restart() { clearPicks(); reset(); error.value = ''; loadPage(0); }
 watch(() => route.query, restart);
 const reload = () => { loadPlaylist(); restart(); };
 const editingRules = ref(false);
 const short = ref(false);
 
-const inView = () => { const el = sentinel.value; return !!el && el.getBoundingClientRect().top < innerHeight + 900; };
-let io: IntersectionObserver | null = null;
-onMounted(async () => {
-  await loadPlaylist();
-  await nextTick(); // the list (and its end marker) is on the page once the playlist is
-  more();
-  io = new IntersectionObserver(e => { if (e.some(x => x.isIntersecting)) more(); }, { rootMargin: '900px' });
-  if (sentinel.value) io.observe(sentinel.value);
-});
-onBeforeUnmount(() => { if (io) io.disconnect(); window.removeEventListener('keydown', onKey); });
+onMounted(async () => { await loadPlaylist(); loadPage(0); });
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 
 // What is selected, by id: a title that left the list is not selected any more.
 const picked = ref(new Set<number>());
 let lastPick = -1;
 function pick(i: number, e: { shiftKey: boolean }) {
-  const all = items.value, s = new Set(picked.value), id = all[i].id;
-  if (e.shiftKey && lastPick >= 0) { for (let k = Math.min(lastPick, i); k <= Math.max(lastPick, i); k++) s.add(all[k].id); }
-  else if (s.has(id)) s.delete(id); else s.add(id);
+  const all = items.value, s = new Set(picked.value), it = all[i];
+  if (!it) return;
+  if (e.shiftKey && lastPick >= 0) { for (let k = Math.min(lastPick, i); k <= Math.max(lastPick, i); k++) { const x = all[k]; if (x) s.add(x.id); } }
+  else if (s.has(it.id)) s.delete(it.id); else s.add(it.id);
   lastPick = i; picked.value = s;
 }
-const pickedItems = computed(() => items.value.filter(x => picked.value.has(x.id)));
+const loaded = computed(() => items.value.filter((x): x is Item => !!x));
+const pickedItems = computed(() => loaded.value.filter(x => picked.value.has(x.id)));
 function clearPicks() { picked.value = new Set(); lastPick = -1; }
-const pickAll = () => { picked.value = new Set(items.value.map(x => x.id)); };
+// (The titles loaded so far, as in a library.)
+const pickAll = () => { picked.value = new Set(loaded.value.map(x => x.id)); };
 // In the list: Ctrl or Shift with a click on a row's title selects it (on a touch screen a tap while something is).
 const picks = (e: MouseEvent) => e.ctrlKey || e.metaKey || e.shiftKey || (pickedItems.value.length > 0 && matchMedia('(hover: none)').matches);
 function rowClick(e: MouseEvent, i: number) { if (picks(e)) { e.preventDefault(); e.stopPropagation(); pick(i, e); } }
 const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && pickedItems.value.length && !document.querySelector('.modal')) clearPicks(); };
 onMounted(() => window.addEventListener('keydown', onKey));
+/** Titles that changed (watched, edited): read again where they are, so the list stays where it was; none
+ * given: the whole list. */
+async function refresh(ids: number[]) {
+  if (!ids.length) { reload(); return; }
+  for (const id of ids) {
+    const i = items.value.findIndex(x => x && x.id === id);
+    if (i < 0) continue;
+    try { const fresh = list<Item>(await get('/library/metadata/' + id))[0]; if (fresh) items.value.splice(i, 1, { ...items.value[i]!, ...fresh }); } catch { /* keep it */ }
+  }
+}
+/** Titles gone from the playlist: taken out where they are, so the list stays where it was. */
+function dropped(ids: number[]) {
+  for (const id of ids) removeAt(items.value.findIndex(x => x && x.id === id));
+  lastPick = -1;
+  loadPlaylist(); // its count and length
+}
 // Taken out of the playlist from the bar at the bottom.
 async function takeOut(list: Item[]) {
-  await Promise.all(list.map(it => api('DELETE', `/playlists/${props.id}/items/${it.id}`)));
-  reload();
+  const done: number[] = [];
+  try { await Promise.all(list.map(it => api('DELETE', `/playlists/${props.id}/items/${it.id}`).then(() => done.push(it.id)))); } finally { dropped(done); }
 }
 
 // "Play all" and "Shuffle" take the whole playlist as it is filtered, not only the rows loaded so far.
@@ -146,8 +146,14 @@ async function playEvery(shuffle: boolean) {
     playAll(router, all);
   } catch (e) { error.value = (e as Error).message; }
 }
-// ▶ on a row plays on with the rows after it.
-const playFrom = (i: number) => playAll(router, items.value.slice(i));
+// ▶ on a row plays on with the rows after it, also those not loaded yet (asked from the server).
+async function playFrom(i: number) {
+  try {
+    const p = new URL(itemsUrl(i), location.origin);
+    p.searchParams.set('size', String(Math.max(1, (total.value || 0) - i)));
+    playAll(router, list<Item>(await get(p.pathname + p.search)));
+  } catch (e) { error.value = (e as Error).message; }
+}
 // "Show as": a list or posters, kept in this browser (the classic app's key).
 const posters = ref((() => { try { return localStorage.getItem('playlistView') === 'grid'; } catch { return false; } })());
 function setView(v: string) { posters.value = v === 'grid'; try { localStorage.setItem('playlistView', v); } catch { /* none */ } }
@@ -160,13 +166,16 @@ const togglePin = () => act(async () => { await api('PUT', '/playlists/' + props
 const toggleShare = () => act(async () => { await api('PUT', '/playlists/' + props.id, { shared: !pl.value!.shared }); await loadPlaylist(); });
 const copy = () => act(async () => { const r = await api<{ id: number }>('POST', `/playlists/${props.id}/copy`, {}); router.push('/playlist/' + r.id); });
 const remove = () => act(async () => { deleting.value = false; await api('DELETE', '/playlists/' + props.id); router.push('/playlists'); });
-const removeItem = (it: Item) => act(async () => { removing.value = null; await api('DELETE', `/playlists/${props.id}/items/${it.id}`); reload(); });
+const removeItem = (it: Item) => act(async () => { removing.value = null; await api('DELETE', `/playlists/${props.id}/items/${it.id}`); dropped([it.id]); });
 function move(i: number, dir: number) {
   const list = items.value, target = i + dir;
   if (target < 0 || target >= list.length) return;
-  const after = dir < 0 ? (target === 0 ? 0 : list[target - 1].id) : list[target].id;
+  const me = list[i], next = list[target], before = target > 0 ? list[target - 1] : null;
+  // (The neighbours of a title on the screen are loaded; one that is not yet waits for its page.)
+  if (!me || (dir > 0 ? !next : target > 0 && !before)) return;
+  const after = dir < 0 ? (before ? before.id : 0) : next!.id;
   act(async () => {
-    await api('PUT', `/playlists/${props.id}/items/${list[i].id}/move?after=${after}`);
+    await api('PUT', `/playlists/${props.id}/items/${me.id}/move?after=${after}`);
     const [it] = list.splice(i, 1); list.splice(target, 0, it);
   });
 }
@@ -218,8 +227,9 @@ const rowInfo = (it: Item) => [it.type === 'track' ? it.parentTitle : null, it.y
         <button v-if="Object.keys(active).length > 1" class="linkbtn" @click="clearFilters">{{ t('Clear filters') }}</button>
       </div>
       <div v-if="posters" class="grid" :class="{ picking: pickedItems.length > 0 }">
-        <div v-for="(it, i) in items" :key="it.id">
-          <PosterCard :item="it" pickable :picked="picked.has(it.id)" :picking="pickedItems.length > 0" @pick="pick(i, $event)" @changed="reload" />
+        <template v-for="(it, i) in items" :key="it ? it.id : 'p' + i">
+        <div v-if="it">
+          <PosterCard :item="it" pickable :picked="picked.has(it.id)" :picking="pickedItems.length > 0" @pick="pick(i, $event)" @changed="refresh([$event])" />
           <div v-if="reorder || (manual && editable)" class="pl-tools">
             <template v-if="reorder">
               <button class="small" :disabled="i === 0" :title="t('Move up')" :aria-label="t('Move up')" @click="move(i, -1)">←</button>
@@ -228,9 +238,12 @@ const rowInfo = (it: Item) => [it.type === 'track' ? it.parentTitle : null, it.y
             <button v-if="manual && editable" class="small danger" @click="removing = it">{{ t('Remove') }}</button>
           </div>
         </div>
+        <div v-else v-pending class="card ph" :data-i="i"><div class="poster"></div><div class="t">&nbsp;</div><div class="s">&nbsp;</div></div>
+        </template>
       </div>
       <div v-else class="episodes" :class="{ picking: pickedItems.length > 0 }">
-        <div v-for="(it, i) in items" :key="it.id" class="ep li" :class="{ picked: picked.has(it.id) }" @click.capture="rowClick($event, i)">
+        <template v-for="(it, i) in items" :key="it ? it.id : 'p' + i">
+        <div v-if="it" class="ep li" :class="{ picked: picked.has(it.id) }" @click.capture="rowClick($event, i)">
           <span class="li-pick" role="checkbox" :aria-checked="picked.has(it.id)" :title="t('Select')" :aria-label="t('Select')" @click.stop="pick(i, $event)"></span>
           <RouterLink :to="'/item/' + it.id" class="li-thumb"><img v-if="thumb(it)" :src="thumb(it)" loading="lazy" alt=""></RouterLink>
           <div class="grow">
@@ -244,11 +257,17 @@ const rowInfo = (it: Item) => [it.type === 'track' ? it.parentTitle : null, it.y
           <button v-if="manual && editable" class="iconbtn" :title="t('Remove')" :aria-label="t('Remove')" @click="removing = it"><Icon name="close" /></button>
           <button class="iconbtn round" :aria-label="t('Play')" @click="playFrom(i)"><Icon name="play" /></button>
         </div>
-        <div v-if="loading && !items.length" class="skel line"></div>
+        <!-- An empty row as high as a real one (the same parts), so the scroll bar is right before it loads. -->
+        <div v-else v-pending class="ep li ph-row" :data-i="i" aria-hidden="true">
+          <span class="li-pick"></span><span class="li-thumb"></span>
+          <div class="grow"><b class="ph-text">&nbsp;</b><div class="dim">&nbsp;</div></div>
+          <span class="iconbtn round"></span>
+        </div>
+        </template>
+        <div v-if="loading" class="skel line"></div>
       </div>
       <p v-if="total === 0" class="empty">{{ manual && !(type || route.query.q || filtered) ? t('Empty. Open a movie or episode and use "Add to playlist".') : t('Nothing matches these rules right now.') }}</p>
-      <div ref="sentinel" class="sentinel"></div>
-      <PickBar v-if="pickedItems.length" :items="pickedItems" :changed="reload" :take-out="manual && editable ? takeOut : undefined" @clear="clearPicks" @all="pickAll" />
+      <PickBar v-if="pickedItems.length" :items="pickedItems" :changed="refresh" :take-out="manual && editable ? takeOut : undefined" @clear="clearPicks" @all="pickAll" />
       <AskDialog v-if="renaming" :title="t('New name')" :value="plTitle(pl)" @done="rename" />
       <ShortDialog v-if="short" :playlist="{ id: pl.id, title: plTitle(pl) }" @close="short = false" />
       <SmartEditor v-if="editingRules" :pl="pl" @close="editingRules = false" @saved="reload" />

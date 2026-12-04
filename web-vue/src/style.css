@@ -936,6 +936,11 @@ code.m-delete { color: #e5534b; }
 .li.picked .li-pick { background: var(--accent); border-color: var(--accent); }
 .li.picked .li-pick::after { content: "¹3"; }
 @media (hover: none) { .li-pick { opacity: 1; } }
+/* a playlist row not loaded yet: the parts of a real row, empty, so it is as high */
+.ph-row:hover { background: none; }
+.ph-row .li-pick { visibility: hidden; }
+.ph-row .ph-text { display: block; width: min(320px, 60%); background: var(--panel); border-radius: 4px; }
+.ph-row .iconbtn.round { display: block; visibility: hidden; }
 /* centred over the page beside the menu, as wide as its buttons need (in rows only when the window is too narrow) */
 .pickbar { position: fixed; bottom: 22px; left: calc(50% + var(--side) / 2); transform: translateX(-50%); width: max-content; z-index: 35; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; box-shadow: 0 6px 24px rgba(0,0,0,.5); max-width: calc(100vw - var(--side) - 48px); }
 .pickbar b { margin-right: 4px; white-space: nowrap; }
