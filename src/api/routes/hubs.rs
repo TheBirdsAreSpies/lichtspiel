@@ -13,7 +13,7 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             hubs.push(hub_ix(&db, &user, "watchlist", "Watchlist", wl, &ix));
             // Rows for the time of year (Halloween, Christmas ...); ?date=MM-DD tries another day.
             let day = ctx.param("date").and_then(related::month_day).or_else(|| related::month_day(&db::today())).unwrap_or((1, 1));
-            for o in related::occasion_rows(&db, &user, day, 20) {
+            for o in related::occasion_rows(&db, &user, day, 20, true) {
                 hubs.push(hub_ix(&db, &user, &o.identifier, &o.title, o.ids, &ix));
             }
             let episodes = if db.settings.group_recent_episodes {

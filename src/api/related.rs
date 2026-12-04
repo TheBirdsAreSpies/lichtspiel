@@ -267,7 +267,8 @@ impl Occasion {
 /// Halloween episode), at most one per show, and ranked like a fitting genre,
 /// after the movies and shows of the same fit (else a show's many Christmas
 /// episodes, often rated higher, fill the row and leave no room for films).
-pub fn occasion_rows(db: &Db, user: &User, day: (u32, u32), count: usize) -> Vec<Hub> {
+/// `movies_only` keeps to movies (the home page's rows).
+pub fn occasion_rows(db: &Db, user: &User, day: (u32, u32), count: usize, movies_only: bool) -> Vec<Hub> {
     use std::collections::HashSet;
     let mut hubs = vec![];
     for o in OCCASIONS.iter().filter(|o| o.on(day)) {
@@ -278,8 +279,9 @@ pub fn occasion_rows(db: &Db, user: &User, day: (u32, u32), count: usize) -> Vec
             .filter_map(|i| {
                 let fit = o.fit(i);
                 match i.kind {
-                    ItemKind::Movie | ItemKind::Show if fit > 0 => Some((fit, false, i)),
-                    ItemKind::Episode if fit == 3 => Some((2, true, i)),
+                    ItemKind::Movie if fit > 0 => Some((fit, false, i)),
+                    ItemKind::Show if fit > 0 && !movies_only => Some((fit, false, i)),
+                    ItemKind::Episode if fit == 3 && !movies_only => Some((2, true, i)),
                     _ => None,
                 }
             })
@@ -538,7 +540,7 @@ pub fn section_rows(db: &Db, user: &User, sid: u64, day: (u32, u32), seed: u64, 
     };
     let genres = group_by(&pool, |i| i.genres.iter().map(|g| g.trim().to_string()).filter(|g| !g.is_empty()).collect());
     let seasonal = || -> Vec<Hub> {
-        occasion_rows(db, user, day, usize::MAX)
+        occasion_rows(db, user, day, usize::MAX, false)
             .into_iter()
             .filter_map(|mut o| {
                 o.ids.retain(|i| db.items.get(i).is_some_and(|i| i.section_id == sid && (i.kind == top || i.kind == ItemKind::Episode)));
@@ -699,7 +701,7 @@ mod tests {
         assert_eq!(top["smart"], true);
         assert!(cols.iter().find(|c| c["title"] == "Space Saga").unwrap().get("smart").is_none());
         let cats = categories(&db, &user, 1);
-        assert!(occasion_rows(&db, &user, (10, 31), 20).is_empty(), "no horror, no Halloween row");
+        assert!(occasion_rows(&db, &user, (10, 31), 20, false).is_empty(), "no horror, no Halloween row");
         assert_eq!(cats.iter().map(|c| c["title"].as_str().unwrap().to_string()).collect::<Vec<_>>(), vec!["Comedy", "Drama", "Sci-Fi"]);
     }
 
@@ -841,14 +843,17 @@ mod tests {
         db.items.get_mut(&12).unwrap().parent_id = Some(11);
         db.items.get_mut(&13).unwrap().parent_id = Some(11);
         let user: User = serde_json::from_value(json!({"id": 1, "username": "o", "admin": true, "password_hash": "", "salt": "", "created_at": 0})).unwrap();
-        let rows = occasion_rows(&db, &user, (10, 31), 20);
+        let rows = occasion_rows(&db, &user, (10, 31), 20, false);
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].title, "Halloween");
         // The film named for the day first, then horror by rating, then the episode named for it; the plain episode not.
         assert_eq!(rows[0].ids, vec![2, 3, 1, 5]);
         // Only the show's best Christmas episode, after the film named for it, before the film whose plot fits.
-        let rows = occasion_rows(&db, &user, (12, 24), 20);
+        let rows = occasion_rows(&db, &user, (12, 24), 20, false);
         assert_eq!(rows[0].ids, vec![8, 12, 7]);
-        assert!(occasion_rows(&db, &user, (6, 1), 20).is_empty());
+        // The home page's row: movies only.
+        assert_eq!(occasion_rows(&db, &user, (12, 24), 20, true)[0].ids, vec![8, 7]);
+        assert_eq!(occasion_rows(&db, &user, (10, 31), 20, true)[0].ids, vec![2, 3, 1]);
+        assert!(occasion_rows(&db, &user, (6, 1), 20, false).is_empty());
     }
 }
