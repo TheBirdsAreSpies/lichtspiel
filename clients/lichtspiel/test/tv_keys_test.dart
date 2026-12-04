@@ -46,6 +46,22 @@ void main() {
     expect(now(), 'Above');
   });
 
+  testWidgets('"Done" on the keyboard keeps the remote on the field (not back at the top of the page)', (t) async {
+    final field = FocusNode();
+    await t.pumpWidget(MaterialApp(
+      builder: (_, child) => TvKeys(child: child!),
+      home: Scaffold(body: Column(children: [TextButton(onPressed: () {}, child: const Text('Top')), TextField(focusNode: field, autofocus: true), TextButton(onPressed: () {}, child: const Text('Below'))])),
+    ));
+    await t.pumpAndSettle();
+    expect(FocusManager.instance.primaryFocus, field);
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await t.pumpAndSettle();
+    expect(FocusManager.instance.primaryFocus, field);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await t.pumpAndSettle();
+    expect((FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<TextButton>()?.child as Text?)?.data, 'Below');
+  });
+
   testWidgets('a field that takes the focus by itself opens the keyboard', (t) async {
     await t.pumpWidget(MaterialApp(builder: (_, child) => TvKeys(child: child!), home: const Scaffold(body: TextField(autofocus: true))));
     await t.pumpAndSettle();

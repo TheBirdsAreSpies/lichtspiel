@@ -105,6 +105,7 @@ class _TvKeysState extends State<TvKeys> {
   static final _arrows = {LogicalKeyboardKey.arrowUp, LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowLeft, LogicalKeyboardKey.arrowRight};
   DateTime arrowAt = DateTime(0); // when an arrow was last pressed (whoever handled it)
   bool editing = false; // the keyboard is meant to be open for the focused field
+  FocusNode? last; // the text field in focus last
 
   @override
   void initState() {
@@ -139,6 +140,22 @@ class _TvKeysState extends State<TvKeys> {
 
   void _moved() {
     final f = _field;
+    final now = FocusManager.instance.primaryFocus;
+    // "Done" / "Next" on the keyboard lets go of the field and leaves nothing focused, so the next arrow
+    // would start at the top of the page: the remote stays on the field instead.
+    if (f == null && (now == null || now is FocusScopeNode)) {
+      final l = last;
+      last = null;
+      editing = false;
+      if (l != null && l.context != null && l.context!.mounted && l.canRequestFocus) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final p = FocusManager.instance.primaryFocus;
+          if ((p == null || p is FocusScopeNode) && l.context != null && l.context!.mounted) l.requestFocus();
+        });
+      }
+      return;
+    }
+    last = f == null ? null : now;
     if (f == null || f.widget.readOnly) {
       editing = false;
       return;
