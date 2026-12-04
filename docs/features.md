@@ -388,7 +388,10 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   colours; on a phone the main screens are in a bar at the bottom and a long press on a poster
   opens its menu. The server hands out the Android app at `/app.apk` (fetched from the newest
   GitHub release; Settings → Devices shows the address and a QR code), so a phone or a Fire TV gets
-  it without a link to GitHub ([install.md](install.md#the-app-on-your-devices)). See
+  it without a link to GitHub ([install.md](install.md#the-app-on-your-devices)). On a TV the
+  remote works the player as in Plex: ◀ / ▶ jump back 10 s / on 30 s; held down (or ⏪ / ⏩) they
+  scan at ×2, and each further press goes ×4, ×8, ×16 (the other arrow slower, then backwards),
+  with a still of the place; OK or play goes on from there, Back returns to where the scan began. See
   [clients/lichtspiel/README.md](../clients/lichtspiel/README.md). The server
   itself has an optional desktop status window (`--console`).
 - **Plugins (mods)** — drop a folder into the `plugins` folder; plugins can fill in movie

@@ -12,6 +12,7 @@ import '../clock.dart';
 import '../widgets/player_clock.dart';
 import '../widgets/poster.dart';
 import '../widgets/states.dart';
+import '../widgets/tv_field.dart' show onTv;
 import '../i18n.dart';
 import '../pip.dart';
 import '../remote.dart';
@@ -182,6 +183,162 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
               ),
             ]);
           }),
+        ),
+      ),
+    );
+  }
+
+  // ---- The remote on a TV, as in Plex: ◀ / ▶ jump 10 s back / 30 s on; held down they scan at ×2, and
+  // each further press goes ×4, ×8, ×16 (the other way slower, then backwards). The picture stands still
+  // meanwhile with a still of where the scan is; OK (or play) goes on from there, Back returns to where it began.
+  static const scanSpeeds = [-16, -8, -4, -2, 2, 4, 8, 16];
+  /// Seconds of the video one second of scanning passes at ×1 (×2: 20 s a second, ×16: 2:40 a second).
+  static const scanRate = 10;
+  int scan = 0; // the speed, 0 when not scanning
+  int scanMs = 0; // where the scan is
+  bool scanPlaying = false; // the video played when the scan began
+  bool keyHeld = false; // the arrow down now has repeated (a scan began, so letting go jumps not)
+  Timer? scanTimer, barTimer;
+  final scanView = ValueNotifier<int>(0); // bumped when the bar below has something new to show
+  bool barOn = false; // the bar shows after a jump, for a moment
+
+  int get durMs {
+    final d = player.state.duration.inMilliseconds;
+    return d > 0 ? d : ((it['duration'] ?? 0) as num).toInt();
+  }
+
+  void startScan(int speed) {
+    scanMs = posMs;
+    scanPlaying = player.state.playing;
+    player.pause();
+    scan = speed;
+    scanTimer?.cancel();
+    scanTimer = Timer.periodic(const Duration(milliseconds: 100), (_) {
+      final end = durMs > 0 ? durMs - 1000 : scanMs;
+      scanMs = (scanMs + scan * scanRate * 100).clamp(0, end < 0 ? 0 : end);
+      scanView.value++;
+    });
+    setState(() {}); // Back now ends the scan instead of the player
+  }
+
+  void stepScan(int dir) {
+    final i = (scanSpeeds.indexOf(scan) + dir).clamp(0, scanSpeeds.length - 1);
+    scan = scanSpeeds[i];
+    scanView.value++;
+  }
+
+  /// Ends the scan: `go` plays on where it got to, else from where it began.
+  void endScan(bool go) {
+    scanTimer?.cancel();
+    scan = 0;
+    if (go) {
+      player.seek(Duration(milliseconds: scanMs));
+      player.play();
+    } else if (scanPlaying) {
+      player.play();
+    }
+    showBar();
+    setState(() {});
+  }
+
+  void showBar() {
+    barOn = true;
+    scanView.value++;
+    barTimer?.cancel();
+    barTimer = Timer(const Duration(seconds: 3), () {
+      barOn = false;
+      scanView.value++;
+    });
+  }
+
+  KeyEventResult tvKey(FocusNode _, KeyEvent e) {
+    final k = e.logicalKey;
+    final right = k == LogicalKeyboardKey.arrowRight;
+    final left = k == LogicalKeyboardKey.arrowLeft;
+    final ff = k == LogicalKeyboardKey.mediaFastForward;
+    final rew = k == LogicalKeyboardKey.mediaRewind;
+    final ok = k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter || k == LogicalKeyboardKey.gameButtonA;
+    final play = k == LogicalKeyboardKey.mediaPlayPause || k == LogicalKeyboardKey.mediaPlay;
+    if (scan != 0) {
+      if (e is KeyDownEvent) {
+        if (right || ff) stepScan(1);
+        if (left || rew) stepScan(-1);
+        if (ok || play) endScan(true);
+      }
+      return right || left || ff || rew || ok || play ? KeyEventResult.handled : KeyEventResult.ignored;
+    }
+    if (ff || rew) {
+      if (e is KeyDownEvent) startScan(ff ? 2 : -2);
+      return KeyEventResult.handled;
+    }
+    if (right || left) {
+      if (e is KeyDownEvent) {
+        keyHeld = false;
+      } else if (e is KeyRepeatEvent && !keyHeld) {
+        keyHeld = true;
+        startScan(right ? 2 : -2);
+      } else if (e is KeyUpEvent && !keyHeld) {
+        player.seek(right ? player.state.position + const Duration(seconds: 30) : back10(player.state.position));
+        showBar();
+      }
+      return KeyEventResult.handled;
+    }
+    if (play && e is KeyDownEvent) {
+      player.playOrPause();
+      showBar();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  /// The bar while scanning (and for a moment after a jump): a still of the place, its time and the speed.
+  Widget scanBar() {
+    return Positioned(
+      left: 32,
+      right: 32,
+      bottom: 24,
+      child: IgnorePointer(
+        child: ValueListenableBuilder<int>(
+          valueListenable: scanView,
+          builder: (_, _, _) {
+            if (scan == 0 && !barOn) return const SizedBox();
+            final total = durMs;
+            final ms = scan != 0 ? scanMs : player.state.position.inMilliseconds;
+            // Fewer stills the faster it goes.
+            final step = ms ~/ (10000 * (scan.abs() ~/ 2).clamp(1, 8)) * (10 * (scan.abs() ~/ 2).clamp(1, 8));
+            return Column(mainAxisSize: MainAxisSize.min, children: [
+              if (scan != 0 && it['Media'] != null)
+                Container(
+                  width: 320,
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(6)),
+                  child: AspectRatio(
+                    aspectRatio: 16 / 9,
+                    child: Image.network(widget.api.abs('/library/parts/$id/frame?t=$step'), headers: widget.api.auth, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox()),
+                  ),
+                ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(8)),
+                child: Row(children: [
+                  if (scan != 0) ...[
+                    Icon(scan > 0 ? Icons.fast_forward : Icons.fast_rewind, color: Colors.white),
+                    Text(' ×${scan.abs()}', style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+                    const SizedBox(width: 16),
+                  ] else ...[
+                    Icon(player.state.playing ? Icons.play_arrow : Icons.pause, color: Colors.white),
+                    const SizedBox(width: 16),
+                  ],
+                  Text(fmtClock(ms), style: const TextStyle(color: Colors.white, fontSize: 16)),
+                  const SizedBox(width: 12),
+                  Expanded(child: LinearProgressIndicator(value: total > 0 ? (ms / total).clamp(0, 1) : 0, minHeight: 4, backgroundColor: Colors.white24)),
+                  const SizedBox(width: 12),
+                  Text(fmtClock(total), style: const TextStyle(color: Colors.white70, fontSize: 16)),
+                ]),
+              ),
+            ]);
+          },
         ),
       ),
     );
@@ -1212,6 +1369,9 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
       PlayerScreen.sleepAt = null;
       PlayerScreen.sleepEnd = false;
     }
+    scanTimer?.cancel();
+    barTimer?.cancel();
+    scanView.dispose();
     ticksTimer?.cancel();
     lyricScroll.dispose();
     ticksOn.dispose();
@@ -1534,7 +1694,13 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
         const MaterialFullscreenButton(),
       ],
     );
-    return Scaffold(
+    // Back while scanning goes back to where the scan began, and the player stays.
+    return PopScope(
+      canPop: scan == 0,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && scan != 0) endScan(false);
+      },
+      child: Scaffold(
       backgroundColor: Colors.black,
       body: error != null
           ? Center(
@@ -1546,7 +1712,10 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
             )
           : tv != null
           ? tvRemote()
-          : MaterialVideoControlsTheme(
+          : Focus(
+              autofocus: onTv,
+              onKeyEvent: onTv ? tvKey : null,
+              child: MaterialVideoControlsTheme(
               normal: mobile,
               fullscreen: mobile,
               child: MaterialDesktopVideoControlsTheme(
@@ -1572,6 +1741,7 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
                         lyricsPanel(),
                         prerollButtons(),
                         overlay(),
+                        scanBar(),
                       ]),
                     ),
                   ),
@@ -1579,6 +1749,8 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
                 ),
               ),
             ),
+            ),
+    ),
     );
   }
 }
