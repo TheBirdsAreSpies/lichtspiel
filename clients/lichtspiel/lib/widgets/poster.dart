@@ -215,8 +215,11 @@ class _PosterState extends State<Poster> {
       k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter || k == LogicalKeyboardKey.gameButtonA;
 
   /// TV: OK opens the title when it comes up again; held down half a second, the menu opens instead (at the poster).
+  /// Only an OK pressed here: OK on an entry of the menu at the side takes the remote to the first poster at
+  /// once, and its coming up there opened that title.
   KeyEventResult _key(FocusNode _, KeyEvent e) {
     if (!_isOk(e.logicalKey)) return KeyEventResult.ignored;
+    if (e is KeyUpEvent && _hold == null && !_held) return KeyEventResult.handled;
     if (e is KeyDownEvent) {
       _held = false;
       _hold?.cancel();
