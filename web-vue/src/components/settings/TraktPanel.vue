@@ -28,7 +28,15 @@ const CHECKS: [keyof Trakt, string, string][] = [
   ['sync_enabled', 'Sync automatically', 'Everyone who is connected is brought in step with Trakt regularly. Nothing is removed on either side.'],
   ['sync_watched', 'Sync watched titles', ''], ['sync_ratings', 'Sync ratings', ''], ['sync_watchlist', 'Sync the watchlist', ''],
 ];
-const put = (body: Record<string, unknown>) => act(async () => { await api('PUT', '/api/trakt', body); note.value = t('Saved'); await load(); });
+// A change the server refused: the ticks are made anew from what is there (read again with the same value, Vue
+// would leave a box as it was clicked).
+const refused = ref(0);
+const put = async (body: Record<string, unknown>) => {
+  let ok = false;
+  await act(async () => { await api('PUT', '/api/trakt', body); ok = true; note.value = t('Saved'); });
+  if (!ok) refused.value++;
+  await load();
+};
 
 async function load() {
   clearTimeout(timer);
@@ -101,9 +109,12 @@ function summary(r?: Report | null) {
         </div>
         <div class="actions"><button @click="put({ client_id: clientId, client_secret: secret })">{{ t('Save') }}</button></div>
         <template v-if="p.configured">
-          <div v-for="[k, label, hint] in CHECKS" :key="k" class="check-row">
-            <label class="chk"><input type="checkbox" :checked="!!p[k]" @change="put({ [k]: ($event.target as HTMLInputElement).checked })"> {{ t(label) }}</label>
-            <p v-if="hint" class="dim hint">{{ t(hint) }}</p>
+          <!-- (Keyed here: a loop over a fixed list is matched by place, its own keys would not make it anew.) -->
+          <div :key="refused">
+            <div v-for="[k, label, hint] in CHECKS" :key="k" class="check-row">
+              <label class="chk"><input type="checkbox" :checked="!!p[k]" @change="put({ [k]: ($event.target as HTMLInputElement).checked })"> {{ t(label) }}</label>
+              <p v-if="hint" class="dim hint">{{ t(hint) }}</p>
+            </div>
           </div>
           <div class="form gap-top">
             <label for="tr-every">{{ t('Sync every (minutes)') }}</label><input id="tr-every" v-model.number="every" type="number" min="10" max="1440" class="num">
