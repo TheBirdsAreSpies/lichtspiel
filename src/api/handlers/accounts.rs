@@ -319,14 +319,17 @@ pub fn invite_accept(app: &Arc<App>, ctx: &Ctx, code: &str) -> Resp {
     let password = ctx.body_or_param("password").unwrap_or_default();
     if !auth::valid_username(&username) { return fail(400, "Pick a user name of 2-40 letters or numbers"); }
     if password.chars().count() < 6 { return fail(400, "Use at least 6 characters for the password"); }
+    let email = ctx.body_or_param("email").map(|e| e.trim().to_string()).filter(|e| !e.is_empty());
+    if email.as_ref().is_some_and(|e| !crate::accounts::mail::valid_address(e)) { return fail(400, "That is not an e-mail address"); }
     let (h, s) = auth::hash_password(&password);
     let mut db = app.db.lock().unwrap();
-    if db.users.iter().any(|u| u.username.eq_ignore_ascii_case(&username)) { return fail(409, "That user name is taken"); }
+    // The invite first: without one, nobody learns which user names are taken.
     let Some(inv) = db.invites.iter().find(|i| i.code == code).cloned() else { return fail(404, "No such invite") };
     if inv.used_by.is_some() { return fail(410, "This invite was already used"); }
     if inv.expires_at < now() { return fail(410, "This invite has expired"); }
+    if db.users.iter().any(|u| u.username.eq_ignore_ascii_case(&username)) { return fail(409, "That user name is taken"); }
     let id = db.new_id();
-    let email = ctx.body_or_param("email").filter(|e| !e.is_empty()).unwrap_or(inv.email.clone());
+    let email = email.unwrap_or(inv.email.clone());
     db.users.push(User { id, username: username.clone(), email, password_hash: h, salt: s, admin: inv.admin, created_at: now(), allowed_sections: inv.allowed_sections.clone(), invited_by: Some(inv.created_by), allow_transcode: None, allow_delete: false, allow_download: None, sidebar: serde_json::Value::Null, home: false, pin_hash: String::new(), pin_salt: String::new(), max_age: None, block_unrated: false, rss_key: String::new(), full_name: String::new(), totp_secret: String::new(), totp_pending: String::new(), prefs: Default::default() });
     if let Some(i) = db.invites.iter_mut().find(|i| i.code == code) {
         i.used_by = Some(id);

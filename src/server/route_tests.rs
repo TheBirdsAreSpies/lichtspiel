@@ -1059,3 +1059,140 @@ fn theme_music_next_to_a_movie_or_above_a_shows_season_folder() {
     assert_eq!(l.kid("GET", "/library/metadata/12/theme", Value::Null).0, 404);
     assert_eq!(l.kid("GET", "/library/metadata/20/theme", Value::Null).0, 404);
 }
+
+// ---- signing in: setup, password, profiles, invites, linking a device, a new password
+
+/// A user who signs in with a password (a name of its own: wrong sign-ins are counted per name for the whole run).
+fn add_user(l: &Lib, id: u64, name: &str, password: &str) {
+    let (h, s) = crate::accounts::auth::hash_password(password);
+    let mut db = l.app.db.lock().unwrap();
+    db.users.push(serde_json::from_value(json!({"id": id, "username": name, "password_hash": h, "salt": s, "admin": false, "created_at": 0, "email": format!("{name}@example.com")})).unwrap());
+}
+
+#[test]
+fn the_first_admin_is_made_once() {
+    let (app, root) = crate::server::tests::test_app("setup");
+    app.db.lock().unwrap().users.clear();
+    let l = Lib { app, root, admin: String::new(), kid: String::new() };
+    assert_eq!(l.send("", "POST", "/api/setup", json!({"username": "a", "password": "geheim1"})).0, 400);
+    assert_eq!(l.send("", "POST", "/api/setup", json!({"username": "chef", "password": "kurz"})).0, 400);
+    let (s, v) = l.send("", "POST", "/api/setup", json!({"username": "chef", "password": "geheim1", "server_name": "Kino"}));
+    assert_eq!((s, v["user"]["admin"].as_bool()), (201, Some(true)), "{v}");
+    assert_eq!(l.send(v["token"].as_str().unwrap(), "GET", "/api/me", Value::Null).1["username"], "chef");
+    assert_eq!(l.app.db.lock().unwrap().settings.server_name, "Kino");
+    assert_eq!(l.send("", "POST", "/api/setup", json!({"username": "boese", "password": "geheim1"})).0, 409);
+}
+
+#[test]
+fn signing_in_with_a_password_and_a_code_that_works_once_and_locked_after_five_wrong_ones() {
+    let l = library("login");
+    add_user(&l, 5, "login-anna", "geheim1");
+    let (s, v) = l.send("", "POST", "/api/login", json!({"username": " LOGIN-ANNA ", "password": "geheim1", "device": "Laptop"}));
+    assert_eq!(s, 200, "{v}");
+    assert_eq!(l.send(v["token"].as_str().unwrap(), "GET", "/api/me", Value::Null).1["username"], "login-anna");
+    // Two-step sign-in: without the code it asks for one; a code works only once.
+    let secret = crate::accounts::totp::new_secret();
+    l.app.db.lock().unwrap().users.iter_mut().find(|u| u.id == 5).unwrap().totp_secret = secret.clone();
+    let (s, v) = l.send("", "POST", "/api/login", json!({"username": "login-anna", "password": "geheim1"}));
+    assert_eq!((s, v["needs_code"].as_bool()), (401, Some(true)));
+    let code = crate::accounts::totp::code_now(&secret, now());
+    assert_eq!(l.send("", "POST", "/api/login", json!({"username": "login-anna", "password": "geheim1", "code": code})).0, 200);
+    let (s, v) = l.send("", "POST", "/api/login", json!({"username": "login-anna", "password": "geheim1", "code": code}));
+    assert_eq!((s, v["error"].as_str()), (401, Some("That code was already used; wait for the next one")));
+    // Five wrong passwords lock the name (the right one is refused too), not another name.
+    add_user(&l, 6, "login-ben", "geheim1");
+    for _ in 0..4 { assert_eq!(l.send("", "POST", "/api/login", json!({"username": "login-ben", "password": "falsch"})).0, 401); }
+    let (s, _) = l.send("", "POST", "/api/login", json!({"username": "login-ben", "password": "falsch"}));
+    assert_eq!(s, 401);
+    let (s, v) = l.send("", "POST", "/api/login", json!({"username": "login-ben", "password": "geheim1"}));
+    assert_eq!(s, 429, "{v}");
+    assert!(v["error"].as_str().unwrap().contains("5 minute"), "{v}");
+}
+
+#[test]
+fn profiles_on_the_sign_in_screen_an_admin_only_with_a_pin() {
+    let l = library("profiles");
+    let listed = || l.send("", "GET", "/api/home", Value::Null).1["profiles"].as_array().unwrap().iter().map(|p| p["id"].as_u64().unwrap()).collect::<Vec<_>>();
+    l.app.db.lock().unwrap().users[0].home = true;
+    assert_eq!(listed(), vec![2], "an admin without a PIN is not on the screen");
+    assert_eq!(l.send("", "POST", "/api/home/1/login", Value::Null).0, 404);
+    let (s, v) = l.send("", "POST", "/api/home/2/login", Value::Null);
+    assert_eq!((s, v["user"]["username"].as_str()), (200, Some("kid")));
+    // With a PIN: only with it; five wrong ones lock the profile.
+    crate::api::handlers::set_pin(&mut l.app.db.lock().unwrap().users[0], "4711").unwrap();
+    assert_eq!(listed(), vec![1, 2]);
+    assert_eq!(crate::api::handlers::set_pin(&mut l.app.db.lock().unwrap().users[1], "12a4"), Err("A PIN is 4 to 8 digits"));
+    assert_eq!(l.send("", "POST", "/api/home/1/login", json!({"pin": "4711"})).0, 200);
+    for _ in 0..5 { assert_eq!(l.send("", "POST", "/api/home/1/login", json!({"pin": "0000"})).0, 401); }
+    assert_eq!(l.send("", "POST", "/api/home/1/login", json!({"pin": "4711"})).0, 429);
+    // Switched off: nobody on the screen.
+    l.app.db.lock().unwrap().settings.home_profiles = false;
+    assert!(listed().is_empty());
+    assert_eq!(l.send("", "POST", "/api/home/2/login", Value::Null).0, 403);
+}
+
+#[test]
+fn an_invite_makes_an_account_once_while_it_holds() {
+    let l = library("invite");
+    {
+        let mut db = l.app.db.lock().unwrap();
+        for (code, expires) in [("gut", now() + 3600), ("alt", now() - 1)] {
+            db.invites.push(db::Invite { code: code.into(), email: "neu@example.com".into(), note: "Komm!".into(), created_by: 1, created_at: 0, expires_at: expires, allowed_sections: Some(vec![1]), admin: false, used_by: None, used_at: None });
+        }
+    }
+    let (s, v) = l.send("", "GET", "/api/invites/gut", Value::Null);
+    assert_eq!((s, v["note"].as_str(), v["invited_by"].as_str()), (200, Some("Komm!"), Some("admin")));
+    assert_eq!(l.send("", "GET", "/api/invites/alt", Value::Null).0, 410);
+    assert_eq!(l.send("", "GET", "/api/invites/nichts", Value::Null).0, 404);
+    let accept = |code: &str, name: &str, more: Value| { let mut b = json!({"username": name, "password": "geheim1"}); for (k, v) in more.as_object().unwrap() { b[k] = v.clone(); } l.send("", "POST", &format!("/api/invites/{code}/accept"), b) };
+    assert_eq!(accept("alt", "neu", json!({})).0, 410);
+    assert_eq!(accept("gut", "Kid", json!({})).0, 409, "a name that is taken");
+    assert_eq!(accept("gut", "neu", json!({"email": "keine mail"})).0, 400);
+    let (s, v) = accept("gut", "neu", json!({}));
+    assert_eq!(s, 201, "{v}");
+    assert_eq!((v["user"]["email"].as_str(), v["user"]["allowed_sections"].clone()), (Some("neu@example.com"), json!([1])));
+    assert_eq!(accept("gut", "noch-einer", json!({})).0, 410, "used already");
+    assert_eq!(l.send("", "GET", "/api/invites/gut", Value::Null).0, 410);
+}
+
+#[test]
+fn without_an_invite_nobody_learns_which_names_are_taken() {
+    let l = library("invite-names");
+    let (s, _) = l.send("", "POST", "/api/invites/erfunden/accept", json!({"username": "admin", "password": "geheim1"}));
+    assert_eq!(s, 404, "the answer tells that \"admin\" exists");
+}
+
+#[test]
+fn a_tv_is_signed_in_with_a_code_typed_on_another_device() {
+    let l = library("link");
+    let (s, v) = l.send("", "POST", "/api/link", json!({"device": "Fire TV", "link": "https://kino.example/#/x"}));
+    assert_eq!(s, 200);
+    let (id, code) = (v["id"].as_str().unwrap().to_string(), v["code"].as_str().unwrap().to_string());
+    assert_eq!(code.len(), 4);
+    assert!(v["qr"].as_str().unwrap().contains("<svg"));
+    assert_eq!(l.send("", "GET", &format!("/api/link/{id}"), Value::Null).1["status"], "pending");
+    assert_eq!(l.kid("POST", "/api/link/confirm", json!({"code": "ZZZZ0"})).0, 404);
+    // Typed in small letters with a dash: still the code.
+    let typed = format!("{}-{}", &code[..2], &code[2..]).to_lowercase();
+    assert_eq!(l.kid("POST", "/api/link/confirm", json!({"code": typed})).1["device"], "Fire TV");
+    let (s, v) = l.send("", "GET", &format!("/api/link/{id}"), Value::Null);
+    assert_eq!((s, v["user"]["username"].as_str()), (200, Some("kid")));
+    assert_eq!(l.send(v["token"].as_str().unwrap(), "GET", "/api/me", Value::Null).1["username"], "kid");
+    assert_eq!(l.send("", "GET", &format!("/api/link/{id}"), Value::Null).0, 410, "the token is handed over once");
+}
+
+#[test]
+fn a_new_password_with_the_link_from_the_mail_works_once_and_signs_out_everywhere() {
+    let l = library("reset");
+    add_user(&l, 5, "reset-anna", "altes-pw");
+    let old_token = crate::api::handlers::new_token(&mut l.app.db.lock().unwrap(), 5, "phone");
+    assert_eq!(l.send("", "POST", "/api/password/forgot", json!({"name": "reset-anna"})).0, 503, "no mail set up");
+    let code = { let db = l.app.db.lock().unwrap(); let u = db.user(5).unwrap(); crate::accounts::auth::reset_code(&db.ticket_key, 5, &u.password_hash, now()) };
+    assert_eq!(l.send("", "GET", &format!("/api/password/reset/{code}"), Value::Null).1["username"], "reset-anna");
+    assert_eq!(l.send("", "POST", &format!("/api/password/reset/{code}"), json!({"password": "kurz"})).0, 400);
+    assert_eq!(l.send("", "POST", &format!("/api/password/reset/{code}"), json!({"password": "neues-pw"})).0, 200);
+    assert_eq!(l.send(&old_token, "GET", "/api/me", Value::Null).0, 401, "still signed in");
+    assert_eq!(l.send("", "POST", &format!("/api/password/reset/{code}"), json!({"password": "drittes-pw"})).0, 410, "the link worked twice");
+    assert_eq!(l.send("", "GET", &format!("/api/password/reset/{code}"), Value::Null).0, 410);
+    assert_eq!(l.send("", "POST", "/api/login", json!({"username": "reset-anna", "password": "neues-pw"})).0, 200);
+}
