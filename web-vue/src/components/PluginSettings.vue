@@ -57,7 +57,8 @@ function read(f: Field): unknown {
   const name = label(f.k);
   switch (f.kind) {
     case 'bool': return f.value;
-    case 'number': { const n = Number(f.text); if (f.text.trim() === '' || !isFinite(n)) throw new Error(t('{name}: enter a number', { name })); return n; }
+    // (Vue hands a number box's value over as a number once it is one.)
+    case 'number': { const s = String(f.text).trim(), n = Number(s); if (s === '' || !isFinite(n)) throw new Error(t('{name}: enter a number', { name })); return n; }
     case 'text': return f.text.trim();
     // A line starting with { or [ is read as JSON, so an empty list of rules can be filled too.
     case 'list': return f.text.split('\n').map(s => s.trim()).filter(Boolean).map(s => (/^[{[]/.test(s) ? JSON.parse(s) : f.numbers && isFinite(Number(s)) ? Number(s) : s));

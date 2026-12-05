@@ -26,7 +26,9 @@ let noteTimer = 0;
 function say(text: string) { note.value = text; clearTimeout(noteTimer); noteTimer = window.setTimeout(() => { note.value = ''; }, 5000); }
 // Each plugin's form (not made reactive itself: they are components).
 const forms = shallowReactive<Record<string, InstanceType<typeof PluginSettings>>>({});
-const rev = ref(0); // drawn again (forms too) after a change
+// A plugin's form is made anew only when its settings changed on the server, so what was typed into one and
+// not saved yet stays when another is switched on or off (each change loads the list again).
+const formKey = (p: Plugin) => p.id + ':' + JSON.stringify(p.settings);
 // The ones switched on first, then the ones switched off (greyed, their settings folded away until opened).
 const groups = computed(() => ([[true, 'Switched on'], [false, 'Switched off']] as [boolean, string][])
   .map(([on, title]) => ({ on, title, list: (plugins.value || []).filter(p => p.enabled === on) })).filter(g => g.list.length));
@@ -37,7 +39,6 @@ async function load() {
   try {
     const [r, l] = await Promise.all([get<{ plugins: Plugin[], folder: string, errors: string[], events: string[] }>('/api/plugins'), get<{ log: LogLine[] }>('/api/plugins/log')]);
     plugins.value = r.plugins; folder.value = r.folder; errors.value = r.errors; events.value = r.events; log.value = l.log.slice(0, 40);
-    rev.value++;
   } catch (e) { error.value = (e as Error).message; }
 }
 onMounted(load);
@@ -113,7 +114,7 @@ const PLACES: [string, string][] = [['sidebar', 'The left menu (a page of its ow
     <p v-else-if="!plugins.length" class="empty">{{ t('No plugins installed yet.') }}</p>
     <template v-for="g in groups" :key="g.title">
     <h2 class="plugin-group">{{ t(g.title) }}<span class="dim"> · {{ g.list.length }}</span></h2>
-    <section v-for="p in g.list" :key="p.id + ':' + rev" class="panel" :class="p.enabled ? 'plugin-on' : 'plugin-off'">
+    <section v-for="p in g.list" :key="formKey(p)" class="panel" :class="p.enabled ? 'plugin-on' : 'plugin-off'">
       <div class="plugin-head">
         <b>{{ p.name }}</b><span class="dim nowrap">v{{ p.version || '?' }}</span><span v-if="p.author" class="dim nowrap">{{ t('by {name}', { name: p.author }) }}</span>
         <span class="plugin-switch">
