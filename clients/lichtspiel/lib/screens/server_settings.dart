@@ -102,7 +102,7 @@ class _ServerSettingsScreenState extends State<ServerSettingsScreen> {
         _F('bind_address', tr('Network card address'), _T.text, help: tr('Empty = all cards. Applies after a restart.')),
         _F('tls_cert', tr('HTTPS certificate (file)'), _T.text, help: tr('Path of the PEM file with its chain. Applies after a restart.')),
         _F('tls_key', tr('HTTPS key (file)'), _T.text, help: tr('Path of the private key (PEM). Empty = plain http://.')),
-        _F('http_redirect_port', 'http:// auf https:// umleiten ab Port', _T.number, help: tr('0 = off. Applies after a restart.')),
+        _F('http_redirect_port', tr('Pass http:// on to https:// from port'), _T.number, help: tr('0 = off. Applies after a restart.')),
         _F('relay_server', tr('Relay (address)'), _T.text, help: tr('Reachable from outside without opening a port, e.g. relay.example.com:8485. Empty = off.')),
         _F('relay_secret', tr('Relay (secret)'), _T.secret, help: tr('At least 8 characters.')),
         _F('gdm_enabled', tr('Apps on the home network may find the server'), _T.flag),
