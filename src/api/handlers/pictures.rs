@@ -257,6 +257,8 @@ pub fn set_image(app: &Arc<App>, iid: &str, slot: &str, body: &Value) -> Resp {
     if !IMAGE_SLOTS.contains(&slot) {
         return fail(404, "No such picture");
     }
+    // Asked first: a picture for a title that is not there was saved (and downloaded) for nothing.
+    if !app.db.lock().unwrap().items.contains_key(&id) { return fail(404, "Not found"); }
     let bytes = if let Some(d) = body["data"].as_str() {
         let d = d.split_once(',').map_or(d, |(_, rest)| rest);
         match b64_decode(d) {

@@ -835,3 +835,58 @@ fn downloads_removed_one_or_several_failed_ones_tried_again() {
     assert_eq!(l.admin("DELETE", "/api/downloads/4", Value::Null).0, 200);
     assert!(states(&l).is_empty());
 }
+
+// ---- pictures
+
+/// A real PNG of one pixel, as base64.
+const PIXEL: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==";
+
+fn raw_get(l: &Lib, tok: &str, path: &str) -> String {
+    ask(&l.app, &format!("GET {path} HTTP/1.1\r\nHost: x\r\nX-Token: {tok}\r\nConnection: close\r\n\r\n"))
+}
+
+#[test]
+fn pictures_chosen_by_hand_kept_shown_and_taken_away_again() {
+    let l = library("pic");
+    // Without a poster or a video: a drawn stand-in with its title.
+    let got = raw_get(&l, &l.kid, "/library/metadata/11/thumb");
+    assert!(got.starts_with("HTTP/1.1 200") && got.to_ascii_lowercase().contains("content-type: image/svg+xml") && got.contains("Alien"), "{}", got.lines().next().unwrap_or(""));
+    assert_eq!(l.kid("PUT", "/library/metadata/11/image/poster", json!({"data": PIXEL})).0, 403);
+    assert_eq!(l.admin("PUT", "/library/metadata/11/image/cover", json!({"data": PIXEL})).0, 404);
+    assert_eq!(l.admin("PUT", "/library/metadata/11/image/poster", json!({"data": "aGFsbG8="})).0, 415, "not a picture");
+    assert_eq!(l.admin("PUT", "/library/metadata/11/image/poster", json!({"data": "!!"})).0, 400);
+    assert_eq!(l.admin("PUT", "/library/metadata/11/image/poster", json!({"url": "file:///etc/passwd"})).0, 400);
+    // As a data: URL; locked, so a refresh keeps it; shown as the poster.
+    let (s, v) = l.admin("PUT", "/library/metadata/11/image/poster", json!({"data": format!("data:image/png;base64,{PIXEL}")}));
+    assert_eq!(s, 200, "{v}");
+    assert!(l.app.db.lock().unwrap().items[&11].locked.contains(&"poster".to_string()));
+    assert!(raw_get(&l, &l.kid, "/library/metadata/11/thumb").to_ascii_lowercase().contains("content-type: image/png"));
+    // A logo: shown at its own address; taken away, there is none.
+    l.admin("PUT", "/library/metadata/11/image/logo", json!({"data": PIXEL}));
+    assert!(raw_get(&l, &l.kid, "/library/metadata/11/logo").starts_with("HTTP/1.1 200"));
+    assert_eq!(l.admin("DELETE", "/library/metadata/11/image/logo", Value::Null).0, 200);
+    assert_eq!(l.kid("GET", "/library/metadata/11/logo", Value::Null).0, 404);
+    l.admin("DELETE", "/library/metadata/11/image/poster", Value::Null);
+    let it = l.app.db.lock().unwrap().items[&11].clone();
+    assert!(it.poster.is_none() && it.locked.is_empty());
+    assert!(!l.app.data_dir.join("custom").join("11").join("poster").exists());
+    // What the profile may not see, and a cast photo that is not there.
+    assert_eq!(l.kid("GET", "/library/metadata/20/thumb", Value::Null).0, 403);
+    assert_eq!(l.kid("GET", "/library/metadata/20/logo", Value::Null).0, 403);
+    assert_eq!(l.kid("GET", "/library/metadata/10/cast/0", Value::Null).0, 404);
+    assert_eq!(l.kid("GET", "/library/metadata/10/art", Value::Null).0, 404, "no background and no video");
+}
+
+#[test]
+fn a_picture_for_a_title_that_is_not_there_leaves_nothing_behind() {
+    let l = library("pic-none");
+    assert_eq!(l.admin("PUT", "/library/metadata/999/image/poster", json!({"data": PIXEL})).0, 404);
+    assert!(!l.app.data_dir.join("custom").join("999").exists(), "a picture was saved for nothing");
+}
+
+#[test]
+fn a_season_without_a_poster_shows_its_shows() {
+    let l = library("pic-season");
+    l.admin("PUT", "/library/metadata/30/image/poster", json!({"data": PIXEL}));
+    assert!(raw_get(&l, &l.kid, "/library/metadata/31/thumb").to_ascii_lowercase().contains("content-type: image/png"));
+}

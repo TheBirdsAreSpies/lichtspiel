@@ -35,9 +35,10 @@ pub(crate) fn ask(app: &Arc<App>, raw: &str) -> String {
     let mut c = std::net::TcpStream::connect(server.server_addr().to_ip().unwrap()).unwrap();
     c.write_all(raw.as_bytes()).unwrap();
     handle(app.clone(), server.recv().unwrap());
-    let mut got = String::new();
-    let _ = c.read_to_string(&mut got);
-    got
+    // (Bytes: a picture is not UTF-8, and read_to_string would give nothing at all.)
+    let mut got = Vec::new();
+    let _ = c.read_to_end(&mut got);
+    String::from_utf8_lossy(&got).into_owned()
 }
 
 #[test]
