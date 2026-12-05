@@ -763,3 +763,75 @@ fn what_the_server_is_busy_with() {
     assert!(st.is_object(), "{st}");
     *l.app.job.lock().unwrap() = None;
 }
+
+// ---- downloads
+
+#[test]
+fn downloads_original_at_once_converted_queued_only_with_the_right() {
+    let l = library("dl");
+    let media = l.root.join("media");
+    std::fs::create_dir_all(&media).unwrap();
+    {
+        let mut db = l.app.db.lock().unwrap();
+        db.sections[0].paths = vec![media.to_string_lossy().to_string()];
+        for (id, name) in [(10u64, "Heat.mkv"), (32, "Lost 1.mkv"), (33, "Lost 2.mkv")] {
+            std::fs::write(media.join(name), "video").unwrap();
+            db.items.get_mut(&id).unwrap().file = Some(db::MediaFile { path: media.join(name).to_string_lossy().to_string(), container: "matroska".into(), size: 5, bitrate: 40_000_000, ..Default::default() });
+        }
+    }
+    assert_eq!(l.kid("POST", "/api/downloads", json!({"ids": []})).0, 400);
+    assert_eq!(l.kid("POST", "/api/downloads", json!({"ids": [10], "quality": "8k"})).0, 400);
+    assert_eq!(l.kid("POST", "/api/downloads", json!({"ids": [20]})).0, 404, "what the profile may not see");
+    assert_eq!(l.kid("POST", "/api/downloads", json!({"ids": [11]})).0, 400, "no file");
+    // The original: ready at once, under a name of its own; the show is its episodes.
+    let (s, v) = l.kid("POST", "/api/downloads", json!({"ids": ["10", 30]}));
+    assert_eq!((s, v["ready"].as_u64(), v["added"].as_u64()), (201, Some(3), Some(3)), "{v}");
+    assert_eq!(l.kid("POST", "/api/downloads", json!({"ids": [10]})).1["already"], 1);
+    let (_, list) = l.kid("GET", "/api/downloads", Value::Null);
+    assert_eq!((list["size"].as_u64(), list["ready"].as_u64()), (Some(3), Some(3)));
+    let heat = list["downloads"].as_array().unwrap().iter().find(|d| d["item"]["id"] == 10).unwrap()["id"].as_u64().unwrap();
+    let got = ask(&l.app, &format!("GET /api/downloads/{heat}/file HTTP/1.1\r\nHost: x\r\nX-Token: {}\r\nConnection: close\r\n\r\n", l.kid));
+    assert!(got.starts_with("HTTP/1.1 200") && got.contains("Heat (1995).mkv") && got.ends_with("video"), "{got}");
+    // Someone else's is not found; the admin sees everyone's with ?all=1.
+    assert_eq!(l.admin("GET", "/api/downloads", Value::Null).1["size"], 0);
+    assert_eq!(l.admin("GET", "/api/downloads?all=1", Value::Null).1["size"], 3);
+    // Converted: queued; not for a profile that may not have videos converted.
+    l.app.db.lock().unwrap().users[1].allow_transcode = Some(false);
+    let (s, v) = l.kid("POST", "/api/downloads", json!({"ids": [10], "quality": "720p-2"}));
+    assert_eq!((s, v["error"].is_string()), (403, true), "{v}");
+    let (s, v) = l.admin("POST", "/api/downloads", json!({"ids": [10], "quality": "720p-2"}));
+    assert_eq!((s, v["queued"].as_u64()), (201, Some(1)), "{v}");
+    let mine = l.admin("GET", "/api/downloads", Value::Null).1["downloads"][0]["id"].as_u64().unwrap();
+    assert_eq!(l.admin("GET", &format!("/api/downloads/{mine}/file"), Value::Null).0, 409, "not ready yet");
+    assert_eq!(l.admin("POST", &format!("/api/downloads/{mine}/retry"), Value::Null).0, 409, "only a failed one");
+    // A profile without the right to download.
+    l.app.db.lock().unwrap().users[1].allow_download = Some(false);
+    assert_eq!(l.kid("POST", "/api/downloads", json!({"ids": [10]})).0, 403);
+    assert_eq!(l.kid("GET", &format!("/api/downloads/{heat}/file"), Value::Null).0, 403);
+}
+
+#[test]
+fn downloads_removed_one_or_several_failed_ones_tried_again() {
+    let l = library("dl-remove");
+    {
+        let mut db = l.app.db.lock().unwrap();
+        for (id, user, state) in [(1u64, 2u64, "ready"), (2, 2, "failed"), (3, 2, "queued"), (4, 1, "ready")] {
+            db.downloads.push(db::Download { id, user_id: user, item_id: 10, quality: "720p-2".into(), state: state.into(), original: false, size: 0, error: "x".into(), created_at: 0, finished_at: 0 });
+        }
+    }
+    std::fs::create_dir_all(l.app.downloads_dir()).unwrap();
+    std::fs::write(crate::playback::downloads::copy_path(&l.app, 1), "x").unwrap();
+    assert_eq!(l.kid("POST", "/api/downloads/4/retry", Value::Null).0, 404, "the admin's");
+    assert_eq!(l.kid("POST", "/api/downloads/2/retry", Value::Null).0, 200);
+    let states = |l: &Lib| l.app.db.lock().unwrap().downloads.iter().map(|d| (d.id, d.state.clone())).collect::<Vec<_>>();
+    assert_eq!(states(&l)[1], (2, "queued".to_string()));
+    assert_eq!(l.kid("DELETE", "/api/downloads/4", Value::Null).0, 404);
+    // The finished ones (ready or failed) of one's own; the copy goes with it.
+    let (_, v) = l.kid("DELETE", "/api/downloads", Value::Null);
+    assert_eq!(v["removed"], 1);
+    assert!(!crate::playback::downloads::copy_path(&l.app, 1).exists());
+    assert_eq!(states(&l), vec![(2, "queued".into()), (3, "queued".into()), (4, "ready".into())]);
+    assert_eq!(l.kid("DELETE", "/api/downloads?state=all", Value::Null).1["removed"], 2);
+    assert_eq!(l.admin("DELETE", "/api/downloads/4", Value::Null).0, 200);
+    assert!(states(&l).is_empty());
+}
