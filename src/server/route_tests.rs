@@ -613,3 +613,97 @@ fn watching_together_a_room_its_people_and_invitations() {
     l.admin("DELETE", &format!("/api/together/{code}"), Value::Null);
     assert_eq!(l.admin("GET", &format!("/api/together/{code}"), Value::Null).0, 404);
 }
+
+// ---- a library's pages
+
+#[test]
+fn a_librarys_titles_sorted_paged_and_by_first_letter() {
+    let l = library("br-all");
+    {
+        let mut db = l.app.db.lock().unwrap();
+        for (id, t) in [(40u64, "Ärger"), (41, "12 Monkeys"), (42, "Zodiac")] {
+            let mut i: Item = serde_json::from_value(json!({"id": id, "section_id": 1, "kind": "movie", "title": t, "year": 2000, "added_at": id, "updated_at": 0})).unwrap();
+            i.sort_title = db::sort_title(t);
+            db.items.insert(id, i);
+        }
+    }
+    let (s, v) = l.kid("GET", "/library/sections/1/all", Value::Null);
+    assert_eq!(s, 200);
+    let all = ids(&v, "Metadata");
+    assert_eq!(all.len(), 6, "only the movies: {all:?}");
+    assert_eq!(v["MediaContainer"]["librarySectionTitle"], "Filme");
+    let (_, p) = l.kid("GET", "/library/sections/1/all?offset=2&limit=2", Value::Null);
+    assert_eq!((ids(&p, "Metadata"), p["MediaContainer"]["totalSize"].as_u64()), (all[2..4].to_vec(), Some(6)));
+    let (_, y) = l.kid("GET", "/library/sections/1/all?sort=year:desc", Value::Null);
+    assert_eq!(ids(&y, "Metadata")[0], 12);
+    // Where each letter's titles are in that list: they add up, and Ä is under A.
+    let (_, f) = l.kid("GET", "/library/sections/1/firstCharacter", Value::Null);
+    let runs = f["MediaContainer"]["Directory"].as_array().unwrap();
+    assert_eq!(runs.iter().map(|r| r["size"].as_u64().unwrap()).sum::<u64>(), 6);
+    assert!(runs.iter().any(|r| r["key"] == "#") && runs.iter().filter(|r| r["key"] == "A").map(|r| r["size"].as_u64().unwrap()).sum::<u64>() == 2, "{runs:?}");
+    for r in runs {
+        let (_, one) = l.kid("GET", &format!("/library/sections/1/all?offset={}&limit={}", r["start"], r["size"]), Value::Null);
+        let titles: Vec<String> = one["MediaContainer"]["Metadata"].as_array().unwrap().iter().map(|m| m["title"].as_str().unwrap().to_string()).collect();
+        let key = r["key"].as_str().unwrap();
+        assert!(titles.iter().all(|t| { let c = t.chars().next().unwrap().to_uppercase().next().unwrap(); if key == "#" { !c.is_alphabetic() } else { c.to_string() == key || (key == "A" && c == 'Ä') } }), "{key}: {titles:?}");
+    }
+    for path in ["all", "firstCharacter", "genres", "collections", "filters"] {
+        assert_eq!(l.kid("GET", &format!("/library/sections/2/{path}"), Value::Null).0, 403, "{path}");
+    }
+    assert_eq!(l.admin("GET", "/library/sections/9/all", Value::Null).0, 404);
+}
+
+#[test]
+fn genres_collections_and_a_collection_on_the_home_page() {
+    let l = library("br-genres");
+    {
+        let mut db = l.app.db.lock().unwrap();
+        for (id, g, c) in [(10u64, vec!["Krimi", "Drama"], "Mann"), (11, vec!["Horror"], "Alien"), (12, vec!["Drama"], "Mann")] {
+            let it = db.items.get_mut(&id).unwrap();
+            it.genres = g.into_iter().map(String::from).collect();
+            if !c.is_empty() { it.extra.insert("collections".into(), json!([c])); }
+        }
+    }
+    let (_, g) = l.kid("GET", "/library/sections/1/genres", Value::Null);
+    assert_eq!(g["MediaContainer"]["Directory"], json!([{"title": "Drama", "count": 2}, {"title": "Horror", "count": 1}, {"title": "Krimi", "count": 1}]));
+    assert_eq!(g["MediaContainer"]["years"], json!([1979, 1995, 2004, 2009]));
+    let (_, c) = l.kid("GET", "/library/sections/1/collections", Value::Null);
+    let names: Vec<&str> = c["MediaContainer"]["Metadata"].as_array().unwrap().iter().filter_map(|x| x["title"].as_str()).collect();
+    assert_eq!(names, vec!["Mann"], "Alien has one title: too few for a collection");
+    // On the home page: a pinned smart list of the profile's own; off again removes it.
+    assert_eq!(l.kid("PUT", "/library/sections/1/collections/home", json!({"title": " "})).0, 400);
+    assert_eq!(l.kid("PUT", "/library/sections/2/collections/home", json!({"title": "Mann"})).0, 403);
+    assert_eq!(l.kid("PUT", "/library/sections/1/collections/home", json!({"title": "Mann", "on": true})).1["onHome"], true);
+    let mine = |db: &db::Db| db.playlists.iter().filter(|p| p.owner_id == 2 && p.pinned).count();
+    assert_eq!(mine(&l.app.db.lock().unwrap()), 1);
+    l.kid("PUT", "/library/sections/1/collections/home", json!({"title": "Mann", "on": true}));
+    assert_eq!(mine(&l.app.db.lock().unwrap()), 1, "twice on is still one row");
+    l.kid("PUT", "/library/sections/1/collections/home?on=0", json!({"title": "Mann"}));
+    assert_eq!(mine(&l.app.db.lock().unwrap()), 0);
+}
+
+#[test]
+fn a_librarys_filters_count_what_is_left() {
+    let l = library("br-filters");
+    let (s, v) = l.kid("GET", "/library/sections/1/filters", Value::Null);
+    assert_eq!((s, v["MediaContainer"]["type"].as_str()), (200, Some("movie")));
+    let year = |v: &Value| v["MediaContainer"]["Filter"].as_array().unwrap().iter().find(|f| f["filter"] == "year").map(|f| f["values"].to_string()).unwrap_or_default();
+    assert!(year(&v).contains("1979") && year(&v).contains("2009") && !year(&v).contains("2004"), "a show's year among the movies: {}", year(&v));
+    let shows = l.kid("GET", "/library/sections/1/filters?type=show", Value::Null).1;
+    assert!(year(&shows).contains("2004") && !year(&shows).contains("1979"), "{}", year(&shows));
+}
+
+#[test]
+fn related_rows_for_a_title() {
+    let l = library("br-related");
+    {
+        let mut db = l.app.db.lock().unwrap();
+        for id in [10u64, 11, 12] { db.items.get_mut(&id).unwrap().genres = vec!["Drama".into()]; }
+        db.items.get_mut(&20).unwrap().genres = vec!["Drama".into()];
+    }
+    let (s, v) = l.kid("GET", "/library/metadata/10/related", Value::Null);
+    assert_eq!(s, 200, "{v}");
+    let shown: Vec<u64> = v["MediaContainer"]["Hub"].as_array().unwrap().iter().flat_map(|h| ids(&json!({"MediaContainer": h}), "Metadata")).collect();
+    assert!(!shown.contains(&10) && !shown.contains(&20), "itself or what the profile may not see: {shown:?}");
+    assert_eq!(l.kid("GET", "/library/metadata/20/related", Value::Null).0, 403);
+}
