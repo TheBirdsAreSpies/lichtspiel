@@ -95,11 +95,15 @@ class _SmartDialogState extends State<_SmartDialog> {
   Map<String, dynamic> fieldOf(String f) => fields.firstWhere((x) => x['field'] == f, orElse: () => fields.first);
   List<Map<String, dynamic>> get rules => (q['rules'] as List).cast<Map<String, dynamic>>();
 
+  /// The query as it is previewed and saved: a rule without a value yet (one just added) is left out,
+  /// so it neither empties the preview nor is kept.
+  Map<String, dynamic> get query => {...q, 'rules': rules.where((r) => r['value'] != '' && r['value'] != null).toList()};
+
   void upd() {
     timer?.cancel();
     timer = Timer(const Duration(milliseconds: 350), () async {
       try {
-        final r = await api.post('/playlists/preview', {'query': q});
+        final r = await api.post('/playlists/preview', {'query': query});
         final mc = r?['MediaContainer'];
         final list = ((mc?['Metadata'] as List?) ?? const []).take(6).map((m) {
           if (m['type'] == 'episode') return '${m['grandparentTitle']} S${m['parentIndex']}E${m['index']}';
@@ -203,7 +207,7 @@ class _SmartDialogState extends State<_SmartDialog> {
       return;
     }
     q['limit'] = int.tryParse(limit.text.trim());
-    q['rules'] = rules.where((r) => r['value'] != '' && r['value'] != null).toList();
+    final query = this.query;
     setState(() {
       saving = true;
       error = null;
@@ -211,10 +215,10 @@ class _SmartDialogState extends State<_SmartDialog> {
     try {
       String id;
       if (pl != null) {
-        await api.put('/playlists/${pl!['id']}', {'title': name.text.trim(), 'query': q, 'shared': shared, 'pinned': pinned});
+        await api.put('/playlists/${pl!['id']}', {'title': name.text.trim(), 'query': query, 'shared': shared, 'pinned': pinned});
         id = '${pl!['id']}';
       } else {
-        final r = await api.post('/playlists', {'title': name.text.trim(), 'kind': 'smart', 'query': q, 'shared': shared, 'pinned': pinned});
+        final r = await api.post('/playlists', {'title': name.text.trim(), 'kind': 'smart', 'query': query, 'shared': shared, 'pinned': pinned});
         final m = (r?['MediaContainer']?['Metadata'] as List?)?.firstOrNull;
         id = '${m?['id'] ?? m?['ratingKey'] ?? r?['id']}';
       }
