@@ -157,5 +157,56 @@ class WrappedTest(unittest.TestCase):
         self.assertEqual(p["items"][0]["subtitle"], "watched · 1 movie")
 
 
+class More(WrappedTest):
+    def test_hours_and_names(self):
+        self.assertEqual(main.hours_text("en", 45), "45 minutes")
+        self.assertEqual(main.hours_text("en", 89), "1 hour")
+        self.assertEqual(main.hours_text("en", 270), "5 hours")  # 4.5 hours is 5
+        self.assertEqual(main.first_name({"user": "anna", "user_name": "Anna Maria"}), "Anna")
+        self.assertEqual(main.first_name({"user": "anna", "user_name": "anna"}), "")
+        self.assertEqual(main.first_name({"user": "anna"}), "")
+        self.assertEqual(main.label({"type": "episode", "season": 0, "episode": 2}), "? · S00E02")
+        self.assertEqual(main.poster([{"type": "movie"}]), "")
+
+    def test_a_binge_over_midnight_says_from(self):
+        for k in range(3):
+            self.watch(episode(10 + k, "Lost", 7, 1, k + 1), at(3, 7, 23) + k * 60 * 60)
+        items = {i["title"]: i for i in self.panel()["items"]}
+        self.assertEqual(items["Longest binge"]["subtitle"], "Lost · 3 episodes in a row from 7 March")
+
+    def test_one_title_has_no_latest_and_no_favourite_day(self):
+        self.watch(movie(1, "Heat", []), at(1, 3, 20))
+        p = self.panel(lang="de")
+        titles = [i["title"] for i in p["items"]]
+        self.assertIn("Der erste im Jahr", titles)
+        self.assertNotIn("Zuletzt", titles)
+        self.assertNotIn("Lieblingstag", titles)
+        self.assertNotIn("Lieblingsgenres", titles)
+        self.assertTrue(p["text"].startswith("Gezählt seit"))
+
+    def test_without_pictures_there_is_no_picture_column(self):
+        self.watch(dict(movie(None, "Heat", []), id=None), at(1, 3, 20))
+        p = self.panel()
+        self.assertTrue(all("image" not in i for i in p["items"]))
+
+    def test_unknown_actions_and_events(self):
+        self.assertEqual(self.panel(action="dance"), {"error": "Unknown action"})
+        self.assertEqual(self.panel(action="year"), {"error": "Unknown action"})  # no year given
+        stdin = io.TextIOWrapper(io.BytesIO(json.dumps({"event": "media.play", "data": {}}).encode()))
+        out = io.StringIO()
+        with mock.patch.object(sys, "stdin", stdin), redirect_stdout(out):
+            main.main()
+        self.assertEqual(json.loads(out.getvalue()), {"skipped": "media.play"})
+        self.assertFalse(main.note({"item": movie(1, "Heat", [])}))  # nobody
+
+    def test_a_server_that_cannot_answer_falls_back_to_the_notes(self):
+        self.watch(movie(1, "Heat", []), at(1, 3, 20))
+        self.assertIsNone(main.server_seen({"history": "http://127.0.0.1:1/h"}, "anna"))
+        self.assertIsNone(main.server_seen({}, "anna"))
+        self.assertIsNone(main.server_seen({"history": "http://x/h"}, ""))
+        p = main.panel("en", {}, "anna", server={"history": "http://127.0.0.1:1/h"})
+        self.assertEqual(p["items"][0]["subtitle"], "watched · 1 movie")
+
+
 if __name__ == "__main__":
     unittest.main()
