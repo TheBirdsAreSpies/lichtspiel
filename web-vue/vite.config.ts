@@ -42,5 +42,5 @@ export default defineConfig({
   server: { proxy },
   build: { outDir: 'dist', emptyOutDir: true, sourcemap: false },
   // `npm test`: Vitest, in a made-up browser (happy-dom), with the language packs as in the build.
-  test: { environment: 'happy-dom', include: ['test/**/*.test.ts'] },
+  test: { environment: 'happy-dom', include: ['test/**/*.test.ts'], setupFiles: ['test/setup.ts'] },
 });
