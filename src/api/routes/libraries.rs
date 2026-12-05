@@ -57,20 +57,23 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             if let Some(missing) = paths.iter().find(|p| !Path::new(p).is_dir()) { return fail(400, &format!("Folder not found: {missing}")); }
             let mut db = app.db.lock().unwrap();
             let Some(s) = id(sid).and_then(|s| db.sections.iter_mut().find(|x| x.id == s)) else { return fail(404, "No such library") };
+            // Checked first: a change that is refused changes nothing (the name and folders were taken before).
+            // The interval: null = the server's setting, 0 = never, else minutes (at least 5).
+            let interval = match ctx.body.get("scan_interval_minutes") {
+                None => None,
+                Some(v) => Some(match v.as_u64() { Some(m) if m == 0 || (5..=10080).contains(&m) => Some(m), Some(_) => return fail(400, "scan_interval_minutes must be 0 or 5-10080"), None if v.is_null() => None, None => return fail(400, "scan_interval_minutes must be a number or null") }),
+            };
+            let language = ctx.body.get("language").and_then(|v| v.as_str()).map(|l| l.trim().to_lowercase());
+            if language.as_ref().is_some_and(|l| !l.is_empty() && !db::LANGUAGES.iter().any(|x| x.0 == l)) { return fail(400, "Unknown language"); }
             if let Some(n) = ctx.body_or_param("name").filter(|n| !n.trim().is_empty()) { s.name = n; }
             let new_paths = !paths.is_empty();
             if new_paths { s.paths = paths; }
             if let Some(b) = ctx.body.get("credits_detection").and_then(|v| v.as_bool()) { s.credits_detection = b; }
             if let Some(b) = ctx.body.get("intro_detection").and_then(|v| v.as_bool()) { s.intro_detection = b; }
-            let interval_set = ctx.body.get("scan_interval_minutes").is_some();
-            if let Some(v) = ctx.body.get("scan_interval_minutes") {
-                // null = the server's setting, 0 = never, else minutes (at least 5).
-                s.scan_interval_minutes = match v.as_u64() { Some(m) if m == 0 || (5..=10080).contains(&m) => Some(m), Some(_) => return fail(400, "scan_interval_minutes must be 0 or 5-10080"), None if v.is_null() => None, None => return fail(400, "scan_interval_minutes must be a number or null") };
-            }
+            let interval_set = interval.is_some();
+            if let Some(i) = interval { s.scan_interval_minutes = i; }
             let mut language_changed = false;
-            if let Some(l) = ctx.body.get("language").and_then(|v| v.as_str()) {
-                let l = l.trim().to_lowercase();
-                if !l.is_empty() && !db::LANGUAGES.iter().any(|x| x.0 == l) { return fail(400, "Unknown language"); }
+            if let Some(l) = language {
                 language_changed = l != s.language;
                 s.language = l;
             }

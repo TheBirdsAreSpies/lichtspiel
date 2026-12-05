@@ -191,3 +191,100 @@ fn the_playlists_of_one_library_and_their_filters() {
     let default = l.app.db.lock().unwrap().playlists.iter().find(|p| p.is_default()).map(|p| p.id);
     if let Some(d) = default { assert_eq!(l.admin("DELETE", &format!("/playlists/{d}"), Value::Null).0, 400); }
 }
+
+// ---- libraries
+
+/// A path as a query value.
+fn enc(s: &str) -> String { s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect() }
+
+#[test]
+fn a_library_is_added_with_folders_that_exist_and_only_by_an_admin() {
+    let l = library("lib-add");
+    let dir = l.root.join("media-neu");
+    std::fs::create_dir_all(&dir).unwrap();
+    let d = dir.to_string_lossy().to_string();
+    assert_eq!(l.kid("POST", "/library/sections?scan=0", json!({"name": "X", "type": "movie", "paths": [d]})).0, 403);
+    assert_eq!(l.admin("POST", "/library/sections?scan=0", json!({"name": "X", "type": "comics", "paths": [d]})).0, 400);
+    assert_eq!(l.admin("POST", "/library/sections?scan=0", json!({"name": "X", "type": "movie", "paths": []})).0, 400);
+    let (s, v) = l.admin("POST", "/library/sections?scan=0", json!({"name": "X", "type": "movie", "paths": [l.root.join("gibt-es-nicht").to_string_lossy()]}));
+    assert_eq!(s, 400);
+    assert!(v["error"].as_str().unwrap_or("").starts_with("Folder not found"), "{v}");
+    // Without a name: one after its kind; the folders also one per line.
+    let (s, v) = l.admin("POST", "/library/sections?scan=0", json!({"type": "show", "paths": format!("{d}\n")}));
+    assert_eq!(s, 201, "{v}");
+    assert_eq!(v["title"], "TV Shows");
+    // The profile sees only its library; the admin all three.
+    assert_eq!(ids(&l.kid("GET", "/library/sections", Value::Null).1, "Directory").len(), 1);
+    assert_eq!(ids(&l.admin("GET", "/library/sections", Value::Null).1, "Directory").len(), 3);
+    assert_eq!(l.kid("GET", "/library/sections/2", Value::Null).0, 404);
+}
+
+#[test]
+fn a_librarys_settings_change_and_a_refused_change_changes_nothing() {
+    let l = library("lib-put");
+    let get = |id: u64| l.admin("GET", &format!("/library/sections/{id}"), Value::Null).1;
+    let (s, v) = l.admin("PUT", "/library/sections/1", json!({"credits_detection": false, "scan_interval_minutes": 60}));
+    assert_eq!(s, 200, "{v}");
+    assert_eq!((get(1)["creditsDetection"].as_bool(), get(1)["scanIntervalMinutes"].as_u64()), (Some(false), Some(60)));
+    // null = the server's, 0 = never; under 5 minutes or text refused.
+    l.admin("PUT", "/library/sections/1", json!({"scan_interval_minutes": null}));
+    assert!(get(1)["scanIntervalMinutes"].is_null());
+    assert_eq!(l.admin("PUT", "/library/sections/1", json!({"scan_interval_minutes": 0})).0, 200);
+    for bad in [json!(2), json!("60"), json!(99999)] {
+        assert_eq!(l.admin("PUT", "/library/sections/1", json!({"name": "Kino", "credits_detection": true, "scan_interval_minutes": bad})).0, 400, "{bad}");
+    }
+    assert_eq!(l.admin("PUT", "/library/sections/1", json!({"name": "Kino", "language": "xx-XX"})).0, 400);
+    let now = get(1);
+    assert_eq!((now["title"].as_str(), now["creditsDetection"].as_bool(), now["scanIntervalMinutes"].as_u64()), (Some("Filme"), Some(false), Some(0)), "a refused change changed it: {now}");
+    // A folder that is not there is refused too.
+    assert_eq!(l.admin("PUT", "/library/sections/1", json!({"paths": [l.root.join("weg").to_string_lossy()]})).0, 400);
+    assert_eq!(l.kid("PUT", "/library/sections/1", json!({"name": "Meins"})).0, 403);
+}
+
+#[test]
+fn removing_a_library_takes_its_titles_with_it() {
+    let l = library("lib-del");
+    assert_eq!(l.kid("DELETE", "/library/sections/2", Value::Null).0, 403);
+    assert_eq!(l.admin("DELETE", "/library/sections/2", Value::Null).0, 200);
+    let db = l.app.db.lock().unwrap();
+    assert!(!db.items.contains_key(&20) && db.items.contains_key(&10));
+    assert_eq!(db.sections.len(), 1);
+}
+
+#[test]
+fn a_scan_of_one_folder_only_inside_the_library() {
+    let l = library("lib-scan");
+    let media = l.root.join("media");
+    std::fs::create_dir_all(media.join("Neu")).unwrap();
+    l.app.db.lock().unwrap().sections[0].paths = vec![media.to_string_lossy().to_string()];
+    let outside = l.root.join("anderswo");
+    std::fs::create_dir_all(&outside).unwrap();
+    let q = |p: &std::path::Path| format!("/library/sections/1/refresh?wait=1&path={}", enc(&p.to_string_lossy()));
+    assert_eq!(l.admin("POST", &q(&outside), Value::Null).0, 400);
+    assert_eq!(l.admin("POST", &q(&media.join("..").join("anderswo")), Value::Null).0, 400);
+    let (s, v) = l.admin("POST", &q(&media.join("Neu")), Value::Null);
+    assert_eq!(s, 200, "{v}");
+    assert_eq!(v["files"], 0);
+    assert_eq!(l.kid("POST", "/library/sections/1/refresh", Value::Null).0, 403);
+}
+
+#[test]
+fn a_persons_titles_are_only_those_one_may_see() {
+    let l = library("lib-person");
+    {
+        let mut db = l.app.db.lock().unwrap();
+        for (id, role) in [(10u64, "Neil"), (20, "Er selbst"), (11, "")] {
+            let cast = if role.is_empty() { json!([{"name": "Sigourney Weaver", "key": "sw"}]) } else { json!([{"name": "Robert De Niro", "key": "rdn", "role": role}]) };
+            db.items.get_mut(&id).unwrap().extra.insert("cast".into(), cast);
+        }
+    }
+    let (s, v) = l.kid("GET", "/library/people/rdn", Value::Null);
+    assert_eq!(s, 200);
+    assert_eq!(v["name"], "Robert De Niro");
+    let titles: Vec<(&str, &str)> = v["Metadata"].as_array().unwrap().iter().map(|m| (m["title"].as_str().unwrap(), m["role"].as_str().unwrap_or(""))).collect();
+    assert_eq!(titles, vec![("Heat", "Neil")]);
+    assert_eq!(l.admin("GET", "/library/people/rdn", Value::Null).1["size"], 2);
+    // By name too (another details source), newest first.
+    assert_eq!(l.admin("GET", "/library/people/x?name=robert%20de%20niro", Value::Null).1["size"], 2);
+    assert_eq!(l.kid("GET", "/library/people/..%2Fx/thumb", Value::Null).0, 404);
+}
