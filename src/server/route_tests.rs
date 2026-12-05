@@ -288,3 +288,100 @@ fn a_persons_titles_are_only_those_one_may_see() {
     assert_eq!(l.admin("GET", "/library/people/x?name=robert%20de%20niro", Value::Null).1["size"], 2);
     assert_eq!(l.kid("GET", "/library/people/..%2Fx/thumb", Value::Null).0, 404);
 }
+
+// ---- a title's details
+
+fn give_file(l: &Lib, id: u64) {
+    let mut db = l.app.db.lock().unwrap();
+    let it = db.items.get_mut(&id).unwrap();
+    it.file = Some(db::MediaFile { path: format!("/m/{id}.mkv"), container: "matroska".into(), ..Default::default() });
+    it.duration_ms = 6_000_000;
+}
+
+#[test]
+fn details_changed_by_hand_are_kept_and_only_by_an_admin() {
+    let l = library("it-edit");
+    assert_eq!(l.kid("PUT", "/library/metadata/10", json!({"title": "X"})).0, 403);
+    let (s, v) = l.admin("PUT", "/library/metadata/10", json!({"title": " Heat ", "year": "1996", "rating": "8.5", "genres": "Krimi, , Drama", "directors": "Michael Mann", "edition": " Director's Cut "}));
+    assert_eq!(s, 200, "{v}");
+    let db = l.app.db.lock().unwrap();
+    let it = &db.items[&10];
+    assert_eq!((it.title.as_str(), it.year, it.rating), ("Heat", Some(1996), Some(8.5)));
+    assert_eq!(it.genres, vec!["Krimi", "Drama"]);
+    assert_eq!((it.extra["directors"].clone(), it.extra["edition"].clone()), (json!(["Michael Mann"]), json!("Director's Cut")));
+    for k in ["title", "year", "rating", "genres", "directors"] { assert!(it.locked.iter().any(|x| x == k), "{k} not locked: {:?}", it.locked); }
+    drop(db);
+    // Unlocked again on request; an empty year or rating clears it.
+    l.admin("PUT", "/library/metadata/10", json!({"unlock": true, "year": "", "rating": null}));
+    let db = l.app.db.lock().unwrap();
+    assert_eq!((db.items[&10].year, db.items[&10].rating), (None, None));
+}
+
+#[test]
+fn a_year_or_rating_that_is_not_one_is_refused_and_changes_nothing() {
+    let l = library("it-bad");
+    for body in [json!({"title": "Neu", "year": "199o"}), json!({"title": "Neu", "rating": "acht"}), json!({"title": "Neu", "rating": 15}), json!({"title": "Neu", "year": -3}),
+        json!({"title": "Neu", "language_override": "klingonisch"})] {
+        let (s, v) = l.admin("PUT", "/library/metadata/10", body.clone());
+        assert_eq!(s, 400, "{body} → {v}");
+    }
+    let db = l.app.db.lock().unwrap();
+    let it = &db.items[&10];
+    assert_eq!((it.title.as_str(), it.year, it.rating), ("Heat", Some(1995), None), "a refused change changed it");
+    assert!(it.locked.is_empty(), "{:?}", it.locked);
+}
+
+#[test]
+fn a_shows_seasons_and_its_episodes_in_order() {
+    let l = library("it-tree");
+    let (s, v) = l.kid("GET", "/library/metadata/30/children", Value::Null);
+    assert_eq!((s, ids(&v, "Metadata")), (200, vec![31]));
+    assert_eq!(v["MediaContainer"]["parentTitle"], "Lost");
+    assert_eq!(ids(&l.kid("GET", "/library/metadata/30/allLeaves", Value::Null).1, "Metadata"), vec![32, 33]);
+    // Not for the profile: what it may not see is not there.
+    assert_eq!(l.kid("GET", "/library/metadata/20", Value::Null).0, 403);
+    assert_eq!(l.kid("GET", "/library/metadata/20/children", Value::Null).0, 403);
+    assert_eq!(l.admin("GET", "/library/metadata/20", Value::Null).0, 200);
+}
+
+#[test]
+fn credits_and_intro_set_by_hand_and_given_back() {
+    let l = library("it-markers");
+    give_file(&l, 32);
+    let (s, v) = l.admin("PUT", "/library/metadata/32/markers", json!({"credits": [5_400_000], "intro": [60_000, 120_000]}));
+    assert_eq!(s, 200, "{v}");
+    let (_, m) = l.kid("GET", "/library/metadata/32/markers", Value::Null);
+    assert_eq!((m["source"].as_str(), m["introSource"].as_str(), m["intro"].clone()), (Some("manual"), Some("manual"), json!([60000, 120000])), "{m}");
+    // An intro that ends before it starts, or anything else, is refused; nothing changes.
+    for body in [json!({"intro": [120_000, 60_000]}), json!({"credits": [1], "intro": [5]}), json!({"credits": "x"}), json!({})] {
+        assert_eq!(l.admin("PUT", "/library/metadata/32/markers", body.clone()).0, 400, "{body}");
+    }
+    assert_eq!(l.kid("GET", "/library/metadata/32/markers", Value::Null).1["intro"], json!([60000, 120000]));
+    // null: back to what was found.
+    l.admin("PUT", "/library/metadata/32/markers", json!({"credits": null, "intro": null}));
+    let (_, m) = l.kid("GET", "/library/metadata/32/markers", Value::Null);
+    assert!(m["intro"].is_null() && m["source"] != "manual", "{m}");
+    assert_eq!(l.admin("PUT", "/library/metadata/30/markers", json!({"credits": [1]})).0, 400, "a show has no credits");
+    assert_eq!(l.kid("PUT", "/library/metadata/32/markers", json!({"credits": [1]})).0, 403);
+}
+
+#[test]
+fn versions_merged_and_split_again_for_good() {
+    let l = library("it-merge");
+    for i in [10, 11, 12, 32] { give_file(&l, i); }
+    assert_eq!(l.admin("POST", "/api/merge", json!({"ids": [10]})).0, 400);
+    assert_eq!(l.admin("POST", "/api/merge", json!({"ids": [10, 32]})).0, 400, "a movie with an episode");
+    assert_eq!(l.admin("POST", "/api/merge", json!({"ids": [30, 10]})).0, 400, "into a show");
+    assert_eq!(l.admin("POST", "/api/merge", json!({"ids": [10, 999]})).0, 404);
+    assert_eq!(l.kid("POST", "/api/merge", json!({"ids": [10, 11]})).0, 403);
+    // 12 is a version of 11 already: it moves along to 10.
+    l.app.db.lock().unwrap().items.get_mut(&12).unwrap().extra.insert("version_of".into(), json!(11));
+    let (s, v) = l.admin("POST", "/api/merge", json!({"ids": ["10", 11]}));
+    assert_eq!((s, v["merged"].as_u64()), (200, Some(2)), "{v}");
+    assert_eq!(l.app.db.lock().unwrap().items[&12].version_of(), Some(10));
+    // One split off; then the rest. The next scan must not merge them again.
+    assert_eq!(l.admin("POST", "/library/metadata/10/split?version=12", Value::Null).1["split"], 1);
+    assert_eq!(l.admin("POST", "/library/metadata/10/split", Value::Null).1["split"], 1);
+    let db = l.app.db.lock().unwrap();
+    assert!([11, 12].iter().all(|i| db.items[i].version_of().is_none() && db.items[i].extra.get("no_merge") == Some(&json!(true))));
+}

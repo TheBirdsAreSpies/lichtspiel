@@ -10,6 +10,22 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             if !admin { return need_admin(); }
             let Some(iid) = id(iid) else { return fail(404, "Not found") };
             let mut body = if ctx.body.is_object() { ctx.body.clone() } else { Value::Object(ctx.params.iter().map(|(k, v)| (k.clone(), json!(v))).collect()) };
+            // A year or rating that is not one is refused (it cleared the old one): empty or null clears it.
+            let text = |body: &Value, k: &str| match body.get(k) { Some(Value::String(t)) => Some(t.trim().to_string()), Some(Value::Null) | None => None, Some(v) => Some(v.to_string()) };
+            if let Some(y) = text(&body, "year").filter(|y| !y.is_empty()) {
+                if !y.parse::<u32>().is_ok_and(|y| (1800..=2200).contains(&y)) { return fail(400, "year must be a year like 1999"); }
+            }
+            if let Some(r) = text(&body, "rating").filter(|r| !r.is_empty()) {
+                if !r.replace(',', ".").parse::<f32>().is_ok_and(|r| (0.0..=10.0).contains(&r)) { return fail(400, "rating must be a number from 0 to 10"); }
+            }
+            for k in ["year", "rating"] {
+                match text(&body, k) {
+                    Some(t) if t.is_empty() => body[k] = Value::Null,
+                    Some(t) if k == "rating" => body[k] = json!(t.replace(',', ".").parse::<f64>().unwrap_or_default()),
+                    Some(t) => body[k] = json!(t.parse::<u64>().unwrap_or_default()),
+                    None => {}
+                }
+            }
             if let Some(g) = body.get("genres").and_then(|g| g.as_str()).map(String::from) {
                 body["genres"] = json!(g.split(',').map(|s| s.trim()).filter(|s| !s.is_empty()).collect::<Vec<_>>());
             }
