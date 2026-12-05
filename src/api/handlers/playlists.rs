@@ -56,17 +56,20 @@ pub fn update_playlist(app: &Arc<App>, ctx: &Ctx, user: &User, pid: &str) -> Res
     if p.owner_id != user.id && !user.admin {
         return fail(403, "This playlist belongs to someone else");
     }
+    // The rules are checked first: a change that is refused changes nothing (the title was taken before).
+    let query = match ctx.body.get("query").filter(|q| !q.is_null()) {
+        None => None,
+        Some(_) if p.kind != PlaylistKind::Smart => return fail(400, "Only smart playlists have rules"),
+        Some(q) => match serde_json::from_value::<SmartQuery>(q.clone()) {
+            Ok(q) => Some(q),
+            Err(e) => return fail(400, &format!("The rules could not be read: {e}")),
+        },
+    };
+    if let Some(q) = query { p.query = Some(q); }
     if let Some(t) = ctx.body_or_param("title").filter(|t| !t.trim().is_empty()) { p.title = t; }
     if let Some(s) = ctx.body_or_param("summary") { p.summary = s; }
     if let Some(v) = ctx.body.get("shared").and_then(|v| v.as_bool()) { p.shared = v || p.is_default(); }
     if let Some(v) = ctx.body.get("pinned").and_then(|v| v.as_bool()) { p.pinned = v; }
-    if let Some(q) = ctx.body.get("query").filter(|q| !q.is_null()) {
-        if p.kind != PlaylistKind::Smart { return fail(400, "Only smart playlists have rules"); }
-        match serde_json::from_value::<SmartQuery>(q.clone()) {
-            Ok(q) => p.query = Some(q),
-            Err(e) => return fail(400, &format!("The rules could not be read: {e}")),
-        }
-    }
     p.updated_at = now();
     let p = p.clone();
     let (v, _, _) = playlist_json(&db, user, &p);
