@@ -97,7 +97,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> reload() async {
-    setState(() => data = load());
+    setState(() { data = load(); });
     await data;
   }
 

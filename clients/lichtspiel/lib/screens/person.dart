@@ -151,7 +151,7 @@ class _PersonScreenState extends State<PersonScreen> {
           ],
           Padding(
             padding: const EdgeInsets.only(top: 20),
-            child: Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: () => setState(() => details = widget.api.personDetails(widget.keyId, widget.name, refresh: true)), child: Text(tr('Reload details')))),
+            child: Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: () => setState(() { details = widget.api.personDetails(widget.keyId, widget.name, refresh: true); }), child: Text(tr('Reload details')))),
           ),
         ]);
       },

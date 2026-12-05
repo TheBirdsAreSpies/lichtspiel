@@ -648,7 +648,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
         builder: (_) => coll ? LibraryScreen(api: widget.api, section: widget.section, collection: '${d['title']}') : LibraryScreen(api: widget.api, section: widget.section, initialFilters: {'genre': '${d['title']}'}),
       ),
     );
-    if (coll && mounted) setState(() => data = widget.api.sectionGroups('${widget.section['key']}', widget.kind));
+    if (coll && mounted) setState(() { data = widget.api.sectionGroups('${widget.section['key']}', widget.kind); });
   }
 
   Future<void> _homeMenu(Map<String, dynamic> d) async {

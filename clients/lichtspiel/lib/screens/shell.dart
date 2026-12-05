@@ -406,7 +406,7 @@ class _SectionsScreenState extends State<SectionsScreen> {
   }
 
   Future<void> reload() async {
-    setState(() => data = widget.api.sections());
+    setState(() { data = widget.api.sections(); });
     loadPlugins();
     await data;
   }

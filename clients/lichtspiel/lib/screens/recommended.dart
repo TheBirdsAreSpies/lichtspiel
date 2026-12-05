@@ -20,7 +20,7 @@ class _RecommendedScreenState extends State<RecommendedScreen> {
   late Future<List<Map<String, dynamic>>> data = widget.api.sectionHubs('${widget.section['key']}');
 
   Future<void> reload() async {
-    setState(() => data = widget.api.sectionHubs('${widget.section['key']}'));
+    setState(() { data = widget.api.sectionHubs('${widget.section['key']}'); });
     await data.catchError((_) => <Map<String, dynamic>>[]);
   }
 

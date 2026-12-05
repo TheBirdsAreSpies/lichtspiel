@@ -168,7 +168,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
   late Future<List<Map<String, dynamic>>> data = widget.api.upcoming(days: 90);
 
   Future<void> reload() async {
-    setState(() => data = widget.api.upcoming(days: 90));
+    setState(() { data = widget.api.upcoming(days: 90); });
     await data;
   }
 
