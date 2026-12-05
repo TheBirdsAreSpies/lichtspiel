@@ -1196,3 +1196,76 @@ fn a_new_password_with_the_link_from_the_mail_works_once_and_signs_out_everywher
     assert_eq!(l.send("", "GET", &format!("/api/password/reset/{code}"), Value::Null).0, 410);
     assert_eq!(l.send("", "POST", "/api/login", json!({"username": "reset-anna", "password": "neues-pw"})).0, 200);
 }
+
+// ---- what plugins bring in
+
+fn with_ids(l: &Lib) {
+    let mut db = l.app.db.lock().unwrap();
+    db.items.get_mut(&10).unwrap().extra.insert("ids".into(), json!({"imdb": "tt0113277", "tmdb": 949}));
+    db.items.get_mut(&20).unwrap().extra.insert("ids".into(), json!({"imdb": "tt9999999"}));
+    db.items.get_mut(&30).unwrap().extra.insert("ids".into(), json!({"tvdb": "73739"}));
+}
+
+#[test]
+fn a_plugin_marks_watched_by_any_id_only_what_the_person_may_see_and_has_not_seen() {
+    let l = library("plg-watched");
+    with_ids(&l);
+    let kid = l.app.db.lock().unwrap().user(2).unwrap().clone();
+    l.app.db.lock().unwrap().view_mut(2, 33).view_count = 2;
+    let list = vec![
+        json!({"type": "movie", "ids": {"imdb": "TT0113277"}, "watched_at": 1_000_000, "plays": 3}),
+        json!({"type": "movie", "ids": {"imdb": "tt9999999"}}),
+        json!({"type": "episode", "show": {"ids": {"tvdb": 73739}}, "season": 1, "episode": 2}),
+        json!({"type": "show", "ids": {"tvdb": "73739"}, "watched_at": now() + 99_999}),
+        json!({"id": 12}),
+        json!({"id": 20}),
+        json!({"type": "movie", "ids": {"tmdb": 0}}),
+    ];
+    let (found, marked) = crate::api::handlers::mark_watched_from_plugin(&l.app, &kid, &list);
+    assert_eq!((found, marked), (4, 3), "Heat, the episode, the show (Pilot only: Tabula Rasa was seen), Up");
+    let db = l.app.db.lock().unwrap();
+    let heat = db.view(2, 10);
+    assert_eq!((heat.view_count, heat.last_viewed_at), (3, 1_000_000));
+    assert_eq!(db.view(2, 33).view_count, 2, "seen before: left as it was");
+    assert!(db.view(2, 32).view_count == 1 && db.view(2, 32).last_viewed_at <= now(), "a time in the future is now");
+    assert_eq!(db.view(2, 20).view_count, 0, "what the profile may not see");
+}
+
+#[test]
+fn a_plugins_collections_hold_exactly_what_it_lists_and_ones_given_by_hand_stay() {
+    let l = library("plg-coll");
+    l.app.db.lock().unwrap().items.get_mut(&11).unwrap().extra.insert("collections".into(), json!(["Top"]));
+    let set = |v: Value| crate::api::handlers::set_plugin_collections(&l.app, &v);
+    assert_eq!(set(json!({"nothing": 1})), None);
+    assert_eq!(set(json!({"collections": {"Top": [10, 11], " ": [12]}})), Some((1, 0)), "11 has it by hand already");
+    assert_eq!(set(json!({"collections": {"Top": [12]}})), Some((1, 1)), "10 off, 12 on; 11 stays");
+    let db = l.app.db.lock().unwrap();
+    let coll = |id: u64| db.items[&id].extra.get("collections").cloned().unwrap_or(json!([]));
+    assert_eq!((coll(10), coll(11), coll(12)), (json!([]), json!(["Top"]), json!(["Top"])));
+    assert!(db.items[&11].extra.get("auto_collections").is_none());
+}
+
+#[test]
+fn a_plugins_import_rates_lists_and_makes_a_playlist_for_whoever_pressed_it() {
+    let l = library("plg-import");
+    let kid = l.app.db.lock().unwrap().user(2).unwrap().clone();
+    l.app.db.lock().unwrap().view_mut(2, 11).rating = Some(4.0);
+    let mut v = json!({"set_ratings": [{"id": 10, "rating": 8}, {"id": 11, "rating": 9}, {"id": 12, "rating": 11}, {"id": 20, "rating": 5}],
+        "add_to_watchlist": [12, 20], "save_playlist": {"title": " Letterboxd ", "ids": [10, 30, 20]}, "message": "ok"});
+    let done = crate::api::handlers::apply_plugin_user_changes(&l.app, &kid, &mut v).unwrap();
+    assert!(done.contains("1 rated") && done.contains("1 on the watchlist"), "{done}");
+    assert_eq!((v["rated"].as_u64(), v["watchlisted"].as_u64(), v["playlist_items"].as_u64(), v["message"].as_str()), (Some(1), Some(1), Some(3), Some("ok")));
+    let first = v["playlist_id"].as_u64().unwrap();
+    {
+        let db = l.app.db.lock().unwrap();
+        assert_eq!((db.view(2, 10).rating, db.view(2, 11).rating), (Some(8.0), Some(4.0)), "a rating given before stays");
+        assert!(db.view(2, 12).watchlist_at > 0 && db.view(2, 20).watchlist_at == 0);
+        assert_eq!(db.playlists.iter().find(|p| p.id == first).unwrap().items, vec![10, 32, 33]);
+    }
+    // Again: the same playlist filled anew, not a second one.
+    let mut v = json!({"save_playlist": {"title": "Letterboxd", "ids": [12]}});
+    crate::api::handlers::apply_plugin_user_changes(&l.app, &kid, &mut v);
+    assert_eq!(v["playlist_id"].as_u64(), Some(first));
+    assert_eq!(l.app.db.lock().unwrap().playlists.iter().filter(|p| p.title == "Letterboxd").count(), 1);
+    assert_eq!(crate::api::handlers::apply_plugin_user_changes(&l.app, &kid, &mut json!({"message": "x"})), None);
+}
