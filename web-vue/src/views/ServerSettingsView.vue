@@ -47,15 +47,24 @@ const help = (x: Row) => ('help' in x && x.help ? t(x.help, 'params' in x && x.p
 const off = (k: string) => !!tc.value && !tc.value.ffmpeg_found && NEEDS_FFMPEG.includes(k);
 // No graphics device found: a field to type one into.
 const typedDevice = (x: Field) => x.k === 'hw_device' && !(tc.value && (tc.value.devices || []).length);
+// The number fields. What is typed into one stays as text until it is a number: Number() made an emptied field
+// 0 (for some "no limit", the opposite of what was meant) and a typo NaN, that is null, which the server refused
+// with a message about types. save() names such a field instead.
+const NUMBERS = new Set(Object.values(ROWS).flat().filter(isField).filter(x => x.kind === 'number').map(x => x.k));
 function setVal(k: string, v: string | boolean) {
   const old = r.value && r.value.settings[k];
-  vals.value[k] = typeof v === 'boolean' ? v : typeof old === 'number' ? Number(v) : v;
+  if (typeof v === 'boolean' || !(NUMBERS.has(k) || typeof old === 'number')) { vals.value[k] = v; return; }
+  const s = v.trim();
+  vals.value[k] = s === '' && old === null ? null : s !== '' && !isNaN(Number(s)) ? Number(s) : v;
 }
 const str = (k: string) => { const v = vals.value[k]; return v === null || v === undefined ? '' : String(v); };
 
 const saving = ref(false);
 async function save() {
   if (!r.value) return;
+  for (const rows of Object.values(ROWS)) for (const x of rows) {
+    if (isField(x) && typeof vals.value[x.k] === 'string' && (NUMBERS.has(x.k) || typeof r.value.settings[x.k] === 'number')) { toast(t('{name}: enter a number', { name: t(x.label) }), 6000); return; }
+  }
   saving.value = true;
   // The time zone on every save, so a change of clocks is picked up.
   const body: Record<string, unknown> = { utc_offset_minutes: -new Date().getTimezoneOffset() };
