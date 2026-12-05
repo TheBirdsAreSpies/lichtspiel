@@ -316,6 +316,28 @@ fn a_titles_activity_is_only_for_who_may_see_it() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// The libraries a person or an invite may see come as numbers or as their keys in text (the app sends
+/// "1"): text was dropped, so whoever was given libraries in the app saw none. null is all of them.
+#[test]
+fn libraries_for_a_person_or_an_invite_may_come_as_text() {
+    let (app, root, admin, _) = app_with_hidden_movie("allowed-text");
+    let send = |m: &str, path: &str, body: &str| ask(&app, &format!("{m} {path} HTTP/1.1\r\nHost: x\r\nX-Token: {admin}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()));
+    let allowed = || app.db.lock().unwrap().users[1].allowed_sections.clone();
+    assert!(send("PATCH", "/api/users/2", r#"{"allowed_sections":["1"," 7 ",3,"x"]}"#).starts_with("HTTP/1.1 200"));
+    assert_eq!(allowed(), Some(vec![1, 7, 3]));
+    assert!(send("PATCH", "/api/users/2", r#"{"allowed_sections":null}"#).starts_with("HTTP/1.1 200"));
+    assert_eq!(allowed(), None);
+    assert!(send("PATCH", "/api/users/2", r#"{"allowed_sections":[]}"#).starts_with("HTTP/1.1 200"));
+    assert_eq!(allowed(), Some(vec![]));
+    let inv = send("POST", "/api/invites", r#"{"days":7,"allowed_sections":["1",2]}"#);
+    assert!(inv.starts_with("HTTP/1.1 2"), "{inv}");
+    assert_eq!(app.db.lock().unwrap().invites.last().unwrap().allowed_sections, Some(vec![1, 2]));
+    let local = send("POST", "/api/users", r#"{"username":"gast","password":"geheim123","allowed_sections":["1"]}"#);
+    assert!(local.starts_with("HTTP/1.1 201"), "{local}");
+    assert_eq!(app.db.lock().unwrap().users.last().unwrap().allowed_sections, Some(vec![1]));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 /// The sound and subtitles chosen on an episode's page are kept on its show, so every episode has them.
 #[test]
 fn sound_and_subtitles_chosen_for_an_episode_hold_for_the_whole_show() {

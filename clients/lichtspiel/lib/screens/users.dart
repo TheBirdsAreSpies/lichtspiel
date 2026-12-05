@@ -121,7 +121,8 @@ class _UsersScreenState extends State<UsersScreen> {
       ),
     );
     if (ok != true) return current == null && !cancellable ? null : (cancellable ? [-1] : current);
-    return all ? null : [for (final s in sections) if (on.contains('${s['key']}')) s['key']];
+    // (As numbers: the keys are text, and an older server dropped ids in text.)
+    return all ? null : [for (final s in sections) if (on.contains('${s['key']}')) int.tryParse('${s['key']}') ?? s['key']];
   }
 
   Future<void> addLocal() async {

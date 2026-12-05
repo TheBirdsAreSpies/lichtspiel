@@ -90,7 +90,7 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             if home && as_admin && pin.is_empty() { return fail(400, "An admin's home profile needs a PIN"); }
             let (h, s) = if password.is_empty() { (db::random_hex(32), db::random_hex(16)) } else { auth::hash_password(&password) };
             let sections = match ctx.body.get("allowed_sections") {
-                Some(Value::Array(a)) => Some(a.iter().filter_map(|x| x.as_u64()).collect()),
+                Some(Value::Array(a)) => Some(section_ids(a)),
                 _ => None,
             };
             let mut db = app.db.lock().unwrap();
@@ -123,7 +123,7 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
                 u.admin = a;
             }
             if let Some(v) = ctx.body.get("allowed_sections") {
-                u.allowed_sections = if v.is_null() { None } else { v.as_array().map(|a| a.iter().filter_map(|x| x.as_u64()).collect()) };
+                u.allowed_sections = if v.is_null() { None } else { v.as_array().map(|a| section_ids(a)) };
             }
             if let Some(v) = ctx.body.get("allow_transcode").and_then(|v| v.as_bool()) { u.allow_transcode = Some(v); }
             if let Some(v) = ctx.body.get("allow_delete").and_then(|v| v.as_bool()) { u.allow_delete = v; }
@@ -170,7 +170,7 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             let mut db = app.db.lock().unwrap();
             let days = ctx.body_or_param("days").and_then(|d| d.parse::<u64>().ok()).unwrap_or(db.settings.invite_default_days).clamp(1, 365);
             let sections = match ctx.body.get("allowed_sections") {
-                Some(Value::Array(a)) => Some(a.iter().filter_map(|x| x.as_u64()).collect()),
+                Some(Value::Array(a)) => Some(section_ids(a)),
                 _ => None,
             };
             let inv = Invite {
@@ -215,4 +215,10 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
         }
         _ => { *hit = false; fail(404, "") }
     })
+}
+
+/// Library ids as numbers, or as their keys in text ("1", as the app has them): one in text was
+/// dropped, so a person given libraries in the app saw none.
+fn section_ids(a: &[Value]) -> Vec<u64> {
+    a.iter().filter_map(|x| x.as_u64().or_else(|| x.as_str().and_then(|s| s.trim().parse().ok()))).collect()
 }
