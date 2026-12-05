@@ -16,6 +16,9 @@ interface User {
 interface Invite { code: string, email?: string, note?: string, status: 'open' | 'used' | 'expired', used_by?: string, expires_at?: number, allowed_sections: number[] | null, url: string }
 
 const users = ref<User[] | null>(null);
+// Counts the loads: the rows are made anew each time, so a tick or choice the server refused goes back to what
+// it is there (with the same value before and after, Vue would leave the box as it was clicked).
+const loads = ref(0);
 const invites = ref<Invite[]>([]);
 const error = ref('');
 const note = ref('');
@@ -27,7 +30,7 @@ const allIds = () => session.sections.map(s => s.id);
 async function load() {
   try {
     const [u, i] = await Promise.all([get<{ users: User[] }>('/api/users'), get<{ invites: Invite[] }>('/api/invites')]);
-    users.value = u.users; invites.value = i.invites;
+    users.value = u.users; invites.value = i.invites; loads.value++;
   } catch (e) { error.value = (e as Error).message; }
 }
 onMounted(load);
@@ -160,7 +163,7 @@ const checked = (e: Event) => (e.target as HTMLInputElement).checked;
           <th>{{ t('May download') }}</th><th :title="t('Hides movies and shows rated above this age')">{{ t('Parental controls') }}</th>
           <th :title="t('Shown on the sign-in screen')">{{ t('Home profile') }}</th><th></th>
         </tr>
-        <tr v-for="u in users" :key="u.id">
+        <tr v-for="u in users" :key="u.id + ':' + loads">
           <td>
             <b>{{ shown(u) }}</b>
             <div v-if="shown(u) !== u.username" class="dim">{{ u.username }}</div>
