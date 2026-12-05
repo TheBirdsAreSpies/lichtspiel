@@ -890,3 +890,53 @@ fn a_season_without_a_poster_shows_its_shows() {
     l.admin("PUT", "/library/metadata/30/image/poster", json!({"data": PIXEL}));
     assert!(raw_get(&l, &l.kid, "/library/metadata/31/thumb").to_ascii_lowercase().contains("content-type: image/png"));
 }
+
+// ---- "Play on …" and the remote control
+
+#[test]
+fn a_player_is_started_and_controlled_by_its_own_account_or_the_household() {
+    let l = library("players");
+    give_file(&l, 10);
+    give_file(&l, 20);
+    // A second home profile (3) and the kid's TV waiting for orders.
+    let other = {
+        let mut db = l.app.db.lock().unwrap();
+        db.users.push(serde_json::from_value(json!({"id": 3, "username": "mama", "password_hash": "x", "salt": "x", "admin": false, "home": true, "created_at": 0})).unwrap());
+        crate::api::handlers::new_token(&mut db, 3, "test")
+    };
+    assert_eq!(l.kid("GET", "/api/players/wait?id=a/b&wait=0", Value::Null).0, 400);
+    let (s, v) = l.kid("GET", "/api/players/wait?id=tv-kid-1&name=Wohnzimmer&wait=0", Value::Null);
+    assert_eq!((s, v["orders"].clone()), (200, json!([])));
+    let names = |tok: &str| l.send(tok, "GET", "/api/players", Value::Null).1["players"].as_array().unwrap().iter().filter_map(|p| p["id"].as_str().map(String::from)).collect::<Vec<_>>();
+    assert!(names(&l.kid).contains(&"tv-kid-1".to_string()) && names(&other).contains(&"tv-kid-1".to_string()));
+    assert!(!names(&l.admin).contains(&"tv-kid-1".to_string()), "the admin is not of the household");
+    assert!(!l.send(&l.kid, "GET", "/api/players?self=tv-kid-1", Value::Null).1.to_string().contains("tv-kid-1"), "the asking device itself");
+    // Starting: only a title with a video that the player's account may see.
+    assert_eq!(l.admin("POST", "/api/players/tv-kid-1/play", json!({"item": "10"})).0, 403);
+    assert_eq!(l.send(&other, "POST", "/api/players/tv-kid-1/play", json!({"item": "30"})).0, 400, "a show has no video");
+    assert_eq!(l.send(&other, "POST", "/api/players/nobody/play", json!({"item": "10"})).0, 404);
+    l.app.db.lock().unwrap().users[2].allowed_sections = None;
+    assert_eq!(l.send(&other, "POST", "/api/players/tv-kid-1/play", json!({"item": "20"})).0, 403, "the kid may not see it");
+    assert_eq!(l.send(&other, "POST", "/api/players/tv-kid-1/play", json!({"item": "10", "offset": 60000})).1["player"], "Wohnzimmer");
+    let (_, v) = l.kid("GET", "/api/players/wait?id=tv-kid-1&wait=0", Value::Null);
+    assert_eq!(v["orders"], json!([{"action": "play", "item": 10, "by": "mama", "title": "Heat", "offset": 60000}]));
+    // What it plays, seen by the remote control; pause and seek move it at once.
+    assert_eq!(l.send(&other, "POST", "/api/players/state?id=tv-kid-1", json!({"state": {"title": "Heat"}})).0, 403, "only the player itself");
+    let r = l.kid("POST", "/api/players/state?id=tv-kid-1", json!({"state": {"item": 10, "title": "Heat", "position": 60000, "duration": 6000000, "paused": false}})).1;
+    assert_eq!(r["watched"], false);
+    let st = l.send(&other, "GET", "/api/players/tv-kid-1", Value::Null).1;
+    assert!(st["online"] == true && st["state"]["position"].as_u64().unwrap() >= 60000, "{st}");
+    assert_eq!(l.kid("POST", "/api/players/state?id=tv-kid-1", json!({"state": null})).1["watched"], true, "a remote is looking");
+    l.kid("POST", "/api/players/state?id=tv-kid-1", json!({"state": {"item": 10, "position": 60000, "duration": 6000000, "paused": false}}));
+    assert_eq!(l.send(&other, "POST", "/api/players/tv-kid-1/command", json!({"action": "explode"})).0, 400);
+    assert_eq!(l.send(&other, "POST", "/api/players/tv-kid-1/command", json!({"action": "seek"})).0, 400, "seek needs a value");
+    l.send(&other, "POST", "/api/players/tv-kid-1/command", json!({"action": "pause"}));
+    l.send(&other, "POST", "/api/players/tv-kid-1/command", json!({"action": "seek", "value": 120000}));
+    l.send(&other, "POST", "/api/players/tv-kid-1/command", json!({"action": "skip", "value": -500000}));
+    let st = l.send(&other, "GET", "/api/players/tv-kid-1", Value::Null).1;
+    assert_eq!((st["state"]["paused"].as_bool(), st["state"]["position"].as_u64()), (Some(true), Some(0)), "{st}");
+    let orders = l.kid("GET", "/api/players/wait?id=tv-kid-1&wait=0", Value::Null).1["orders"].as_array().unwrap().iter().map(|o| o["action"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    assert_eq!(orders, vec!["pause", "seek", "skip"]);
+    assert_eq!(l.admin("GET", "/api/players/tv-kid-1", Value::Null).0, 403);
+    assert_eq!(l.admin("POST", "/api/players/tv-kid-1/command", json!({"action": "stop"})).0, 403);
+}
