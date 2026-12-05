@@ -277,6 +277,8 @@ const deStrings = <String, String>{
   'not searched yet (the search runs in the background)': 'noch nicht gesucht (die Suche läuft im Hintergrund)',
   '; search failed {errors}×': '; Suche {errors}× fehlgeschlagen',
   'Credits: please enter a time like 1:52:30.': 'Abspann: bitte eine Zeit wie 1:52:30 eingeben.',
+  'Year: please enter a number like 1999.': 'Jahr: bitte eine Zahl wie 1999 eingeben.',
+  'Rating: please enter a number from 0 to 10.': 'Bewertung: bitte eine Zahl von 0 bis 10 eingeben.',
   'Intro: give its start and end, the end after the start.': 'Intro: Anfang und Ende angeben, das Ende nach dem Anfang.',
   'Intro: {source}.\nCredits: {source2}.{at}': 'Intro: {source}.\nAbspann: {source2}.{at}',
   ' The video counts as watched from {at} of {len}.': ' Das Video gilt ab {at} von {len} als gesehen.',

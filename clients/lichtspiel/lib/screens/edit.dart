@@ -128,8 +128,13 @@ class _EditDialogState extends State<_EditDialog> {
 
   Future<void> save() async {
     final body = <String, dynamic>{for (final e in c.entries) e.key: e.value.text};
-    body['year'] = c['year']!.text.trim().isEmpty ? null : int.tryParse(c['year']!.text.trim());
-    body['rating'] = c['rating']!.text.trim().isEmpty ? null : double.tryParse(c['rating']!.text.trim().replaceAll(',', '.'));
+    // Empty takes the year or rating away; anything else must be a number (a slip of the finger once
+    // took it away as well).
+    final year = c['year']!.text.trim(), rating = c['rating']!.text.trim().replaceAll(',', '.');
+    if (year.isNotEmpty && int.tryParse(year) == null) return setState(() => error = tr('Year: please enter a number like 1999.'));
+    if (rating.isNotEmpty && double.tryParse(rating) == null) return setState(() => error = tr('Rating: please enter a number from 0 to 10.'));
+    body['year'] = year.isEmpty ? null : int.parse(year);
+    body['rating'] = rating.isEmpty ? null : double.parse(rating);
     if (c['sort_title']!.text.trim().isEmpty) body.remove('sort_title');
     if (!movie) body.remove('edition');
     body['language_override'] = langOverride;
