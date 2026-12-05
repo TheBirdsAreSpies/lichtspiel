@@ -695,6 +695,8 @@ I18N.add('de', 'Deutsch', {
     'Credits marker: {from}. This video counts as watched at {at} of {length}.': 'Abspann-Markierung: {from}. Dieses Video gilt bei {at} von {length} als gesehen.',
     'Credits start at (hours:minutes:seconds)': 'Abspann beginnt bei (Stunden:Minuten:Sekunden)',
     'Enter a time like 1:52:30': 'Gib eine Zeit wie 1:52:30 ein',
+    'Year: enter a number like 1999': 'Jahr: Gib eine Zahl wie 1999 ein',
+    'Rating: enter a number from 0 to 10': 'Bewertung: Gib eine Zahl von 0 bis 10 ein',
     'Use the file’s chapters': 'Kapitel der Datei verwenden',
     'Read the chapters of this file again and look for the end credits': 'Kapitel dieser Datei neu lesen und nach dem Abspann suchen',
     'Detecting credits…': 'Abspann wird gesucht …',

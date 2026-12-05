@@ -29,10 +29,11 @@ const pics = reactive<Record<string, number>>({}); // a picture that changed: sh
 
 const joined = (v?: string[]) => (v || []).join(', ');
 const clock = (ms?: number) => (ms || ms === 0 ? fmtTime(ms / 1000) : '');
+/** "1:52:30", "52:30" or "90" to ms; null when it isn't a time ("1::00", "1:5x:00"). */
 function unclock(v: string): number | null {
-  const p = v.trim().split(':').map(Number);
-  if (!v.trim() || p.some(n => isNaN(n) || n < 0)) return null;
-  return p.reduce((a, b) => a * 60 + b, 0) * 1000;
+  const p = v.trim().split(':').map(x => x.trim());
+  if (p.some(x => !/^\d+$/.test(x))) return null;
+  return p.reduce((a, b) => a * 60 + Number(b), 0) * 1000;
 }
 
 const movie = computed(() => !!it.value && (it.value.type === 'movie' || it.value.type === 'episode'));
@@ -115,8 +116,13 @@ async function detectCredits() {
 async function save() {
   error.value = '';
   const body: Record<string, unknown> = { ...f };
-  body.year = f.year ? Number(f.year) : null;
-  body.rating = f.rating ? Number(String(f.rating).replace(',', '.')) : null;
+  // Empty takes the year or rating away; anything else must be a number (a slip of the finger took it away
+  // as well: "acht" went as NaN, that is null).
+  const year = String(f.year).trim(), rating = String(f.rating).trim().replace(',', '.');
+  if (year && !/^\d+$/.test(year)) { error.value = t('Year: enter a number like 1999'); tab.value = 'general'; return; }
+  if (rating && !/^\d+(\.\d+)?$/.test(rating)) { error.value = t('Rating: enter a number from 0 to 10'); tab.value = 'general'; return; }
+  body.year = year ? Number(year) : null;
+  body.rating = rating ? Number(rating) : null;
   if (!f.sort_title.trim()) delete body.sort_title;
   if (!movie.value) delete body.edition;
   // Only markers that were changed are sent; emptied ones go back to what was found (only a hand-set one can be taken back).
@@ -156,7 +162,7 @@ async function save() {
         <template v-for="[k, label, type] in GENERAL" :key="k">
           <template v-if="k !== 'edition' || movie">
             <label :for="'ed-' + k">{{ t(label) }}</label>
-            <div><input :id="'ed-' + k" v-model="f[k]" :type="type || 'text'"><div v-if="k === 'sort_title'" class="dim small">{{ t('Leave empty to derive it from the title.') }}</div></div>
+            <div><input :id="'ed-' + k" v-model="f[k]" :type="type === 'number' ? 'text' : type || 'text'" :inputmode="type === 'number' ? 'numeric' : undefined"><div v-if="k === 'sort_title'" class="dim small">{{ t('Leave empty to derive it from the title.') }}</div></div>
           </template>
         </template>
         <label for="ed-summary">{{ t('Summary') }}</label>
