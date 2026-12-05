@@ -286,6 +286,8 @@ struct PlexItem {
     offset: u64,
     last: u64,
     rating: Option<f32>,
+    /// When it was rated there (Plex's lastRatedAt; 0 when it does not say).
+    rated: u64,
     /// Plex's own guid and its external ids ("imdb://tt0133093", "tmdb://603", ...), for a movie; an episode's show.
     guid: String,
     ids: Vec<String>,
@@ -375,6 +377,7 @@ fn items(url: &str, client: &str, token: &str, s: &PlexSection, shows: &mut Hash
                 offset: num(&m["viewOffset"]).unwrap_or(0.0) as u64,
                 last: num(&m["lastViewedAt"]).unwrap_or(0.0) as u64,
                 rating: num(&m["userRating"]).map(|r| r as f32).filter(|r| *r > 0.0),
+                rated: num(&m["lastRatedAt"]).unwrap_or(0.0) as u64,
                 guid: m["guid"].as_str().unwrap_or("").to_string(),
                 ids: guid_ids(&m),
                 show_rk: m["grandparentRatingKey"].as_str().map(String::from).or_else(|| num(&m["grandparentRatingKey"]).map(|n| (n as u64).to_string())),
@@ -659,7 +662,10 @@ fn sync_account(app: &Arc<App>, c: &Config, url: &str, acc: &Account, maps: &[(S
                 let r = directed(&c.direction, r, lv.rating, p.rating);
                 res.r = r;
                 if !eq(&r, &lv.rating) {
-                    db.view_mut(u, *id).rating = r;
+                    // When: Plex's time for its own rating, else now; none when it was taken away.
+                    let at = if r.is_none() { 0 } else if eq(&r, &p.rating) && p.rated > 0 { p.rated } else { now() };
+                    let v = db.view_mut(u, *id);
+                    (v.rating, v.rated_at) = (r, at);
                     here.ratings += 1;
                 }
                 if !eq(&r, &p.rating) {
@@ -949,6 +955,36 @@ mod tests {
         assert_eq!(r["to_here"]["resume"], json!(1));
         // Nothing goes back to Plex: it already has it so.
         assert_eq!(r["to_plex"]["resume"], json!(0));
+    }
+
+    /// A rating that comes over from Plex keeps when it was given there (lastRatedAt), else the time it came.
+    #[test]
+    fn a_rating_from_plex_keeps_when_it_was_given() {
+        for (name, rated, want) in [("plexsync-rated-at", Some(12_345u64), Some(12_345u64)), ("plexsync-rated-now", None, None)] {
+            let (app, root) = crate::server::tests::test_app(name);
+            {
+                let mut db = app.db.lock().unwrap();
+                let mut it: crate::data::db::Item = serde_json::from_value(json!({"id": 50, "section_id": 1, "kind": "movie", "title": "Heat", "sort_title": "Heat",
+                    "added_at": 0, "updated_at": 0})).unwrap();
+                it.file = Some(crate::data::db::MediaFile { path: "/m/Heat.mkv".into(), ..Default::default() });
+                db.items.insert(50, it);
+            }
+            let mut movie = json!({"ratingKey": "7", "userRating": 8.0, "Media": [{"Part": [{"file": "/m/Heat.mkv"}]}]});
+            if let Some(r) = rated { movie["lastRatedAt"] = json!(r); }
+            let url = fake_plex(movie);
+            let c: Config = serde_json::from_value(json!({"url": url, "markers": false, "matches": false})).unwrap();
+            let acc = Account { id: "a".into(), token: "t".into(), user_id: 1, plex_name: String::new() };
+            let by_path: HashMap<String, u64> = [(path_key("/m/Heat.mkv"), 50)].into();
+            let start = now();
+            let r = sync_account(&app, &c, &url, &acc, &[], &by_path, &mut State::default()).unwrap();
+            let v = app.db.lock().unwrap().view(1, 50);
+            let _ = std::fs::remove_dir_all(&root);
+            assert_eq!(v.rating, Some(8.0), "{r}");
+            match want {
+                Some(at) => assert_eq!(v.rated_at, at),
+                None => assert!(v.rated_at >= start, "a rating from Plex without a time has none: {}", v.rated_at),
+            }
+        }
     }
 
     /// A Plex server answering each path (without its query) from `answers`, which the test can change between runs.

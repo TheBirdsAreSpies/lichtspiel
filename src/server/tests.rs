@@ -272,6 +272,50 @@ fn a_profile_cannot_mark_rate_or_favourite_what_it_may_not_see() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// A rating remembers when it was given (for a title's activity): set anew only when it changes,
+/// gone when the rating is taken away; a plugin's import (Letterboxd …) sets it too.
+#[test]
+fn a_rating_remembers_when_it_was_given() {
+    let (app, root, admin, _) = app_with_hidden_movie("rated-at");
+    let rate = |q: &str| ask(&app, &format!("PUT /:/rate?key=1{q} HTTP/1.1\r\nHost: x\r\nX-Token: {admin}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));
+    let view = || app.db.lock().unwrap().view(1, 1);
+    let start = crate::data::db::now();
+    assert!(rate("&rating=8").starts_with("HTTP/1.1 200"));
+    assert_eq!(view().rating, Some(8.0));
+    assert!(view().rated_at >= start, "a new rating has no time: {}", view().rated_at);
+    app.db.lock().unwrap().view_mut(1, 1).rated_at = 5;
+    rate("&rating=8");
+    assert_eq!(view().rated_at, 5, "the same rating again moved its time");
+    rate("&rating=6");
+    assert!(view().rated_at >= start, "a changed rating kept the old time");
+    rate("");
+    assert_eq!((view().rating, view().rated_at), (None, 0), "a rating taken away kept its time");
+    // A plugin's import rates what has no rating yet, with the time it came in.
+    let mut v = json!({"set_ratings": [{"id": 1, "rating": 7}]});
+    let user = app.db.lock().unwrap().user(1).unwrap().clone();
+    crate::api::handlers::apply_plugin_user_changes(&app, &user, &mut v);
+    assert_eq!(v["rated"], 1);
+    assert_eq!(view().rating, Some(7.0));
+    assert!(view().rated_at >= start, "an imported rating has no time");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// Who did what with a title is only told to who may see the title: a profile kept from a library gets
+/// 404 there, as for an unknown title, and learns nothing of what others did with it.
+#[test]
+fn a_titles_activity_is_only_for_who_may_see_it() {
+    let (app, root, admin, kid) = app_with_hidden_movie("activity");
+    { let mut db = app.db.lock().unwrap(); let v = db.view_mut(1, 1); v.rating = Some(9.0); v.rated_at = 100; }
+    let get = |path: &str, tok: &str| ask(&app, &format!("GET {path} HTTP/1.1\r\nHost: x\r\nX-Token: {tok}\r\nConnection: close\r\n\r\n"));
+    let seen = get("/api/items/1/activity", &admin);
+    assert!(seen.starts_with("HTTP/1.1 200") && seen.contains("\"kind\":\"rated\""), "{seen}");
+    let hidden = get("/api/items/1/activity", &kid);
+    assert!(hidden.starts_with("HTTP/1.1 404") && !hidden.contains("rated"), "{hidden}");
+    assert!(get("/api/items/999/activity", &admin).starts_with("HTTP/1.1 404"));
+    assert!(get("/api/items/x/activity", &admin).starts_with("HTTP/1.1 404"));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 /// The sound and subtitles chosen on an episode's page are kept on its show, so every episode has them.
 #[test]
 fn sound_and_subtitles_chosen_for_an_episode_hold_for_the_whole_show() {

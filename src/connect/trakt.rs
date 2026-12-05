@@ -582,14 +582,19 @@ fn sync_user(app: &Arc<App>, uid: u64) -> Result<Value, String> {
                 let rem = remote.get(&id).copied();
                 let take_remote = match (local, rem) { (None, Some(_)) => true, (Some(l), Some((r, at))) => l != r && at > last, _ => false };
                 if take_remote {
-                    db.view_mut(uid, id).rating = rem.map(|r| r.0);
+                    // With Trakt's time for it, so the title's activity shows when it was rated.
+                    let v = db.view_mut(uid, id);
+                    v.rating = rem.map(|r| r.0);
+                    v.rated_at = rem.map_or(0, |(_, at)| if at > 0 { at } else { now() });
                     pull += 1;
                     continue;
                 }
                 let Some(l) = local else { continue };
                 if rem.is_some_and(|(r, _)| r == l) { continue; }
                 let Some(it) = db.items.get(&id) else { continue };
-                let at = iso(db.view(uid, id).last_viewed_at.max(1));
+                // When it was rated here; for a rating from before that was kept, when it was last watched.
+                let v = db.view(uid, id);
+                let at = iso(if v.rated_at > 0 { v.rated_at } else { v.last_viewed_at.max(1) });
                 match it.kind {
                     ItemKind::Movie if has_ids(&local_ids(it)) => push_m.push(json!({"ids": local_ids(it), "rating": l, "rated_at": at})),
                     ItemKind::Show if has_ids(&local_ids(it)) => push_s.push(json!({"ids": local_ids(it), "rating": l, "rated_at": at})),
