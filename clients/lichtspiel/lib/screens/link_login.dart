@@ -64,9 +64,10 @@ class _LinkLoginScreenState extends State<LinkLoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final host = widget.api.base.replaceFirst(RegExp(r'^https?://'), '');
+    // The page to type the code on, with the server's own scheme (an https server is not told as http).
+    final page = '${widget.api.base.replaceFirst(RegExp(r'/+$'), '')}/#/link';
     // Scanning opens the web page with the code already typed in.
-    final link = '${widget.api.base.replaceFirst(RegExp(r'/+$'), '')}/#/link/${code ?? ''}';
+    final link = '$page/${code ?? ''}';
     return Scaffold(
       body: Center(
         child: ConstrainedBox(
@@ -74,7 +75,7 @@ class _LinkLoginScreenState extends State<LinkLoginScreen> {
           child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(24), children: [
             Text(tr('Sign in with a code'), textAlign: TextAlign.center, style: TextStyle(fontSize: 28, fontWeight: FontWeight.w600)),
             const SizedBox(height: 20),
-            Text(tr('Scan the QR code with a phone that is signed in already. Or open\nhttp://{host}/#/link\nin a browser there and type this code:', {'host': host}),
+            Text(tr('Scan the QR code with a phone that is signed in already. Or open\n{page}\nin a browser there and type this code:', {'page': page}),
                 textAlign: TextAlign.center, style: TextStyle(color: context.soft, height: 1.5)),
             const SizedBox(height: 24),
             if (error != null)

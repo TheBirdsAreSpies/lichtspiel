@@ -469,7 +469,7 @@ const deStrings = <String, String>{
   'Search {filterName} …': '{filterName} suchen …',
   'Server not reachable.': 'Server nicht erreichbar.',
   'Sign in with a code': 'Mit Code anmelden',
-  'Scan the QR code with a phone that is signed in already. Or open\nhttp://{host}/#/link\nin a browser there and type this code:': 'Scanne den QR-Code mit einem Handy, das schon angemeldet ist. Oder öffne dort im Browser\nhttp://{host}/#/link\nund gib diesen Code ein:',
+  'Scan the QR code with a phone that is signed in already. Or open\n{page}\nin a browser there and type this code:': 'Scanne den QR-Code mit einem Handy, das schon angemeldet ist. Oder öffne dort im Browser\n{page}\nund gib diesen Code ein:',
   'Try again': 'Erneut versuchen',
   'PIN for {p}': 'PIN für {p}',
   'Sign in': 'Anmelden',
