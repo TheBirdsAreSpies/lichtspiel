@@ -84,6 +84,9 @@ class _AppShellState extends State<AppShell> {
       if (mounted) setState(() => plugins = p);
     }).catchError((_) {});
     TogetherInvites.start(context, widget.api);
+    // TV: the remote starts on the start page (its banner), not in the menu at the side, as in Plex. With nothing
+    // in focus Flutter's first arrow went to what comes first in the tree: the menu.
+    if (onTv) WidgetsBinding.instance.addPostFrameCallback((_) => enter('home', wait: 100));
     // A newer app on the server: offered once a session (lib/update.dart).
     if (AppUpdate.version.isNotEmpty) {
       updateLook = Timer(const Duration(seconds: 3), () {
@@ -152,18 +155,18 @@ class _AppShellState extends State<AppShell> {
 
   /// TV: OK on a menu entry takes the remote into its page, as in Plex: to what comes first there (top left,
   /// not the bar at the top, not a text field). The page may still be loading: it is looked for again for a few
-  /// seconds, and given up as soon as the remote moves on in the menu.
-  void enter(String key) {
+  /// seconds ([wait] tenths), and given up as soon as the remote moves on in the menu.
+  void enter(String key, {int wait = 40}) {
     entering?.cancel();
     final from = FocusManager.instance.primaryFocus;
     var tries = 0;
     entering = Timer.periodic(const Duration(milliseconds: 100), (t) {
       final node = pageFocus[key];
-      if (!mounted || node == null || FocusManager.instance.primaryFocus != from || ++tries > 40) return t.cancel();
+      if (!mounted || node == null || FocusManager.instance.primaryFocus != from || ++tries > wait) return t.cancel();
       // Where the page says to start (a library's posters), waiting for it while it loads; else anywhere.
       final start = node.descendants.whereType<TvStartNode>().firstOrNull;
       final all = [
-        for (final n in (start != null && tries < 40 ? start : node).descendants)
+        for (final n in (start != null && tries < wait ? start : node).descendants)
           if (n.canRequestFocus && !n.skipTraversal && n is! FocusScopeNode && n.context != null && n.context!.mounted &&
               n.context!.findAncestorWidgetOfExactType<AppBar>() == null && n.context!.findAncestorWidgetOfExactType<EditableText>() == null)
             n,
@@ -255,6 +258,50 @@ class _AppShellState extends State<AppShell> {
         ],
       );
 
+  /// A TV's menu at the side, as Plex's: the open page's entry in the accent colour, the one the remote is on
+  /// in the frame around it (widgets/tv_focus.dart), each a whole line. Material's rail marked both alike (the
+  /// open page's pill, the remote a faint grey spot on the icon only), so where the remote was could not be told
+  /// from what was open. Closed only the icons; with the remote in it the names beside them.
+  Widget tvRail(List<_Dest> list, int at, void Function(int) pick, {bool open = false}) {
+    Widget entry(IconData icon, String label, bool on, VoidCallback tap) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          child: Material(
+            color: on ? context.accent.withValues(alpha: .14) : Colors.transparent,
+            shape: const StadiumBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: tap,
+              focusColor: Theme.of(context).colorScheme.onSurface.withValues(alpha: .08),
+              child: SizedBox(
+                height: 48,
+                child: Row(children: [
+                  SizedBox(width: 56, child: Icon(icon, color: on ? context.accent : context.soft)),
+                  if (open)
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: 16),
+                        child: Text(label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 15, color: on ? context.accent : context.soft, fontWeight: on ? FontWeight.w600 : FontWeight.w400)),
+                      ),
+                    ),
+                ]),
+              ),
+            ),
+          ),
+        );
+    return SizedBox(
+      width: open ? 260 : 72,
+      child: ListView(padding: const EdgeInsets.symmetric(vertical: 8), children: [
+        // The search first, as the rail's (toggleRail counts on it).
+        entry(Icons.search, tr('Search'), false, () => openSearch(context, widget.api)),
+        const SizedBox(height: 8),
+        for (var i = 0; i < list.length; i++) entry(i == at ? list[i].on : list[i].icon, list[i].label, i == at, () => pick(i)),
+      ]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final narrow = isNarrow(context);
@@ -315,7 +362,7 @@ class _AppShellState extends State<AppShell> {
                     child: Material(
                       elevation: railOpen ? 12 : 0,
                       color: Theme.of(context).scaffoldBackgroundColor,
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [rail(list, at, pick, open: railOpen), VerticalDivider(width: 1, color: context.hair)]),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [tvRail(list, at, pick, open: railOpen), VerticalDivider(width: 1, color: context.hair)]),
                     ),
                   ),
                 ),

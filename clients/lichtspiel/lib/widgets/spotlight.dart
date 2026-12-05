@@ -279,7 +279,14 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
                     child: ConstrainedBox(
                       // The web app's width: min(580 px, 58 %).
                       constraints: BoxConstraints(maxWidth: narrow ? size.width - 28 : min(580.0, size.width * .58)),
-                      child: _body(widget.spots[cur], narrow, low),
+                      // A remote on its buttons holds it, as a finger does: the next title's buttons are new ones,
+                      // and the focus was lost with the old.
+                      child: Focus(
+                        canRequestFocus: false,
+                        skipTraversal: true,
+                        onFocusChange: (f) => f ? run.stop() : (n > 1 && !calm ? run.forward() : null),
+                        child: _body(widget.spots[cur], narrow, low),
+                      ),
                     ),
                   ),
                 ),

@@ -13,6 +13,7 @@ import 'theme.dart';
 import 'theme_music.dart';
 import 'widgets/poster.dart';
 import 'widgets/tv_field.dart';
+import 'widgets/tv_focus.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -123,7 +124,8 @@ class _LichtspielAppState extends State<LichtspielApp> {
                   snackBarTheme: Theme.of(context).snackBarTheme.copyWith(width: min(480.0, MediaQuery.sizeOf(context).width - 24)),
                 ),
                 // (On a TV the remote passes text fields; OK opens the keyboard.)
-                child: TvKeys(child: child ?? const SizedBox.shrink()),
+                // (And a frame around what the remote is on.)
+                child: TvKeys(child: TvFocusRing(child: child ?? const SizedBox.shrink())),
               ),
             ),
           ),

@@ -422,8 +422,11 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   The remote's ☰ opens the menu at the side (on the open page's entry); pressed again it goes back into the page.
   Start has no bar there, as Plex: the banner begins at the very top (the search is in the menu at the
   side), and Start loads anew each time it is opened again from the menu.
-  A poster in focus shows only its frame (the buttons over it are for a mouse); OK held down opens its
-  menu: play, pick several, edit details and the rest.
+  The app starts with the remote on the banner's buttons (not in the menu), and the banner holds still
+  while the remote is on them. A poster in focus shows only its frame (the buttons over it are for a mouse); OK held down opens its
+  menu: play, pick several, edit details and the rest. Everything else the remote is on (a button, a menu
+  entry, a chip) has a frame in the accent colour around it, which slides along to the next; in the menu at
+  the side the open page's entry is in the accent colour, so it is not taken for where the remote is.
   A show's or season's poster plays its episode up next (▶ over it in the app and both web apps, or
   "Next episode" in the app's menu): the first not watched to the end, specials last; all watched, the first again.
   A text field reached with the remote keeps the keyboard closed until OK, and ▲ / ▼ leave it again.

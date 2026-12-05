@@ -146,7 +146,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   onRefresh: reload,
                   // (A TV remote goes row by row with ▲ / ▼.)
                   child: TvRows(child: ListView(padding: EdgeInsets.only(top: spots.isEmpty ? 12 : 0, bottom: 12), children: [
-                    if (spots.isNotEmpty) TvRow(child: Padding(padding: const EdgeInsets.only(bottom: 12), child: Spotlight(api: api, spots: spots))),
+                    // (The remote starts on the banner's buttons.)
+                    if (spots.isNotEmpty) TvRow(child: Padding(padding: const EdgeInsets.only(bottom: 12), child: TvStart(child: Spotlight(api: api, spots: spots)))),
                     // (No buttons for the libraries here: they are in the menu at the side, or under Libraries on a phone, as in the web apps.)
                     for (final hub in before) TvRow(child: _row(context, api, hub, short: hub == shortOn)),
                     if (coming.isNotEmpty) TvRow(child: ComingRow(api: api, entries: coming)),

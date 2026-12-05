@@ -7,6 +7,7 @@ import '../screens/player.dart';
 import 'activity.dart';
 import 'together.dart';
 import 'tv_field.dart' show onTv;
+import 'tv_focus.dart';
 import 'dart:async';
 import 'item_extras.dart';
 import 'states.dart';
@@ -279,7 +280,8 @@ class _PosterState extends State<Poster> {
     final lit = hover || focused;
     final show = lit && !onTv;
     final cache = (widget.width * MediaQuery.devicePixelRatioOf(context)).round();
-    return SizedBox(
+    // (It grows and gets its own frame in focus: no TV frame around it as well.)
+    return TvOwnFocus(child: SizedBox(
       width: widget.width,
       child: MouseRegion(
         onEnter: (_) => setState(() => hover = true),
@@ -383,6 +385,6 @@ class _PosterState extends State<Poster> {
         ),
         ),
       ),
-    );
+    ));
   }
 }

@@ -14,6 +14,7 @@ import '../widgets/bar.dart';
 import '../theme.dart';
 import '../widgets/states.dart';
 import '../widgets/tv_field.dart';
+import '../widgets/tv_focus.dart';
 import '../widgets/tv_rows.dart' show TvStart;
 import '../i18n.dart';
 
@@ -544,7 +545,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Widget _tvKey(({String key, int offset, List<(int, int)> ranges}) l, double step, Widget child) {
     if (!onTv) return child;
     final on = l.key == _tvLetter;
-    return InkWell(
+    return TvOwnFocus(child: InkWell(
       customBorder: const CircleBorder(),
       focusColor: Colors.transparent,
       onFocusChange: (f) => setState(() => f ? _tvLetter = l.key : (_tvLetter == l.key ? _tvLetter = null : null)),
@@ -556,7 +557,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         decoration: on ? BoxDecoration(shape: BoxShape.circle, color: context.accent) : null,
         child: child,
       ),
-    );
+    ));
   }
 
   /// Adds a page. While the server is changing titles (a scan, updating details) the sorting can move

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../theme.dart';
 import '../widgets/states.dart';
+import '../widgets/tv_focus.dart';
 import 'detail.dart';
 import '../i18n.dart';
 
@@ -123,7 +124,7 @@ class _ComingCardState extends State<_ComingCard> {
     final what = comingWhat(e);
     return SizedBox(
       width: 140,
-      child: InkWell(
+      child: TvOwnFocus(child: InkWell(
         borderRadius: BorderRadius.circular(6),
         focusColor: Colors.transparent,
         onFocusChange: (f) => setState(() => focused = f),
@@ -150,7 +151,7 @@ class _ComingCardState extends State<_ComingCard> {
           Text(comingDay('${e['date']}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
           Text('${e['title']}${what.isEmpty ? '' : ' · $what'}', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: context.dim)),
         ]),
-      ),
+      )),
     );
   }
 }
