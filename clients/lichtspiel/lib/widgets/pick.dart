@@ -111,8 +111,8 @@ String shortCaption(Map<String, dynamic> it) {
 /// "Etwas Kurzes": how much time there is, and what fits into it from what you are watching (a title begun
 /// counts with the time left) and from your watchlist. With [playlist] (its id and name) what fits comes from
 /// it instead: not watched yet, in random order; with [library] (its key, name and type) the same from that
-/// library (a show library: its episodes).
-Future<void> shortDialog(BuildContext context, Api api, {({String id, String name})? playlist, ({String id, String name, String type})? library}) async {
+/// library (a show library: its episodes), within [where] (the library's filters, as it asks for its list).
+Future<void> shortDialog(BuildContext context, Api api, {({String id, String name})? playlist, ({String id, String name, String type})? library, Map<String, String> where = const {}}) async {
   final prefs = await SharedPreferences.getInstance();
   var minutes = prefs.getInt('shortMinutes') ?? 30;
   Future<List<Map<String, dynamic>>> load(int m) {
@@ -120,13 +120,15 @@ Future<void> shortDialog(BuildContext context, Api api, {({String id, String nam
       return api.playlistPage(playlist.id, {'watched': 'false', 'duration>': '1', 'duration<': '$m', 'sort': 'random'}, size: 30).then((r) => r.items);
     }
     if (library != null) {
-      return api.list(library.id, {'unwatched': 'true', 'duration>': '1', 'duration<': '$m', 'sort': 'random:asc', if (library.type == 'show') 'type': 'episode'}, size: 30)
+      return api.list(library.id, {...where, 'unwatched': 'true', 'duration>': '1', 'duration<': '$m', 'sort': 'random:asc', if (library.type == 'show') 'type': 'episode'}, size: 30)
           .then((r) => r.items);
     }
     return api.short(m);
   }
   // Where it picks from, by name (a playlist or a library); none: home.
   final from = playlist?.name ?? library?.name;
+  // Filters of the library on (more than its kind of title): said in the text, so a short list is understood.
+  final filtered = where.keys.any((k) => k != 'type');
   var data = load(minutes);
   final own = TextEditingController(text: shortTimes.contains(minutes) ? '' : '$minutes');
   if (!context.mounted) return;
@@ -151,7 +153,9 @@ Future<void> shortDialog(BuildContext context, Api api, {({String id, String nam
             Text(
                 from == null
                     ? tr('How much time do you have? What fits comes from what you are watching and from your watchlist.')
-                    : tr('How much time do you have? What fits comes from “{name}”, not watched yet, in random order.', {'name': from}),
+                    : filtered
+                        ? tr('How much time do you have? What fits comes from “{name}” within the filters set there, not watched yet, in random order.', {'name': from})
+                        : tr('How much time do you have? What fits comes from “{name}”, not watched yet, in random order.', {'name': from}),
                 style: TextStyle(color: ctx.dim)),
             const SizedBox(height: 12),
             Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
@@ -181,16 +185,21 @@ Future<void> shortDialog(BuildContext context, Api api, {({String id, String nam
                     return Text(
                         from == null
                             ? tr('Nothing you are watching or have on your watchlist fits into {minutes} minutes.', {'minutes': minutes})
-                            : tr('Nothing in “{name}” that you have not watched fits into {minutes} minutes.', {'name': from, 'minutes': minutes}),
+                            : filtered
+                                ? tr('Nothing in “{name}” that you have not watched fits these filters and {minutes} minutes.', {'name': from, 'minutes': minutes})
+                                : tr('Nothing in “{name}” that you have not watched fits into {minutes} minutes.', {'name': from, 'minutes': minutes}),
                         style: TextStyle(color: ctx.dim));
                   }
-                  return SingleChildScrollView(
+                  // As big as a whole row fits in the room left: on a TV (540 high) the posters were cut off under
+                  // the time chips, their names and times out of sight.
+                  return LayoutBuilder(
+                    builder: (ctx, c) => SingleChildScrollView(
                     child: Wrap(spacing: 12, runSpacing: 16, children: [
                       for (final it in items)
                         Poster(
                           api: api,
                           item: it,
-                          width: 130,
+                          width: c.maxHeight.isFinite ? ((c.maxHeight - 64) / 1.5).clamp(80.0, 130.0) : 130,
                           caption: shortCaption(it),
                           onTap: () {
                             Navigator.pop(ctx);
@@ -198,7 +207,7 @@ Future<void> shortDialog(BuildContext context, Api api, {({String id, String nam
                           },
                         ),
                     ]),
-                  );
+                  ));
                 },
               ),
             ),

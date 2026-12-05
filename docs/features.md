@@ -197,7 +197,10 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   the next episode of your shows) and from your watchlist (a show there gives its next unseen
   episode). The app has it on the same row (**Etwas Kurzes**). `GET /api/short?minutes=40`.
   A library has it too (**⏱** beside the dice, in the app the timer beside it): what in that library is not watched yet and fits,
-  in random order (a TV show library: its episodes).
+  in random order (a TV show library: its episodes). In the app it keeps to the filters set in the library
+  (in a TV show library only while it lists episodes: its other filters are for the shows), and the
+  posters are as big as fits, so a TV shows them whole. The app keeps each library's sorting and filters
+  on the device, as the web apps do in the browser.
   A playlist has it as well (**⏱ Something short** beside Shuffle; in the app **Etwas Kurzes** in its bar): what in the playlist is not
   watched yet and fits, in random order. The app's playlist also shows as posters (the button
   beside the title filter, kept on the device) and loads a page at a time as it is scrolled.

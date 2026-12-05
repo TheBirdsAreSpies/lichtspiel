@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../api.dart';
 import '../widgets/pick.dart';
 import '../widgets/poster.dart';
@@ -159,7 +161,36 @@ class _LibraryScreenState extends State<LibraryScreen> {
       if (scroll.hasClients && scroll.position.pixels > scroll.position.maxScrollExtent - 600) loadMore();
       _showCurrent();
     });
-    reload();
+    _restore();
+  }
+
+  /// A library opened from the menu keeps its sorting and filters on this device, as in the web apps (there
+  /// "libstate:" and "vue-lib:" in the browser); a collection, or a list opened with filters of its own, does not.
+  bool get _keeps => widget.collection.isEmpty && widget.initialFilters.isEmpty;
+  String get _keptKey => 'library:$sectionId';
+
+  Future<void> _restore() async {
+    if (_keeps) {
+      try {
+        final m = jsonDecode((await SharedPreferences.getInstance()).getString(_keptKey) ?? '{}');
+        if (m is Map) {
+          type = '${m['type'] ?? ''}';
+          sortField = '${m['sort'] ?? sortField}';
+          desc = m['desc'] == true;
+          container = '${m['container'] ?? ''}';
+          from.text = '${m['from'] ?? ''}';
+          to.text = '${m['to'] ?? ''}';
+          if (m['filters'] is Map) filters.addAll({for (final e in (m['filters'] as Map).entries) '${e.key}': '${e.value}'});
+        }
+      } catch (_) {}
+    }
+    if (mounted) reload();
+  }
+
+  void _keep() {
+    if (!_keeps) return;
+    final m = {'type': type, 'sort': sortField, 'desc': desc, 'container': container, 'from': from.text.trim(), 'to': to.text.trim(), 'filters': filters};
+    SharedPreferences.getInstance().then((p) => p.setString(_keptKey, jsonEncode(m))).catchError((_) => false);
   }
 
   String _id(Map<String, dynamic> i) => '${i['ratingKey'] ?? i['id']}';
@@ -385,6 +416,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   Future<void> reload() async {
     final my = ++gen;
+    _keep();
     filterSource.prefetch();
     setState(() {
       items.clear();
@@ -675,8 +707,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
     }
   }
 
-  /// "Etwas Kurzes": what in this library is not watched yet and fits into the time there is.
-  void shortPick() => shortDialog(context, widget.api, library: (id: sectionId, name: '${widget.section['title']}', type: sectionType));
+  /// "Etwas Kurzes": what in this library is not watched yet and fits into the time there is, within the filters
+  /// set here. A show library's filters are for its shows and it picks episodes: there only when it lists episodes.
+  void shortPick() {
+    final where = sectionType == 'movie' || type == 'episode' ? ({...q}..remove('sort')) : <String, String>{};
+    shortDialog(context, widget.api, library: (id: sectionId, name: '${widget.section['title']}', type: sectionType), where: where);
+  }
   bool get hasShort => sectionType == 'movie' || sectionType == 'show';
 
   void setSort(String f) {

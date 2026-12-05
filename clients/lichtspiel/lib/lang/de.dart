@@ -1071,6 +1071,8 @@ const deStrings = <String, String>{
   'custom': 'eigene',
   'Nothing you are watching or have on your watchlist fits into {minutes} minutes.': 'Nichts, was du gerade schaust oder auf deiner Watchlist hast, passt in {minutes} Minuten.',
   'Nothing in “{name}” that you have not watched fits into {minutes} minutes.': 'Nichts Ungesehenes aus „{name}“ passt in {minutes} Minuten.',
+  'How much time do you have? What fits comes from “{name}” within the filters set there, not watched yet, in random order.': 'Wie viel Zeit hast du? Was passt, kommt aus „{name}“ mit den dort eingestellten Filtern, noch nicht gesehen, in zufälliger Reihenfolge.',
+  'Nothing in “{name}” that you have not watched fits these filters and {minutes} minutes.': 'Nichts Ungesehenes aus „{name}“ passt zu diesen Filtern und in {minutes} Minuten.',
   'Show as posters': 'Als Poster zeigen',
   'Show as a list': 'Als Liste zeigen',
   'Pick': 'Auswählen',
