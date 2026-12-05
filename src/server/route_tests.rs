@@ -707,3 +707,59 @@ fn related_rows_for_a_title() {
     assert!(!shown.contains(&10) && !shown.contains(&20), "itself or what the profile may not see: {shown:?}");
     assert_eq!(l.kid("GET", "/library/metadata/20/related", Value::Null).0, 403);
 }
+
+// ---- Trakt, Plex sync, what the server is busy with
+
+#[test]
+fn trakt_set_up_by_an_admin_the_secret_never_shown() {
+    let l = library("cn-trakt");
+    let (_, v) = l.kid("GET", "/api/trakt", Value::Null);
+    assert_eq!((v["configured"].as_bool(), v["connected"].as_bool()), (Some(false), Some(false)));
+    assert_eq!(l.kid("POST", "/api/trakt/connect", Value::Null).0, 400, "not set up yet");
+    assert_eq!(l.kid("POST", "/api/trakt/poll", Value::Null).0, 400, "not started");
+    assert_eq!(l.kid("PUT", "/api/trakt", json!({"client_id": "x"})).0, 403);
+    let (s, v) = l.admin("PUT", "/api/trakt", json!({"client_id": " id1 ", "client_secret": " geheimes-secret ", "interval_minutes": 1, "sync_ratings": true}));
+    assert_eq!(s, 200, "{v}");
+    assert_eq!((v["configured"].as_bool(), v["client_id"].as_str(), v["interval_minutes"].as_u64(), v["sync_ratings"].as_bool()), (Some(true), Some("id1"), Some(10), Some(true)));
+    assert!(!v.to_string().contains("geheimes-secret"), "the secret is shown: {v}");
+    // An empty secret keeps the old one.
+    l.admin("PUT", "/api/trakt", json!({"client_secret": "  "}));
+    assert_eq!(l.admin("GET", "/api/trakt", Value::Null).1["client_secret_hint"], v["client_secret_hint"]);
+    let (_, kid) = l.kid("GET", "/api/trakt", Value::Null);
+    assert!(kid.get("client_id").is_none() && kid.get("accounts").is_none(), "{kid}");
+    assert_eq!(l.kid("POST", "/api/trakt/disconnect", Value::Null).0, 200, "not connected: nothing to do");
+}
+
+#[test]
+fn plex_sync_settings_a_refused_change_saves_nothing() {
+    let l = library("cn-plex");
+    assert_eq!(l.kid("GET", "/api/plex-sync", Value::Null).0, 403);
+    let (s, v) = l.admin("PUT", "/api/plex-sync", json!({"url": " http://plex:32400 ", "interval_minutes": 0, "direction": "from_plex", "path_map": [{"from": "/data", "to": "/volume1"}, {"from": "", "to": "/x"}]}));
+    assert_eq!(s, 200, "{v}");
+    assert_eq!((v["url"].as_str(), v["interval_minutes"].as_u64(), v["direction"].as_str(), v["path_map"].as_array().unwrap().len()), (Some("http://plex:32400"), Some(1), Some("from_plex"), 1));
+    for body in [json!({"url": "http://neu", "direction": "sideways"}), json!({"url": "", "enabled": true}), json!({"url": "http://neu", "accounts": [{"user_id": 99, "token": "t"}]}),
+        json!({"url": "http://neu", "accounts": [{"user_id": 2}]}), json!({"url": "http://neu", "accounts": [{"token": "t"}]})] {
+        assert_eq!(l.admin("PUT", "/api/plex-sync", body.clone()).0, 400, "{body}");
+    }
+    let (_, now) = l.admin("GET", "/api/plex-sync", Value::Null);
+    assert_eq!((now["url"].as_str(), now["direction"].as_str(), now["enabled"].as_bool()), (Some("http://plex:32400"), Some("from_plex"), Some(false)), "{now}");
+}
+
+#[test]
+fn what_the_server_is_busy_with() {
+    let l = library("cn-activity");
+    assert_eq!(l.kid("GET", "/api/activity", Value::Null).0, 403);
+    assert_eq!(l.kid("POST", "/api/job/cancel", Value::Null).0, 403);
+    let (s, v) = l.admin("GET", "/api/activity", Value::Null);
+    assert_eq!((s, v["job"].clone(), v["scanning"].clone()), (200, Value::Null, json!([])));
+    assert_eq!(l.admin("POST", "/api/job/cancel", Value::Null).0, 409, "nothing runs");
+    // A job running: shown with what is still to come; another one is refused.
+    *l.app.job.lock().unwrap() = Some(("Analyzing".into(), 1, 3));
+    *l.app.job_items.lock().unwrap() = ("Analyzing".into(), vec!["Heat".into(), "Alien".into(), "Up".into()], vec![10, 11, 12]);
+    let (_, v) = l.admin("GET", "/api/activity", Value::Null);
+    assert_eq!((v["job"]["label"].as_str(), v["job"]["items"].clone(), v["next"]["held"].as_str()), (Some("Analyzing"), json!(["Alien", "Up"]), Some("job")), "{v}");
+    assert_eq!(l.admin("POST", "/api/imdb-ratings/refresh", Value::Null).0, 409);
+    let (_, st) = l.kid("GET", "/api/metadata/status", Value::Null);
+    assert!(st.is_object(), "{st}");
+    *l.app.job.lock().unwrap() = None;
+}
