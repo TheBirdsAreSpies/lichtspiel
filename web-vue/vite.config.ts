@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
@@ -40,4 +41,6 @@ export default defineConfig({
   plugins: [vue(), langPacks()],
   server: { proxy },
   build: { outDir: 'dist', emptyOutDir: true, sourcemap: false },
+  // `npm test`: Vitest, in a made-up browser (happy-dom), with the language packs as in the build.
+  test: { environment: 'happy-dom', include: ['test/**/*.test.ts'] },
 });

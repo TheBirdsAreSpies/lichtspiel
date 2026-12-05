@@ -28,6 +28,7 @@ For developers: where things are, how to build and test, and the conventions. Wh
 | One plugin's tests | `python3 -I -m unittest discover -s plugins/<name>` |
 | Web app lint and type check | `npm install` once, then `npm run check` (ESLint, and TypeScript checking the plain JS with `web/tsconfig.json` and `web/globals.d.ts`; nothing is built, the files are served as they are; there is no web test suite) |
 | Vue web app: build | `npm ci` once, then `npm run build` in `web-vue` (vue-tsc, then Vite into `web-vue/dist`); `npm run check` only type checks |
+| Vue web app: tests | `npm test` in `web-vue` (Vitest in happy-dom, `web-vue/test/*.test.ts`, with the German language pack as in the build) |
 | Vue web app: develop | `npm run dev` in `web-vue`: Vite with live reload, passing the API on to a running server (`LICHTSPIEL_URL`, default `http://localhost:8484`) |
 
 Some server tests need ffmpeg on the PATH and skip themselves without it.

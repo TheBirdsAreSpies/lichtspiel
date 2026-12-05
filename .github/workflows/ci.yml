@@ -42,7 +42,7 @@ jobs:
       - run: npm run check
 
   web-vue:
-    name: Vue web app type check and build
+    name: Vue web app tests, type check and build
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -55,6 +55,7 @@ jobs:
           cache: npm
           cache-dependency-path: web-vue/package-lock.json
       - run: npm ci
+      - run: npm test
       # vue-tsc, then Vite (which also reads the language packs of web/lang).
       - run: npm run build
 
