@@ -48,8 +48,12 @@ class _PluginsScreenState extends State<PluginsScreen> {
         log = [for (final x in (l['log'] as List? ?? const [])) Map<String, dynamic>.from(x)];
         for (final p in (r['plugins'] as List? ?? const [])) {
           final id = '${p['id']}';
+          final settings = Map<String, dynamic>.from(p['settings'] ?? const {});
+          // A form whose settings did not change on the server is kept, with what was typed into it and
+          // not saved yet (switching another plugin on or saving it loads them all again).
+          if (forms[id]?.from == jsonEncode(settings)) continue;
           forms.remove(id)?.dispose();
-          forms[id] = _SettingsForm(Map<String, dynamic>.from(p['settings'] ?? const {}));
+          forms[id] = _SettingsForm(settings);
         }
         error = null;
       });
@@ -235,7 +239,12 @@ class _SettingsForm {
   final json = TextEditingController();
   bool asJson = false;
 
-  _SettingsForm(Map<String, dynamic> settings) : values = Map.of(settings) {
+  /// The settings it was made from, as JSON.
+  final String from;
+
+  _SettingsForm(Map<String, dynamic> settings)
+      : values = Map.of(settings),
+        from = jsonEncode(settings) {
     _draw();
     asJson = values.isEmpty;
     json.text = const JsonEncoder.withIndent('  ').convert(values);
