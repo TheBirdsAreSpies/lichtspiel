@@ -495,3 +495,121 @@ fn the_api_docs_and_filter_lists() {
     assert!(f["fields"].as_array().unwrap().iter().any(|x| x["field"] == "year") && f["operators"].as_array().unwrap().len() > 3);
     assert_eq!(l.kid("GET", "/mcp", Value::Null).0, 405);
 }
+
+// ---- history, problem reports, deleting files, the trash, watching together
+
+#[test]
+fn a_titles_history_everyones_for_an_admin_ones_own_otherwise() {
+    let l = library("act-history");
+    {
+        let mut db = l.app.db.lock().unwrap();
+        for (u, i, at) in [(1u64, 32u64, 100u64), (2, 33, 200), (2, 10, 300), (1, 20, 400)] {
+            db.history.push(db::PlayEvent { user_id: u, item_id: i, at, manual: false });
+        }
+    }
+    let seen = |r: (u16, Value)| r.1["history"].as_array().unwrap().iter().map(|e| e["at"].as_u64().unwrap()).collect::<Vec<_>>();
+    assert_eq!(seen(l.admin("GET", "/library/metadata/30/history", Value::Null)), vec![200, 100], "the show: its episodes, newest first");
+    assert_eq!(seen(l.kid("GET", "/library/metadata/30/history", Value::Null)), vec![200]);
+    assert_eq!(l.kid("GET", "/library/metadata/20/history", Value::Null).0, 403);
+}
+
+#[test]
+fn problems_reported_and_dealt_with_by_an_admin() {
+    let l = library("act-reports");
+    assert_eq!(l.kid("POST", "/library/metadata/10/report", json!({"kind": "smell"})).0, 400);
+    assert_eq!(l.kid("POST", "/library/metadata/20/report", json!({"kind": "audio"})).0, 403);
+    let (s, v) = l.kid("POST", "/library/metadata/32/report", json!({"kind": "subtitles", "note": format!(" {} ", "x".repeat(3000))}));
+    assert_eq!(s, 201, "{v}");
+    let rid = v["id"].as_u64().unwrap();
+    assert_eq!(l.kid("GET", "/api/reports", Value::Null).0, 403);
+    let (_, r) = l.admin("GET", "/api/reports", Value::Null);
+    let first = &r["reports"][0];
+    assert_eq!((r["open"].as_u64(), first["kind"].as_str(), first["item"]["grandparentTitle"].as_str(), first["note"].as_str().unwrap().len()), (Some(1), Some("subtitles"), Some("Lost"), 2000));
+    l.admin("PUT", &format!("/api/reports/{rid}"), json!({"resolved": true}));
+    assert_eq!(l.admin("GET", "/api/reports?open=1", Value::Null).1["size"], 0);
+    assert_eq!(l.admin("DELETE", &format!("/api/reports/{rid}"), Value::Null).0, 200);
+    assert_eq!(l.admin("DELETE", &format!("/api/reports/{rid}"), Value::Null).0, 404);
+    // Not more than 50 open at a time.
+    for _ in 0..crate::api::actions::REPORTS_OPEN_MAX { l.kid("POST", "/library/metadata/10/report", Value::Null); }
+    assert_eq!(l.kid("POST", "/library/metadata/10/report", Value::Null).0, 429);
+}
+
+#[test]
+fn files_are_deleted_only_when_allowed_and_only_inside_the_library() {
+    let l = library("act-delete");
+    let media = l.root.join("media");
+    std::fs::create_dir_all(&media).unwrap();
+    {
+        let mut db = l.app.db.lock().unwrap();
+        db.sections[0].paths = vec![media.to_string_lossy().to_string()];
+        db.settings.allow_media_deletion = false;
+        for (id, path) in [(10u64, media.join("Heat.mkv")), (11, l.root.join("Alien.mkv")), (32, media.join("Lost 1.mkv")), (33, media.join("Lost 2.mkv"))] {
+            std::fs::write(&path, "x").unwrap();
+            db.items.get_mut(&id).unwrap().file = Some(db::MediaFile { path: path.to_string_lossy().to_string(), ..Default::default() });
+        }
+    }
+    assert_eq!(l.admin("DELETE", "/library/metadata/10", Value::Null).0, 403, "switched off in the settings");
+    l.app.db.lock().unwrap().settings.allow_media_deletion = true;
+    assert_eq!(l.kid("DELETE", "/library/metadata/10", Value::Null).0, 403, "a profile without the right");
+    let (s, v) = l.admin("DELETE", "/library/metadata/10", Value::Null);
+    assert_eq!((s, v["deleted"].as_u64()), (200, Some(1)), "{v}");
+    assert!(!media.join("Heat.mkv").exists() && !l.app.db.lock().unwrap().items.contains_key(&10));
+    // A file outside the library's folders stays, and so does its title.
+    let (s, _) = l.admin("DELETE", "/library/metadata/11", Value::Null);
+    assert_eq!(s, 500);
+    assert!(l.root.join("Alien.mkv").exists() && l.app.db.lock().unwrap().items.contains_key(&11));
+    // A show: its episodes' files, and the empty season and show go too.
+    l.app.db.lock().unwrap().users[1].allow_delete = true;
+    let (s, v) = l.kid("DELETE", "/library/metadata/30", Value::Null);
+    assert_eq!((s, v["deleted"].as_u64(), v["removed"].as_u64()), (200, Some(2), Some(4)), "{v}");
+    assert!(![30, 31, 32, 33].iter().any(|i| l.app.db.lock().unwrap().items.contains_key(i)));
+    assert_eq!(l.kid("DELETE", "/library/metadata/20", Value::Null).0, 404, "what the profile may not see");
+}
+
+#[test]
+fn the_trash_takes_out_only_what_is_missing() {
+    let l = library("act-trash");
+    {
+        let mut db = l.app.db.lock().unwrap();
+        for i in [11u64, 32, 33] { db.items.get_mut(&i).unwrap().extra.insert(crate::library::scanner::MISSING.into(), json!(1)); }
+    }
+    let (s, v) = l.admin("POST", "/library/sections/1/emptyTrash", Value::Null);
+    assert_eq!((s, v["removed"].as_u64()), (200, Some(5)), "11, both episodes, the season and the show: {v}");
+    assert!(l.app.db.lock().unwrap().items.contains_key(&10));
+    assert_eq!(l.admin("POST", "/library/sections/9/emptyTrash", Value::Null).0, 409);
+}
+
+#[test]
+fn watching_together_a_room_its_people_and_invitations() {
+    let l = library("act-together");
+    for i in [10, 11, 20] { give_file(&l, i); }
+    assert_eq!(l.admin("POST", "/api/together", json!({"item": "30"})).0, 400, "a show has no video");
+    assert_eq!(l.kid("POST", "/api/together", json!({"item": "20"})).0, 403);
+    // A room for a movie the profile may not see: it cannot join or be asked in.
+    let (s, v) = l.admin("POST", "/api/together", json!({"item": "20", "position": "-5"}));
+    assert_eq!((s, v["position"].as_u64(), v["paused"].as_bool()), (201, Some(0), Some(true)), "{v}");
+    let private = v["code"].as_str().unwrap().to_string();
+    assert_eq!(l.kid("GET", &format!("/api/together/{private}"), Value::Null).0, 403);
+    assert_eq!(l.admin("POST", &format!("/api/together/{private}/invite"), json!({"users": [2]})).1["invited"], 0);
+    // One for Heat: asked in, seen in the list, joins.
+    let code = l.admin("POST", "/api/together", json!({"item": 10})).1["code"].as_str().unwrap().to_string();
+    assert_eq!(l.kid("POST", &format!("/api/together/{code}"), json!({"paused": false})).0, 403, "not in it yet");
+    let people = l.admin("GET", &format!("/api/together/{code}/people"), Value::Null).1;
+    assert_eq!(people["people"].as_array().unwrap().iter().map(|p| p["id"].as_u64().unwrap()).collect::<Vec<_>>(), vec![2]);
+    assert_eq!(l.admin("POST", &format!("/api/together/{code}/invite"), json!({"users": [2, 1, 99]})).1["invited"], 1);
+    let inv = l.kid("GET", "/api/together/invites", Value::Null).1;
+    assert_eq!((inv["invites"][0]["code"].as_str(), inv["invites"][0]["title"].as_str(), inv["invites"][0]["by"].as_str()), (Some(code.as_str()), Some("Heat"), Some("admin")), "{inv}");
+    let (_, room) = l.kid("GET", &format!("/api/together/{code}"), Value::Null);
+    assert_eq!(room["members"].as_array().unwrap().len(), 2);
+    assert!(l.kid("GET", "/api/together/invites", Value::Null).1["invites"].as_array().unwrap().is_empty(), "still asked after joining");
+    // Play from 1 minute on: everyone follows; another video only one everyone in it may see.
+    let (_, r) = l.kid("POST", &format!("/api/together/{code}"), json!({"position": 60000, "paused": false}));
+    assert_eq!((r["paused"].as_bool(), r["by"].as_str(), r["seq"].as_u64()), (Some(false), Some("kid"), Some(2)));
+    assert!(l.admin("GET", &format!("/api/together/{code}"), Value::Null).1["position"].as_u64().unwrap() >= 60000);
+    assert_eq!(l.kid("POST", &format!("/api/together/{code}"), json!({"item": 20})).0, 404);
+    assert_eq!(l.kid("POST", &format!("/api/together/{code}"), json!({"item": "11"})).1["item"], 11);
+    // Leaving: the last one out ends it.
+    l.kid("DELETE", &format!("/api/together/{code}"), Value::Null);
+    l.admin("DELETE", &format!("/api/together/{code}"), Value::Null);
+    assert_eq!(l.admin("GET", &format!("/api/together/{code}"), Value::Null).0, 404);
+}
