@@ -940,3 +940,69 @@ fn a_player_is_started_and_controlled_by_its_own_account_or_the_household() {
     assert_eq!(l.admin("GET", "/api/players/tv-kid-1", Value::Null).0, 403);
     assert_eq!(l.admin("POST", "/api/players/tv-kid-1/command", json!({"action": "stop"})).0, 403);
 }
+
+// ---- playing: progress, sessions, the file itself
+
+#[test]
+fn progress_keeps_the_place_and_counts_a_viewing_once_past_the_end() {
+    let l = library("play-progress");
+    give_file(&l, 10); // 100 minutes
+    let tl = |time: u64, state: &str| l.kid("POST", &format!("/:/timeline?ratingKey=10&time={time}&state={state}"), Value::Null);
+    assert_eq!(l.kid("POST", "/:/timeline?time=5", Value::Null).0, 400);
+    assert_eq!(l.kid("POST", "/:/timeline?ratingKey=20&time=5", Value::Null).0, 403);
+    // Under a minute: no place to come back to.
+    tl(30_000, "playing");
+    assert_eq!(l.app.db.lock().unwrap().view(2, 10).view_offset_ms, 0);
+    tl(1_800_000, "paused");
+    assert_eq!(l.app.db.lock().unwrap().view(2, 10).view_offset_ms, 1_800_000);
+    // The running play is listed for the profile and for the admin, not for someone else.
+    let s = l.kid("GET", "/status/sessions", Value::Null).1;
+    assert_eq!((s["MediaContainer"]["size"].as_u64(), s["MediaContainer"]["Metadata"][0]["state"].as_str()), (Some(1), Some("paused")), "{s}");
+    assert_eq!(l.admin("GET", "/status/sessions", Value::Null).1["MediaContainer"]["size"], 1);
+    // Past 90 %: watched once, the place cleared; again past it, still one viewing.
+    let (_, r) = tl(5_500_000, "playing");
+    assert_eq!(r["watched"], true);
+    tl(5_900_000, "playing");
+    let v = l.app.db.lock().unwrap().view(2, 10);
+    assert_eq!((v.view_count, v.view_offset_ms), (1, 0));
+    assert_eq!(l.app.db.lock().unwrap().history.iter().filter(|e| e.item_id == 10).count(), 1);
+    // Stopped: no longer listed.
+    tl(5_900_000, "stopped");
+    assert_eq!(l.kid("GET", "/status/sessions", Value::Null).1["MediaContainer"]["size"], 0);
+    // Seen again from the start: no longer finished, a place again.
+    tl(600_000, "playing");
+    let v = l.app.db.lock().unwrap().view(2, 10);
+    assert_eq!((v.view_count, v.view_offset_ms, v.finished), (1, 600_000, false));
+}
+
+#[test]
+fn the_file_itself_whole_or_in_pieces_only_inside_the_library() {
+    let l = library("play-file");
+    let media = l.root.join("media");
+    std::fs::create_dir_all(&media).unwrap();
+    std::fs::write(media.join("Heat.mkv"), "0123456789").unwrap();
+    std::fs::write(l.root.join("Alien.mkv"), "x").unwrap();
+    {
+        let mut db = l.app.db.lock().unwrap();
+        db.sections[0].paths = vec![media.to_string_lossy().to_string()];
+        db.items.get_mut(&10).unwrap().file = Some(db::MediaFile { path: media.join("Heat.mkv").to_string_lossy().to_string(), container: "matroska".into(), ..Default::default() });
+        db.items.get_mut(&11).unwrap().file = Some(db::MediaFile { path: l.root.join("Alien.mkv").to_string_lossy().to_string(), container: "matroska".into(), ..Default::default() });
+    }
+    let get = |path: &str, range: &str| ask(&l.app, &format!("GET {path} HTTP/1.1\r\nHost: x\r\nX-Token: {}\r\n{range}Connection: close\r\n\r\n", l.kid));
+    let whole = get("/library/parts/10/file", "");
+    assert!(whole.starts_with("HTTP/1.1 200") && whole.ends_with("0123456789"), "{whole}");
+    let piece = get("/library/parts/10/file", "Range: bytes=2-4\r\n");
+    assert!(piece.starts_with("HTTP/1.1 206") && piece.contains("bytes 2-4/10") && piece.ends_with("234"), "{piece}");
+    assert!(get("/library/parts/10/file", "Range: bytes=-3\r\n").ends_with("789"));
+    assert!(get("/library/parts/10/file", "Range: bytes=7-\r\n").ends_with("789"));
+    for bad in ["bytes=20-30", "bytes=5-2", "bytes=-0", "lines=1-2"] {
+        assert!(get("/library/parts/10/file", &format!("Range: {bad}\r\n")).starts_with("HTTP/1.1 416"), "{bad}");
+    }
+    assert!(get("/library/parts/11/file", "").starts_with("HTTP/1.1 403"), "a file outside the library's folders");
+    assert!(get("/library/parts/30/file", "").starts_with("HTTP/1.1 400"), "a show has no file");
+    assert!(get("/library/parts/10/file?part=3", "").starts_with("HTTP/1.1 404"));
+    // Saved under its name only by someone who may download.
+    assert!(get("/library/parts/10/file?download=1", "").to_ascii_lowercase().contains("content-disposition: attachment"));
+    l.app.db.lock().unwrap().users[1].allow_download = Some(false);
+    assert!(get("/library/parts/10/file?download=1", "").starts_with("HTTP/1.1 403"));
+}
