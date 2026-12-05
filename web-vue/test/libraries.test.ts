@@ -159,9 +159,9 @@ describe('name and folders', () => {
     await button(w.get('.modal'), 'Add folder…').trigger('click');
     await flushPromises();
     const picker = w.getComponent(FolderPicker);
-    await button(picker, '📁 Neu').trigger('click');
+    await picker.findAll('button').find(b => b.text() === '📁 Neu')!.trigger('click');
     await flushPromises();
-    await button(picker, 'Use this folder').trigger('click');
+    await picker.findAll('button').find(b => b.text() === 'Use this folder')!.trigger('click');
     await w.get('#e-name').setValue('Kino');
     await button(w.findAll('.modal')[0], 'Save').trigger('click');
     await flushPromises();
