@@ -65,7 +65,8 @@ class _TvRowsState extends State<TvRows> {
     if (now == null || now.context == null) return KeyEventResult.ignored;
     // In their order on the screen: the focus tree keeps them in the order they joined it, and rows built
     // anew (Start loading again) joined later than the ones around them, so ▼ skipped over a row and came back.
-    final rows = page.descendants.whereType<_RowNode>().where((r) => r.context != null && r.context!.mounted).toList()
+    // (Scrolled away, the banner is kept, and its place is NaN: it sorted last, and ▼ from the last row went to it.)
+    final rows = page.descendants.whereType<_RowNode>().where((r) => r.context != null && r.context!.mounted && r.rect.isFinite).toList()
       ..sort((a, b) => a.rect.top.compareTo(b.rect.top));
     final at = rows.indexWhere((r) => now.ancestors.contains(r));
     if (at < 0) return KeyEventResult.ignored;
@@ -90,9 +91,15 @@ class _TvRowsState extends State<TvRows> {
     to.requestFocus();
     final ctx = to.context;
     if (ctx != null) {
-      if (row == 0 && !down) {
+      final pos = Scrollable.maybeOf(ctx, axis: Axis.vertical)?.position;
+      final view = pos?.context.notificationContext?.findRenderObject();
+      // The page's first row, not only the first of the rows built: the list builds only those near the screen,
+      // and further down ▲ to the one above went to the page's top, with the focus left in the middle of it.
+      final first = row == 0 && !down && pos != null && view is RenderBox && view.hasSize &&
+          pos.pixels + rows[0].rect.top - view.localToGlobal(Offset.zero).dy <= 24;
+      if (first) {
         // The first row whole, with the page at its top.
-        Scrollable.maybeOf(ctx, axis: Axis.vertical)?.position.animateTo(0, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+        pos.animateTo(0, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
       } else {
         Scrollable.ensureVisible(ctx,
             duration: const Duration(milliseconds: 250),
