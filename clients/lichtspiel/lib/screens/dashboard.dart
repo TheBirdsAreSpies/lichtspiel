@@ -120,6 +120,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
         error = null;
       });
       if (range == 'realtime' || series == null || DateTime.now().difference(seriesAt).inSeconds > 60) await loadSeries();
+      // (Closed while the curves loaded: no new round.)
+      if (!mounted) return;
       timer = Timer(Duration(seconds: (r['sample_seconds'] ?? 5) as int), live);
     } catch (e) {
       if (!mounted) return;
@@ -450,7 +452,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           padding: const EdgeInsets.all(12),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Text('${hours ? tr('Hours watched') : tr('Plays')} pro ${weekly ? tr('week') : tr('day')}', style: const TextStyle(fontWeight: FontWeight.w600)),
+              Text(tr('{hours} per {unit}', {'hours': hours ? tr('Hours watched') : tr('Plays'), 'unit': weekly ? tr('week') : tr('day')}), style: const TextStyle(fontWeight: FontWeight.w600)),
               const Spacer(),
               Text(tr('{r} plays · {dur} watched', {'r': r['size'], 'dur': dur(r['minutes'] ?? 0)}), style: TextStyle(color: context.dim, fontSize: 12)),
             ]),
