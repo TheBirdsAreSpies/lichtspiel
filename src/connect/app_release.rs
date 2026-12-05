@@ -193,16 +193,23 @@ fn refresh(app: &App) {
     }
 }
 
+/// Marks a look as running when one is due and none runs yet; true: start it.
+fn start(s: &mut State) -> bool {
+    if s.busy || !due(s) { return false; }
+    s.busy = true;
+    true
+}
+
+/// "Check for updates" by hand: the next look is due when the last one is more than a minute old.
+fn asked_by_hand(s: &mut State) {
+    if !s.busy && now().saturating_sub(s.checked_at) >= LOOK_AFTER { s.checked_at = 0; }
+}
+
 /// Looks for a newer APK in the background, when it is time. Marked busy before it starts, so the answer that
 /// started it already says "fetching": the app then waits for it instead of hearing of the APK kept (an older
 /// one) and saying it is up to date, the newer one offered only when asked again.
 fn refresh_later(app: &Arc<App>) {
-    if repo().is_none() { return; }
-    {
-        let mut s = STATE.lock().unwrap();
-        if s.busy || !due(&s) { return; }
-        s.busy = true;
-    }
+    if repo().is_none() || !start(&mut STATE.lock().unwrap()) { return; }
     let app = app.clone();
     std::thread::spawn(move || refresh(&app));
 }
@@ -228,10 +235,7 @@ pub fn apk(app: &Arc<App>) -> Result<(PathBuf, String), String> {
 pub fn info(app: &Arc<App>, look: bool) -> Value {
     let have = cached(&dir(app));
     if have.is_none() { due_now(); }
-    if look {
-        let mut s = STATE.lock().unwrap();
-        if !s.busy && now().saturating_sub(s.checked_at) >= LOOK_AFTER { s.checked_at = 0; }
-    }
+    if look { asked_by_hand(&mut STATE.lock().unwrap()); }
     refresh_later(app);
     let s = STATE.lock().unwrap();
     json!({
@@ -279,5 +283,40 @@ mod tests {
             {"name": "lichtspiel-0.4.1-android.apk", "browser_download_url": "https://x/a.apk", "size": 1234}]});
         assert_eq!(parse_release(&v), Some(Release { version: "0.4.1".into(), url: "https://x/a.apk".into(), size: 1234 }));
         assert_eq!(parse_release(&json!({"tag_name": "v0.4.1", "assets": []})), None);
+    }
+
+    /// "Check for updates" offered the newer app only when asked a second time: the look has to be marked as
+    /// running before the answer goes out ("fetching"), and asked by hand GitHub waited up to six hours.
+    #[test]
+    fn a_look_is_marked_before_it_starts_and_one_asked_by_hand_comes_sooner() {
+        let mut s = State::default();
+        // Never looked: due, marked running, and no second one beside it.
+        assert!(start(&mut s));
+        assert!(s.busy);
+        assert!(!start(&mut s));
+        // Asked by hand while it runs: nothing changes.
+        asked_by_hand(&mut s);
+        assert!(!start(&mut s));
+
+        // Done a moment ago: not due, by hand neither (at most once a minute).
+        s.busy = false;
+        s.checked_at = now();
+        assert!(!start(&mut s));
+        asked_by_hand(&mut s);
+        assert!(!start(&mut s));
+        // An hour ago: not due by itself (every six hours) …
+        s.checked_at = now() - 3600;
+        assert!(!start(&mut s));
+        // … but by hand.
+        asked_by_hand(&mut s);
+        assert!(start(&mut s));
+
+        // After a failure the next try comes after a quarter of an hour.
+        let mut s = State { checked_at: now() - 16 * 60, error: Some("GitHub is not reachable".into()), ..State::default() };
+        assert!(due(&s));
+        s.error = None;
+        assert!(!due(&s));
+        s.checked_at = now() - CHECK_EVERY;
+        assert!(due(&s));
     }
 }

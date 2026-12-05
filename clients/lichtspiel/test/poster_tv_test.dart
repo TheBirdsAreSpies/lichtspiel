@@ -45,6 +45,52 @@ void main() {
     expect(taps, 0);
   });
 
+  // OK on Movies in the menu at the side took the remote to the library's first poster while OK was still
+  // down, and its coming up there opened that title.
+  testWidgets('OK pressed elsewhere and let go on the poster does not open the title', (t) async {
+    var taps = 0;
+    final menu = FocusNode(debugLabel: 'menu', skipTraversal: true); // (Tab goes to the poster)
+    addTearDown(menu.dispose);
+    late FocusNode poster;
+    await t.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Row(children: [
+          Focus(
+            focusNode: menu,
+            onKeyEvent: (_, e) {
+              if (e is! KeyDownEvent || e.logicalKey != LogicalKeyboardKey.select) return KeyEventResult.ignored;
+              poster.requestFocus();
+              return KeyEventResult.handled;
+            },
+            child: const SizedBox(width: 80, height: 80),
+          ),
+          Poster(api: Api('http://nas:8484', 't'), item: const {'ratingKey': '1', 'type': 'movie', 'title': 'Alien'}, onTap: () => taps++, onPick: () {}),
+        ]),
+      ),
+    ));
+    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    await t.pump();
+    poster = FocusManager.instance.primaryFocus!;
+    menu.requestFocus();
+    await t.pump();
+
+    await t.sendKeyDownEvent(LogicalKeyboardKey.select);
+    await t.pump();
+    expect(FocusManager.instance.primaryFocus, poster);
+    await t.pump(const Duration(milliseconds: 100));
+    await t.sendKeyUpEvent(LogicalKeyboardKey.select);
+    await t.pumpAndSettle();
+    expect(taps, 0);
+    expect(find.text('Abspielen'), findsNothing);
+
+    // An OK pressed on it then opens it.
+    await t.sendKeyDownEvent(LogicalKeyboardKey.select);
+    await t.pump(const Duration(milliseconds: 100));
+    await t.sendKeyUpEvent(LogicalKeyboardKey.select);
+    await t.pump(const Duration(milliseconds: 600));
+    expect(taps, 1);
+  });
+
   testWidgets("a show's menu plays its episode up next", (t) async {
     await open(t, () {}, item: {'ratingKey': '2', 'type': 'show', 'title': 'Dark', 'leafCount': 26, 'viewedLeafCount': 3});
     await t.sendKeyDownEvent(LogicalKeyboardKey.select);
