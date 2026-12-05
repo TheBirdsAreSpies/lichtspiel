@@ -178,3 +178,112 @@ class Panel(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MoreReading(unittest.TestCase):
+    def test_a_damaged_zip_is_said_to_be_no_export(self):
+        # A download cut short or a file changed on the way: the ZIP opens, but a file in it does not read.
+        blob = bytearray(export(**{"watched.csv": WATCHED}))
+        at = bytes(blob).index(b"The Godfather")
+        blob[at] ^= 0xFF
+        with self.assertRaises(ValueError):
+            main.parse_export(bytes(blob), "a.zip")
+
+    def test_the_diary_alone_counts_plays_and_takes_the_earliest_day(self):
+        d = main.parse_export(export(**{"diary.csv": DIARY}))
+        self.assertEqual(d["watched"]["The Godfather\t1972"], {"at": main.day("2019-12-24"), "plays": 2})
+        # A diary entry's link is not the film's.
+        self.assertNotIn("uri", d["films"]["The Godfather\t1972"])
+
+    def test_ratings_outside_half_to_five_stars_are_left_out(self):
+        text = "Date,Name,Year,Letterboxd URI,Rating\n2020-01-01,A,2000,,0\n2020-01-01,B,2000,,5.5\n2020-01-01,C,2000,,0.5\n2020-01-01,D,2000,,x\n"
+        self.assertEqual(main.parse_export(text.encode(), "ratings.csv")["ratings"], {"C\t2000": 0.5})
+
+    def test_names_and_days(self):
+        self.assertEqual(main.norm("The Lord of the Rings: Die Gefährten"), "lord of the rings die gefahrten")
+        self.assertEqual(main.norm("Das Boot"), "boot")
+        self.assertIsNone(main.day("gestern"))
+        self.assertIsNone(main.year_of("1999.0"))
+
+    def test_the_library_index_takes_movies_of_movie_libraries_and_no_versions(self):
+        by_tmdb, by_imdb, by_name = main.library_index(LIBRARY)
+        self.assertEqual(by_tmdb, {238: [10]})
+        self.assertEqual(by_imdb, {"tt1049413": [13]})
+        self.assertNotIn(("up", 2009), by_name)
+        self.assertEqual(by_name[("parasite", 2019)], [12])
+
+
+class TheWeb(unittest.TestCase):
+    class Page:
+        def __init__(self, text):
+            self.text = text
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return self.text.encode()
+
+    def test_busy_is_asked_again_and_not_found_is_none(self):
+        answers = [main.urllib.error.HTTPError("u", 429, "busy", {}, None), self.Page("ok")]
+
+        def urlopen(req, timeout=None, context=None):
+            a = answers.pop(0)
+            if isinstance(a, Exception):
+                raise a
+            return a
+        with mock.patch.object(main.urllib.request, "urlopen", urlopen), mock.patch.object(main.time, "sleep", lambda s: None):
+            self.assertEqual(main.get("https://boxd.it/x"), "ok")
+            answers[:] = [main.urllib.error.HTTPError("u", 404, "gone", {}, None)]
+            self.assertIsNone(main.get("https://boxd.it/x"))
+            answers[:] = [main.urllib.error.HTTPError("u", 503, "busy", {}, None)]
+            with self.assertRaises(main.urllib.error.HTTPError):
+                main.get("https://boxd.it/x", retry=False)
+
+    def test_the_servers_own_address_is_read_without_checking_its_certificate(self):
+        seen = []
+
+        def urlopen(req, timeout=None, context=None):
+            seen.append(context)
+            return self.Page("{}")
+        with mock.patch.object(main.urllib.request, "urlopen", urlopen):
+            main.get("https://127.0.0.1:32400/api/plugins/x/library")
+            main.get("https://boxd.it/x")
+        self.assertIsNotNone(seen[0])
+        self.assertIsNone(seen[1])
+
+    def test_ids_from_a_film_page(self):
+        with mock.patch.object(main, "get", lambda *a, **k: '<body data-tmdb-id="603"><a href="https://www.imdb.com/title/tt0133093/">'), mock.patch.object(main, "PAUSE", 0):
+            self.assertEqual(main.lookup("https://boxd.it/x"), {"tmdb": 603, "imdb": "tt0133093"})
+        with mock.patch.object(main, "get", lambda *a, **k: None), mock.patch.object(main, "PAUSE", 0):
+            self.assertEqual(main.lookup("https://boxd.it/x"), {})
+
+
+class Calls(Panel):
+    def test_without_a_library_address_or_when_it_cannot_be_read(self):
+        def no_address(server):
+            raise LookupError()
+
+        def broken(server):
+            raise OSError("refused")
+        with mock.patch.object(main, "fetch_library", no_address):
+            self.assertIn("lesen", self.call("panel")["error"])
+        with mock.patch.object(main, "fetch_library", broken):
+            self.assertIn("refused", self.call("panel")["error"])
+        self.assertEqual(self.call("bring", args={"what": "watched"}), {"error": "Noch nichts hochgeladen."})
+        self.call("upload", file=base64.b64encode(FULL).decode(), name="a.zip")
+        self.assertIn("error", self.call("explode"))
+
+    def test_a_damaged_upload_is_answered_not_a_crash(self):
+        blob = bytearray(export(**{"watched.csv": WATCHED}))
+        blob[bytes(blob).index(b"The Godfather")] ^= 0xFF
+        r = self.call("upload", file=base64.b64encode(bytes(blob)).decode(), name="a.zip")
+        self.assertIn("kein Letterboxd-Export", r["error"])
+
+    def test_other_events_are_skipped(self):
+        with mock.patch.object(main.sys, "stdin", io.StringIO('{"event": "media.play"}')), mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+            main.main()
+        self.assertEqual(out.getvalue().strip(), '{"skipped": "media.play"}')

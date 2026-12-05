@@ -149,7 +149,11 @@ def parse_export(blob, filename=""):
             low = info.filename.replace("\\", "/").lower()
             if info.is_dir() or not low.endswith(".csv") or info.file_size > MAX_FILE or low.startswith(("deleted/", "orphaned/")) or "/deleted/" in low:
                 continue
-            files[low] = z.read(info).decode("utf-8-sig", "replace")
+            try:
+                files[low] = z.read(info).decode("utf-8-sig", "replace")
+            except (zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError, EOFError) as e:
+                # Damaged on the way (bad CRC), cut short, a password, a packing it does not know.
+                raise ValueError("bad zip") from e
     else:
         try:
             text = blob.decode("utf-8-sig")
