@@ -217,5 +217,5 @@ Future<void> shortDialog(BuildContext context, Api api, {({String id, String nam
       );
     }),
   );
-  own.dispose();
+  disposeAfterDialog(own);
 }

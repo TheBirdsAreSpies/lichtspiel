@@ -91,7 +91,7 @@ Future<void> reportDialog(BuildContext context, Api api, Map<String, dynamic> it
     ),
   );
   final text = note.text;
-  note.dispose();
+  disposeAfterDialog(note);
   if (send != true) return;
   try {
     await api.post('/library/metadata/$id/report', {'kind': kind, 'note': text});
@@ -178,5 +178,5 @@ Future<void> creditsDialog(BuildContext context, Api api, Map<String, dynamic> i
       ],
     ),
   );
-  inp.dispose();
+  disposeAfterDialog(inp);
 }

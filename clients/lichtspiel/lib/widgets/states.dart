@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import '../api.dart';
 import '../theme.dart';
 import '../i18n.dart';
@@ -37,6 +38,18 @@ class ErrorView extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Frees a dialog's text controller once the dialog has gone. showDialog returns as soon as the dialog starts to
+/// close, and its closing animation still builds the text field: freed then, Flutter fails ("A
+/// TextEditingController was used after being disposed"). Frames go on while it closes; when none is coming (or
+/// after a second, should something else keep drawing), it has gone.
+Future<void> disposeAfterDialog(ChangeNotifier c) async {
+  var frames = 0;
+  do {
+    await SchedulerBinding.instance.endOfFrame;
+  } while (SchedulerBinding.instance.hasScheduledFrame && ++frames < 60);
+  c.dispose();
 }
 
 /// A short message with "Rückgängig".

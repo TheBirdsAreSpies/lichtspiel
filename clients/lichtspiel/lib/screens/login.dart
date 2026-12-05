@@ -5,6 +5,7 @@ import '../discovery.dart';
 import 'link_login.dart';
 import '../theme.dart';
 import '../i18n.dart';
+import '../widgets/states.dart';
 import '../widgets/tv_field.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -85,7 +86,7 @@ class _LoginScreenState extends State<LoginScreen> {
           actions: [TextButton(onPressed: () => Navigator.pop(d), child: Text(tr('Cancel'))), FilledButton(onPressed: () => Navigator.pop(d, c.text), child: Text(tr('Sign in')))],
         ),
       );
-      c.dispose();
+      disposeAfterDialog(c);
       if (got == null) return;
       pin = got;
     }
