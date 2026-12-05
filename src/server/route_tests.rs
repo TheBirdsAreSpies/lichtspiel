@@ -1006,3 +1006,56 @@ fn the_file_itself_whole_or_in_pieces_only_inside_the_library() {
     l.app.db.lock().unwrap().users[1].allow_download = Some(false);
     assert!(get("/library/parts/10/file?download=1", "").starts_with("HTTP/1.1 403"));
 }
+
+// ---- pre-roll and theme music
+
+#[test]
+fn pre_roll_videos_from_the_list_that_exist_in_the_mode_set() {
+    let l = library("preroll");
+    assert_eq!(l.kid("GET", "/api/preroll", Value::Null).1, json!({"url": null, "urls": []}));
+    let (a, b) = (l.root.join("a.mp4"), l.root.join("b.mkv"));
+    std::fs::write(&a, "AAA").unwrap();
+    std::fs::write(&b, "BBB").unwrap();
+    {
+        let mut db = l.app.db.lock().unwrap();
+        db.settings.preroll_paths = format!("\"{}\"; {}\n{}", a.display(), l.root.join("weg.mp4").display(), b.display());
+        db.settings.preroll_mode = "all".into();
+    }
+    let (_, v) = l.kid("GET", "/api/preroll", Value::Null);
+    assert_eq!(v["count"], 2, "the one that is not there is left out: {v}");
+    let urls: Vec<&str> = v["urls"].as_array().unwrap().iter().map(|u| u.as_str().unwrap()).collect();
+    assert!(urls[0].starts_with("/api/preroll/0/file?ticket=") && urls[1].starts_with("/api/preroll/1/file?ticket="), "{urls:?}");
+    // The address works on its own, with its ticket.
+    let got = ask(&l.app, &format!("GET {} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n", urls[1]));
+    assert!(got.starts_with("HTTP/1.1 200") && got.ends_with("BBB"), "{got}");
+    l.app.db.lock().unwrap().settings.preroll_mode = "first".into();
+    assert_eq!(l.kid("GET", "/api/preroll", Value::Null).1["urls"].as_array().unwrap().len(), 1);
+    assert_eq!(l.kid("GET", "/api/preroll/5/file", Value::Null).0, 404);
+}
+
+#[test]
+fn theme_music_next_to_a_movie_or_above_a_shows_season_folder() {
+    let l = library("theme");
+    let media = l.root.join("media");
+    let (movie, season) = (media.join("Heat (1995)"), media.join("Lost").join("Season 1"));
+    std::fs::create_dir_all(&movie).unwrap();
+    std::fs::create_dir_all(&season).unwrap();
+    std::fs::write(movie.join("Heat.mkv"), "v").unwrap();
+    std::fs::write(movie.join("theme-1.mp3"), "MOVIE").unwrap();
+    std::fs::write(movie.join("theme-notes.mp3"), "no").unwrap();
+    std::fs::write(season.join("Pilot.mkv"), "v").unwrap();
+    std::fs::write(media.join("Lost").join("Theme.FLAC"), "SHOW").unwrap();
+    {
+        let mut db = l.app.db.lock().unwrap();
+        db.sections[0].paths = vec![media.to_string_lossy().to_string()];
+        db.items.get_mut(&10).unwrap().file = Some(db::MediaFile { path: movie.join("Heat.mkv").to_string_lossy().to_string(), ..Default::default() });
+        db.items.get_mut(&32).unwrap().file = Some(db::MediaFile { path: season.join("Pilot.mkv").to_string_lossy().to_string(), ..Default::default() });
+    }
+    let movie_theme = raw_get(&l, &l.kid, "/library/metadata/10/theme");
+    assert!(movie_theme.starts_with("HTTP/1.1 200") && movie_theme.to_ascii_lowercase().contains("audio/mpeg") && movie_theme.ends_with("MOVIE"), "{movie_theme}");
+    let show_theme = raw_get(&l, &l.kid, "/library/metadata/30/theme");
+    assert!(show_theme.to_ascii_lowercase().contains("audio/flac") && show_theme.ends_with("SHOW"), "{show_theme}");
+    assert_eq!(l.kid("GET", "/library/metadata/32/theme", Value::Null).0, 404, "an episode has none of its own");
+    assert_eq!(l.kid("GET", "/library/metadata/12/theme", Value::Null).0, 404);
+    assert_eq!(l.kid("GET", "/library/metadata/20/theme", Value::Null).0, 404);
+}
