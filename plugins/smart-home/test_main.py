@@ -126,5 +126,64 @@ class SmartHomeTest(unittest.TestCase):
         self.assertIn("not set up", p["text"])
 
 
+class More(SmartHomeTest):
+    def test_which_step_each_event_is(self):
+        self.assertEqual(main.step_of("playback.started", {"state": "paused"}), "pause")
+        self.assertEqual(main.step_of("playback.progress", {"state": "playing"}), "play")
+        self.assertIsNone(main.step_of("playback.progress", {"state": "buffering"}))
+        self.assertIsNone(main.step_of("playback.watched", {}))
+        # Progress without a change of state does nothing, but the player is still remembered.
+        self.assertEqual(self.play("playback.progress", state="buffering"), {"skipped": "playback.progress"})
+        self.assertIn("Plex for Samsung — TV 2020", main.load()["players"])
+        self.assertEqual(self.run_main("library.scan.finished", {}), {"skipped": "library.scan.finished"})
+
+    def test_actions_that_cannot_run_are_logged(self):
+        logged = []
+        with mock.patch.object(main, "log", logged.append):
+            self.assertFalse(main.run_action(self.settings, "", {}))
+            self.assertFalse(main.run_action(self.settings, "light.kitchen", {}))
+            self.assertFalse(main.run_action(self.settings, "scene", {}))
+            self.assertFalse(main.run_action(dict(self.settings, home_assistant_token=""), "scene.movie", {}))
+            self.assertFalse(main.run_action(dict(self.settings, home_assistant_url="ftp://ha"), "scene.movie", {}))
+            self.assertFalse(main.run_action(self.settings, "http://127.0.0.1:1/x", {}))
+        self.assertEqual(len(logged), 5)
+        self.assertIn("token is missing", logged[2])
+        self.assertIn("http:// or https://", logged[3])
+        self.assertEqual(SEEN, [])
+        # An address of its own works without Home Assistant.
+        self.assertTrue(main.run_action({}, self.base + "/own", {"event": "play"}))
+        self.assertEqual(SEEN[-1], ("/own", None, {"event": "play"}))
+
+    def test_an_automation_is_triggered_and_a_webhook_id_is_escaped(self):
+        self.assertTrue(main.run_action(self.settings, "automation.dim", {}))
+        self.assertEqual(SEEN[-1], ("/api/services/automation/trigger", "Bearer tok", {"entity_id": "automation.dim"}))
+        self.assertTrue(main.run_action(self.settings, "webhook: a/b?c", {"x": 1}))
+        self.assertEqual(SEEN[-1][0], "/api/webhook/a%2Fb%3Fc")
+        self.assertIsNone(SEEN[-1][1])  # a webhook gets no token
+
+    def test_only_the_last_players_are_kept_newest_first(self):
+        with mock.patch.object(main, "KEEP_PLAYERS", 3):
+            for d in ("A", "B", "C", "D", "B"):
+                self.play("playback.progress", state="x", device=d)
+        self.assertEqual(list(main.load()["players"]), ["B", "D", "C"])
+
+    def test_how_long_ago(self):
+        now = main.time.time()
+        self.assertEqual(main.ago("de", now - 5), "gerade eben")
+        self.assertEqual(main.ago("de", now - 150), "vor 2 Min.")
+        self.assertEqual(main.ago("en", now - 7300), "2 h ago")
+        self.assertEqual(main.ago("en", now - 3 * 86400), "3 days ago")
+
+    def test_trying_a_rule_that_does_not_exist(self):
+        call = lambda args, admin=True: self.run_main("api.call", {"action": "test", "user": "admin", "admin": admin, "body": {"lang": "de", "args": args}})
+        self.assertEqual(call({"rule": 5, "step": "play"}), {"error": "Diese Regel gibt es nicht."})
+        self.assertEqual(call({"rule": 0, "step": "dance"}), {"error": "Diese Regel gibt es nicht."})
+        self.assertEqual(call({"rule": "0", "step": "play"}), {"error": "Diese Regel gibt es nicht."})
+        self.assertEqual(call({"rule": 1, "step": "stop"})["error"][:15], "Hat nicht gekla")  # the rule has no stop
+        self.assertEqual(call({"rule": 0, "step": "play"}, admin=False), {"error": "Nur ein Admin kann die Aktionen testen."})
+        self.assertEqual(self.run_main("api.call", {"action": "dance", "user": "a", "body": {}}), {"error": "Unknown action"})
+        self.assertEqual(self.run_main("api.call", {"action": "toggle", "user": "", "body": {}}), {"error": "Unknown action"})
+
+
 if __name__ == "__main__":
     unittest.main()
