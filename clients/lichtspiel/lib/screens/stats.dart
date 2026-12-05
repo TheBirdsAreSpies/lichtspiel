@@ -301,7 +301,7 @@ class _StatsScreenState extends State<StatsScreen> {
           SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
             SegmentedButton<int>(
               showSelectedIcon: false,
-              segments: [ButtonSegment(value: 30, label: Text('30 T')), ButtonSegment(value: 90, label: Text('90 T')), ButtonSegment(value: 365, label: Text('1 J')), ButtonSegment(value: 3660, label: Text(tr('Everything')))],
+              segments: [for (final n in [30, 90]) ButtonSegment(value: n, label: Text(tr('{n} d', {'n': n}))), ButtonSegment(value: 365, label: Text(tr('1 y'))), ButtonSegment(value: 3660, label: Text(tr('Everything')))],
               selected: {days},
               onSelectionChanged: (s) {
                 days = s.first;

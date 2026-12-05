@@ -954,6 +954,9 @@ const deStrings = <String, String>{
   'Sat': 'Sa',
   'Sun': 'So',
   'Everything': 'Alles',
+  // A span to pick, short: days, a year.
+  '{n} d': '{n} T',
+  '1 y': '1 J',
   '{r} plays': '{r} Wiedergaben',
   'Days with watching': 'Tage mit Schauen',
   'Most on {key}: {fmt}': 'Am meisten am {key}: {fmt}',

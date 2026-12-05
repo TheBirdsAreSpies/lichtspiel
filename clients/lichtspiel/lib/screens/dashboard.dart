@@ -393,7 +393,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       Expanded(child: _h(tr('Play history'))),
       SegmentedButton<int>(
         showSelectedIcon: false,
-        segments: const [ButtonSegment(value: 7, label: Text('7 T')), ButtonSegment(value: 30, label: Text('30 T')), ButtonSegment(value: 90, label: Text('90 T')), ButtonSegment(value: 365, label: Text('1 J'))],
+        segments: [for (final n in [7, 30, 90]) ButtonSegment(value: n, label: Text(tr('{n} d', {'n': n}))), ButtonSegment(value: 365, label: Text(tr('1 y')))],
         selected: {days},
         onSelectionChanged: (s) {
           days = s.first;

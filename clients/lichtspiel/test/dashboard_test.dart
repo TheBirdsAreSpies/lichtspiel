@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:lichtspiel/api.dart';
+import 'package:lichtspiel/i18n.dart';
 import 'package:lichtspiel/screens/dashboard.dart';
 
 /// The owner's dashboard: the tiles, what is playing (and stopping it), the people, the play history with
@@ -202,6 +203,27 @@ void main() {
       expect(find.text('Lost · S2E3 Pilot'), findsOneWidget);
       expect(find.text('von Hand markiert'), findsOneWidget);
       expect(find.text('1 h 15 min · läuft gerade'), findsOneWidget);
+    });
+  });
+
+  testWidgets('in English the history speaks English: its title and the spans to pick', (tester) async {
+    I18n.lang.value = 'en';
+    addTearDown(() => I18n.lang.value = 'de');
+    await show(tester, [], () async {
+      expect(find.text('Plays per day'), findsOneWidget);
+      for (final l in ['7 d', '30 d', '90 d', '1 y']) {
+        expect(find.text(l), findsOneWidget);
+      }
+      expect(find.textContaining(' pro '), findsNothing);
+      expect(find.text('1 J'), findsNothing);
+    });
+  });
+
+  testWidgets('in German the spans are short German', (tester) async {
+    await show(tester, [], () async {
+      for (final l in ['7 T', '30 T', '90 T', '1 J']) {
+        expect(find.text(l), findsOneWidget);
+      }
     });
   });
 
