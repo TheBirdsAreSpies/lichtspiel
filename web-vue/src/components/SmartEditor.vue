@@ -52,13 +52,17 @@ function toggleSection(id: number, on: boolean) {
   if (on) q.sections.push(id);
 }
 
+/** What is sent: without a rule that has no value yet (the server would take "genre is nothing" as it is and
+ * find nothing; the rule stays here to be filled in). */
+const sent = (): Query => ({ ...q, rules: q.rules.filter(r => r.value !== '' && r.value !== null && r.value !== undefined) });
+
 // How many match, a moment after each change.
 let timer = 0;
-watch(() => JSON.stringify(q), () => {
+watch(() => JSON.stringify(sent()), () => {
   clearTimeout(timer);
   timer = window.setTimeout(async () => {
     try {
-      const r = await api<{ MediaContainer: { totalSize: number, Metadata?: Item[] } }>('POST', '/playlists/preview', { query: q });
+      const r = await api<{ MediaContainer: { totalSize: number, Metadata?: Item[] } }>('POST', '/playlists/preview', { query: sent() });
       const names = (r.MediaContainer.Metadata || []).slice(0, 6).map(m => (m.type === 'episode' ? `${m.grandparentTitle} ${t('S{n}', { n: m.parentIndex || 0 })}${t('E{n}', { n: m.index || 0 })}` : m.type === 'track' ? `${m.grandparentTitle} · ${m.title}` : m.title));
       preview.value = t('{n} items match: ', { n: r.MediaContainer.totalSize }) + names.join(', ') + (r.MediaContainer.totalSize > 6 ? ' …' : '');
     } catch (e) { preview.value = (e as Error).message; }
@@ -74,7 +78,7 @@ async function save() {
   const title = props.pl && props.pl.default && name.value === plTitle(props.pl) ? props.pl.title : name.value.trim();
   busy.value = true;
   try {
-    const body = { title, query: q, shared: shared.value, pinned: pinned.value };
+    const body = { title, query: sent(), shared: shared.value, pinned: pinned.value };
     if (props.pl) { await api('PUT', '/playlists/' + props.pl.id, body); emit('saved'); emit('close'); }
     else {
       const r = await api('POST', '/playlists', { ...body, kind: 'smart' });
