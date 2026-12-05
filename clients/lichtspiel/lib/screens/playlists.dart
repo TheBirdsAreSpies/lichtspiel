@@ -163,13 +163,27 @@ class _PlaylistsScreenState extends State<PlaylistsScreen> {
     'duration:desc': tr('Longest'),
   };
 
+  /// The kind, whose and the order are kept on the device (as the web app keeps them in the browser,
+  /// "playlistsFilter"); a library's playlists keep their own.
+  String get _keptKey => 'playlists:${widget.section}';
+
   @override
   void initState() {
     super.initState();
-    reload();
+    SharedPreferences.getInstance().then((p) {
+      final k = p.getStringList(_keptKey);
+      if (k != null && k.length == 3) {
+        if (kinds.containsKey(k[0])) kind = k[0];
+        if (owners.containsKey(k[1])) owner = k[1];
+        if (sorts.containsKey(k[2])) sort = k[2];
+      }
+    }).catchError((_) {}).whenComplete(() {
+      if (mounted) reload();
+    });
   }
 
   Future<void> reload() async {
+    SharedPreferences.getInstance().then((p) => p.setStringList(_keptKey, [kind, owner, sort])).catchError((_) => false);
     try {
       final r = await widget.api.playlists(kind: kind, owner: owner, sort: sort, section: widget.section);
       if (mounted) setState(() => list = r);
