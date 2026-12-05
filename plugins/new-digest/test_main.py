@@ -228,5 +228,85 @@ class DigestTest(unittest.TestCase):
         self.assertFalse(main.mail_ready(main.with_server_mail({"smtp_host": ""}, {})))
 
 
+class More(DigestTest):
+    def test_a_mail_server_that_is_down_keeps_the_list_for_the_next_day(self):
+        # Nobody got it: what is new stays noted, and the next day it is tried again.
+        self.call("email", query="anna@example.com")
+        self.add_all()
+
+        class Down(FakeSMTP):
+            def send_message(self, msg):
+                raise OSError("connection refused")
+        with mock.patch.object(main.smtplib, "SMTP", Down):
+            self.assertEqual(self.run_main("schedule.daily", {"date": "2026-11-20"}), {"ok": True, "sent_to": 0})
+        self.assertIn("connection refused", self.err)
+        st = main.load()
+        self.assertEqual(len(st["pending"]), 6, "the week's new titles were dropped although nobody got them")
+        self.assertNotEqual(st.get("last_sent"), "2026-11-20")
+        self.assertEqual(self.run_main("schedule.daily", {"date": "2026-11-21"}), {"ok": True, "sent_to": 1})
+        self.assertEqual(main.load()["pending"], [])
+
+    def test_with_nobody_to_send_to_the_list_starts_again(self):
+        self.add_all()
+        self.assertEqual(self.run_main("schedule.daily", {"date": "2026-11-20"}), {"ok": True, "sent_to": 0})
+        self.assertEqual(main.load()["pending"], [])
+
+    def test_weekdays_in_english_and_german(self):
+        for name, day in (("monday", 0), ("Di", 1), ("wed", 2), ("Donnerstag", 3), ("sa", 5), ("So", 6), ("someday", 4), (None, 4)):
+            self.assertEqual(main.weekday({"weekday": name}), day, name)
+        self.assertEqual(main.day_name("de", {"weekday": "mo"}), "Montag")
+        self.assertTrue(main.every_day({"every": "Täglich"}))
+        self.assertFalse(main.due({}, "2026-11-19", "gestern"))
+
+    def test_only_movies_and_episodes_are_noted_once(self):
+        self.assertTrue(main.note({"id": 10, "type": "movie"}))
+        self.assertFalse(main.note({"id": 10, "type": "movie"}))
+        self.assertFalse(main.note({"id": 5, "type": "show"}))
+        self.assertFalse(main.note({"type": "movie"}))
+        self.assertFalse(main.note(None))
+
+    def test_whats_in_it_gone_titles_and_too_many(self):
+        pending = [{"id": i, "at": i} for i in (999, 22, 20, 10)]
+        d = main.digest(LIBRARY, pending, {})
+        self.assertEqual([m["title"] for m in d["movies"]], ["Heat"])
+        self.assertEqual((d["shows"][0]["count"], d["shows"][0]["range"]), (2, "S01E01, S01E04"))
+        many = {"sections": [], "items": [{"id": i, "type": "movie", "title": str(i)} for i in range(main.MAX_MOVIES + 3)]}
+        d = main.digest(many, [{"id": i} for i in range(main.MAX_MOVIES + 3)], {})
+        self.assertEqual((len(d["movies"]), d["more_movies"]), (main.MAX_MOVIES, 3))
+        self.assertEqual(main.summary("de", d), "%d Filme" % (main.MAX_MOVIES + 3))
+        self.assertEqual(main.link({"public_url": ""}, 5), "")
+        self.assertEqual(main.episodes_text([(None, None), (1, 1)]), "S00E00, S01E01")
+
+    def test_posters_only_pictures_of_a_sensible_size(self):
+        def file(data):
+            path = os.path.join(self.dir, "p%d" % len(data))
+            with open(path, "wb") as f:
+                f.write(data)
+            return path
+        self.assertEqual(main.poster_bytes(file(b"\x89PNG\r\n\x1a\n" + b"x"))[1], "png")
+        self.assertEqual(main.poster_bytes(file(b"RIFF1234WEBPxx"))[1], "webp")
+        self.assertIsNone(main.poster_bytes(file(b"<svg></svg>")))
+        self.assertIsNone(main.poster_bytes(os.path.join(self.dir, "missing.jpg")))
+        self.assertIsNone(main.poster_bytes(None))
+        with mock.patch.object(main, "MAX_POSTER_BYTES", 3):
+            self.assertIsNone(main.poster_bytes(file(JPEG)))
+
+    def test_the_greeting_uses_the_first_name_given(self):
+        self.call("email", query="anna@example.com")
+        self.run_main("api.call", {"action": "panel", "user": "anna", "user_name": "Anna Maria Schmidt", "body": {}})
+        self.assertEqual(main.load()["people"]["anna"]["name"], "Anna")
+        self.run_main("api.call", {"action": "panel", "user": "anna", "user_name": "anna", "body": {}})
+        self.assertNotIn("name", main.load()["people"]["anna"])
+        self.assertEqual(self.call("explode"), {"error": "Unknown action"})
+        self.assertEqual(self.run_main("media.play", {}), {"skipped": "media.play"})
+
+    def test_a_library_that_cannot_be_read_is_said(self):
+        self.add_all()
+        self.server = {"name": "Kino"}
+        r = self.run_main("schedule.daily", {"date": "2026-11-20"})
+        self.assertIn("library", r["error"])
+        self.assertEqual(len(main.load()["pending"]), 6)
+
+
 if __name__ == "__main__":
     unittest.main()

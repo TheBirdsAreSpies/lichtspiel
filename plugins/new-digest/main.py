@@ -4,6 +4,8 @@ library.item.added notes each new movie and episode. On the chosen day (schedule
 reads the library (for the titles and posters as they are by then, after the online details were
 looked up), groups the episodes by show and sends each person who asked for it one message: an
 e-mail with the posters inside, and/or a Telegram message with the posters as an album.
+When nobody could be reached (the mail server or Telegram down), the titles stay noted and it is
+tried again the next day.
 
 Each person has a panel under Settings: their e-mail address, connecting Telegram (a link to the bot
 and a code, like Trakt), a preview, and switching it off again.
@@ -521,18 +523,28 @@ def send_all(s, server, date):
     # Sending takes a while: titles added meanwhile are noted for the next time, not lost.
     state = load()
     pending = state.get("pending") or []
-    sent = 0
+    sent = wanted = 0
     if pending:
         d = digest(read_library(server), pending, s)
         if not empty(d):
             for user, p in sorted((state.get("people") or {}).items()):
+                if (p.get("email") and mail_ready(s)) or (p.get("telegram") and telegram_ready(s)):
+                    wanted += 1
                 if send_to(s, server, p, d):
                     sent += 1
+    if wanted and not sent:
+        # Nobody got it (the mail server or Telegram down): the list stays, and the next day tries again.
+        with locked():
+            state = load()
+            state["retry"] = True
+            save(state)
+        return 0
     done = {p.get("id") for p in pending}
     with locked():
         state = load()
         state["pending"] = [p for p in state.get("pending") or [] if p.get("id") not in done]
         state["last_sent"] = date
+        state.pop("retry", None)
         save(state)
     return sent
 
@@ -732,7 +744,8 @@ def main():
             out = {"ok": True, "noted": note(data.get("item"))}
         elif event == "schedule.daily":
             date = data.get("date") or today()
-            if due(s, date, load().get("last_sent") or ""):
+            st = load()
+            if due(s, date, st.get("last_sent") or "") or st.get("retry"):
                 out = {"ok": True, "sent_to": send_all(s, server, date)}
             else:
                 out = {"ok": True, "due": False}
