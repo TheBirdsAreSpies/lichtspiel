@@ -53,12 +53,16 @@ onBeforeUnmount(() => { gone = true; clearTimeout(timer); document.removeEventLi
 // Something in the background finished (an import made libraries, a scan ended): the counts again.
 watch(() => activity.finished, () => load());
 
+// Counts the refusals: a library's part is then made anew, so a tick or choice the server refused goes back to
+// what it is there (the list read again has the same value as before, and Vue would leave the box as it was
+// clicked). Not on every load: while a scan runs that is every 2 seconds, and an open choice would close.
+const refused = ref(0);
 async function put(s: Lib, body: Record<string, unknown>) {
   try {
     const r = await api<{ refetching?: number }>('PUT', '/library/sections/' + s.id, body);
     if (r.refetching) { toast(t('Downloading details for {n} movies and shows again — progress is shown at the top', { n: r.refetching }), 6000); poke(); } else toast(t('Saved'));
     return true;
-  } catch (e) { toast((e as Error).message, 5000); load(); return false; }
+  } catch (e) { toast((e as Error).message, 5000); refused.value++; load(); return false; }
 }
 const value = (e: Event) => (e.target as HTMLSelectElement).value;
 const checked = (e: Event) => (e.target as HTMLInputElement).checked;
@@ -154,7 +158,7 @@ async function addLibrary() {
     <p v-if="error" class="err">{{ error }}</p>
     <div v-if="libs === null" class="skel line"></div>
 
-    <section v-for="s in libs || []" :key="s.id" class="panel lib">
+    <section v-for="s in libs || []" :key="s.id + ':' + refused" class="panel lib">
       <div class="head">
         <h2>{{ s.title }} <span class="tag">{{ kindName(s.type) }}</span><span v-if="s.scanning" class="tag smart">{{ t('scanning…') }}</span></h2>
       </div>

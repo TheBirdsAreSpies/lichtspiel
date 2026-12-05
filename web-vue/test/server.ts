@@ -18,7 +18,7 @@ export function fakeServer(routes: Record<string, Answer>): Call[] {
     if (!key) return json({ error: 'Not found' }, 404);
     const a = routes[key];
     const v = typeof a === 'function' ? await (a as (c: Call) => unknown)(c) : a;
-    return v instanceof Response ? v : json(v ?? {});
+    return v instanceof Response ? v.clone() : json(v ?? {});
   }));
   return calls;
 }
