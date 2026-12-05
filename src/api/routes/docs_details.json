@@ -394,6 +394,9 @@
  },
  "GET /api/app": {
   "auth": "none",
+  "params": {
+   "look": "1 (signed in): ask GitHub for a newer app now, not only every few hours; \"fetching\" is true until that is done"
+  },
   "returns": {
    "ready": true,
    "version": "0.4.1",

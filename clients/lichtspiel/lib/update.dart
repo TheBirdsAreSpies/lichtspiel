@@ -65,9 +65,16 @@ class AppUpdate {
     return newer(v) ? AppRelease('$v', page: 'https://github.com/$repo/releases/tag/v$v') : null;
   }
 
-  /// Asks the server; sets [available].
-  static Future<AppRelease?> check(Api api) async {
-    final r = offer(await api.get('/api/app'), version, android: android);
+  /// Asks the server; sets [available]. With [look] (asked by hand) the server asks GitHub now. While it is
+  /// fetching a newer app its answer waits for that (at most two minutes): its first answer named the APK it
+  /// had, an older one, and the app said it was up to date, offering the newer one only when asked again.
+  static Future<AppRelease?> check(Api api, {bool look = false}) async {
+    var info = await api.get(look ? '/api/app?look=1' : '/api/app');
+    for (var i = 0; i < 60 && info is Map && info['fetching'] == true; i++) {
+      await Future<void>.delayed(const Duration(seconds: 2));
+      info = await api.get('/api/app');
+    }
+    final r = offer(info, version, android: android);
     available.value = r;
     return r;
   }

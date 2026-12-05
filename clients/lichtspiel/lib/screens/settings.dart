@@ -456,7 +456,7 @@ class _AppVersionState extends State<_AppVersion> {
   Future<void> look() async {
     setState(() => looking = true);
     try {
-      final r = await AppUpdate.check(widget.api);
+      final r = await AppUpdate.check(widget.api, look: true);
       if (!mounted) return;
       if (r == null) {
         _say(context, tr('The app is up to date'));

@@ -17,6 +17,8 @@ const REPO: &str = "TheBirdsAreSpies/lichtspiel";
 const CHECK_EVERY: u64 = 6 * 3600;
 /// After a failed look, the next try waits this long.
 const RETRY_AFTER: u64 = 15 * 60;
+/// Asked by hand ("Check for updates"), GitHub is asked again after this long already.
+const LOOK_AFTER: u64 = 60;
 /// Larger than any app could be: a bigger answer is not an APK.
 const MAX_BYTES: u64 = 400 << 20;
 
@@ -149,14 +151,23 @@ fn due_now() {
     if !s.busy && s.error.is_none() { s.checked_at = 0; }
 }
 
+/// Time to ask GitHub again.
+fn due(s: &State) -> bool {
+    let wait = if s.error.is_some() { RETRY_AFTER } else { CHECK_EVERY };
+    s.checked_at == 0 || now().saturating_sub(s.checked_at) >= wait
+}
+
 /// Asks GitHub when it is time and fetches a newer APK. Waits for a look already running.
 fn refresh(app: &App) {
     let _one = FETCH.lock().unwrap_or_else(|e| e.into_inner());
-    let Some(repo) = repo() else { return };
+    let Some(repo) = repo() else {
+        STATE.lock().unwrap().busy = false;
+        return;
+    };
     {
-        let s = STATE.lock().unwrap();
-        let wait = if s.error.is_some() { RETRY_AFTER } else { CHECK_EVERY };
-        if s.checked_at > 0 && now().saturating_sub(s.checked_at) < wait {
+        let mut s = STATE.lock().unwrap();
+        if !due(&s) {
+            s.busy = false;
             return;
         }
     }
@@ -182,9 +193,16 @@ fn refresh(app: &App) {
     }
 }
 
-/// Looks for a newer APK in the background, when it is time.
+/// Looks for a newer APK in the background, when it is time. Marked busy before it starts, so the answer that
+/// started it already says "fetching": the app then waits for it instead of hearing of the APK kept (an older
+/// one) and saying it is up to date, the newer one offered only when asked again.
 fn refresh_later(app: &Arc<App>) {
-    if repo().is_none() || STATE.lock().unwrap().busy { return; }
+    if repo().is_none() { return; }
+    {
+        let mut s = STATE.lock().unwrap();
+        if s.busy || !due(&s) { return; }
+        s.busy = true;
+    }
     let app = app.clone();
     std::thread::spawn(move || refresh(&app));
 }
@@ -205,10 +223,15 @@ pub fn apk(app: &Arc<App>) -> Result<(PathBuf, String), String> {
 }
 
 /// What `/api/app` says: the version kept (if any), the newest on GitHub, and why fetching failed.
-/// Starts a look in the background, so the APK is usually there by the time someone downloads it.
-pub fn info(app: &Arc<App>) -> Value {
+/// Starts a look in the background, so the APK is usually there by the time someone downloads it; with
+/// [look] (asked by hand) one also when the last look is more than a minute old.
+pub fn info(app: &Arc<App>, look: bool) -> Value {
     let have = cached(&dir(app));
     if have.is_none() { due_now(); }
+    if look {
+        let mut s = STATE.lock().unwrap();
+        if !s.busy && now().saturating_sub(s.checked_at) >= LOOK_AFTER { s.checked_at = 0; }
+    }
     refresh_later(app);
     let s = STATE.lock().unwrap();
     json!({

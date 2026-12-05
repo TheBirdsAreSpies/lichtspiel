@@ -192,7 +192,8 @@ the server (`/api/app`) which APK it hands out; when that one is newer, it offer
 of the app": **Update**, Later, or skip this version). **Update** loads the APK from the server with a
 progress bar and opens Android's installer; the first time, Android sends you to *Install unknown
 apps → Lichtspiel* to switch it on, and the update goes on by itself when you come back with Back.
-Settings → Account → **The app** shows the version and looks again. The app knows its version only
+Settings → Account → **The app** shows the version and looks again: the server then asks GitHub at once
+(not only every six hours), and the app waits until it has fetched a newer APK, so it is offered the first time. The app knows its version only
 in release builds (one built yourself is never asked at start). Installing the new APK over the old
 one by hand, as above, works too; settings and downloads stay. On Windows, macOS and iOS the app
 offers the newest GitHub release's page instead. That only works while the releases are signed with the same key. If Android says

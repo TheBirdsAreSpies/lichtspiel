@@ -86,7 +86,8 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, m: &str, segs: &[&str]) -> Optio
             };
         }
         ("GET", ["api", "app"]) => {
-            let mut v = crate::connect::app_release::info(app);
+            // ?look=1 from someone signed in (the app's "Check for updates"): GitHub is asked now, not after hours.
+            let mut v = crate::connect::app_release::info(app, ctx.user.is_some() && ctx.param("look") == Some("1"));
             // Signed in: the address at home and a QR code for it (as lan_url in /api/status).
             if ctx.user.is_some() {
                 let url = format!("{}://{}:{}/app.apk", crate::server::scheme(), crate::lan_address(), *app.port.lock().unwrap());
