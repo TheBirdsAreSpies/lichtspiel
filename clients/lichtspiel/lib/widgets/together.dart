@@ -205,8 +205,9 @@ Future<void> joinTogetherDialog(BuildContext context, Api api) async {
       ],
     ),
   );
-  c.dispose();
-  final code = (text ?? '').trim().split('/').last.trim();
+  disposeAfterDialog(c);
+  // The code is the link's last piece (a link copied with a "/" at its end too).
+  final code = (text ?? '').split('/').map((p) => p.trim()).lastWhere((p) => p.isNotEmpty, orElse: () => '');
   if (code.isEmpty || !context.mounted) return;
   await joinTogetherWith(context, api, code);
 }
