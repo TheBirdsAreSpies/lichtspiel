@@ -2,6 +2,7 @@
 import io
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -175,6 +176,65 @@ class PushTest(unittest.TestCase):
         r = self.run_main("api.call", {"action": "telegram_poll", "user": "admin", "admin": True, "body": {}})
         self.assertEqual(r, {"message": "The chat is connected."})
         self.assertEqual(main.load()["chats"][-1], {"id": -100, "name": "Movie night", "group": True})
+
+
+class More(PushTest):
+    def test_a_long_message_is_cut_without_breaking_telegrams_html(self):
+        # 25 long titles with "&": cut to Telegram's 4096 letters, never inside "&amp;" or the closing tags.
+        for i in range(30):
+            self.run_main("library.item.added", {"id": i + 1, "item": {"id": i + 1, "type": "movie", "title": "Tom & Jerry & Friends " * 9 + str(i)}})
+        self.run_main("library.scan.finished", {"added": 30})
+        (_, _, _, body), = self.sent("telegram")
+        text = json.loads(body)["text"]
+        self.assertLessEqual(len(text), 4096)
+        self.assertIsNone(re.search(r"&(?!amp;|lt;|gt;|quot;|#x27;)", text), text[-40:])
+        self.assertTrue(text.startswith("<b>Neu auf Kino</b>\n"))
+        # A photo's caption (1024) keeps its link whole.
+        main.to_telegram(self.settings, 42, "Kino", "x & y " * 400, "https://kino.example/web/#/item/1", (JPEG, "jpeg"))
+        caption = self.sent("telegram")[-1][3].split(b'name="caption"\r\n\r\n')[1].split(b"\r\n--")[0].decode()
+        self.assertLessEqual(len(caption), 1024)
+        self.assertTrue(caption.endswith('<a href="https://kino.example/web/#/item/1">https://kino.example/web/#/item/1</a>'), caption[-80:])
+        self.assertIsNone(re.search(r"&(?!amp;|lt;|gt;|quot;|#x27;)", caption))
+
+    def test_titles_and_sizes(self):
+        self.assertEqual(main.what({"type": "episode", "season": 2, "episode": 5, "show": {"title": "Lost"}}), "Lost S02E05")
+        self.assertEqual(main.what({"type": "episode", "season": 0, "episode": 1, "title": "Extra"}), "S00E01 · Extra")
+        self.assertEqual(main.what(None), "?")
+        self.assertEqual(main.size("de", 1_500_000_000_000), "1,5 TB")
+        self.assertEqual(main.size("en", 230_400_000_000), "230.4 GB")
+        lines = main.new_titles("en", [{"type": "movie", "title": str(i)} for i in range(main.MAX_LISTED + 4)])
+        self.assertEqual((len(lines), lines[-1]), (main.MAX_LISTED + 1, "and 4 more"))
+        self.assertEqual(main.as_list(" a, ,b "), ["a", "b"])
+        self.assertEqual(main.as_list([" a", 5, ""]), ["a", "5"])
+
+    def test_each_event_has_its_words(self):
+        m = lambda event, data: main.message("en", event, data, {"name": "Kino", "version": "2.0"})
+        self.assertEqual(m("playback.stopped", {"user": "anna", "progress": 41.6, "item": {"title": "Heat"}})[1], "anna stopped Heat at 42 %")
+        self.assertEqual(m("playback.stopped", {"user_name": "Anna S", "item": {"title": "Heat"}})[1], "Anna S stopped Heat")
+        self.assertEqual(m("playback.watched", {"user": "anna", "item": {"title": "Heat"}})[1], "anna finished Heat")
+        self.assertEqual(m("item.problem", {"user": "anna", "title": "Heat", "kind": "audio", "note": "no sound", "id": 7})[1:], ("anna reported a problem with Heat: audio · no sound", {"id": 7}))
+        self.assertEqual(m("download.ready", {"user": "anna", "id": 9})[1], "anna can download #9 now")
+        self.assertEqual(m("server.started", {})[1], "Kino started (2.0)")
+        self.assertEqual(m("library.scan.finished", {"added": 2})[1], "Scan finished: 2 added, 0 removed")
+        self.assertIsNone(m("library.scan.finished", {}))
+        self.assertIsNone(m("something.else", {}))
+
+    def test_one_receiver_that_fails_does_not_stop_the_others_and_the_token_is_not_logged(self):
+        main.save({"chats": [{"id": 42, "name": "Family"}], "lang": "en"})
+        with mock.patch.object(main, "TELEGRAM", "http://127.0.0.1:1"):
+            r = self.run_main("user.joined", {"username": "bob"})
+        self.assertEqual(r, {"ok": True, "sent": 1})
+        self.assertNotIn("123:abc", self.err)
+
+    def test_only_jpeg_and_png_posters_of_a_sensible_size(self):
+        path = os.path.join(self.dir, "p.svg")
+        with open(path, "wb") as f:
+            f.write(b"<svg/>")
+        self.assertIsNone(main.poster_bytes(path))
+        self.assertIsNone(main.poster_bytes(os.path.join(self.dir, "missing")))
+        with mock.patch.object(main, "MAX_POSTER_BYTES", 10):
+            self.assertIsNone(main.poster_bytes(self.poster))
+        self.assertEqual(main.poster_bytes(self.poster)[1], "jpeg")
 
 
 if __name__ == "__main__":

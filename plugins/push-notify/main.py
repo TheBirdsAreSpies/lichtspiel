@@ -311,16 +311,33 @@ def tg(s, method, params=None, files=None):
     return answer.get("result")
 
 
+def telegram_html(title, text, url, limit):
+    """The message as Telegram's HTML in at most `limit` letters: the text is shortened before it is
+    escaped, so the cut never falls inside "&amp;" or a tag, and the title and link stay whole."""
+    head = "<b>%s</b>\n" % html.escape(title)
+    tail = '\n<a href="%s">%s</a>' % (html.escape(url), html.escape(url)) if url else ""
+    room = max(0, limit - len(head) - len(tail))
+    body = html.escape(text)
+    if len(body) > room:
+        # The longest start of the text that fits with "…" after it.
+        lo, hi = 0, len(text)
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if len(html.escape(text[:mid])) + 1 <= room:
+                lo = mid
+            else:
+                hi = mid - 1
+        body = html.escape(text[:lo]) + "…"
+    return (head + body + tail)[:limit]
+
+
 def to_telegram(s, chat, title, text, url, pic):
-    body = "<b>%s</b>\n%s" % (html.escape(title), html.escape(text))
-    if url:
-        body += '\n<a href="%s">%s</a>' % (html.escape(url), html.escape(url))
     if pic:
         data, kind = pic
-        tg(s, "sendPhoto", {"chat_id": chat, "caption": body[:1024], "parse_mode": "HTML"},
+        tg(s, "sendPhoto", {"chat_id": chat, "caption": telegram_html(title, text, url, 1024), "parse_mode": "HTML"},
            {"photo": ("poster.%s" % ("jpg" if kind == "jpeg" else kind), data, "image/" + kind)})
     else:
-        tg(s, "sendMessage", {"chat_id": chat, "text": body[:4096], "parse_mode": "HTML", "link_preview_options": {"is_disabled": True}})
+        tg(s, "sendMessage", {"chat_id": chat, "text": telegram_html(title, text, url, 4096), "parse_mode": "HTML", "link_preview_options": {"is_disabled": True}})
 
 
 def to_pushover(s, user, title, text, url, pic):
