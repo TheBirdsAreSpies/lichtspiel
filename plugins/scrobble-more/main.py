@@ -208,6 +208,12 @@ def simkl_poll(lang, s, user):
     return {"message": tr(lang, "SIMKL is connected.")}
 
 
+def season_of(item):
+    """The episode's season; 0 holds the specials (not the first season), none given is the first."""
+    season = item.get("season")
+    return 1 if season is None else season
+
+
 def simkl_entry(item):
     """The body for SIMKL's /sync/history for one movie or episode (None if it cannot be matched)."""
     when = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -222,7 +228,7 @@ def simkl_entry(item):
         if (not ids and not show.get("title")) or item.get("episode") is None:
             return None
         return {"shows": [{"title": show.get("title"), "year": show.get("year"), "ids": ids,
-                           "seasons": [{"number": item.get("season") or 1, "episodes": [{"number": item["episode"], "watched_at": when}]}]}]}
+                           "seasons": [{"number": season_of(item), "episodes": [{"number": item["episode"], "watched_at": when}]}]}]}
     return None
 
 
@@ -337,7 +343,7 @@ def mal_target(token, item):
     if item.get("type") != "episode":
         return None, 0
     mid = ((item.get("show") or {}).get("ids") or {}).get("mal")
-    season, ep = item.get("season") or 1, item.get("episode")
+    season, ep = season_of(item), item.get("episode")
     if not mid or not ep or season < 1:
         return None, 0
     # Season n is the (n-1)th sequel; an episode counted on from the start of the show (101 …)

@@ -215,3 +215,58 @@ class ScrobbleTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class More(ScrobbleTest):
+    def test_a_special_is_season_0_not_season_1(self):
+        # Season 0 holds a show's specials: its episode 3 is not season 1's episode 3.
+        main.save({"people": {"anna": {"simkl": {"token": "simkltok", "name": "A"}}}})
+        self.connect_mal()
+        LIST.clear()
+        SEEN.clear()
+        r = self.episode(0, 3)
+        show = json.loads([b for m, p, _, b in SEEN if p == "/simkl/sync/history"][0])["shows"][0]
+        self.assertEqual(show["seasons"][0]["number"], 0)
+        self.assertEqual(r["mal"], "skipped", "a special was counted as an episode of the first season")
+        self.assertEqual(LIST, {})
+        # Without a season at all: the first.
+        self.assertEqual(main.simkl_entry({"type": "episode", "episode": 2, "show": {"title": "X"}})["shows"][0]["seasons"][0]["number"], 1)
+
+    def test_what_cannot_be_matched_is_skipped(self):
+        self.assertIsNone(main.simkl_entry({"type": "movie"}))
+        self.assertIsNone(main.simkl_entry({"type": "episode", "show": {"title": "X"}}))
+        self.assertIsNone(main.simkl_entry({"type": "track", "title": "Song"}))
+        self.assertEqual(main.simkl_entry({"type": "movie", "title": "Heat", "ids": {"imdb": "tt1", "plex": "x", "tmdb": None}})["movies"][0]["ids"], {"imdb": "tt1"})
+        self.assertEqual(main.what({"type": "episode", "season": 1, "episode": 2, "show": {"title": "Lost"}}), "Lost S01E02")
+        self.assertEqual(main.what({"type": "movie", "title": "Heat", "year": 1995}), "Heat (1995)")
+
+    def test_the_simkl_code_runs_out_and_a_site_that_is_down_is_said(self):
+        self.call("simkl_link")
+        st = main.load()
+        st["people"]["anna"]["simkl_pin"]["until"] = int(time.time()) - 1
+        main.save(st)
+        self.assertEqual(self.call("simkl_poll"), {"error": "The code has expired. Try again."})
+        self.assertEqual(self.call("simkl_poll"), {"error": "The code has expired. Try again."})
+        with mock.patch.object(main, "SIMKL", "http://127.0.0.1:1"):
+            self.assertIn("SIMKL could not be reached", self.call("simkl_link")["error"])
+        self.assertEqual(self.call("explode"), {"error": "Unknown action"})
+        self.assertEqual(self.call("disconnect", args={"site": "facebook"}), {"error": "Unknown action"})
+
+    def test_the_panel_says_the_last_one_sent(self):
+        main.save({"people": {"anna": {"simkl": {"token": "simkltok", "name": ""}}}})
+        self.run_main("playback.watched", {"user": "anna", "item": {"type": "movie", "title": "Heat", "year": 1995, "ids": {"imdb": "tt0113277"}}})
+        items = {i["title"]: i for i in self.call("panel")["items"]}
+        self.assertEqual((items["SIMKL"]["status"], items["SIMKL"]["subtitle"]), ("connected", "last: Heat (1995) (added)"))
+        self.assertEqual(items["MyAnimeList"]["buttons"][0]["action"], "mal_link")
+
+    def test_a_lock_left_behind_by_a_stopped_run_is_taken_over(self):
+        os.mkdir(main.LOCK)
+        old = time.time() - 120
+        os.utime(main.LOCK, (old, old))
+        main.update_person("anna", x=1)
+        self.assertEqual(main.load()["people"]["anna"], {"x": 1})
+        self.assertFalse(os.path.exists(main.LOCK))
+        os.mkdir(main.LOCK)
+        with mock.patch.object(main.time, "sleep", lambda s: None), mock.patch.object(main.time, "time", side_effect=[0, 0, 0, 100, 100, 100]):
+            with self.assertRaises(main.ApiError):
+                main.update_person("anna", x=2)
