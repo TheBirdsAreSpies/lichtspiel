@@ -43,16 +43,32 @@ export function nextInQueue(): Item | null {
   return queue.items.shift() || null;
 }
 
-/** Random order that does not play the same show twice in a row while others are left. */
+/** Random order that does not play the same show twice in a row wherever that can be helped. Each pick is
+ * the next one of another show that leaves the rest still laid out that way (taking just the next one of
+ * another show could leave several episodes of one show for the end). */
 export function smartShuffle(items: Item[]): Item[] {
   const left = items.slice();
   for (let i = left.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [left[i], left[j]] = [left[j], left[i]]; }
   const group = (it: Item) => it.grandparentRatingKey || null;
+  const count = new Map<string, number>();
+  for (const it of left) { const g = group(it); if (g) count.set(g, (count.get(g) || 0) + 1); }
+  // n left after one of g is taken: no show may have more than every other place, g (it would come next) one fewer.
+  const fits = (g: string | null) => {
+    const n = left.length - 1;
+    for (const [h, c0] of count) { const c = c0 - (h === g ? 1 : 0); if (c > (h === g ? Math.floor(n / 2) : Math.ceil(n / 2))) return false; }
+    return true;
+  };
   const out: Item[] = [];
   while (left.length) {
     const last = out.length ? group(out[out.length - 1]) : null;
-    let k = last ? left.findIndex(it => group(it) !== last) : 0;
+    const other = (it: Item) => !last || group(it) !== last;
+    let k = left.findIndex(it => other(it) && fits(group(it)));
+    // It cannot be helped any more: the show with most left first, so as few of it as can be come together.
+    const most = (i: number) => count.get(group(left[i]) || '') || 0;
+    if (k < 0) k = left.reduce((b, it, i) => (other(it) && (b < 0 || most(i) > most(b)) ? i : b), -1);
     if (k < 0) k = 0;
+    const g = group(left[k]);
+    if (g) count.set(g, (count.get(g) || 0) - 1);
     out.push(left.splice(k, 1)[0]);
   }
   return out;
