@@ -42,7 +42,19 @@ impl Lib {
         let body = if body.is_null() { String::new() } else { body.to_string() };
         let got = ask(&self.app, &format!("{m} {path} HTTP/1.1\r\nHost: x\r\nX-Token: {tok}\r\nAccept: application/json\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()));
         let status = got.get(9..12).and_then(|s| s.parse().ok()).unwrap_or(0);
-        let json = got.split("\r\n\r\n").nth(1).and_then(|b| serde_json::from_str(b).ok()).unwrap_or(Value::Null);
+        let (head, mut body) = got.split_once("\r\n\r\n").map(|(h, b)| (h.to_ascii_lowercase(), b.to_string())).unwrap_or_default();
+        if head.contains("transfer-encoding: chunked") {
+            // Size line, part, size line, part …, 0.
+            let (mut rest, mut whole) = (body.as_str(), String::new());
+            while let Some((size, after)) = rest.split_once("\r\n") {
+                let n = usize::from_str_radix(size.trim(), 16).unwrap_or(0);
+                if n == 0 || after.len() < n { break; }
+                whole.push_str(&after[..n]);
+                rest = after[n..].trim_start_matches("\r\n");
+            }
+            body = whole;
+        }
+        let json = serde_json::from_str(&body).unwrap_or(Value::Null);
         (status, json)
     }
     pub fn admin(&self, m: &str, path: &str, body: Value) -> (u16, Value) { self.send(&self.admin, m, path, body) }
@@ -384,4 +396,102 @@ fn versions_merged_and_split_again_for_good() {
     assert_eq!(l.admin("POST", "/library/metadata/10/split", Value::Null).1["split"], 1);
     let db = l.app.db.lock().unwrap();
     assert!([11, 12].iter().all(|i| db.items[i].version_of().is_none() && db.items[i].extra.get("no_merge") == Some(&json!(true))));
+}
+
+// ---- the account
+
+/// Gives the admin the password "geheim1".
+fn admin_password(l: &Lib) {
+    let (h, s) = crate::accounts::auth::hash_password("geheim1");
+    let mut db = l.app.db.lock().unwrap();
+    db.users[0].password_hash = h;
+    db.users[0].salt = s;
+}
+
+#[test]
+fn ones_own_name_mail_and_settings() {
+    let l = library("acc-profile");
+    let (s, v) = l.kid("GET", "/api/me", Value::Null);
+    assert_eq!((s, v["username"].as_str(), v["admin"].as_bool()), (200, Some("kid"), Some(false)));
+    assert_eq!(l.kid("POST", "/api/me/profile", json!({"email": "kein mail"})).0, 400);
+    let (s, v) = l.kid("POST", "/api/me/profile", json!({"full_name": format!("  {}  ", "K".repeat(100)), "email": " kid@example.com "}));
+    assert_eq!((s, v["email"].as_str()), (200, Some("kid@example.com")));
+    assert_eq!(v["full_name"].as_str().unwrap().chars().count(), 80);
+    // Settings: merged; null removes one; keys that are not names are left out.
+    l.kid("POST", "/api/me/prefs", json!({"theme": "dark", "speed": "1.5", "bad key": "x", "": "y"}));
+    l.kid("POST", "/api/me/prefs", json!({"speed": null, "lang": "de"}));
+    let prefs = l.kid("GET", "/api/me", Value::Null).1["prefs"].clone();
+    assert_eq!(prefs, json!({"theme": "dark", "lang": "de"}));
+    assert_eq!(l.kid("POST", "/api/me/prefs", json!(["x"])).0, 400);
+    // At most 64; one already there can still be changed.
+    let many: serde_json::Map<String, Value> = (0..80).map(|i| (format!("k{i}"), json!("v"))).collect();
+    l.kid("POST", "/api/me/prefs", Value::Object(many));
+    assert_eq!(l.app.db.lock().unwrap().users[1].prefs.len(), 64);
+    l.kid("POST", "/api/me/prefs", json!({"theme": "light"}));
+    assert_eq!(l.app.db.lock().unwrap().users[1].prefs["theme"], "light");
+    // Not someone else's: the admin's settings stay empty.
+    assert!(l.app.db.lock().unwrap().users[0].prefs.is_empty());
+}
+
+#[test]
+fn the_sidebar_keeps_short_keys_only() {
+    let l = library("acc-sidebar");
+    let (s, v) = l.kid("PUT", "/api/me/sidebar", json!({"order": ["s1", "playlists", 5, "x".repeat(41)], "hidden": ["p:wrapped"]}));
+    assert_eq!(s, 200);
+    assert_eq!(v["sidebar"], json!({"order": ["s1", "playlists"], "hidden": ["p:wrapped"]}));
+    assert_eq!(l.kid("GET", "/api/me", Value::Null).1["sidebar"], v["sidebar"]);
+}
+
+#[test]
+fn a_new_password_needs_the_old_one_and_six_letters() {
+    let l = library("acc-password");
+    admin_password(&l);
+    assert_eq!(l.admin("POST", "/api/me/password", json!({"old": "falsch", "new": "neues-pw"})).0, 403);
+    assert_eq!(l.admin("POST", "/api/me/password", json!({"old": "geheim1", "new": "kurz"})).0, 400);
+    assert_eq!(l.admin("POST", "/api/me/password", json!({"old": "geheim1", "new": "neues-pw"})).0, 200);
+    let db = l.app.db.lock().unwrap();
+    assert!(crate::accounts::auth::verify("neues-pw", &db.users[0].salt, &db.users[0].password_hash));
+}
+
+#[test]
+fn two_step_sign_in_switched_on_with_a_code_and_off_with_password_and_code() {
+    let l = library("acc-2fa");
+    admin_password(&l);
+    assert_eq!(l.admin("POST", "/api/me/2fa/enable", json!({"code": "123456"})).0, 400, "before the setup");
+    let (s, v) = l.admin("POST", "/api/me/2fa/setup", Value::Null);
+    assert_eq!(s, 200);
+    let secret = v["secret"].as_str().unwrap().to_string();
+    assert!(v["uri"].as_str().unwrap().starts_with("otpauth://totp/") && v["qr"].as_str().unwrap().contains("<svg"), "{v}");
+    let code = |s: &str| crate::accounts::totp::code_now(s, now());
+    let wrong = format!("{:06}", (code(&secret).parse::<u32>().unwrap() + 500_000) % 1_000_000);
+    assert_eq!(l.admin("POST", "/api/me/2fa/enable", json!({"code": wrong})).0, 400);
+    assert!(l.app.db.lock().unwrap().users[0].totp_secret.is_empty());
+    assert_eq!(l.admin("POST", "/api/me/2fa/enable", json!({"code": code(&secret)})).0, 200);
+    assert_eq!(l.app.db.lock().unwrap().users[0].totp_secret, secret);
+    // Off: the password and a code are both needed.
+    assert_eq!(l.admin("POST", "/api/me/2fa/disable", json!({"password": "falsch", "code": code(&secret)})).0, 403);
+    assert_eq!(l.admin("POST", "/api/me/2fa/disable", json!({"password": "geheim1", "code": wrong})).0, 403);
+    assert_eq!(l.admin("POST", "/api/me/2fa/disable", json!({"password": "geheim1", "code": code(&secret)})).0, 200);
+    assert!(l.app.db.lock().unwrap().users[0].totp_secret.is_empty());
+}
+
+#[test]
+fn signing_out_ends_only_this_device() {
+    let l = library("acc-logout");
+    let other = crate::api::handlers::new_token(&mut l.app.db.lock().unwrap(), 2, "tv");
+    assert_eq!(l.kid("POST", "/api/logout", Value::Null).0, 200);
+    assert_eq!(l.kid("GET", "/api/me", Value::Null).0, 401);
+    assert_eq!(l.send(&other, "GET", "/api/me", Value::Null).0, 200);
+    assert_eq!(l.admin("GET", "/api/me", Value::Null).0, 200);
+}
+
+#[test]
+fn the_api_docs_and_filter_lists() {
+    let l = library("acc-docs");
+    let (s, v) = l.kid("GET", "/api/docs", Value::Null);
+    assert_eq!(s, 200);
+    assert!(v["routes"].as_array().unwrap().len() > 50 && v["groups"].as_array().unwrap().iter().all(|g| g["routes"].as_array().is_some_and(|r| !r.is_empty())), "a group without routes");
+    let (_, f) = l.kid("GET", "/api/filters", Value::Null);
+    assert!(f["fields"].as_array().unwrap().iter().any(|x| x["field"] == "year") && f["operators"].as_array().unwrap().len() > 3);
+    assert_eq!(l.kid("GET", "/mcp", Value::Null).0, 405);
 }

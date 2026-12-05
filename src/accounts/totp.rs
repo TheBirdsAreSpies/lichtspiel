@@ -102,6 +102,10 @@ fn code_at(secret: &[u8], step: u64) -> u32 {
     n % 1_000_000
 }
 
+/// The code an authenticator app shows at `now_unix` (for tests that sign in with one).
+#[cfg(test)]
+pub fn code_now(secret: &str, now_unix: u64) -> String { format!("{:06}", code_at(&unbase32(secret).unwrap(), now_unix / 30)) }
+
 /// Does `code` match now (or one step before or after, for clocks that differ a little)?
 pub fn verify(secret: &str, code: &str, now_unix: u64) -> bool {
     matching_step(secret, code, now_unix).is_some()
