@@ -138,7 +138,8 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   The **queue** (Add to queue in a "⋯" menu or for picked posters) can be looked at, reordered and
   cleared; **Smart shuffle** keeps the same show or artist from coming twice in a row.
 - **Browsing a library** — sort by many fields in either direction (articles like "The" or "Der"
-  ignored if you like, the sorted-by value shown under the posters), a **letter bar** to jump,
+  ignored if you like, the sorted-by value shown under the posters), a **letter bar** to jump
+  (straight there: the list has every title's place from the start and loads only the pages in sight, in the Vue app and the app alike),
   a **poster size** slider, watched posters dimmed (which kinds get the watched mark, whether they
   are darkened and whether they turn black and white: **Settings → Watched indicator**, in the app **Settings → Appearance**), the state of each library page remembered, and going back returns to the
   same place. Picking several posters (the circle on a poster, Ctrl-click or a long press) gives a

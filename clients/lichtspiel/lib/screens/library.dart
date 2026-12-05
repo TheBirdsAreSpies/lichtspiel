@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
@@ -94,7 +95,12 @@ class LibraryScreen extends StatefulWidget {
 
 class _LibraryScreenState extends State<LibraryScreen> {
   static const page = 60;
-  final items = <Map<String, dynamic>>[];
+  /// Every title's place from the first page on (null until its page is loaded), as the Vue app (paged.ts): the
+  /// grid is as long as the library at once, and a letter scrolls straight to its place and loads only the page
+  /// there. Before, it loaded every title up to it (to "O" half the library: half a minute on a TV).
+  final slots = <Map<String, dynamic>?>[];
+  final _have = <int>{}, _busy = <int>{}; // pages loaded, and being loaded
+  Iterable<Map<String, dynamic>> get items => slots.whereType<Map<String, dynamic>>();
   final picked = <String>{}; // ids chosen with the circle on a poster (multiple selection)
   final scroll = ScrollController();
   final search = TextEditingController();
@@ -108,7 +114,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
   String container = '';
 
   int total = 0;
-  int fetched = 0; // how many the server has given us (items can be fewer: a title that moved between two pages is shown once)
   int gen = 0; // bumped on every change so a slow answer to an old question is dropped
   bool loading = false;
   Object? error;
@@ -119,8 +124,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
   final _head = GlobalKey();
   /// TV: the height of the title and the line under a poster, by the text size (set in build).
   double _textH = 50;
-  bool jumping = false;
-  int? _target; // the poster a letter asked for; a newer letter replaces it while the pages load
   String? scrubbing; // the letter under the finger while it runs down the bar (shown big in the middle)
   String? current; // the letter of the first poster on the screen
   String? _tvLetter; // TV: the letter the remote is on (▶ from the posters' right edge leads there, OK jumps)
@@ -146,7 +149,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   String get sectionId => '${widget.section['key']}';
   String get sectionType => '${widget.section['type']}';
-  bool get done => fetched >= total && total > 0 || (total == 0 && !loading && error == null && gen > 0 && items.isEmpty);
 
   @override
   void initState() {
@@ -157,10 +159,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
         if (mounted) setState(() => onHome = l.any((g) => g['title'] == widget.collection && g['onHome'] == true));
       }).catchError((_) {});
     }
-    scroll.addListener(() {
-      if (scroll.hasClients && scroll.position.pixels > scroll.position.maxScrollExtent - 600) loadMore();
-      _showCurrent();
-    });
+    // (The pages load as their empty places come near the screen: _Pending.)
+    scroll.addListener(_showCurrent);
     _restore();
   }
 
@@ -260,8 +260,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
   /// Fetches the titles again, so their posters show the change.
   Future<void> refresh(List<String> ids) async {
     for (final id in ids) {
-      final at = items.indexWhere((i) => _id(i) == id);
-      if (at >= 0) items[at].addAll(await widget.api.item(id));
+      final at = items.where((i) => _id(i) == id).firstOrNull;
+      if (at != null) at.addAll(await widget.api.item(id));
     }
     if (mounted) setState(() {});
   }
@@ -419,8 +419,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
     _keep();
     filterSource.prefetch();
     setState(() {
-      items.clear();
-      fetched = 0;
+      slots.clear();
+      _have.clear();
+      _busy.clear();
       total = 0;
       error = null;
       loading = true;
@@ -429,8 +430,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
       final r = await widget.api.list(sectionId, q, size: page);
       if (my != gen || !mounted) return;
       setState(() {
-        _add(r.items);
-        total = r.total;
+        total = max(r.total, r.items.length);
+        slots.addAll(List<Map<String, dynamic>?>.filled(total, null));
+        _place(0, r.items);
         loading = false;
         letters = [];
       });
@@ -495,38 +497,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if (now != current && mounted) setState(() => current = now);
   }
 
-  /// Loads the titles up to the letter's first poster (in one go, not page by page) and scrolls there; nothing
-  /// is filtered. A letter asked for while that loads takes its place, so running down the bar ends where the finger is.
+  /// Scrolls to the letter's first poster at once; the page there loads as its empty places come in sight.
   Future<void> jumpTo(int offset, {bool animate = true}) async {
-    _target = offset;
-    if (jumping) return;
-    jumping = true;
-    try {
-      final my = gen;
-      while (_target != null && my == gen && mounted) {
-        final t = _target!;
-        if (items.length <= t && fetched < total && error == null) {
-          if (loading) {
-            await Future<void>.delayed(const Duration(milliseconds: 40));
-          } else {
-            await loadMore(upTo: t + page);
-          }
-          continue;
-        }
-        _target = null;
-        // The new posters are laid out first: before that the list is as long as it was, and the jump stopped at its end.
-        await WidgetsBinding.instance.endOfFrame;
-        if (!mounted || !scroll.hasClients || gridWidth <= 0) return;
-        final row = t ~/ _layout.cols;
-        final y = (row == 0 ? 0.0 : _headH + row * _layout.rowH).clamp(0.0, scroll.position.maxScrollExtent);
-        if (animate && _target == null) {
-          scroll.animateTo(y, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
-        } else {
-          scroll.jumpTo(y);
-        }
-      }
-    } finally {
-      jumping = false;
+    if (!scroll.hasClients || gridWidth <= 0) return;
+    final row = offset ~/ _layout.cols;
+    final y = (row == 0 ? 0.0 : _headH + row * _layout.rowH).clamp(0.0, scroll.position.maxScrollExtent);
+    if (animate) {
+      await scroll.animateTo(y, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+    } else {
+      scroll.jumpTo(y);
     }
   }
 
@@ -592,36 +571,27 @@ class _LibraryScreenState extends State<LibraryScreen> {
     ));
   }
 
-  /// Adds a page. While the server is changing titles (a scan, updating details) the sorting can move
-  /// a title from one page to the next, so one that is already shown is left out.
-  void _add(List<Map<String, dynamic>> page) {
-    fetched += page.length;
-    if (page.isEmpty) total = fetched; // the library got smaller meanwhile: nothing more to load
-    final seen = {for (final i in items) '${i['id'] ?? i['ratingKey']}'};
-    for (final i in page) {
-      if (seen.add('${i['id'] ?? i['ratingKey']}')) items.add(i);
+  /// Puts page [n]'s titles in their places.
+  void _place(int n, List<Map<String, dynamic>> got) {
+    for (var i = 0; i < got.length && n * page + i < slots.length; i++) {
+      slots[n * page + i] = got[i];
     }
+    _have.add(n);
   }
 
-  /// Loads the next page, or with [upTo] everything up to that many titles at once.
-  Future<void> loadMore({int? upTo}) async {
-    if (loading || fetched >= total) return;
+  /// Loads page [n] (once), for the empty places near the screen.
+  Future<void> loadPage(int n) async {
+    if (_have.contains(n) || _busy.contains(n)) return;
+    _busy.add(n);
     final my = gen;
-    setState(() => loading = true);
     try {
-      final r = await widget.api.list(sectionId, q, start: fetched, size: max(page, (upTo ?? 0) - fetched));
+      final r = await widget.api.list(sectionId, q, start: n * page, size: page);
       if (my != gen || !mounted) return;
-      setState(() {
-        _add(r.items);
-        loading = false;
-      });
+      setState(() => _place(n, r.items));
     } catch (e) {
-      if (my == gen && mounted) {
-        setState(() {
-        error = e;
-        loading = false;
-      });
-      }
+      if (my == gen && mounted) say(errorText(e));
+    } finally {
+      if (my == gen) _busy.remove(n);
     }
   }
 
@@ -937,8 +907,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
       Padding(padding: EdgeInsets.only(right: onTv && letters.isNotEmpty ? 24 : 0), child: bar),
       ?chips,
     ]);
-    Poster poster(int i) => Poster(api: widget.api, item: items[i], width: _posterMax, caption: sortCaption(items[i]), onTap: () => openItem(context, widget.api, items[i]), onPick: () => toggle(items[i]), picked: picked.contains(_id(items[i])), selecting: picked.isNotEmpty);
-    final showGrid = items.isNotEmpty;
+    Widget poster(int i) {
+      final it = slots[i];
+      // (Not loaded yet: an empty card, which loads its page when it stays in sight a moment.)
+      if (it == null) return _Pending(key: ValueKey('pending$gen-$i'), load: () => loadPage(i ~/ page));
+      return Poster(api: widget.api, item: it, width: _posterMax, caption: sortCaption(it), onTap: () => openItem(context, widget.api, it), onPick: () => toggle(it), picked: picked.contains(_id(it)), selecting: picked.isNotEmpty);
+    }
+    final showGrid = slots.isNotEmpty;
     return Scaffold(
       appBar: tabs ? null : AppBar(
           // In a collection, as in the web app: its name, the way back above it ("Movies · Collections ›").
@@ -976,11 +951,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
         if (!onTv || !showGrid) head,
         Expanded(
           // (A TV remote coming from the menu starts on the first poster; with the bar in the list, on its posters alone.)
-          child: (onTv && showGrid ? (Widget c) => c : (Widget c) => TvStart(child: c))(error != null && items.isEmpty
+          child: (onTv && showGrid ? (Widget c) => c : (Widget c) => TvStart(child: c))(error != null && slots.isEmpty
               ? ErrorView(error: error!, onRetry: reload)
-              : items.isEmpty && loading
+              : slots.isEmpty && loading
                   ? const GridSkeleton()
-              : items.isEmpty && !loading
+              : slots.isEmpty && !loading
                   ? ErrorView(
                       error: inColl || nActive + nMore > 0 || search.text.trim().isNotEmpty ? tr('Nothing matches these filters.') : tr('This library is still empty.'),
                     )
@@ -994,8 +969,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                                   padding: EdgeInsets.fromLTRB(16, 16, letters.isEmpty ? 16 : 32, 16),
                                   sliver: SliverGrid.builder(
                                     gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: _posterMax, mainAxisExtent: _layout.extent, crossAxisSpacing: 12, mainAxisSpacing: 12),
-                                    itemCount: items.length + (loading ? 1 : 0),
-                                    itemBuilder: (_, i) => i >= items.length ? const Center(child: CircularProgressIndicator()) : poster(i),
+                                    itemCount: slots.length,
+                                    itemBuilder: (_, i) => poster(i),
                                   ),
                                 )),
                               ])
@@ -1003,8 +978,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                                 controller: scroll,
                                 padding: EdgeInsets.fromLTRB(16, 16, letters.isEmpty ? 16 : 32, 16),
                                 gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: _posterMax, childAspectRatio: 0.48, crossAxisSpacing: 12, mainAxisSpacing: 12),
-                                itemCount: items.length + (loading ? 1 : 0),
-                                itemBuilder: (_, i) => i >= items.length ? const Center(child: CircularProgressIndicator()) : poster(i),
+                                itemCount: slots.length,
+                                itemBuilder: (_, i) => poster(i),
                               ),
                         if (letters.isNotEmpty) Positioned(right: 0, top: 8, bottom: 8, width: 28, child: _letterBar()),
                         if (scrubbing != null)
@@ -1246,4 +1221,34 @@ class FilterDialogState extends State<FilterDialog> {
                             ),
                     ),
                   ]);
+}
+
+/// A title's place before its page is loaded: an empty card. Staying in sight 150 ms it asks for its page, so
+/// the pages a letter or a fling only passes over are not loaded (as the Vue app's v-pending).
+class _Pending extends StatefulWidget {
+  final VoidCallback load;
+  const _Pending({super.key, required this.load});
+  @override
+  State<_Pending> createState() => _PendingState();
+}
+
+class _PendingState extends State<_Pending> {
+  Timer? wait;
+
+  @override
+  void initState() {
+    super.initState();
+    wait = Timer(const Duration(milliseconds: 150), widget.load);
+  }
+
+  @override
+  void dispose() {
+    wait?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        AspectRatio(aspectRatio: 2 / 3, child: DecoratedBox(decoration: BoxDecoration(color: context.hair, borderRadius: BorderRadius.circular(6)))),
+      ]);
 }
