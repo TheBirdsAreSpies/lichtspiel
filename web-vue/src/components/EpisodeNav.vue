@@ -14,13 +14,6 @@ const prev = ref<Item | null>(null), next = ref<Item | null>(null);
 const code = (e: Item) => `${t('S{n}', { n: e.parentIndex || 0 })} · ${t('E{n}', { n: e.index || 0 })}`;
 const stepTitle = (label: string, e: Item | null) => (e ? `${label}: ${code(e)} · ${e.title}` : label);
 
-watch(() => props.it.id, async id => {
-  prev.value = next.value = null; close();
-  const show = props.it.grandparentRatingKey; if (!show) return;
-  const all = list<Item>(await get(`/library/metadata/${show}/allLeaves`).catch(() => null));
-  if (props.it.id !== id) return;
-  ({ prev: prev.value, next: next.value } = episodeNeighbours(props.it, all));
-}, { immediate: true });
 const go = (e: Item | null) => { if (e) router.push('/item/' + e.id); };
 
 const open = ref(false);
@@ -57,6 +50,14 @@ function arrows(e: KeyboardEvent) {
   rows[Math.max(0, Math.min(rows.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))]?.focus();
 }
 onBeforeUnmount(close);
+// (After the menu's parts: the first run closes it, and they must be there.)
+watch(() => props.it.id, async id => {
+  prev.value = next.value = null; close();
+  const show = props.it.grandparentRatingKey; if (!show) return;
+  const all = list<Item>(await get(`/library/metadata/${show}/allLeaves`).catch(() => null));
+  if (props.it.id !== id) return;
+  ({ prev: prev.value, next: next.value } = episodeNeighbours(props.it, all));
+}, { immediate: true });
 </script>
 
 <template>
