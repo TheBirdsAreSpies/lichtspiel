@@ -290,3 +290,44 @@ pub(super) fn wiki_fetch(settings: &Settings, q: &str) -> Result<Details, String
     }
     Ok(Details { meta, poster_url: poster, ..Default::default() })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn claims(c: Value) -> Value {
+        json!({"labels": {"de": {"value": "Der Pate"}, "en": {"value": "The Godfather"}}, "claims": c})
+    }
+    fn ids(prop: &[&str]) -> Value {
+        json!(prop.iter().map(|q| json!({"mainsnak": {"datavalue": {"value": {"id": q}}}})).collect::<Vec<_>>())
+    }
+    fn times(t: &[&str]) -> Value {
+        json!(t.iter().map(|x| json!({"mainsnak": {"datavalue": {"value": {"time": x}}}})).collect::<Vec<_>>())
+    }
+
+    #[test]
+    fn a_wikidata_item_is_a_film_by_its_kind_or_by_a_date_with_a_director_or_cast() {
+        assert!(is_film(&claims(json!({"P31": ids(&["Q5", "Q11424"])}))), "an instance of film");
+        assert!(is_film(&claims(json!({"P577": times(&["+1972-03-15T00:00:00Z"]), "P57": ids(&["Q56094"])}))), "a date and a director");
+        assert!(is_film(&claims(json!({"P577": times(&["+1972"]), "P161": ids(&["Q36949"])}))), "a date and cast");
+        assert!(!is_film(&claims(json!({"P577": times(&["+1972"])}))), "a date alone (a book, an album)");
+        assert!(!is_film(&claims(json!({"P31": ids(&["Q7725634"]), "P57": ids(&["Q1"])}))), "a novel with a director but no date");
+        assert!(!is_film(&json!({})));
+    }
+
+    #[test]
+    fn wikidata_values_are_read_with_the_language_falling_back_to_english() {
+        let e = claims(json!({"P577": times(&["+1974-12-20T00:00:00Z", "+1972-03-15T00:00:00Z", "+1700-01-01T00:00:00Z"]),
+            "P345": [{"mainsnak": {"datavalue": {"value": "tt0068646"}}}], "P1651": [{"mainsnak": {"snaktype": "novalue"}}]}));
+        assert_eq!(claim_year(&e), Some(1972), "the first release; a date before films is none");
+        assert_eq!(claim_year(&claims(json!({}))), None);
+        assert_eq!(claim_str(&e, "P345").as_deref(), Some("tt0068646"));
+        assert_eq!(claim_str(&e, "P1651"), None);
+        assert_eq!(claim_ids(&claims(json!({"P136": ids(&["Q130232", "Q959790"])})), "P136"), ["Q130232", "Q959790"]);
+        assert_eq!((label(&e, "de"), label(&e, "fr")), ("Der Pate".to_string(), "The Godfather".to_string()));
+        assert_eq!(label(&json!({}), "de"), "");
+        assert_eq!((film_word("de"), film_word("es"), film_word("xx")), ("Film", "película", "film"));
+        assert_eq!(plot_headings("de")[0], "Handlung");
+        assert!(plot_headings("xx").contains(&"Plot"));
+    }
+}
