@@ -39,7 +39,8 @@ function langPacks(): Plugin {
 export default defineConfig({
   base: '/',
   plugins: [vue(), langPacks()],
-  server: { proxy },
+  // (../src/library: a test reads the server's lists of filter kinds, test/filters.test.ts.)
+  server: { proxy, fs: { allow: ['.', '../src/library'] } },
   build: { outDir: 'dist', emptyOutDir: true, sourcemap: false },
   // `npm test`: Vitest, in a made-up browser (happy-dom), with the language packs as in the build.
   test: { environment: 'happy-dom', include: ['test/**/*.test.ts'], setupFiles: ['test/setup.ts'] },

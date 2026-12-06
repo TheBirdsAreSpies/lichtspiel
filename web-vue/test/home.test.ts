@@ -99,7 +99,7 @@ describe('home', () => {
     await w.get('#home-banner-from').setValue('new');
     await button(w, 'Save').trigger('click');
     await flushPromises();
-    expect(JSON.parse(calls.find(c => c.method === 'POST')!.body!.homeLayout as string)).toEqual({
+    expect(JSON.parse((calls.find(c => c.method === 'POST')!.body as Record<string, string>).homeLayout)).toEqual({
       order: ['watchlist', 'continueWatching', 'upcoming', 'recentlyAddedMovies', 'recentlyAddedEpisodes'], hidden: ['recentlyAddedEpisodes'], banner: true, bannerFrom: 'new',
     });
     expect(rowTitles(w)).toEqual(['Watchlist', 'Continue Watching', 'Coming Soon', 'Recently Added Movies']);

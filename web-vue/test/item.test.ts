@@ -6,9 +6,8 @@ import { session } from '../src/api';
 import { setLang } from '../src/i18n';
 import { router } from '../src/router';
 import ItemView from '../src/views/ItemView.vue';
-import { fakeServer, json, type Answer, type Call } from './server';
+import { fakeServer, json, type Answer } from './server';
 
-let calls: Call[];
 let w: VueWrapper | null = null;
 const global = {
   plugins: [router],
@@ -21,7 +20,7 @@ const global = {
 const md = (...items: Record<string, unknown>[]) => ({ MediaContainer: { Metadata: items } });
 const ep = (id: number, index: number | null, x: Record<string, unknown> = {}) => ({ id, ratingKey: String(id), type: 'episode', title: 'E' + id, index, parentIndex: 1, grandparentRatingKey: '30', ...x });
 async function open(id: string, routes: Record<string, Answer>) {
-  calls = fakeServer({ 'GET /api/ticket': { ticket: 'tk', expires: 9e9 }, ...routes });
+  fakeServer({ 'GET /api/ticket': { ticket: 'tk', expires: 9e9 }, ...routes });
   await router.push('/item/' + id);
   w = mount(ItemView, { props: { id }, global });
   await flushPromises();

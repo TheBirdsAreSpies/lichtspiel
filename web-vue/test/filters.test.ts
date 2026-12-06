@@ -1,5 +1,6 @@
 // Library filters (src/filters.ts): names, chips, the address, and the list kept for a minute.
-import { readFileSync } from 'node:fs';
+// (The server's lists of filter kinds, read as they are.)
+import queryRs from '../../src/library/query.rs?raw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLang } from '../src/i18n';
 import { chipLabel, filterName, fromQuery, loadFilters, loadKinds, loadValues, valueName } from '../src/filters';
@@ -25,8 +26,7 @@ describe('names', () => {
     expect(valueName('decade', '1990')).toBe('1990er');
   });
   it("every kind the server offers has a name; a music library's release types too", () => {
-    const rs = readFileSync('../src/library/query.rs', 'utf-8');
-    const lists = [...rs.matchAll(/pub const \w+_FILTERS: &\[&str\] = &\[([\s\S]*?)\];/g)].map(m => m[1]).join(',');
+    const lists = [...queryRs.matchAll(/pub const \w+_FILTERS: &\[&str\] = &\[([\s\S]*?)\];/g)].map(m => m[1]).join(',');
     const kinds = [...new Set([...lists.matchAll(/"(\w+)"/g)].map(m => m[1]))];
     expect(kinds.length).toBeGreaterThan(20);
     expect(kinds.filter(k => filterName(k) === k)).toEqual([]);

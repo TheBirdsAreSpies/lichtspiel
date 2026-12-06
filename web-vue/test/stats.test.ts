@@ -38,7 +38,7 @@ async function open(more: Record<string, Answer> = {}) {
   calls = fakeServer({ 'GET /api/stats/plays': STATS, 'GET /api/users': { users: [{ id: 2, username: 'ben', display_name: 'Ben' }] },
     'GET /api/dashboard/stats': { samples: [], step: 3600 }, ...more });
   charts.length = 0;
-  const w = mount(StatsView, { global });
+  const w = mount(StatsView, { global: global as never });
   await flushPromises();
   return w;
 }

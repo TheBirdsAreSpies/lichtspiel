@@ -112,11 +112,11 @@ describe('account', () => {
     expect(w.find('.qr svg.q').exists()).toBe(true);
     expect(w.get('.secret').text()).toBe('ABCD');
     await w.get('#s-code').setValue('111111');
-    await w.get('#s-code').element.form!.dispatchEvent(new Event('submit'));
+    (w.get('#s-code').element as HTMLInputElement).form!.dispatchEvent(new Event('submit'));
     await flushPromises();
     expect(w.findAll('.err').map(e => e.text())).toContain('Wrong code');
     await w.get('#s-code').setValue(' 123456 ');
-    await w.get('#s-code').element.form!.dispatchEvent(new Event('submit'));
+    (w.get('#s-code').element as HTMLInputElement).form!.dispatchEvent(new Event('submit'));
     await flushPromises();
     expect(sent('/api/me/2fa/enable').at(-1)).toEqual({ code: '123456' });
     expect(w.text()).toContain('Two-step sign-in is on.');
@@ -124,7 +124,7 @@ describe('account', () => {
     await w.findAll('button').find(b => b.text() === 'Switch off')!.trigger('click');
     await w.get('#s-offpw').setValue('geheim');
     await w.get('#s-offcode').setValue('654321');
-    await w.get('#s-offpw').element.form!.dispatchEvent(new Event('submit'));
+    (w.get('#s-offpw').element as HTMLInputElement).form!.dispatchEvent(new Event('submit'));
     await flushPromises();
     expect(sent('/api/me/2fa/disable')).toEqual([{ password: 'geheim', code: '654321' }]);
     expect(w.text()).not.toContain('Two-step sign-in is on.');

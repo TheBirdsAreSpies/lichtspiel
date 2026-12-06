@@ -16,7 +16,7 @@ const HEAT = { id: 7, type: 'movie', title: 'Heat', librarySectionID: 1 } as Ite
 const button = (w: VueWrapper, text: string) => w.findAll('button').find(b => b.text() === text)!;
 async function mountIt(c: object, props: Record<string, unknown>, routes: Record<string, Answer>) {
   calls = fakeServer(routes);
-  w = mount(c as never, { props, global });
+  w = mount(c as never, { props: props as never, global });
   await flushPromises();
   return w;
 }

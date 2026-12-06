@@ -1,5 +1,5 @@
 // Settings (views/SettingsView.vue): the tabs, the owner's extra tab, the search over the settings.
-import { readFileSync } from 'node:fs';
+import settingsSrc from '../src/views/SettingsView.vue?raw';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { session } from '../src/api';
@@ -86,12 +86,13 @@ describe('settings', () => {
   });
 
   it('every name the search knows is a setting on its tab', () => {
-    const src = readFileSync('src/views/SettingsView.vue', 'utf-8');
+    const src = settingsSrc;
+    const files = import.meta.glob<string>('../src/components/settings/*.vue', { query: '?raw', import: 'default', eager: true });
     const holds = src.slice(src.indexOf('const HOLDS'), src.indexOf('};', src.indexOf('const HOLDS')));
     const panelOf: Record<string, string> = { account: 'AccountPanel', playback: 'PlaybackPanel', devices: 'DevicesPanel', trakt: 'TraktPanel', feed: 'FeedPanel', webhooks: 'WebhooksPanel' };
     const missing: string[] = [];
     for (const m of holds.matchAll(/(\w+): \[([\s\S]*?)\]/g)) {
-      const panel = readFileSync(`src/components/settings/${panelOf[m[1]]}.vue`, 'utf-8');
+      const panel = files[`../src/components/settings/${panelOf[m[1]]}.vue`];
       for (const [, name] of m[2].matchAll(/'([^']*)'/g)) if (!panel.includes(name)) missing.push(`${m[1]}: ${name}`);
     }
     expect(missing).toEqual([]);

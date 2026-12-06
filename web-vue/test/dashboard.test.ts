@@ -49,7 +49,7 @@ let w: VueWrapper | null = null;
 async function open(more: Record<string, Answer> = {}) {
   calls = fakeServer({ 'GET /api/dashboard': DASH, 'GET /api/dashboard/stats': STATS, 'GET /api/dashboard/history': HISTORY, 'POST /api/dashboard/stop': {}, ...more });
   lines.length = 0; bars.length = 0;
-  w = mount(DashboardView, { global });
+  w = mount(DashboardView, { global: global as never });
   await flushPromises();
   return w;
 }
