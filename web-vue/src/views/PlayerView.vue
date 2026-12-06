@@ -774,7 +774,8 @@ onMounted(async () => {
   v.addEventListener('play', () => { if (cast.on) return; paused.value = false; wake(); if (sound) sound.ctx.resume().catch(() => {}); });
   // The browser's own menu (picture-in-picture …) can change the speed too: keep it in step.
   v.addEventListener('ratechange', () => { if (SPEEDS.includes(v.playbackRate) && v.playbackRate !== speed.value) setSpeed(v.playbackRate); });
-  v.addEventListener('pause', () => { if (cast.on) return; paused.value = true; idle.value = false; if (!v.ended) report('paused'); });
+  // (Not when the player is left: that pause comes after "stopped", and the server would take the playback up again.)
+  v.addEventListener('pause', () => { if (cast.on) return; paused.value = true; idle.value = false; if (!v.ended && !gone) report('paused'); });
   v.addEventListener('waiting', () => { waiting.value = true; });
   v.addEventListener('playing', () => { waiting.value = false; });
   v.addEventListener('canplay', () => { waiting.value = false; });
