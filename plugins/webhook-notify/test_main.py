@@ -126,5 +126,57 @@ class PrivacyTest(unittest.TestCase):
         self.assertEqual(len(sent), 1)
 
 
+class MessageTest(unittest.TestCase):
+    def run_main(self, msg):
+        """(what was sent to which addresses, what the plugin answered the server)."""
+        sent = []
+        out = io.StringIO()
+        with mock.patch.object(main, "send", lambda urls, body: sent.append((list(urls), body)) or len(urls)),                 mock.patch("sys.stdin", io.StringIO(json.dumps(msg))), redirect_stdout(out):
+            main.main()
+        return sent, json.loads(out.getvalue())
+
+    def test_an_event_not_chosen_in_the_settings_is_skipped(self):
+        sent, answer = self.run_main({"event": "playback.started", "data": {"user": "lizzie"}, "settings": {"urls": ["http://h"], "events": ["library.item.added"]}})
+        self.assertEqual(sent, [])
+        self.assertEqual(answer, {"skipped": "playback.started"})
+        sent, answer = self.run_main({"event": "playback.started", "data": {}, "settings": {"urls": ["http://h"]}})
+        self.assertEqual(sent, [])
+
+    def test_each_event_is_told_in_words_with_its_data(self):
+        cases = [
+            ("library.item.added", {"title": "Heat"}, "New in the library: Heat"),
+            ("playback.started", {"user": "lizzie", "id": 5}, "lizzie started watching item 5"),
+            ("playback.watched", {"user": "lizzie", "id": 5}, "lizzie finished item 5"),
+            ("user.joined", {"username": "bo"}, "bo joined the server"),
+            ("library.scan.finished", {"added": 3, "removed": 0}, "Scan finished: 3 added, 0 removed"),
+            # What the data lacks is a "?", an event without words its name.
+            ("library.item.added", {}, "New in the library: ?"),
+            ("disk.low", {"free_percent": 4}, "disk.low"),
+        ]
+        for event, data, text in cases:
+            sent, answer = self.run_main({"event": event, "data": data, "settings": {"urls": ["http://h"], "events": [event]}})
+            self.assertEqual(answer, {"ok": True, "sent": 1, "text": text}, event)
+            self.assertEqual(sent, [(["http://h"], {"event": event, "text": text, "data": data})])
+
+    def test_addresses_written_as_one_text_are_split_at_the_commas(self):
+        sent, answer = self.run_main({"event": "user.joined", "data": {"username": "bo"},
+                                      "settings": {"urls": " http://a/hook , ,https://b/hook", "events": ["user.joined"], "discord_style": True}})
+        self.assertEqual(sent, [(["http://a/hook", "https://b/hook"], {"content": "bo joined the server"})])
+        self.assertEqual(answer["sent"], 2)
+
+    def test_the_admin_test_message(self):
+        sent, answer = self.run_main({"event": "api.call", "data": {"action": "test", "admin": True}, "settings": {"urls": ["http://h"]}})
+        self.assertEqual(answer["text"], "Test message from Lichtspiel")
+        self.assertEqual(len(sent), 1)
+
+    def test_data_that_cannot_be_put_into_the_words_gives_the_event_name(self):
+        sent, answer = self.run_main({"event": "library.scan.finished", "data": {"added": {"nested": 1}, "removed": 2},
+                                      "settings": {"urls": [], "events": ["library.scan.finished"]}})
+        self.assertTrue(answer["text"].startswith("Scan finished"))
+        with mock.patch.dict(main.WORDS, {"user.joined": "{username:>{width}}"}):
+            sent, answer = self.run_main({"event": "user.joined", "data": {"username": "bo"}, "settings": {"urls": [], "events": ["user.joined"]}})
+        self.assertEqual(answer["text"], "user.joined")
+
+
 if __name__ == "__main__":
     unittest.main()
