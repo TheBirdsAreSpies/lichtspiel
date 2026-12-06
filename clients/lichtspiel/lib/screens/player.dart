@@ -73,6 +73,12 @@ class PlayerScreen extends StatefulWidget {
   static bool sleepEnd = false;
   /// The TV the titles play on (Chromecast), kept over the titles that follow until the player closes.
   static CastSession? tv;
+  /// A test's stand-ins (libmpv does not run in `flutter test`): the player, made over a PlatformPlayer of the
+  /// test's own, and [debugNoVideo] leaving out the picture and media_kit's controls (the app's own over it stay).
+  @visibleForTesting
+  static Player Function() makePlayer = Player.new;
+  @visibleForTesting
+  static bool debugNoVideo = false;
   final Api api;
   final Map<String, dynamic> item;
   final List<Map<String, dynamic>> queue; // what follows (a playlist, the rest of a season, ...)
@@ -97,7 +103,7 @@ bool _sameLang(String? track, String want) {
 }
 
 class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
-  final player = Player();
+  final player = PlayerScreen.makePlayer();
   late final VideoController controller = VideoController(player);
   final subs = <StreamSubscription>[];
   Timer? ticker, countdown, sleepTimer;
@@ -1610,9 +1616,9 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
                 Text(n['type'] == 'episode' ? '${n['grandparentTitle'] ?? ''}' : '${n['title']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
                 if (n['type'] == 'episode') Text(nextName(n), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
                 const SizedBox(height: 8),
-                Row(children: [
+                // (A Wrap: in German both buttons are about as wide as the card.)
+                Wrap(spacing: 8, runSpacing: 4, children: [
                   FilledButton(onPressed: () => playNext(), child: Text(stillWatching ? tr('Yes, go on') : tr('Play now'))),
-                  const SizedBox(width: 8),
                   TextButton(
                     onPressed: () {
                       countdown?.cancel();
@@ -1779,7 +1785,9 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
               child: MaterialDesktopVideoControlsTheme(
                 normal: theme,
                 fullscreen: theme,
-                child: Video(
+                child: PlayerScreen.debugNoVideo
+                    ? Stack(children: [lyricsPanel(), prerollButtons(), overlay(), scanBar()])
+                    : Video(
                   controller: controller,
                   subtitleViewConfiguration: SubtitleViewConfiguration(
                     style: TextStyle(fontSize: 32 * subSize / 100, color: Colors.white, backgroundColor: const Color(0x99000000), height: 1.3),
