@@ -1464,3 +1464,123 @@ fn details_for_a_whole_library_are_fetched_again_only_by_an_admin() {
     assert_eq!(queued, [(10, true), (11, true), (12, true), (30, true)]);
     let _ = std::fs::remove_dir_all(&l.root);
 }
+
+#[test]
+fn looking_up_a_match_choosing_one_and_going_back_only_by_an_admin() {
+    use crate::library::metadata::fake_internet;
+    let l = library("route-matches");
+    let net = fake_internet::serve(|path| {
+        let (p, q) = path.split_once('?').unwrap_or((path, ""));
+        match p {
+            "api.tvmaze.com/search/shows" if q.contains("Lost") => fake_internet::json(json!([{"show": {"id": 123, "name": "Lost", "premiered": "2004-09-22"}}])),
+            "api.tvmaze.com/search/shows" => fake_internet::json(json!([])),
+            "query.wikidata.org/sparql" => fake_internet::json(json!({"results": {"bindings": []}})),
+            _ => Some((500, "text/plain", b"down".to_vec())),
+        }
+    });
+    assert_eq!(l.kid("GET", "/library/metadata/30/matches", Value::Null).0, 403);
+    assert_eq!(l.admin("GET", "/library/metadata/999/matches", Value::Null).0, 404);
+    assert_eq!(l.admin("GET", "/library/metadata/31/matches", Value::Null), (400, json!({"status": 400, "error": "Details are looked up for movies and shows"})));
+    // The show's own title and year; a title typed as a file name read as the scanner does, an empty year as none.
+    let (s, v) = l.admin("GET", "/library/metadata/30/matches", Value::Null);
+    assert_eq!((s, &v["title"], &v["year"], v["matches"][0]["id"].as_str()), (200, &json!("Lost"), &json!(2004), Some("123")), "{v}");
+    let (_, v) = l.admin("GET", "/library/metadata/30/matches?title=Lost.2004.German.1080p&year=", Value::Null);
+    assert_eq!((&v["title"], &v["year"]), (&json!("Lost"), &json!(2004)));
+    let (_, v) = l.admin("GET", "/library/metadata/30/matches?title=Lost&year=", Value::Null);
+    assert_eq!((&v["title"], &v["year"]), (&json!("Lost"), &Value::Null));
+    assert!(net.asked.lock().unwrap().iter().any(|a| a.starts_with("api.tvmaze.com/search/shows?q=Lost")));
+    // Choosing: both needed; a source not there, TVmaze down said as such.
+    assert_eq!(l.admin("PUT", "/library/metadata/30/match", json!({"source": "tvmaze"})), (400, json!({"status": 400, "error": "Send {source, id} from /matches"})));
+    assert_eq!(l.admin("PUT", "/library/metadata/30/match", json!({"source": "nowhere", "id": 5})), (502, json!({"status": 502, "error": "unknown source nowhere"})));
+    let (s, v) = l.admin("POST", "/library/metadata/30/match?source=tvmaze&id=123", Value::Null);
+    assert_eq!(s, 502, "{v}");
+    assert_eq!(l.kid("PUT", "/library/metadata/30/match", json!({"source": "tvmaze", "id": "123"})).0, 403);
+    // Details again for an episode: its show is looked up.
+    let (s, v) = l.admin("POST", "/library/metadata/32/refresh", Value::Null);
+    assert_eq!(s, 502, "{v}");
+    assert_eq!(l.admin("POST", "/library/metadata/999/refresh", Value::Null).0, 404);
+    assert_eq!(l.kid("POST", "/library/metadata/32/refresh", Value::Null).0, 403);
+    // Going back to the file names.
+    let (s, v) = l.admin("DELETE", "/library/metadata/10/match", Value::Null);
+    assert_eq!((s, &v["ok"], &v["item"]["title"]), (200, &json!(true), &json!("Heat")), "{v}");
+    assert_eq!(l.kid("POST", "/library/metadata/10/unmatch", Value::Null).0, 403);
+    assert_eq!(l.admin("PUT", "/library/metadata/x/unmatch", Value::Null).0, 404);
+}
+
+#[test]
+fn the_analysis_of_a_title_or_library_and_its_optimized_copies_only_by_an_admin() {
+    let l = library("route-analysis");
+    for p in ["/library/metadata/10/deepanalyze", "/library/metadata/10/analyze", "/library/metadata/10/optimize", "/library/sections/1/deepanalyze", "/library/sections/1/analyze",
+        "/library/sections/1/emptyTrash", "/library/sections/1/refreshMetadata", "/library/sections/1/intros", "/library/metadata/30/intros", "/library/sections/1/credits"] {
+        assert_eq!(l.kid("POST", p, Value::Null).0, 403, "{p}");
+        assert_eq!(l.admin("POST", &p.replace("/10/", "/x/").replace("/1/", "/x/").replace("/30/", "/x/"), Value::Null).0, 404, "{p}");
+    }
+    assert_eq!(l.kid("DELETE", "/library/metadata/10/optimize", Value::Null).0, 403);
+    // Nothing with a file here: nothing to do, or said why.
+    let got: Vec<(u16, Value)> = ["/library/metadata/10/deepanalyze", "/library/metadata/10/analyze", "/library/metadata/10/optimize", "/library/sections/1/deepanalyze", "/library/sections/1/analyze",
+        "/library/sections/1/emptyTrash", "/library/sections/1/intros", "/library/metadata/30/intros"].iter().map(|p| l.admin("POST", p, Value::Null)).collect();
+    for ((s, v), p) in got.iter().zip(["deep", "analyze", "optimize", "deep sec", "analyze sec", "trash", "intros sec", "intros show"]) {
+        assert!(*s == 200 || (*s == 409 && v["error"].as_str().is_some_and(|e| !e.is_empty())), "{p}: {s} {v}");
+    }
+    assert_eq!(got[5], (200, json!({"ok": true, "removed": 0})));
+    assert_eq!(l.admin("DELETE", "/library/metadata/10/optimize", Value::Null), (200, json!({"ok": true, "removed": 0})));
+}
+
+#[test]
+fn a_librarys_language_and_switches_and_a_scan_of_a_folder_waited_for() {
+    let l = library("route-section-more");
+    let movies = l.root.join("filme");
+    std::fs::create_dir_all(movies.join("Heat (1995)")).unwrap();
+    std::fs::write(movies.join("Heat (1995)").join("Heat (1995).mkv"), b"x").unwrap();
+    l.app.db.lock().unwrap().sections[0].paths = vec![movies.to_string_lossy().into()];
+    assert_eq!(l.admin("PUT", "/library/sections/1", json!({"language": "xx"})), (400, json!({"status": 400, "error": "Unknown language"})));
+    assert_eq!(l.admin("PUT", "/library/sections/1", json!({"scan_interval_minutes": "often"})).0, 400);
+    // Only a switch: no scan; another language: the details downloaded again in it.
+    assert_eq!(l.admin("PUT", "/library/sections/1", json!({"intro_detection": false, "scan_interval_minutes": 0})), (200, json!({"ok": true, "id": 1})));
+    let (s, v) = l.admin("PUT", "/library/sections/1", json!({"language": "DE"}));
+    assert_eq!((s, &v["id"]), (200, &json!(1)));
+    assert!(v["refetching"].is_u64(), "{v}");
+    {
+        let db = l.app.db.lock().unwrap();
+        let s = &db.sections[0];
+        assert_eq!((s.language.as_str(), s.intro_detection, s.scan_interval_minutes), ("de", false, Some(0)));
+    }
+    // One folder: inside the library's and there; waited for, it says what it found.
+    let enc = |p: &Path| enc(&p.to_string_lossy());
+    assert_eq!(l.admin("POST", &format!("/library/sections/1/refresh?path={}", enc(&l.root)), Value::Null), (400, json!({"status": 400, "error": "That folder is not inside the library's folders"})));
+    assert_eq!(l.admin("POST", &format!("/library/sections/1/refresh?path={}", enc(&movies.join("Nope"))), Value::Null), (400, json!({"status": 400, "error": "Folder not found"})));
+    let (s, v) = l.admin("POST", &format!("/library/sections/1/refresh?wait=1&path={}", enc(&movies.join("Heat (1995)"))), Value::Null);
+    assert_eq!((s, &v["files"], &v["added"]), (200, &json!(1), &json!(1)), "{v}");
+}
+
+#[test]
+fn a_persons_details_kept_for_a_while_with_what_of_theirs_is_in_the_library() {
+    let l = library("route-person");
+    let _net = crate::library::metadata::fake_internet::serve(|_| Some((500, "text/plain", b"down".to_vec())));
+    // Switched off; no TMDB key and nothing kept.
+    l.app.db.lock().unwrap().settings.meta_person_details = false;
+    assert_eq!(l.admin("GET", "/library/people/tmdb-1158/details", Value::Null).0, 403);
+    l.app.db.lock().unwrap().settings.meta_person_details = true;
+    assert_eq!(l.admin("GET", "/library/people/bad.key/details", Value::Null).0, 404);
+    let (s, v) = l.admin("GET", "/library/people/tmdb-1158/details", Value::Null);
+    assert_eq!(s, 502, "{v}");
+    // Kept from before (also when TMDB cannot be asked): the films one may see are linked, by TMDB id or title and year.
+    {
+        let mut db = l.app.db.lock().unwrap();
+        let x = &mut db.items.get_mut(&11).unwrap().extra;
+        x.insert("metadata_source".into(), json!("tmdb"));
+        x.insert("metadata_id".into(), json!("348"));
+    }
+    let cache = l.app.data_dir.join("metadata").join("people");
+    std::fs::create_dir_all(&cache).unwrap();
+    std::fs::write(cache.join("tmdb-1158.json"), json!({"name": "Al Pacino", "credits": [
+        {"type": "movie", "tmdb_id": 348, "title": "Alien (anders)"}, {"type": "movie", "tmdb_id": 9, "title": "HEAT", "year": 1995},
+        {"type": "movie", "tmdb_id": 8, "title": "Geheim", "year": 2000}, {"type": "show", "tmdb_id": 7, "title": "Heat"}]}).to_string()).unwrap();
+    let linked = |v: &Value| v["credits"].as_array().unwrap().iter().map(|c| c["item"]["id"].as_u64()).collect::<Vec<_>>();
+    let (s, v) = l.admin("GET", "/library/people/tmdb-1158/details", Value::Null);
+    assert_eq!((s, &v["name"]), (200, &json!("Al Pacino")));
+    assert_eq!(linked(&v), [Some(11), Some(10), Some(20), None]);
+    assert_eq!(linked(&l.kid("GET", "/library/people/tmdb-1158/details", Value::Null).1), [Some(11), Some(10), None, None], "not from a library one may not see");
+    let (s, v) = l.admin("GET", "/library/people/tmdb-1158/details?refresh=1", Value::Null);
+    assert_eq!((s, &v["name"]), (200, &json!("Al Pacino")), "TMDB not to be asked: the kept ones");
+}
