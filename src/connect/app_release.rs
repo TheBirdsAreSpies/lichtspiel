@@ -99,7 +99,7 @@ fn parse_release(v: &Value) -> Option<Release> {
 
 fn look_up(repo: &str) -> Result<Release, String> {
     let url = format!("https://api.github.com/repos/{repo}/releases/latest");
-    let resp = agent(Duration::from_secs(30)).get(&url).set("Accept", "application/vnd.github+json").call().map_err(|e| match e {
+    let resp = agent(Duration::from_secs(30)).get(&crate::library::metadata::address(&url)).set("Accept", "application/vnd.github+json").call().map_err(|e| match e {
         ureq::Error::Status(404, _) => format!("{repo} has no release on GitHub"),
         ureq::Error::Status(code, _) => format!("GitHub answered HTTP {code}"),
         ureq::Error::Transport(t) => format!("GitHub is not reachable: {}", t.kind()),
@@ -113,7 +113,7 @@ fn download(rel: &Release, dir: &Path) -> Result<PathBuf, String> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let target = dir.join(format!("lichtspiel-{}-android.apk", rel.version));
     let part = dir.join(".download.part");
-    let resp = agent(Duration::from_secs(120)).get(&rel.url).call().map_err(|e| format!("downloading the app failed: {e}"))?;
+    let resp = agent(Duration::from_secs(120)).get(&crate::library::metadata::address(&rel.url)).call().map_err(|e| format!("downloading the app failed: {e}"))?;
     let mut out = std::fs::File::create(&part).map_err(|e| e.to_string())?;
     let n = std::io::copy(&mut std::io::Read::take(resp.into_reader(), MAX_BYTES + 1), &mut out);
     drop(out);
@@ -274,6 +274,77 @@ mod tests {
         }
         assert_eq!(cached(&d).map(|c| c.1), Some("0.10.0".to_string()));
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    use crate::library::metadata::fake_internet::{self, Answer};
+
+    const APK: &[u8] = b"PK\x03\x04 an app";
+
+    /// GitHub with a release 1.2.0 of "o/app" and its APK, "o/none" without releases, "o/broken" answering
+    /// nonsense, "o/web" a release without an APK.
+    fn github(path: &str) -> Option<Answer> {
+        let release = |v: &str, url: &str, size: usize| fake_internet::json(json!({"tag_name": format!("v{v}"), "assets": [
+            {"name": format!("lichtspiel-{v}-android.apk"), "browser_download_url": url, "size": size}]}));
+        match path {
+            "api.github.com/repos/o/app/releases/latest" | "api.github.com/repos/TheBirdsAreSpies/lichtspiel/releases/latest" =>
+                release("1.2.0", "https://github.com/o/app/releases/download/v1.2.0/lichtspiel-1.2.0-android.apk", APK.len()),
+            "api.github.com/repos/o/broken/releases/latest" => Some((200, "application/json", b"{nonsense".to_vec())),
+            "api.github.com/repos/o/web/releases/latest" => fake_internet::json(json!({"tag_name": "v1.0.0", "assets": []})),
+            "api.github.com/repos/o/down/releases/latest" => Some((500, "text/plain", b"down".to_vec())),
+            "github.com/o/app/releases/download/v1.2.0/lichtspiel-1.2.0-android.apk" => Some((200, "application/octet-stream", APK.to_vec())),
+            "github.com/o/app/web-page.apk" => Some((200, "text/html", b"<html>".to_vec())),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn the_newest_release_is_looked_up_on_github_and_what_went_wrong_is_said() {
+        let _n = fake_internet::serve(github);
+        assert_eq!(look_up("o/app").map(|r| (r.version, r.size)), Ok(("1.2.0".to_string(), APK.len() as u64)));
+        assert_eq!(look_up("o/none").unwrap_err(), "o/none has no release on GitHub");
+        assert_eq!(look_up("o/down").unwrap_err(), "GitHub answered HTTP 500");
+        assert!(look_up("o/broken").unwrap_err().starts_with("GitHub sent something unreadable"));
+        assert_eq!(look_up("o/web").unwrap_err(), "the newest release of o/web has no Android app");
+    }
+
+    #[test]
+    fn an_apk_is_downloaded_checked_and_the_older_one_goes() {
+        let _n = fake_internet::serve(github);
+        let d = std::env::temp_dir().join(format!("lichtspiel-app-download-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("lichtspiel-1.1.0-android.apk"), APK).unwrap();
+        let url = "https://github.com/o/app/releases/download/v1.2.0/lichtspiel-1.2.0-android.apk";
+        let rel = |url: &str, size: usize| Release { version: "1.2.0".into(), url: url.into(), size: size as u64 };
+        // Shorter than GitHub said, not an APK, not there: nothing is kept.
+        assert_eq!(download(&rel(url, 999), &d).unwrap_err(), format!("the download stopped after {} of 999 bytes", APK.len()));
+        assert_eq!(download(&rel("https://github.com/o/app/web-page.apk", 0), &d).unwrap_err(), "the download is not an APK");
+        assert!(download(&rel("https://github.com/o/app/gone.apk", 0), &d).unwrap_err().starts_with("downloading the app failed"));
+        assert!(!d.join(".download.part").exists());
+        let got = download(&rel(url, APK.len()), &d).unwrap();
+        let names: Vec<String> = std::fs::read_dir(&d).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(got.file_name().unwrap(), "lichtspiel-1.2.0-android.apk");
+        assert_eq!(names, ["lichtspiel-1.2.0-android.apk"]);
+    }
+
+    #[test]
+    fn a_due_look_fetches_a_newer_apk_and_remembers_the_release() {
+        if repo().as_deref() != Some(REPO) { return; } // another repository set for this computer
+        let _n = fake_internet::serve(github);
+        let (app, root) = crate::server::tests::test_app("app-release");
+        {
+            let mut s = STATE.lock().unwrap();
+            *s = State::default();
+            s.busy = true;
+        }
+        refresh(&app);
+        let (busy, latest, error, checked) = { let s = STATE.lock().unwrap(); (s.busy, s.latest.clone(), s.error.clone(), s.checked_at) };
+        let kept = cached(&dir(&app));
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(!busy && error.is_none() && checked > 0, "{error:?}");
+        assert_eq!(latest.map(|r| r.version), Some("1.2.0".into()));
+        assert_eq!(kept.map(|k| k.1), Some("1.2.0".into()));
     }
 
     #[test]

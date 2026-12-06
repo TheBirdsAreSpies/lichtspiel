@@ -464,7 +464,7 @@ mod tvmaze_tests {
                 "webChannel": {"name": "Netflix"}, "externals": {"imdb": "tt5753856"}, "_embedded": {"episodes": [{"season": 1, "number": 1, "name": "Secrets"}]}})),
             "api.tvmaze.com/shows/17861/images" => Some((500, "text/plain", b"down".to_vec())),
             // The review scores (P444), and the show by its TVmaze id or its IMDb id.
-            "query.wikidata.org/sparql" if q.contains("P444") => if scores { answer(json!({"results": {"bindings": []}})) } else { Some((503, "text/plain", b"busy".to_vec())) },
+            "query.wikidata.org/sparql" if q.contains("P444") => if scores { answer(json!({"results": {"bindings": []}})) } else { Some((500, "text/plain", b"down".to_vec())) },
             "query.wikidata.org/sparql" => answer(if wikidata { json!({"results": {"bindings": [{"item": {"value": "http://www.wikidata.org/entity/Q27665148"}}]}}) } else { json!({"results": {"bindings": []}}) }),
             "www.wikidata.org/w/api.php" => answer(json!({"entities": {"Q27665148": {"labels": {"de": {"value": "Dark (Serie)"}}, "sitelinks": {"dewiki": {"title": "Dark (Fernsehserie)"}}}}})),
             "de.wikipedia.org/w/api.php" if q.contains("Dark%20%28Fernsehserie%29") || q.contains("Dark+%28Fernsehserie%29") =>
@@ -615,5 +615,92 @@ mod search_more_tests {
         assert_eq!(imdb_plot(&s, "nm0000001"), None, "not a title's id");
         s.omdb_api_key = "a b".into();
         assert_eq!(imdb_plot(&s, "tt0903747"), None, "a key that cannot be one");
+    }
+}
+
+#[cfg(test)]
+mod tmdb_more_tests {
+    use super::*;
+    use fake_internet::{json as answer, Answer};
+
+    fn de(key: &str) -> Settings { let mut s = Settings::default(); s.tmdb_api_key = key.into(); s.metadata_language = "de".into(); s }
+
+    /// TMDB knowing Al Pacino (1158, no German biography), the show 1399 in German with an untranslated
+    /// season 1 and no poster of its own, and a film only when searched without its year.
+    fn tmdb(path: &str) -> Option<Answer> {
+        let (p, q) = path.split_once('?').unwrap_or((path, ""));
+        match p {
+            "api.themoviedb.org/3/search/person" if q.contains("query=Al%20Pacino") => answer(json!({"results": [{"id": 1158}]})),
+            "api.themoviedb.org/3/search/person" => answer(json!({"results": []})),
+            "api.themoviedb.org/3/person/1158" if q.contains("language=en") => answer(json!({"biography": "An American actor."})),
+            "api.themoviedb.org/3/person/1158" => answer(json!({"name": "Al Pacino", "biography": "", "birthday": "1940-04-25", "known_for_department": "Acting",
+                "external_ids": {"imdb_id": "nm0000199"}, "images": {"profiles": [{"file_path": "/a.jpg"}]},
+                "combined_credits": {
+                    "cast": [{"id": 949, "media_type": "movie", "title": "Heat", "release_date": "1995-12-15", "character": "Vincent Hanna"},
+                             {"id": 238, "media_type": "movie", "title": "The Godfather", "release_date": "1972-03-14", "character": "Michael"},
+                             {"id": 5, "media_type": "tv", "name": "Late Show", "first_air_date": "2015-09-08", "genre_ids": [10767]}],
+                    "crew": [{"id": 949, "media_type": "movie", "title": "Heat", "release_date": "1995-12-15", "job": "Producer"},
+                             {"id": 949, "media_type": "movie", "title": "Heat", "release_date": "1995-12-15", "job": "Caterer"},
+                             {"id": 77, "media_type": "movie", "title": "Chinese Coffee", "release_date": "2000-09-02", "job": "Director"}]}})),
+            "api.themoviedb.org/3/search/movie" if q.contains("year=1999") => answer(json!({"results": []})),
+            "api.themoviedb.org/3/search/movie" => answer(json!({"results": [{"id": 603, "title": "Matrix", "original_title": "The Matrix", "release_date": "1999-03-30"}]})),
+            "api.themoviedb.org/3/tv/1399" if q.starts_with("language=en") => answer(json!({"overview": "Seven noble families fight."})),
+            "api.themoviedb.org/3/tv/1399" => answer(json!({"name": "Game of Thrones", "original_name": "Game of Thrones", "overview": "", "first_air_date": "2011-04-17",
+                "status": "Ended", "vote_average": 8.46, "vote_count": 100, "networks": [{"name": "HBO"}], "genres": [{"name": "Drama"}],
+                "created_by": [{"name": "David Benioff"}], "external_ids": {"imdb_id": "tt0944947", "tvdb_id": 121361},
+                "content_ratings": {"results": [{"iso_3166_1": "US", "rating": "TV-MA"}, {"iso_3166_1": "DE", "rating": "16"}]},
+                "aggregate_credits": {"cast": [{"id": 22970, "name": "Peter Dinklage", "roles": [{"character": "Tyrion"}], "profile_path": "/p.jpg"}]},
+                "seasons": [{"season_number": 1, "overview": "", "poster_path": "/s1.jpg"}]})),
+            "api.themoviedb.org/3/tv/1399/images" => answer(json!({"posters": [{"file_path": "/en.jpg"}], "backdrops": [{"file_path": "/bg.jpg"}]})),
+            "api.themoviedb.org/3/tv/1399/season/1" if q.contains("language=en") => answer(json!({"overview": "Winter is coming.", "episodes": [
+                {"episode_number": 1, "name": "Winter Is Coming", "overview": "Lord Stark is asked."}]})),
+            "api.themoviedb.org/3/tv/1399/season/1" => answer(json!({"overview": "", "episodes": [
+                {"episode_number": 1, "name": "Folge 1", "overview": "", "air_date": "2011-04-17", "vote_average": 8.1, "still_path": "/e1.jpg"}]})),
+            "query.wikidata.org/sparql" => answer(json!({"results": {"bindings": []}})),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn a_persons_details_with_the_english_biography_and_one_line_per_title() {
+        let _n = fake_internet::serve(tmdb);
+        assert!(person_details(&de(""), "tmdb-1158", "").unwrap_err().contains("TMDB API key"));
+        assert_eq!(person_details(&de("k"), "x-1", " ").unwrap_err(), "Unknown person");
+        assert_eq!(person_details(&de("k"), "x-1", "Niemand").unwrap_err(), "No person of that name found at TMDB");
+        // Found by name (a person from another source).
+        let v = person_details(&de("k"), "wikidata-Q41163", "Al Pacino").unwrap();
+        assert_eq!((&v["tmdb_id"], &v["biography"], &v["imdb_id"]), (&json!(1158), &json!("An American actor."), &json!("nm0000199")));
+        assert_eq!(v["photos"][0]["url"], "https://image.tmdb.org/t/p/w342/a.jpg");
+        // Actor and producer of Heat on one line; a talk show and other jobs left out; the newest first.
+        let lines: Vec<(String, String)> = v["credits"].as_array().unwrap().iter().map(|c| (c["title"].as_str().unwrap().to_string(), c["role"].as_str().unwrap().to_string())).collect();
+        assert_eq!(lines, [("Chinese Coffee".to_string(), "Director".to_string()), ("Heat".into(), "Vincent Hanna · Producer".into()), ("The Godfather".into(), "Michael".into())]);
+    }
+
+    #[test]
+    fn a_key_that_is_a_token_is_sent_as_one_and_a_search_without_hits_drops_its_year() {
+        let n = fake_internet::serve_calls(|c| tmdb(&c.path));
+        let got = tmdb_search(&de("eyJtoken"), ItemKind::Movie, "Matrix", Some(1999)).unwrap();
+        assert_eq!((got[0].id.as_str(), got[0].year), ("603", Some(1999)));
+        let calls = n.calls.lock().unwrap().clone();
+        assert_eq!(calls.len(), 2, "again without the year");
+        assert!(calls.iter().all(|c| c.auth == "Bearer eyJtoken" && !c.path.contains("api_key")), "{:?}", calls.iter().map(|c| &c.path).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_show_in_german_takes_what_is_missing_from_english() {
+        let _n = fake_internet::serve(tmdb);
+        let d = tmdb_fetch(&de("k"), ItemKind::Show, "1399", &[1]).unwrap();
+        let m = &d.meta;
+        assert_eq!((&m["title"], &m["summary"], &m["studio"], &m["content_rating"], &m["year"], &m["rating"]),
+            (&json!("Game of Thrones"), &json!("Seven noble families fight."), &json!("HBO"), &json!("16"), &json!(2011), &json!(8.5)), "{m}");
+        let x = &m["extra"];
+        assert_eq!((&x["creators"], &x["ids"]["tvdb"], &x["show_status"], &x["cast"][0]["role"]), (&json!(["David Benioff"]), &json!(121361), &json!("Ended"), &json!("Tyrion")));
+        assert_eq!(x["ratings"]["tmdb"]["score"], "8.5/10");
+        // No poster in German: TMDB's English one.
+        assert_eq!((d.poster_url.as_deref(), d.art_url.as_deref()), (Some("https://image.tmdb.org/t/p/w500/en.jpg"), Some("https://image.tmdb.org/t/p/w1280/bg.jpg")));
+        // The season and its episode in English where German has nothing.
+        assert_eq!(d.seasons[0].summary, "Winter is coming.");
+        let e = &d.episodes[0];
+        assert_eq!((e.season, e.episode, e.title.as_str(), e.summary.as_str(), e.rating), (1, 1, "Winter Is Coming", "Lord Stark is asked.", Some(8.1)));
     }
 }

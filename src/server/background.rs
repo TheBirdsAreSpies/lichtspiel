@@ -180,47 +180,7 @@ pub fn start_background(app: &Arc<App>) {
         let mut told_paused = false;
         loop {
             std::thread::sleep(Duration::from_secs(60));
-            let due = a.settings().credits_markers_behaviour == "asap";
-            // Credits and intros come last: only when no details are waiting or being fetched.
-            let idle = a.meta_queue.lock().unwrap().is_empty() && a.meta_busy.lock().unwrap().is_empty() && a.job.lock().unwrap().is_none();
-            let paused = a.auto_paused.load(AtomicOrdering::SeqCst);
-            // Said once when it starts holding work back, so the log shows why nothing runs.
-            if paused && !told_paused && idle {
-                let s = a.settings();
-                let waiting = (s.credits_markers_behaviour == "asap" && !a.credits_pending().is_empty())
-                    || (s.intro_markers_behaviour == "asap" && !a.intros_pending().is_empty());
-                if waiting {
-                    elog!("credits and intro detection are paused (an automatic run was cancelled): they start again after a restart or with Detect credits / Detect intros on the Libraries page");
-                    told_paused = true;
-                }
-            }
-            told_paused &= paused;
-            if due && idle && !paused {
-                let pending = a.credits_pending();
-                if !pending.is_empty() {
-                    let _ = a.detect_credits(pending, false, false);
-                    continue;
-                }
-            }
-            // Intro detection: the same choices ("Generate intro video markers").
-            let intro_due = a.settings().intro_markers_behaviour == "asap";
-            if intro_due && idle && !paused {
-                let pending = a.intros_pending();
-                if !pending.is_empty() {
-                    let _ = a.detect_intros(pending, false, false);
-                    continue;
-                }
-            }
-            // Review scores Wikidata could not give when the details were fetched.
-            if idle {
-                a.retry_review_scores();
-            }
-            if idle && Instant::now() >= imdb_retry && a.settings().imdb_ratings_file {
-                if let Err(e) = a.update_imdb_ratings(false) {
-                    elog!("IMDb ratings: {e}");
-                    imdb_retry = Instant::now() + Duration::from_secs(6 * 3600);
-                }
-            }
+            detection_round(&a, &mut told_paused, &mut imdb_retry);
         }
     });
     // Scheduled maintenance: backup, optimize, clean up (inside the maintenance window).
@@ -311,6 +271,53 @@ fn watch_folders(a: &Arc<App>, last: &mut HashMap<u64, u64>, changed: &mut HashS
                     changed.remove(&s.id);
                 }
             }
+        }
+    }
+}
+
+/// One round of the work that waits until nothing else goes on: credits and then intro detection when set
+/// to "as soon as possible", review scores Wikidata could not give, and the IMDb ratings file.
+/// `told_paused`: the log already says detection is paused; `imdb_retry`: when a failed ratings download is tried again.
+fn detection_round(a: &Arc<App>, told_paused: &mut bool, imdb_retry: &mut Instant) {
+    let due = a.settings().credits_markers_behaviour == "asap";
+    // Credits and intros come last: only when no details are waiting or being fetched.
+    let idle = a.meta_queue.lock().unwrap().is_empty() && a.meta_busy.lock().unwrap().is_empty() && a.job.lock().unwrap().is_none();
+    let paused = a.auto_paused.load(AtomicOrdering::SeqCst);
+    // Said once when it starts holding work back, so the log shows why nothing runs.
+    if paused && !*told_paused && idle {
+        let s = a.settings();
+        let waiting = (s.credits_markers_behaviour == "asap" && !a.credits_pending().is_empty())
+            || (s.intro_markers_behaviour == "asap" && !a.intros_pending().is_empty());
+        if waiting {
+            elog!("credits and intro detection are paused (an automatic run was cancelled): they start again after a restart or with Detect credits / Detect intros on the Libraries page");
+            *told_paused = true;
+        }
+    }
+    *told_paused &= paused;
+    if due && idle && !paused {
+        let pending = a.credits_pending();
+        if !pending.is_empty() {
+            let _ = a.detect_credits(pending, false, false);
+            return;
+        }
+    }
+    // Intro detection: the same choices ("Generate intro video markers").
+    let intro_due = a.settings().intro_markers_behaviour == "asap";
+    if intro_due && idle && !paused {
+        let pending = a.intros_pending();
+        if !pending.is_empty() {
+            let _ = a.detect_intros(pending, false, false);
+            return;
+        }
+    }
+    // Review scores Wikidata could not give when the details were fetched.
+    if idle {
+        a.retry_review_scores();
+    }
+    if idle && Instant::now() >= *imdb_retry && a.settings().imdb_ratings_file {
+        if let Err(e) = a.update_imdb_ratings(false) {
+            elog!("IMDb ratings: {e}");
+            *imdb_retry = Instant::now() + Duration::from_secs(6 * 3600);
         }
     }
 }
@@ -467,6 +474,42 @@ mod tests {
         scheduled_scans(&app, &mut last);
         assert!(last[&1] > first);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn credits_detection_as_soon_as_possible_waits_while_busy_or_paused_and_says_so_once() {
+        let (app, root) = with_library("detection-round");
+        {
+            let mut db = app.db.lock().unwrap();
+            db.settings.credits_markers_behaviour = "asap".into();
+            db.settings.intro_markers_behaviour = "never".into();
+            db.settings.imdb_ratings_file = false;
+            let mut m = item(5, "movie", json!({}));
+            m.file = Some(serde_json::from_value(json!({"path": root.join("movies/Heat (1995)/Heat (1995).mkv").to_string_lossy(), "size": 1, "modified": 0, "container": "mkv", "duration_ms": 6_000_000})).unwrap());
+            db.items.insert(5, m);
+        }
+        assert_eq!(app.credits_pending(), vec![5]);
+        let (mut told, mut retry) = (false, Instant::now());
+        // Details being fetched: nothing starts.
+        app.meta_queue.lock().unwrap().push_back((5, false));
+        detection_round(&app, &mut told, &mut retry);
+        assert!(app.job.lock().unwrap().is_none() && !told);
+        app.meta_queue.lock().unwrap().clear();
+        // An automatic run was cancelled: paused, said once.
+        app.auto_paused.store(true, AtomicOrdering::SeqCst);
+        detection_round(&app, &mut told, &mut retry);
+        assert!(told && app.job.lock().unwrap().is_none());
+        detection_round(&app, &mut told, &mut retry);
+        assert!(told);
+        // No longer paused: the detection starts (and fails on a file that is no video).
+        app.auto_paused.store(false, AtomicOrdering::SeqCst);
+        detection_round(&app, &mut told, &mut retry);
+        assert!(!told);
+        let t = Instant::now();
+        while app.job.lock().unwrap().is_some() && t.elapsed() < Duration::from_secs(30) { std::thread::sleep(Duration::from_millis(20)); }
+        let f = app.db.lock().unwrap().items[&5].file.clone().unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(f.credits_checked > 0 || f.credits_errors > 0, "the file was not looked at");
     }
 
     fn play(user: u64, item: u64, state: &str, ago: u64) -> Playing {
