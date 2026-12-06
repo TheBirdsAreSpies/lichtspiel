@@ -47,8 +47,8 @@ export async function poke() {
   for (const p of scans) lines.push({ text: scanNote(p), pct: p.phase === 'reading' && p.total ? Math.round(100 * (p.done || 0) / p.total) : undefined, title: p.current });
   if (st.job) {
     const pct = Math.round(100 * st.job.done / Math.max(1, st.job.total));
-    // Optimizing counts in hundredths of a video: shown as a percentage.
-    lines.push({ text: (st.job.label === 'Optimizing' ? t('{label}: {pct} %', { label: t(st.job.label), pct: Math.floor(pct) })
+    // Optimizing counts in hundredths of a video: shown as a percentage, cut (not rounded) so 99.5 % is not "100 %".
+    lines.push({ text: (st.job.label === 'Optimizing' ? t('{label}: {pct} %', { label: t(st.job.label), pct: Math.floor(100 * st.job.done / Math.max(1, st.job.total)) })
       : t('{label}: {done} of {total}', { label: t(st.job.label), done: st.job.done, total: st.job.total })) + (st.job.eta ? ' · ' + fmtLeft(st.job.eta) : ''), pct });
   }
   if (st.working_on || st.queued > 0) lines.push({ text: t('Updating details') + (st.working_title ? ': ' + st.working_title : '') + (st.queued > 0 ? ' · ' + t('{n} left', { n: st.queued }) : '') });
