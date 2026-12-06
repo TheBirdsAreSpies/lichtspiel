@@ -391,4 +391,45 @@ mod tests {
         assert_eq!(file_name(&db, &mv, "original", "mkv"), "Amélie (2001).mkv");
         assert_eq!(crate::api::handlers::attachment("Amélie (2001).mkv"), "attachment; filename=\"Am_lie (2001).mkv\"; filename*=UTF-8''Am%C3%A9lie%20%282001%29.mkv");
     }
+
+    #[test]
+    fn downloads_of_titles_or_people_gone_and_old_converted_copies_are_tidied_away() {
+        let (app, root) = crate::server::tests::test_app("dl-tidy");
+        let t = now();
+        let day = 86400;
+        {
+            let mut db = app.db.lock().unwrap();
+            db.settings.download_keep_days = 7;
+            db.items.insert(10, serde_json::from_value(json!({"id": 10, "section_id": 1, "kind": "movie", "title": "Heat", "added_at": 0, "updated_at": 0})).unwrap());
+            for (id, user, item, state, original, finished) in [
+                (1u64, 2u64, 10u64, "ready", false, t - 8 * day), // converted, older than a week: goes
+                (2, 2, 10, "ready", false, t - 6 * day),          // converted, newer: stays
+                (3, 2, 10, "ready", true, t - 30 * day),          // the original: no copy, stays
+                (4, 2, 10, "failed", false, t - 30 * day),        // not ready: stays
+                (5, 2, 99, "queued", false, 0),                   // its title is gone
+                (6, 77, 10, "ready", false, t),                   // its person is gone
+            ] {
+                db.downloads.push(Download { id, user_id: user, item_id: item, quality: "720p-2".into(), state: state.into(), original, size: 0, error: String::new(), created_at: 0, finished_at: finished });
+            }
+        }
+        std::fs::create_dir_all(app.downloads_dir()).unwrap();
+        for id in [1, 2, 5, 6] {
+            std::fs::write(copy_path(&app, id), "x").unwrap();
+        }
+        tidy(&app);
+        let left: Vec<u64> = app.db.lock().unwrap().downloads.iter().map(|d| d.id).collect();
+        let copies: Vec<bool> = [1, 2, 5, 6].iter().map(|id| copy_path(&app, *id).exists()).collect();
+        // Kept for ever when the setting is 0.
+        {
+            let mut db = app.db.lock().unwrap();
+            db.settings.download_keep_days = 0;
+            db.downloads.iter_mut().for_each(|d| d.finished_at = 1);
+        }
+        tidy(&app);
+        let forever = app.db.lock().unwrap().downloads.len();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(left, [2, 3, 4]);
+        assert_eq!(copies, [false, true, false, false]);
+        assert_eq!(forever, 3);
+    }
 }
