@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lichtspiel/i18n.dart';
 import 'package:lichtspiel/lang/de.dart';
+import 'package:lichtspiel/lang/de_web.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -43,6 +46,29 @@ void main() {
       final de = names.allMatches(e.value).map((m) => m[1]).toSet();
       expect(de, en, reason: e.key);
     }
+  });
+
+  test('every text the app shows through tr() has its German text, unless German says it the same way', () {
+    // Words German writes as English does; a text here needs no line in the pack.
+    const same = {
+      'Admin', 'April', 'Audio', 'August', 'Bitrate', 'Dashboard', 'Dolby Atmos', 'Dolby Vision', 'Downloads', 'E{n}', 'Edition',
+      'Genre', 'Genres', 'Info', 'Label', 'Labels', 'Logo', 'Name', 'November', 'Plugins', 'Port', 'Poster', 'S{n}', 'September',
+      'Server', 'Status', 'Streams', 'System', 'Tagline', 'Tags', 'Trailer', 'Transcoder', 'Video', '{n} Mbit/s', '{num1} Mbit/s',
+      'Filter ({nActive})', 'Filter ({length})', 'Normal', 'Code: {code}', 'Downloads: {parts}', ' · Lichtspiel: {fmtBytes}',
+      'Trailer (online)', 'online · YouTube', ' · in {left} s', 'PIN 🔒',
+    };
+    I18n.lang.value = 'de';
+    // tr('…') and tr("…") with a plain text (not one put together with $).
+    final call = RegExp(r'''\btr\(\s*(?:'((?:[^'\\$]|\\.)*)'|"((?:[^"\\$]|\\.)*)")\s*[,)]''');
+    final missing = <String>[];
+    for (final f in Directory('lib').listSync(recursive: true).whereType<File>()) {
+      if (!f.path.endsWith('.dart') || f.path.contains('${Platform.pathSeparator}lang${Platform.pathSeparator}')) continue;
+      for (final m in call.allMatches(f.readAsStringSync())) {
+        final en = (m[1] ?? m[2]!).replaceAllMapped(RegExp(r'\\(.)'), (e) => e[1] == 'n' ? '\n' : e[1]!);
+        if (!same.contains(en) && !deStrings.containsKey(en) && !deFromWeb.containsKey(en)) missing.add('${f.path}: $en');
+      }
+    }
+    expect(missing, isEmpty);
   });
 
   test('numbers and days are written the way the language does', () {
