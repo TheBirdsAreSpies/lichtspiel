@@ -58,6 +58,24 @@ Collected on 2026-11-22.
 - **Quality check:** the Library doctor reports movies in low resolution or without a German audio
   track; with Radarr it could ask for a better version.
 
+### Metadata: what Jellyfin does better
+
+Collected on 2026-12-06.
+
+- **More pictures next to the videos:** today only the poster is read (`find_poster` in
+  `src/library/scanner/sidecars.rs`). Also read backgrounds (`fanart.jpg`, `backdrop.jpg`), logos
+  (`logo.png`, `clearlogo.png`), season posters (`season01-poster.jpg`, `Season 1/poster.jpg`) and
+  episode pictures (`<episode>-thumb.jpg`), as tinyMediaManager and Kodi leave them. Pictures
+  chosen by hand stay.
+- **NFO files built in, read and written:** the `nfo-reader` plugin only reads title, plot, year,
+  genres, rating, age rating and studio. Read the rest too (cast, ids for matching, episode
+  details), and write `.nfo` files on request, so the details move with the files to Kodi or a
+  new install.
+- **Sources per library:** switch each details source (Wikidata / Wikipedia, TMDB, TVmaze, OMDb,
+  plugins) on or off and set their order, per library.
+- **Music details online:** today only the files' tags are read. Artist pictures and biographies,
+  album covers and release dates from MusicBrainz / Cover Art Archive (or TheAudioDB).
+
 ### App: what the Vue web app has and the app not yet
 
 Collected on 2026-11-26; less important, most of it is set up once in the browser.
