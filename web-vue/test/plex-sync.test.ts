@@ -42,7 +42,8 @@ describe('sync with Plex', () => {
     await button(w, 'Add a Plex account').trigger('click');
     const tokens = w.findAll('input.token');
     await tokens[1].setValue('  NEWTOKEN ');
-    await w.findAll('.row')[1].findAll('option')[1].setSelected();  // (Ben)
+    (w.findAll('.row')[1].findAll('option')[1].element as HTMLOptionElement).selected = true;  // (Ben)
+    await w.findAll('.row')[1].get('select').trigger('change');
     await button(w, 'Add a translation').trigger('click');
     await button(w, 'Save').trigger('click');
     await flushPromises();
