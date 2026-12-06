@@ -111,7 +111,9 @@ const view = computed(() => {
   const s = r.value; if (!s) return null;
   const add = (mins: number) => (hours.value ? mins / 60 : 1);
   const first = s.plays.length ? s.plays[0][0] : s.from;
-  const span = Math.max(1, Math.ceil((Date.now() / 1000 - Math.max(s.from, first)) / 86400));
+  // In days of the calendar, the first one counted whole: a first viewing at 21:00 with the clock at 20:00 is
+  // still on a day of its own (in hours it was less than that day, and its day fell off the chart).
+  const span = Math.max(1, dayNo(Date.now() / 1000) - dayNo(Math.max(s.from, first)) + 1);
   const unit = span > 400 ? 'month' : span > 90 ? 'week' : 'day';
   const day0 = new Date(); day0.setHours(0, 0, 0, 0);
   const start = new Date(day0); start.setDate(start.getDate() - (Math.min(span, days.value) - 1));

@@ -495,7 +495,8 @@ async function statsPage() {
   const seg = (vals, cur, pick) => h('div', { class: 'seg' }, vals.map(([v, l]) => h('button', { class: 'small' + (cur === v ? ' on' : ''), onclick: () => { pick(v); statsPage(); } }, t(l))));
   // Per day, per week beyond 90 days, per month beyond a year (counted in this browser's time zone).
   const first = r.plays.length ? r.plays[0][0] : r.from;
-  const span = Math.max(1, Math.ceil((Date.now() / 1000 - Math.max(r.from, first)) / 86400));
+  // In days of the calendar, the first one counted whole (in hours a first viewing later in the day than now fell off).
+  const span = Math.max(1, dayNo(Date.now() / 1000) - dayNo(Math.max(r.from, first)) + 1);
   const unit = span > 400 ? 'month' : span > 90 ? 'week' : 'day';
   const day0 = new Date(); day0.setHours(0, 0, 0, 0);
   const start = new Date(day0); start.setDate(start.getDate() - (Math.min(span, ST.days) - 1));
