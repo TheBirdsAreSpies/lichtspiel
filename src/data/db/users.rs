@@ -71,8 +71,13 @@ impl User {
 /// The minimum age an age rating stands for ("FSK 12", "PG-13", "TV-MA", "de/16" …).
 pub fn rating_age(rating: &str) -> Option<u32> {
     let r = rating.trim().to_lowercase();
-    let r = r.rsplit('/').next().unwrap_or("").trim().to_string();
-    let r = r.trim_start_matches("fsk").trim_start_matches("ab").trim().trim_end_matches("jahren").trim_end_matches('+').trim().to_string();
+    // "de/16", "US:PG-13": the rating after the country.
+    let mut r = r.rsplit(['/', ':']).next().unwrap_or("").trim().to_string();
+    // "Rated R" (as NFO files write it), "FSK-12", "FSK ab 12", "ab 12 Jahren".
+    for p in ["rated", "fsk", "ab"] {
+        r = r.trim().strip_prefix(p).map(|x| x.trim_start_matches(['-', ' '])).unwrap_or(&r).to_string();
+    }
+    let r = r.trim().trim_end_matches("jahren").trim_end_matches('+').trim().to_string();
     if let Ok(n) = r.parse::<u32>() { return Some(n); }
     Some(match r.as_str() {
         "o.a." | "oa" | "g" | "tv-g" | "tv-y" | "u" | "all" | "tv-y7" => 0,
@@ -83,6 +88,17 @@ pub fn rating_age(rating: &str) -> Option<u32> {
         "nc-17" | "x" | "xxx" | "r18" => 18,
         _ => return None,
     })
+}
+
+#[cfg(test)]
+#[test]
+fn every_spelling_of_an_age_rating_has_its_age() {
+    for (r, age) in [("FSK 12", 12), ("fsk12", 12), ("FSK-12", 12), ("FSK ab 12", 12), ("ab 12 Jahren", 12), ("de/16", 16), ("DE:16", 16), ("16+", 16),
+                     ("0", 0), ("o.A.", 0), ("G", 0), ("TV-Y7", 0), ("PG", 8), ("TV-PG", 8), ("PG-13", 13), ("Rated PG-13", 13), ("US:PG-13", 13),
+                     ("tv-14", 14), ("R", 17), ("Rated R", 17), ("us/R", 17), ("TV-MA", 17), ("NC-17", 18), ("Rated NC-17", 18), (" 18 ", 18)] {
+        assert_eq!(rating_age(r), Some(age), "{r}");
+    }
+    for r in ["", "Not Rated", "NR", "unbekannt"] { assert_eq!(rating_age(r), None, "{r}"); }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
