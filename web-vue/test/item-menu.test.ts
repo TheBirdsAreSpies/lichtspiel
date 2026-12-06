@@ -22,7 +22,7 @@ const MOVIE = { id: 7, type: 'movie', title: 'Heat', year: 1995, librarySectionI
 async function open(item: Record<string, unknown>, routes: Record<string, Answer> = {}, props: Record<string, unknown> = {}) {
   calls = fakeServer(routes);
   w = mount(ItemMenu, { props: { item: item as unknown as Item, ...props }, global, attachTo: document.body });
-  await w.get('button[aria-label="More"]').trigger('click');
+  if (!props.bare) await w.get('button[aria-label="More"]').trigger('click');
   await flushPromises();
   return w;
 }
@@ -131,5 +131,202 @@ describe('the menu', () => {
     const w = await open(MOVIE, { 'POST /library/metadata/7/analyze': json({ error: 'The file is gone' }, 404) });
     await choose(w, 'Analyze');
     expect(toastState.text).toBe('The file is gone');
+  });
+});
+
+describe("the owner's tools", () => {
+  it('details again, deep analysis, theme music cut (or the folder theme said), merged versions taken apart', async () => {
+    const show = { id: 30, type: 'show', title: 'Lost', librarySectionID: 2, Media: [{}, {}] };
+    const w = await open(show, {
+      'POST /library/metadata/30/refresh': { message: 'Details downloaded' }, 'POST /library/metadata/30/deepanalyze': {},
+      'POST /library/metadata/30/theme': { folder_theme: '/tv/Lost/theme.mp3' }, 'POST /library/metadata/30/split': { split: 2 },
+      'GET /api/metadata/status': {},
+    });
+    const again = async (text: string) => { await w.get('button[aria-label="More"]').trigger('click'); await choose(w, text); };
+    await choose(w, 'Refresh metadata');
+    expect(toastState.text).toBe('Details downloaded');
+    await again('Deep analysis');
+    expect(calls.some(c => c.path === '/library/metadata/30/deepanalyze')).toBe(true);
+    expect(toastState.text).toBe('Analyzing — progress is shown at the top');
+    await again('Cut theme music');
+    expect(toastState.text).toContain('/tv/Lost/theme.mp3');
+    await again('Split the merged versions');
+    expect(toastState.text).toBe('2 versions are separate titles again');
+    expect(w.emitted('changed')).toHaveLength(2);
+  });
+
+  it('unmatch asks first; no match without a source', async () => {
+    let w = await open(MOVIE);
+    expect(rows(w)).toContain('Match…');
+    expect(rows(w)).not.toContain('Unmatch');
+    w.unmount();
+    w = await open({ ...MOVIE, extra: { metadata_source: 'tmdb' } }, { 'DELETE /library/metadata/7/match': { message: 'Unmatched' } });
+    await choose(w, 'Unmatch');
+    expect(calls.some(c => c.method === 'DELETE')).toBe(false);
+    await button(w, 'Unmatch').trigger('click');
+    await flushPromises();
+    expect(calls.at(-1)).toMatchObject({ method: 'DELETE', path: '/library/metadata/7/match' });
+    expect(toastState.text).toBe('Unmatched');
+    expect(w.find('.modal').exists()).toBe(false);
+  });
+
+  it('a match search that finds nothing, or fails, says so; another search with another title', async () => {
+    let n = 0;
+    const w = await open(MOVIE, { 'GET /library/metadata/7/matches': () => (n++ ? json({ error: 'TMDB is not reachable' }, 502) : { matches: [] }) });
+    await choose(w, 'Match…');
+    expect(w.get('.modal').text()).toContain('Nothing found.');
+    const [title, year] = w.findAll('.modal input');
+    expect((title.element as HTMLInputElement).value).toBe('Heat');
+    await title.setValue('Heat 2');
+    await year.setValue('');
+    await w.get('.modal form').trigger('submit');
+    await flushPromises();
+    expect(calls.at(-1)?.path).toBe('/library/metadata/7/matches?title=Heat%202&year=');
+    expect(w.get('.modal .err').text()).toBe('TMDB is not reachable');
+  });
+
+  it('optimizing: the quality chosen; what is there already, deleted only when asked again', async () => {
+    const w = await open({ ...MOVIE, extra: { optimized: { quality: 'mobile', size: 1e9 } } }, {
+      'POST /library/metadata/7/optimize': { videos: 1 }, 'DELETE /library/metadata/7/optimize': { removed: 1 }, 'GET /api/metadata/status': {},
+    });
+    await choose(w, 'Optimize…');
+    expect(w.get('.modal').text()).toContain('Already optimized: Optimized for mobile (720p, 2 Mbps)');
+    await w.get('.modal select').setValue('original');
+    await button(w, 'Optimize').trigger('click');
+    await flushPromises();
+    expect(calls.find(c => c.path.endsWith('/optimize'))).toMatchObject({ method: 'POST', body: { quality: 'original' } });
+    expect(toastState.text).toBe('Optimizing 1 video(s) — progress is shown at the top');
+    await w.get('button[aria-label="More"]').trigger('click');
+    await choose(w, 'Optimize…');
+    await button(w, 'Delete optimized versions').trigger('click');
+    expect(calls.some(c => c.method === 'DELETE')).toBe(false);
+    expect(w.get('.modal .err').text()).toBe('Delete the optimized versions of this video?');
+    await button(w, 'Delete').trigger('click');
+    await flushPromises();
+    expect(toastState.text).toBe('1 optimized version(s) deleted');
+    expect(w.emitted('changed')).toHaveLength(1);
+  });
+});
+
+describe('sharing and the rest', () => {
+  it('share: a link to its page, copied (or how to copy it); on a phone its own way to share', async () => {
+    let w = await open(MOVIE);
+    await choose(w, 'Share');
+    expect((w.get('.modal input').element as HTMLInputElement).value).toMatch(/#\/item\/7$/);
+    vi.stubGlobal('isSecureContext', false);
+    let copies = false;
+    document.execCommand = () => copies;
+    await button(w, 'Copy link').trigger('click');
+    await flushPromises();
+    expect(toastState.text).toBe('Press Ctrl+C to copy the link');
+    copies = true;
+    await button(w, 'Copy link').trigger('click');
+    await flushPromises();
+    expect(toastState.text).toBe('Link copied');
+    copies = false;
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    vi.stubGlobal('isSecureContext', true);
+    await button(w, 'Copy link').trigger('click');
+    await flushPromises();
+    expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/#\/item\/7$/));
+    expect(toastState.text).toBe('Link copied');
+    w.unmount();
+
+    const share = vi.fn(async () => {});
+    vi.stubGlobal('navigator', { ...navigator, share });
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    w = await open({ id: 32, type: 'episode', title: 'Pilot', grandparentTitle: 'Lost' });
+    await choose(w, 'Share');
+    expect(share).toHaveBeenCalledWith({ title: 'Lost · Pilot', url: expect.stringMatching(/#\/item\/32$/) });
+    expect(w.find('.modal').exists()).toBe(false);
+  });
+
+  it('on Continue Watching: taken off there; a poster that can be selected says so', async () => {
+    const w = await open({ ...MOVIE, viewOffset: 60_000 }, { 'POST /api/continue/remove': {} }, { card: true, cont: true, selectable: true });
+    expect(rows(w)[0]).toBe('Select');
+    await choose(w, 'Remove from Continue Watching');
+    expect(calls.at(-1)).toMatchObject({ path: '/api/continue/remove', body: { ids: [7] } });
+    expect(w.emitted('removed')).toHaveLength(1);
+    await w.get('button[aria-label="More"]').trigger('click');
+    await choose(w, 'Select');
+    expect(w.emitted('select')).toHaveLength(1);
+  });
+
+  it("a poster's menu below its button, or above it where there is no room below; a click beside it closes it", async () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(300);
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(200);
+    const rect = (top: number) => vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ top, bottom: top + 30, left: 400, right: 430, width: 30, height: 30 } as DOMRect);
+    rect(100);
+    const w = await open(MOVIE, {}, { card: true });
+    const menu = () => w.get('.item-menu').element as HTMLElement;
+    expect([menu().style.left, menu().style.top]).toEqual(['230px', '134px']);
+    await w.get('button[aria-label="More"]').trigger('click');
+    rect(innerHeight - 50);
+    await w.get('button[aria-label="More"]').trigger('click');
+    await flushPromises();
+    expect(menu().style.top).toBe(`${innerHeight - 50 - 304}px`);
+    await new Promise(r => setTimeout(r, 0));
+    document.body.click();
+    await flushPromises();
+    expect(w.find('.item-menu').exists()).toBe(false);
+  });
+
+  it("a season's tab: opened at it, the first entry focused, Escape back to the tab, the tab again closes it; its own page and details", async () => {
+    // (The menu put on the page for real: the stand-in for Teleport draws it anew when it moves.)
+    calls = fakeServer({});
+    w = mount(ItemMenu, { props: { item: { id: 31, type: 'season', title: 'Season 1', parentTitle: 'Lost', librarySectionID: 2 } as unknown as Item, bare: true }, global: { ...global, stubs: { ...global.stubs, teleport: false } }, attachTo: document.body });
+    const tab = document.createElement('button'); document.body.append(tab);
+    const vm = w.vm as unknown as { openAt: (el: HTMLElement, toggle?: boolean) => Promise<void> };
+    const entries = () => [...document.querySelectorAll<HTMLElement>('.item-menu .menu-row')];
+    await vm.openAt(tab, true);
+    expect(entries()[0].textContent).toBe('Open season');
+    expect(entries().map(e => e.textContent)).toContain('Edit details');
+    expect(document.activeElement).toBe(entries()[0]);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await flushPromises();
+    expect(entries()).toHaveLength(0);
+    expect(document.activeElement).toBe(tab);
+    await vm.openAt(tab, true);
+    await vm.openAt(tab, true);
+    expect(entries()).toHaveLength(0);
+    await vm.openAt(tab);
+    entries()[0].click();
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/item/31'));
+  });
+
+  it("deleted from a season's tab: the show's page says it; from an episode's page with its season still there: to the season", async () => {
+    let w = await open({ id: 31, type: 'season', title: 'Season 1', parentTitle: 'Lost', leafCount: 3 }, { 'DELETE /library/metadata/31': { deleted: 3 } }, { bare: true });
+    const tab = document.createElement('button'); document.body.append(tab);
+    await (w.vm as unknown as { openAt: (el: HTMLElement) => Promise<void> }).openAt(tab);
+    await choose(w, 'Delete…');
+    expect(w.get('.modal').text()).toContain('Delete all 3 episodes of “Lost · Season 1”');
+    await w.get('.modal input').setValue('Lost · Season 1');
+    await button(w, 'Delete').trigger('click');
+    await flushPromises();
+    expect(w.emitted('removed')).toHaveLength(1);
+    w.unmount();
+    await router.push('/item/32');
+    w = await open({ id: 32, type: 'episode', title: 'Pilot', grandparentTitle: 'Lost', parentRatingKey: '31', sharedFile: { first: 1, last: 2 }, Media: [{ file: '/x' }] }, {
+      'DELETE /library/metadata/32': { deleted: 1 }, 'GET /library/metadata/31': { MediaContainer: { Metadata: [{ id: 31, type: 'season' }] } },
+    });
+    await choose(w, 'Delete…');
+    expect(w.get('.modal').text()).toContain('The file holds episodes 1–2; all of them go with it.');
+    await w.get('.modal input').setValue('Pilot');
+    await w.get('.modal form').trigger('submit');
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/item/31'));
+  });
+
+  it('media info without a file, or not read yet; no answer on how the browser plays it: left out', async () => {
+    let w = await open({ ...MOVIE, Media: [] }, {});
+    await choose(w, 'Media info');
+    expect(w.get('.modal').text()).toContain('This entry has no video file');
+    w.unmount();
+    w = await open({ ...MOVIE, Media: [{ file: '/m/x.avi', probed: false, Part: [{}, {}] }] }, {});
+    await choose(w, 'Media info');
+    expect(w.get('.modal').text()).toContain('not been read with ffprobe yet');
+    expect(w.get('.modal').text()).toContain('2 files, played one after the other');
+    expect(w.get('.modal').text()).toContain('Not measured yet');
+    expect(w.get('.modal').text()).not.toContain('In your browser');
   });
 });
