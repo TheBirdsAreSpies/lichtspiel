@@ -1133,6 +1133,79 @@ mod tests {
     }
 
     #[test]
+    fn every_way_a_rule_compares_numbers_texts_and_yes_or_no() {
+        let mut db = Db::default();
+        let mut a = item(1, "Heat", 1995, json!({"ratings": {"rotten_tomatoes": {"score": "88%"}, "imdb": {"score": "8.3/10"}},
+            "plugin_score": 42, "plugin_flag": true, "plugin_tags": ["Noir", 7], "plugin_text": "Michael Mann"}));
+        a.genres = vec!["Crime".into(), "Drama".into()];
+        a.duration_ms = 170 * 60_000;
+        let mut b = item(2, "Alien", 1979, json!({"ratings": {"metacritic": {"score": "89/100"}, "tmdb": {"score": 8.1}}}));
+        b.genres = vec!["Horror".into()];
+        let c = item(3, "Up", 2009, json!({}));
+        for i in [a, b, c] { db.items.insert(i.id, i); }
+        db.view_mut(1, 2).view_count = 1;
+        db.view_mut(1, 3).last_viewed_at = now() - 3 * 86400;
+        let hits = |field: &str, op: &str, value: Value| -> Vec<u64> {
+            let r = Rule { field: field.into(), op: op.into(), value };
+            let mut ids: Vec<u64> = db.items.values().filter(|i| rule_matches(&db, None, 1, i, &r)).map(|i| i.id).collect();
+            ids.sort();
+            ids
+        };
+        // Numbers.
+        assert_eq!(hits("year", "between", json!([1980, 2010])), vec![1, 3]);
+        assert_eq!(hits("year", "between", json!("1970-1996")), vec![1, 2]);
+        assert_eq!(hits("year", "between", json!("1970")), Vec::<u64>::new(), "one end only");
+        assert_eq!(hits("year", "in", json!("1979, 2009")), vec![2, 3]);
+        assert_eq!(hits("year", "in", json!([1995])), vec![1]);
+        assert_eq!(hits("year", "in", json!(2009)), vec![3]);
+        assert_eq!(hits("year", "gte", json!("1995")), vec![1, 3]);
+        assert_eq!(hits("year", "lte", json!(1995)), vec![1, 2]);
+        assert_eq!(hits("year", "is_not", json!(1995)), vec![2, 3]);
+        assert_eq!(hits("year", "near", json!(1995)), Vec::<u64>::new(), "an unknown comparison");
+        assert_eq!(hits("duration", "gt", json!(120)), vec![1]);
+        // Seen in the last week; not seen in it (never seen counts too).
+        assert_eq!(hits("last_viewed_at", "in_last_days", json!(7)), vec![3]);
+        assert_eq!(hits("last_viewed_at", "not_in_last_days", json!("2")), vec![1, 2, 3]);
+        assert_eq!(hits("last_viewed_at", "not_in_last_days", json!(7)), vec![1, 2]);
+        // No value given: "has none" or "has one".
+        assert_eq!(hits("last_viewed_at", "is", Value::Null), vec![1, 2]);
+        assert_eq!(hits("last_viewed_at", "is_not", Value::Null), vec![3]);
+        assert_eq!(hits("bitrate", "is_not", json!(5)), vec![1, 2, 3], "nothing known is not 5");
+        // Online ratings on one scale: "88%" and "89/100" are 8.8 and 8.9, "8.3/10" is 8.3.
+        assert_eq!(hits("critic_rating", "gt", json!(8.85)), vec![2]);
+        assert_eq!(hits("critic_rating", "gte", json!(8.8)), vec![1, 2]);
+        assert_eq!(hits("audience_rating", "gte", json!(8.2)), vec![1]);
+        assert_eq!(hits("audience_rating", "lt", json!(8.2)), vec![2]);
+        // Texts.
+        assert_eq!(hits("genre", "in", json!("horror, crime")), vec![1, 2]);
+        assert_eq!(hits("genre", "is", json!(["DRAMA"])), vec![1]);
+        assert_eq!(hits("genre", "is_not", json!("Horror")), vec![1, 3]);
+        assert_eq!(hits("title", "contains", json!("e")), vec![1, 2]);
+        assert_eq!(hits("title", "not_contains", json!("e")), vec![3]);
+        assert_eq!(hits("title", "starts_with", json!("al")), vec![2]);
+        assert_eq!(hits("title", "ends_with", json!("AT")), vec![1]);
+        assert_eq!(hits("title", "gt", json!("h")), vec![1, 3]);
+        assert_eq!(hits("title", "lt", json!("b")), vec![2]);
+        assert_eq!(hits("title", "matches", json!("up")), Vec::<u64>::new());
+        // Yes or no, in every way a URL writes it.
+        assert_eq!(hits("watched", "is", json!("yes")), vec![2]);
+        assert_eq!(hits("watched", "is", json!(1)), vec![2]);
+        assert_eq!(hits("watched", "is_not", json!("true")), vec![1, 3]);
+        assert_eq!(hits("watched", "is", json!(null)), vec![1, 3]);
+        // A plugin's own fields.
+        assert_eq!(hits("plugin_score", "gt", json!(40)), vec![1]);
+        assert_eq!(hits("plugin_flag", "is", json!("on")), vec![1]);
+        assert_eq!(hits("plugin_tags", "is", json!("noir")), vec![1]);
+        assert_eq!(hits("plugin_tags", "is", json!(7)), vec![1]);
+        assert_eq!(hits("plugin_text", "contains", json!("mann")), vec![1]);
+        // All rules or any of them; none at all lets everything through.
+        let rules = [Rule { field: "year".into(), op: "lt".into(), value: json!(1990) }, Rule { field: "genre".into(), op: "is".into(), value: json!("Crime") }];
+        let both = |all: bool| { let mut v: Vec<u64> = db.items.values().filter(|i| matches_all(&db, None, 1, i, &rules, all)).map(|i| i.id).collect(); v.sort(); v };
+        assert_eq!((both(true), both(false)), (vec![], vec![1, 2]));
+        assert!(db.items.values().all(|i| matches_all(&db, None, 1, i, &[], true)));
+    }
+
+    #[test]
     fn original_library_filters() {
         let mut db: Db = serde_json::from_value(json!({"version": 1, "machine_id": "x", "next_id": 9, "settings": crate::data::db::Settings::default(),
             "sections": [], "items": {}, "users": [], "invites": [], "tokens": [], "playlists": [], "views": {}, "plugins": {}})).unwrap();

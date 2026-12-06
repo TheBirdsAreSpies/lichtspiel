@@ -856,4 +856,97 @@ mod everywhere_tests {
         assert_eq!(json_of(subtitles(&app, &ctx(&[], HOME), &admin, "1", "zz")).0, 404);
         let _ = std::fs::remove_dir_all(&root);
     }
+
+    #[test]
+    fn byte_ranges_as_players_ask_for_them() {
+        assert_eq!(parse_range("bytes=0-", 100), Some((0, 99)));
+        assert_eq!(parse_range("bytes=10-19", 100), Some((10, 19)));
+        assert_eq!(parse_range(" bytes=90-500", 100), Some((90, 99)), "an end past the file is its last byte");
+        assert_eq!(parse_range("bytes=-30", 100), Some((70, 99)), "the last 30 bytes");
+        assert_eq!(parse_range("bytes=-500", 100), Some((0, 99)));
+        assert_eq!(parse_range("bytes=0-9, 20-29", 100), Some((0, 9)), "only the first of several");
+        for bad in ["items=0-9", "bytes=x-9", "bytes=0-y", "bytes=5", "bytes=-z"] {
+            assert_eq!(parse_range(bad, 100), None, "{bad}");
+        }
+        assert_eq!(parse_range("bytes=0-", 0), None, "an empty file has no bytes to ask for");
+    }
+
+    #[test]
+    fn the_graphics_chip_and_the_processor_keep_to_their_own_limits() {
+        let (app, root) = app("stream-limits");
+        let admin = user(&app, 1);
+        let busy = |n: usize| {
+            let mut p = app.progressive.lock().unwrap();
+            p.clear();
+            for i in 0..n {
+                p.insert(format!("b{i}"), Playing { user_id: 1, item_id: 1, offset_ms: 0, state: "playing".into(), method: "transcode".into(),
+                    updated: Instant::now(), client: String::new(), height: 0, audio: None, viewer: viewer(), session_at: 0, watched_ms: 0 });
+            }
+        };
+        let refused = |s: &dyn Fn(&mut crate::data::db::Settings)| {
+            s(&mut app.db.lock().unwrap().settings);
+            check_transcode_allowed(&app, &admin, &Method::Transcode).map(|r| json_of(r).1["decisionCode"].clone())
+        };
+        busy(2);
+        // No limit at all, then the overall one.
+        assert_eq!(refused(&|s| { s.max_transcodes = 0; s.hw_accel = "none".into(); }), None);
+        assert_eq!(refused(&|s| s.max_transcodes = 2), Some(json!(4010)));
+        // Converting on the processor: its own limit, the lower one counting.
+        assert_eq!(refused(&|s| { s.max_transcodes = 5; s.max_cpu_transcodes = 2; s.max_gpu_transcodes = 9; }), Some(json!(4010)));
+        assert_eq!(refused(&|s| { s.max_transcodes = 0; s.max_cpu_transcodes = 3; }), None);
+        // On the graphics chip the processor's limit does not count.
+        assert_eq!(refused(&|s| { s.hw_accel = "vaapi".into(); s.max_cpu_transcodes = 1; s.max_gpu_transcodes = 0; }), None);
+        assert_eq!(refused(&|s| s.max_gpu_transcodes = 2), Some(json!(4010)));
+        // Repackaging is never counted; converting switched off is refused for everyone.
+        assert!(check_transcode_allowed(&app, &admin, &Method::Remux).is_none());
+        assert_eq!(refused(&|s| { s.max_gpu_transcodes = 0; s.transcoding_enabled = false; }), Some(json!(2000)));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_sessions_show_converted_and_segmented_streams_too() {
+        let (app, root) = app("stream-sessions");
+        let (admin, kid) = (user(&app, 1), user(&app, 2));
+        app.progressive.lock().unwrap().insert("p".into(), Playing { user_id: 2, item_id: 1, offset_ms: 60_000, state: "playing".into(), method: "transcode".into(),
+            updated: Instant::now(), client: "browser".into(), height: 720, audio: None, viewer: viewer(), session_at: 0, watched_ms: 0 });
+        let child = Command::new(std::env::current_exe().unwrap()).arg("--list").stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+        app.hls.lock().unwrap().insert("abc".into(), HlsSession { id: "abc".into(), item_id: 1, user_id: 1, dir: root.join("hls-abc"), child: helper::Runner::Local(child),
+            last_access: Instant::now(), started_at: now(), method: Method::Remux, height: 0, audio: None, viewer: viewer() });
+        let list = |u: &User| json_of(sessions(&app, u)).1["MediaContainer"]["Metadata"].as_array().cloned().unwrap_or_default();
+        let all = list(&admin);
+        let mut got: Vec<(String, String, String)> = all.iter().map(|m| (m["stream"].as_str().unwrap().into(), m["method"].as_str().unwrap().into(), m["client"].as_str().unwrap().into())).collect();
+        got.sort();
+        assert_eq!(got, vec![("hls".into(), "remux".into(), "hls abc".into()), ("progressive".into(), "transcode".into(), "browser".into())]);
+        assert!(all.iter().all(|m| m["title"] == "Heat"), "{all:?}");
+        // The kid sees only their own.
+        let mine = list(&kid);
+        assert_eq!((mine.len(), &mine[0]["stream"], &mine[0]["offset"]), (1, &json!("progressive"), &json!(60_000)));
+        if let Some(mut s) = app.hls.lock().unwrap().remove("abc") { let _ = s.child.wait(); }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_subtitle_is_synchronized_only_with_enough_lines_and_sound() {
+        let (app, root) = app("stream-subsync");
+        let admin = user(&app, 1);
+        // The side file has one line.
+        let (code, v) = json_of(subtitle_sync(&app, &admin, "1", "x0"));
+        assert_eq!(code, 422, "{v}");
+        assert!(v["error"].as_str().unwrap().contains("too few lines"));
+        // Enough lines, but the video has no sound track.
+        let vtt = (0..25).map(|i| format!("00:00:{i:02}.000 --> 00:00:{i:02}.500
+Line {i}
+")).collect::<Vec<_>>().join("
+");
+        std::fs::write(root.join("movies/heat.de.vtt"), format!("WEBVTT
+
+{vtt}")).unwrap();
+        let (code, v) = json_of(subtitle_sync(&app, &admin, "1", "x0"));
+        assert_eq!(code, 422, "{v}");
+        assert!(v["error"].as_str().unwrap().contains("no sound"));
+        // A side file outside the library folders is not read.
+        app.db.lock().unwrap().items.get_mut(&1).unwrap().file.as_mut().unwrap().external_subtitles = vec![root.join("secret.mp4").to_string_lossy().to_string()];
+        assert_eq!(json_of(subtitle_sync(&app, &admin, "1", "x0")).0, 403);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

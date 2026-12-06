@@ -877,3 +877,51 @@ fn a_file_is_read_with_its_streams_languages_cover_chapters_and_tags() {
     assert_eq!(read_chapters("ffprobe", &bad.path), None);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_trailer_that_came_before_its_movie_becomes_the_movies_extra() {
+    let (root, mut db) = library_with("extra-late", "movie", &["Heat (1995)/Trailers/Teaser.mkv"], false);
+    let section = db.sections[0].clone();
+    let scan = |db: &mut Db| scan_section(&section, "no-such-ffprobe", |f| f(db));
+    let of = |db: &Db, name: &str| db.items.values().find(|i| i.file.as_ref().is_some_and(|f| f.path.ends_with(name))).cloned();
+    scan(&mut db);
+    // Without its movie it is a movie of its own.
+    let teaser = of(&db, "Teaser.mkv").unwrap();
+    assert!(teaser.extra.get("extra_type").is_none(), "{:?}", teaser.extra);
+    std::fs::write(root.join("Heat (1995)/Heat (1995).mkv"), b"x").unwrap();
+    let r = scan(&mut db);
+    let heat = of(&db, "Heat (1995).mkv").unwrap();
+    let teaser = of(&db, "Teaser.mkv").unwrap();
+    assert_eq!((teaser.extra.get("extra_type").and_then(|v| v.as_str()), teaser.parent_id), (Some("trailer"), Some(heat.id)), "{r:?}");
+    // A second movie put into the folder before it (by id): the trailer stays with Heat, its name says so.
+    std::fs::write(root.join("Heat (1995)/Trailers/Heat (1995)-trailer.mkv"), b"x").unwrap();
+    scan(&mut db);
+    assert_eq!(of(&db, "Heat (1995)-trailer.mkv").unwrap().parent_id, Some(heat.id));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn an_episode_under_a_show_of_another_year_moves_to_its_own_show() {
+    let (root, mut db) = library_with("show-year", "show", &["Scrubs (2026)/Season 01/Scrubs (2026) - S01E01.mkv"], false);
+    let section = db.sections[0].clone();
+    let scan = |db: &mut Db| scan_section(&section, "no-such-ffprobe", |f| f(db));
+    scan(&mut db);
+    let show_of = |db: &Db| {
+        let ep = db.items.values().find(|i| i.kind == ItemKind::Episode).unwrap();
+        let season = &db.items[&ep.parent_id.unwrap()];
+        db.items[&season.parent_id.unwrap()].clone()
+    };
+    let right = show_of(&db);
+    assert_eq!(right.year, Some(2026));
+    // As an older version filed it: under "Scrubs" of 2001.
+    {
+        let show = db.items.get_mut(&right.id).unwrap();
+        show.year = Some(2001);
+        show.title = "Scrubs".into();
+        show.extra.remove("file_year");
+    }
+    scan(&mut db);
+    let now = show_of(&db);
+    assert_eq!(now.year, Some(2026), "{:?}", now.title);
+    let _ = std::fs::remove_dir_all(&root);
+}
