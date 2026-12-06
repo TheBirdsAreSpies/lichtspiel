@@ -775,6 +775,8 @@ pub(crate) mod tests;
 #[cfg(test)]
 pub(crate) mod route_tests;
 #[cfg(test)]
+mod route_more_tests;
+#[cfg(test)]
 mod mcp_tests;
 #[cfg(test)]
 mod admin_tests;
