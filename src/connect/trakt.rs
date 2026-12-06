@@ -195,7 +195,7 @@ impl std::fmt::Display for TraktError {
 
 fn call(c: &Config, method: &str, path: &str, body: Option<&Value>, token: Option<&str>) -> Result<Value, TraktError> {
     let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(60)).build();
-    let mut req = agent.request(method, &format!("{API}{path}"))
+    let mut req = agent.request(method, &crate::library::metadata::address(&format!("{API}{path}")))
         .set("trakt-api-version", "2")
         .set("trakt-api-key", &c.client_id)
         .set("User-Agent", &format!("Lichtspiel/{}", crate::server::VERSION))
@@ -721,5 +721,230 @@ mod tests {
         assert_eq!(hint("ääääää"), "…ääää");
         // A secret of four letters or fewer is not shown whole.
         assert_eq!(hint("abcd"), "…");
+    }
+}
+
+/// Against a stand-in for Trakt (metadata::fake_internet): connecting with a device code, refreshing a login,
+/// scrobbling while playing, and a sync both ways.
+#[cfg(test)]
+mod api_tests {
+    use super::*;
+    use crate::library::metadata::fake_internet::{self, Answer, Call};
+    use crate::server::tests::test_app;
+
+    const T: &str = "2024-05-01T20:15:00.000Z";
+
+    /// The Trakt app set up, admin (1) connected with the token "tok"; a library: Heat (1, imdb + tmdb),
+    /// Alien (2, imdb), a home video without ids (3), Ran (4, imdb), Dark (10, tvdb) with season 1 (11) and two episodes (12, 13).
+    fn trakt_app(name: &str) -> (Arc<App>, std::path::PathBuf) {
+        let (app, root) = test_app(name);
+        update(&app, &json!({"client_id": "cid", "client_secret": "secret-1234"})).unwrap();
+        edit(&app, |c| { c.accounts.insert("1".into(), Account { access_token: "tok".into(), refresh_token: "ref".into(), expires_at: now() + 86400, ..Default::default() }); }).unwrap();
+        let mut db = app.db.lock().unwrap();
+        db.sections.push(serde_json::from_value(json!({"id": 1, "name": "Alles", "kind": "movie", "paths": [], "created_at": 0})).unwrap());
+        let item = |id: u64, kind: &str, parent: Option<u64>, title: &str, ids: Value, index: Option<u32>| -> Item {
+            serde_json::from_value(json!({"id": id, "section_id": 1, "kind": kind, "parent_id": parent, "title": title, "sort_title": title, "year": 1995, "index": index,
+                "duration_ms": 6_000_000, "extra": {"ids": ids}, "added_at": 0, "updated_at": 0})).unwrap()
+        };
+        for it in [item(1, "movie", None, "Heat", json!({"imdb": "tt0113277", "tmdb": "949"}), None), item(2, "movie", None, "Alien", json!({"imdb": "tt0078748"}), None),
+            item(3, "movie", None, "Home video", json!({}), None), item(4, "movie", None, "Ran", json!({"imdb": "tt0089881"}), None), item(10, "show", None, "Dark", json!({"tvdb": 334824}), None), item(11, "season", Some(10), "Season 1", json!({}), Some(1)),
+            item(12, "episode", Some(11), "Secrets", json!({}), Some(1)), item(13, "episode", Some(11), "Lies", json!({}), Some(2))] {
+            db.items.insert(it.id, it);
+        }
+        drop(db);
+        (app, root)
+    }
+
+    fn json_answer(v: Value) -> Option<Answer> { fake_internet::json(v) }
+    fn status(code: u16, text: &str) -> Option<Answer> { Some((code, "application/json", text.as_bytes().to_vec())) }
+    fn sent(calls: &[Call], method: &str, path: &str) -> Vec<Value> {
+        calls.iter().filter(|c| c.method == method && c.path == format!("api.trakt.tv{path}")).map(|c| c.body.clone()).collect()
+    }
+    fn user(id: u64) -> User { serde_json::from_value(json!({"id": id, "username": if id == 1 { "admin" } else { "kid" }, "admin": id == 1, "password_hash": "", "salt": "", "created_at": 0})).unwrap() }
+
+    #[test]
+    fn connecting_with_a_device_code_waits_until_it_is_typed_in() {
+        let (app, root) = trakt_app("trakt-connect");
+        let kid = user(2);
+        let polls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let p = polls.clone();
+        let net = fake_internet::serve_calls(move |c| match c.path.as_str() {
+            "api.trakt.tv/oauth/device/code" => json_answer(json!({"device_code": "dev1", "user_code": "ABCD1234", "verification_url": "https://trakt.tv/activate", "expires_in": 600, "interval": 1})),
+            "api.trakt.tv/oauth/device/token" if p.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 => status(400, "{}"),
+            "api.trakt.tv/oauth/device/token" => json_answer(json!({"access_token": "kidtok", "refresh_token": "kidref", "created_at": 1_000, "expires_in": 86400})),
+            "api.trakt.tv/users/settings" if c.auth == "Bearer kidtok" => json_answer(json!({"user": {"username": "kid-on-trakt"}})),
+            "api.trakt.tv/oauth/revoke" => json_answer(json!({})),
+            _ => None,
+        });
+        assert_eq!(poll(&app, &kid), Err("Start the connection first".into()));
+        let r = connect(&app, &kid).unwrap();
+        assert_eq!(r, json!({"code": "ABCD1234", "url": "https://trakt.tv/activate", "expires_in": 600, "interval": 2}));
+        assert_eq!(poll(&app, &kid), Ok(json!({"status": "waiting"})));
+        assert_eq!(poll(&app, &kid), Ok(json!({"status": "connected"})));
+        let a = load(&app).accounts["2"].clone();
+        assert_eq!((a.access_token.as_str(), a.refresh_token.as_str(), a.expires_at, a.name.as_str()), ("kidtok", "kidref", 87_400, "kid-on-trakt"));
+        let calls = net.calls.lock().unwrap().clone();
+        assert_eq!(sent(&calls, "POST", "/oauth/device/token")[0], json!({"code": "dev1", "client_id": "cid", "client_secret": "secret-1234"}));
+        // What the settings show: connected by name, the secret only by its end.
+        let p = public(&app, &kid);
+        assert!(p.to_string().contains("kid-on-trakt"), "{p}");
+        assert!(!p.to_string().contains("secret-1234"), "{p}");
+        // Disconnecting gives the token back to Trakt.
+        disconnect(&app, &kid).unwrap();
+        assert!(!load(&app).accounts.contains_key("2"));
+        assert_eq!(sent(&net.calls.lock().unwrap(), "POST", "/oauth/revoke")[0]["token"], "kidtok");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_code_turned_down_or_gone_ends_the_wait_and_without_the_app_set_up_nothing_starts() {
+        let (app, root) = trakt_app("trakt-denied");
+        let answer = std::sync::Arc::new(std::sync::atomic::AtomicU16::new(418));
+        let a = answer.clone();
+        let _net = fake_internet::serve_calls(move |c| match c.path.as_str() {
+            "api.trakt.tv/oauth/device/code" => json_answer(json!({"device_code": "d", "user_code": "U"})),
+            "api.trakt.tv/oauth/device/token" => status(a.load(std::sync::atomic::Ordering::SeqCst), "{}"),
+            _ => None,
+        });
+        let kid = user(2);
+        connect(&app, &kid).unwrap();
+        assert_eq!(poll(&app, &kid), Ok(json!({"status": "denied"})));
+        assert_eq!(poll(&app, &kid), Err("Start the connection first".into()));
+        answer.store(410, std::sync::atomic::Ordering::SeqCst);
+        connect(&app, &kid).unwrap();
+        assert_eq!(poll(&app, &kid), Ok(json!({"status": "expired"})));
+        answer.store(500, std::sync::atomic::Ordering::SeqCst);
+        connect(&app, &kid).unwrap();
+        assert_eq!(poll(&app, &kid), Err("Trakt answered HTTP 500".into()));
+        // Expired by the clock.
+        PENDING.lock().unwrap().get_or_insert_with(Default::default).insert(2, ("d".into(), now() - 1, 5));
+        assert_eq!(poll(&app, &kid), Ok(json!({"status": "expired"})));
+        update(&app, &json!({"client_id": ""})).unwrap();
+        assert!(connect(&app, &kid).unwrap_err().starts_with("Trakt is not set up yet"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_login_near_its_end_is_refreshed_and_one_trakt_no_longer_knows_is_dropped() {
+        let (app, root) = trakt_app("trakt-refresh");
+        let grant = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let g = grant.clone();
+        let _net = fake_internet::serve_calls(move |c| match c.path.as_str() {
+            "api.trakt.tv/oauth/token" if g.load(std::sync::atomic::Ordering::SeqCst) => json_answer(json!({"access_token": "new", "refresh_token": "ref2", "created_at": 5_000, "expires_in": 100})),
+            "api.trakt.tv/oauth/token" if c.body["refresh_token"] == "ref2" => status(401, r#"{"error":"invalid_grant"}"#),
+            "api.trakt.tv/oauth/token" => status(401, r#"{"error":"invalid_client"}"#),
+            _ => None,
+        });
+        // Not near its end: as it is, without asking.
+        assert_eq!(token_for(&app, 1), Ok(Some("tok".into())));
+        assert_eq!(token_for(&app, 2), Ok(None), "not connected");
+        edit(&app, |c| c.accounts.get_mut("1").unwrap().expires_at = now()).unwrap();
+        assert_eq!(token_for(&app, 1), Ok(Some("new".into())));
+        let a = load(&app).accounts["1"].clone();
+        assert_eq!((a.refresh_token.as_str(), a.expires_at), ("ref2", 5_100));
+        // A wrong Client Secret keeps everyone's login; a refresh token Trakt forgot ends it.
+        grant.store(false, std::sync::atomic::Ordering::SeqCst);
+        edit(&app, |c| c.accounts.get_mut("1").unwrap().refresh_token = "other".into()).unwrap();
+        assert_eq!(token_for(&app, 1), Err("Trakt did not accept the login (HTTP 401); connect again".into()));
+        assert!(load(&app).accounts.contains_key("1"));
+        edit(&app, |c| c.accounts.get_mut("1").unwrap().refresh_token = "ref2".into()).unwrap();
+        assert_eq!(token_for(&app, 1), Ok(None));
+        assert!(!load(&app).accounts.contains_key("1"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn playing_is_scrobbled_start_pause_stop_and_a_finished_one_not_twice() {
+        let (app, root) = trakt_app("trakt-scrobble");
+        let net = fake_internet::serve_calls(|c| match c.path.as_str() {
+            p if p.starts_with("api.trakt.tv/scrobble/") || p == "api.trakt.tv/sync/history" => json_answer(json!({})),
+            _ => None,
+        });
+        let play = |event: &str, state: &str, ms: u64| scrobble(&app, 1, 1, event, &json!({"time": ms, "state": state}));
+        play("playback.started", "playing", 0).unwrap();
+        play("playback.progress", "paused", 3_000_000).unwrap();
+        play("playback.stopped", "stopped", 5_700_000).unwrap();
+        // Finished (95 %): the "watched" right after is not sent again.
+        play("playback.watched", "", 5_700_000).unwrap();
+        let calls = net.calls.lock().unwrap().clone();
+        let scrobbles: Vec<(String, Value)> = calls.iter().map(|c| (c.path.trim_start_matches("api.trakt.tv").to_string(), c.body["progress"].clone())).collect();
+        assert_eq!(scrobbles, [("/scrobble/start".to_string(), json!(0.0)), ("/scrobble/pause".to_string(), json!(50.0)), ("/scrobble/stop".to_string(), json!(95.0))]);
+        assert!(calls.iter().all(|c| c.auth == "Bearer tok"));
+        assert_eq!(calls[0].body["movie"], json!({"title": "Heat", "year": 1995, "ids": {"imdb": "tt0113277", "tmdb": 949}}));
+        assert_eq!(load(&app).accounts["1"].last_sent, "stop: Heat");
+        // Marked as watched by hand: into the history (not when switched off).
+        scrobble(&app, 1, 13, "playback.watched", &json!({"manual": true})).unwrap();
+        let h = sent(&net.calls.lock().unwrap(), "POST", "/sync/history");
+        assert_eq!(h[0]["shows"][0]["ids"], json!({"tvdb": 334824}));
+        assert_eq!(h[0]["shows"][0]["seasons"][0]["episodes"][0]["number"], 2);
+        update(&app, &json!({"send_marked_watched": false})).unwrap();
+        scrobble(&app, 1, 2, "playback.watched", &json!({"manual": true})).unwrap();
+        assert_eq!(sent(&net.calls.lock().unwrap(), "POST", "/sync/history").len(), 1);
+        // Someone without Trakt: nothing.
+        scrobble(&app, 2, 2, "playback.started", &json!({"time": 0})).unwrap();
+        assert_eq!(net.calls.lock().unwrap().len(), 4);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_scrobble_trakt_has_already_counts_as_done_and_other_failures_are_said() {
+        let (app, root) = trakt_app("trakt-409");
+        let _net = fake_internet::serve_calls(|c| match c.path.as_str() {
+            "api.trakt.tv/scrobble/stop" => status(409, "{}"),
+            "api.trakt.tv/scrobble/start" => status(503, "{}"),
+            _ => None,
+        });
+        scrobble(&app, 1, 2, "playback.stopped", &json!({"time": 6_000_000})).unwrap();
+        assert!(SCROBBLED.lock().unwrap().as_ref().unwrap().contains_key(&(1, 2)));
+        assert_eq!(scrobble(&app, 1, 3, "playback.started", &json!({"time": 0})), Err("Trakt answered HTTP 503".into()));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_sync_brings_watched_ratings_and_the_watchlist_both_ways() {
+        let (app, root) = trakt_app("trakt-sync");
+        {
+            let mut db = app.db.lock().unwrap();
+            for id in [1, 3, 13] { let v = db.view_mut(1, id); v.view_count = 1; v.last_viewed_at = 1714594500; }
+            let v = db.view_mut(1, 1); v.rating = Some(8.0); v.rated_at = 1714594500;
+            db.view_mut(1, 10).watchlist_at = 99;
+            db.view_mut(1, 4).watchlist_at = 99;
+        }
+        let net = fake_internet::serve_calls(|c| match (c.method.as_str(), c.path.trim_start_matches("api.trakt.tv")) {
+            ("GET", "/sync/watched/movies") => json_answer(json!([{"movie": {"ids": {"imdb": "tt0078748"}}, "plays": 2, "last_watched_at": T}])),
+            ("GET", "/sync/watched/shows") => json_answer(json!([{"show": {"ids": {"tvdb": 334824}}, "seasons": [{"number": 1, "episodes": [{"number": 1, "plays": 1, "last_watched_at": T}]}]}])),
+            ("GET", "/sync/ratings/movies") => json_answer(json!([{"movie": {"ids": {"imdb": "tt0078748"}}, "rating": 9, "rated_at": T}])),
+            ("GET", "/sync/ratings/shows") => json_answer(json!([])),
+            ("GET", "/sync/ratings/episodes") => json_answer(json!([{"show": {"ids": {"tvdb": 334824}}, "episode": {"season": 1, "number": 2}, "rating": 7, "rated_at": T}])),
+            ("GET", "/sync/watchlist/movies") => json_answer(json!([{"movie": {"ids": {"tmdb": 949}}}])),
+            ("GET", "/sync/watchlist/shows") => json_answer(json!({"not": "a list"})),
+            ("POST", _) => json_answer(json!({})),
+            _ => None,
+        });
+        let r = sync_user(&app, 1).unwrap();
+        for (k, n) in [("pulled_watched", 2), ("pushed_watched", 2), ("no_ids", 1), ("pulled_ratings", 2), ("pushed_ratings", 1), ("pulled_watchlist", 1), ("pushed_watchlist", 1)] {
+            assert_eq!(r[k], n, "{k} in {r}");
+        }
+        let calls = net.calls.lock().unwrap().clone();
+        let history = sent(&calls, "POST", "/sync/history");
+        assert_eq!(history[0], json!({"movies": [{"ids": {"imdb": "tt0113277", "tmdb": 949}, "watched_at": T}]}));
+        assert_eq!(history[1], json!({"shows": [{"ids": {"tvdb": 334824}, "seasons": [{"number": 1, "episodes": [{"number": 2, "watched_at": T}]}]}]}));
+        assert_eq!(sent(&calls, "POST", "/sync/ratings")[0], json!({"movies": [{"ids": {"imdb": "tt0113277", "tmdb": 949}, "rating": 8.0, "rated_at": T}]}));
+        assert_eq!(sent(&calls, "POST", "/sync/watchlist"), [json!({"movies": [{"ids": {"imdb": "tt0089881"}}]})]);
+        let db = app.db.lock().unwrap();
+        assert_eq!(db.view(1, 2).view_count, 2, "Alien's plays from Trakt");
+        assert!(db.view(1, 12).view_count > 0, "the episode watched on Trakt");
+        assert_eq!((db.view(1, 2).rating, db.view(1, 2).rated_at), (Some(9.0), 1714594500));
+        assert_eq!(db.view(1, 13).rating, Some(7.0));
+        assert!(db.view(1, 1).watchlist_at > 0);
+        // Dark is seen through now (one episode here, one from Trakt): off the watchlist, not sent.
+        assert_eq!(db.view(1, 10).watchlist_at, 0);
+        drop(db);
+        // Without a login there is nothing to sync; with Trakt away it says so.
+        assert_eq!(sync_user(&app, 2), Err("Not connected to Trakt".into()));
+        drop(net);
+        let _net = fake_internet::serve_calls(|_| None);
+        assert_eq!(sync_user(&app, 1), Err("Trakt answered HTTP 404".into()));
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -89,7 +89,7 @@ fn agent() -> ureq::Agent {
 }
 
 /// The address a request goes to: the given one, in tests the stand-in for the internet (fake_internet).
-fn address(url: &str) -> std::borrow::Cow<'_, str> {
+pub(crate) fn address(url: &str) -> std::borrow::Cow<'_, str> {
     #[cfg(test)]
     if let Some(base) = fake_internet::BASE.with(|b| b.borrow().clone()) {
         if let Some((_, rest)) = url.split_once("://") {
@@ -114,28 +114,43 @@ pub mod fake_internet {
     /// An answer: status, content type, body.
     pub type Answer = (u16, &'static str, Vec<u8>);
 
+    /// A request as it came: method, "host/path?query", the body as JSON (Null when there is none), and the
+    /// Authorization header.
+    #[derive(Clone, Debug)]
+    pub struct Call { pub method: String, pub path: String, pub body: serde_json::Value, pub auth: String }
+
     /// While it lives, this thread's requests go to `answer` (given "host/path?query"; None is a 404).
-    /// `asked` lists what was asked for, in order.
-    pub struct Internet { pub asked: Arc<Mutex<Vec<String>>> }
+    /// `asked` lists what was asked for, in order; `calls` the same with method and body.
+    pub struct Internet { pub asked: Arc<Mutex<Vec<String>>>, pub calls: Arc<Mutex<Vec<Call>>> }
 
     impl Drop for Internet {
         fn drop(&mut self) { BASE.with(|b| *b.borrow_mut() = None); }
     }
 
     pub fn serve(answer: impl Fn(&str) -> Option<Answer> + Send + Sync + 'static) -> Internet {
+        serve_calls(move |c| answer(&c.path))
+    }
+
+    /// `serve`, with the whole request for the answer.
+    pub fn serve_calls(answer: impl Fn(&Call) -> Option<Answer> + Send + Sync + 'static) -> Internet {
         let http = tiny_http::Server::http("127.0.0.1:0").unwrap();
         let base = format!("http://{}", http.server_addr().to_ip().unwrap());
-        let asked = Arc::new(Mutex::new(vec![]));
-        let seen = asked.clone();
-        std::thread::spawn(move || for req in http.incoming_requests() {
-            let path = req.url().trim_start_matches('/').to_string();
-            seen.lock().unwrap().push(path.clone());
-            let (code, ctype, body) = answer(&path).unwrap_or((404, "text/plain", b"not here".to_vec()));
+        let (asked, calls) = (Arc::new(Mutex::new(vec![])), Arc::new(Mutex::new(vec![])));
+        let (seen, noted) = (asked.clone(), calls.clone());
+        std::thread::spawn(move || for mut req in http.incoming_requests() {
+            let mut text = String::new();
+            let _ = std::io::Read::read_to_string(req.as_reader(), &mut text);
+            let auth = req.headers().iter().find(|h| h.field.equiv("Authorization")).map(|h| h.value.to_string()).unwrap_or_default();
+            let c = Call { method: req.method().as_str().to_string(), path: req.url().trim_start_matches('/').to_string(),
+                body: serde_json::from_str(&text).unwrap_or(serde_json::Value::Null), auth };
+            seen.lock().unwrap().push(c.path.clone());
+            noted.lock().unwrap().push(c.clone());
+            let (code, ctype, body) = answer(&c).unwrap_or((404, "text/plain", b"not here".to_vec()));
             let h = tiny_http::Header::from_bytes("Content-Type", ctype).unwrap();
             let _ = req.respond(tiny_http::Response::from_data(body).with_status_code(code).with_header(h));
         });
         BASE.with(|b| *b.borrow_mut() = Some(base));
-        Internet { asked }
+        Internet { asked, calls }
     }
 
     pub fn json(v: serde_json::Value) -> Option<Answer> { Some((200, "application/json", v.to_string().into_bytes())) }

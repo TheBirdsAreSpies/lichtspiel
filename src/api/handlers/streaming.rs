@@ -655,3 +655,205 @@ mod session_tests {
         assert_eq!(running, HLS_PER_USER + 1, "a device that is playing was stopped");
     }
 }
+
+/// What needs no ffmpeg (or one that cannot start), on every system: progress and sessions, sending the file
+/// with seeking, refusals, subtitle timing, the HLS files of a stream and the bitrate held for people far away.
+#[cfg(test)]
+mod everywhere_tests {
+    use super::*;
+    use crate::server::tests::test_app;
+
+    /// Admin 1, kid 2; a library with Heat (1, 100 minutes, a side subtitle "x0" as .vtt) and a file outside it.
+    fn app(name: &str) -> (Arc<App>, PathBuf) {
+        let (app, root) = test_app(name);
+        std::fs::create_dir_all(root.join("movies")).unwrap();
+        std::fs::write(root.join("movies/heat.mp4"), b"0123456789").unwrap();
+        std::fs::write(root.join("movies/heat.de.vtt"), "WEBVTT\n\n00:00:10.000 --> 00:00:12.000\nHallo\n").unwrap();
+        std::fs::write(root.join("secret.mp4"), b"x").unwrap();
+        let mut db = app.db.lock().unwrap();
+        db.sections.push(serde_json::from_value(json!({"id": 1, "name": "Filme", "kind": "movie", "paths": [root.join("movies").to_string_lossy()], "created_at": 0})).unwrap());
+        let mut i: Item = serde_json::from_value(json!({"id": 1, "section_id": 1, "kind": "movie", "title": "Heat", "sort_title": "Heat", "duration_ms": 6_000_000, "added_at": 0, "updated_at": 0})).unwrap();
+        i.file = Some(db::MediaFile { path: root.join("movies/heat.mp4").to_string_lossy().to_string(), container: "mp4".into(), duration_ms: 6_000_000,
+            external_subtitles: vec![root.join("movies/heat.de.vtt").to_string_lossy().to_string()], ..Default::default() });
+        db.items.insert(1, i);
+        let mut empty: Item = serde_json::from_value(json!({"id": 2, "section_id": 1, "kind": "movie", "title": "Nothing", "sort_title": "Nothing", "added_at": 0, "updated_at": 0})).unwrap();
+        empty.file = None;
+        db.items.insert(2, empty);
+        drop(db);
+        (app, root)
+    }
+
+    fn user(app: &App, id: u64) -> User { app.db.lock().unwrap().user(id).cloned().unwrap() }
+
+    fn ctx(params: &[(&str, &str)], ip: [u8; 4]) -> Ctx {
+        Ctx { method: "GET".into(), path: "/".into(), params: params.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(), body: Value::Null,
+            user: None, host: String::new(), range: None, token: None, remote: Some(ip.into()), remote_trusted: true, lan_extra: false, device: "test".into() }
+    }
+    const HOME: [u8; 4] = [192, 168, 1, 5];
+    const AWAY: [u8; 4] = [8, 8, 8, 8];
+
+    fn body(r: Resp) -> (u16, Vec<(String, String)>, Vec<u8>) {
+        let code = r.status_code().0;
+        let heads = r.headers().iter().map(|h| (h.field.as_str().to_string(), h.value.to_string())).collect();
+        let mut b = vec![];
+        let _ = r.into_reader().read_to_end(&mut b);
+        (code, heads, b)
+    }
+    fn json_of(r: Resp) -> (u16, Value) { let (c, _, b) = body(r); (c, serde_json::from_slice(&b).unwrap_or(Value::Null)) }
+    fn head<'a>(h: &'a [(String, String)], k: &str) -> Option<&'a str> { h.iter().find(|(a, _)| a.eq_ignore_ascii_case(k)).map(|(_, v)| v.as_str()) }
+    fn viewer() -> Viewer { Viewer { device: "TV".into(), ip: "192.168.1.5".into(), local: true } }
+
+    #[test]
+    fn progress_keeps_the_resume_point_and_counts_a_viewing_once_past_the_watched_point() {
+        let (app, root) = app("stream-timeline");
+        let (admin, kid) = (user(&app, 1), user(&app, 2));
+        let tl = |u: &User, t: u64, state: &str| json_of(timeline(&app, u, 1, t, state, "web".into(), viewer()));
+        assert_eq!(tl(&admin, 30_000, "playing"), (200, json!({"ok": true, "watched": false})));
+        assert_eq!(app.db.lock().unwrap().view(1, 1).view_offset_ms, 0, "under a minute leaves no resume point");
+        tl(&admin, 3_000_000, "paused");
+        assert_eq!(app.db.lock().unwrap().view(1, 1).view_offset_ms, 3_000_000);
+        // Both see the admin's play in the sessions; the kid sees only their own.
+        let (_, s) = json_of(sessions(&app, &admin));
+        assert_eq!((s["MediaContainer"]["size"].clone(), s["MediaContainer"]["Metadata"][0]["state"].clone()), (json!(1), json!("paused")));
+        assert_eq!(json_of(sessions(&app, &kid)).1["MediaContainer"]["size"], 0);
+        assert_eq!(tl(&admin, 5_500_000, "playing").1["watched"], true);
+        assert_eq!(tl(&admin, 5_600_000, "playing").1["watched"], false, "one viewing counts once");
+        let v = app.db.lock().unwrap().view(1, 1);
+        assert_eq!((v.view_count, v.view_offset_ms), (1, 0));
+        tl(&admin, 5_700_000, "stopped");
+        assert!(app.playing.lock().unwrap().is_empty());
+        // Stopped by the owner from the dashboard: the player hears it once, with the message.
+        tl(&admin, 100_000, "playing");
+        app.stop_playback(1, 1, "Zeit fürs Bett");
+        assert_eq!(tl(&admin, 110_000, "playing").1, json!({"ok": false, "stopped": true, "message": "Zeit fürs Bett", "watched": false}));
+        assert_eq!(tl(&admin, 120_000, "playing").1["ok"], true);
+        assert_eq!(json_of(timeline(&app, &admin, 99, 0, "playing", String::new(), viewer())).0, 404);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_file_is_sent_with_seeking_and_refused_where_it_must_be() {
+        let (app, root) = app("stream-direct");
+        let admin = user(&app, 1);
+        let mut c = ctx(&[], HOME);
+        c.range = Some("bytes=2-5".into());
+        let (code, h, b) = body(direct_file(&app, &c, &admin, "1"));
+        assert_eq!((code, b.as_slice(), head(&h, "Content-Range")), (206, &b"2345"[..], Some("bytes 2-5/10")));
+        c.range = Some("bytes=-3".into());
+        assert_eq!(body(direct_file(&app, &c, &admin, "1")).2, b"789");
+        c.range = Some("bytes=20-".into());
+        let (code, h, _) = body(direct_file(&app, &c, &admin, "1"));
+        assert_eq!((code, head(&h, "Content-Range")), (416, Some("bytes */10")));
+        let (code, h, b) = body(direct_file(&app, &ctx(&[("download", "1")], HOME), &admin, "1"));
+        assert_eq!((code, b.len()), (200, 10));
+        assert_eq!(head(&h, "Content-Disposition"), Some("attachment; filename=\"heat.mp4\"; filename*=UTF-8''heat.mp4"));
+        let code = |r: Resp| r.status_code().0;
+        assert_eq!(code(direct_file(&app, &ctx(&[("optimized", "1")], HOME), &admin, "1")), 404);
+        assert_eq!(code(direct_file(&app, &ctx(&[], HOME), &admin, "2")), 400, "no file");
+        assert_eq!(code(direct_file(&app, &ctx(&[("part", "3")], HOME), &admin, "1")), 404);
+        assert_eq!(code(direct_file(&app, &ctx(&[], HOME), &admin, "x")), 404);
+        // Stopped from the dashboard a moment ago: no new stream (a download still works).
+        app.stop_playback(1, 1, "");
+        assert_eq!(json_of(direct_file(&app, &ctx(&[], HOME), &admin, "1")).1["error"], "The owner stopped this playback");
+        assert_eq!(code(direct_file(&app, &ctx(&[("download", "1")], HOME), &admin, "1")), 200);
+        app.stop_seen(1, 1);
+        // A file that is not in a library folder is not sent.
+        app.db.lock().unwrap().items.get_mut(&1).unwrap().file.as_mut().unwrap().path = root.join("secret.mp4").to_string_lossy().to_string();
+        assert_eq!(code(direct_file(&app, &ctx(&[], HOME), &admin, "1")), 403);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn people_far_away_keep_to_their_limits() {
+        let (app, root) = app("stream-remote");
+        let kid = user(&app, 2);
+        app.db.lock().unwrap().settings.max_remote_plays = 1;
+        app.playing.lock().unwrap().insert("2:7".into(), Playing { user_id: 2, item_id: 7, offset_ms: 0, state: "playing".into(), method: "player".into(), updated: Instant::now(),
+            client: String::new(), height: 0, audio: None, viewer: Viewer { device: String::new(), ip: "8.8.8.8".into(), local: false }, session_at: 0, watched_ms: 0 });
+        assert_eq!(direct_file(&app, &ctx(&[], AWAY), &kid, "1").status_code().0, 403);
+        assert_eq!(direct_file(&app, &ctx(&[], HOME), &kid, "1").status_code().0, 200, "at home there is no limit");
+        // The bitrate: held to the limit away from home, as asked at home.
+        let req = transcode_request(4, true, &ctx(&[("quality", "original")], AWAY));
+        assert_eq!((req.max_kbps, req.boost_dialogue), (4000, true));
+        assert_eq!(transcode_request(4, false, &ctx(&[("maxVideoBitrate", "2000")], AWAY)).max_kbps, 2000);
+        assert_eq!(transcode_request(4, false, &ctx(&[("maxVideoBitrate", "9000")], HOME)).max_kbps, 9000);
+        let r = transcode_request(0, false, &ctx(&[("subtitle", "2"), ("audio", "1"), ("videoCodecs", "HEVC, av1,"), ("height", "720")], HOME));
+        assert_eq!((r.force_transcode, r.burn_subtitle, r.audio_stream, r.extra_video.clone(), r.max_height), (true, Some(2), Some(1), vec!["hevc".to_string(), "av1".into()], 720));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_conversion_not_allowed_or_without_ffmpeg_is_refused() {
+        let (app, root) = app("stream-refused");
+        let (admin, mut kid) = (user(&app, 1), user(&app, 2));
+        app.db.lock().unwrap().settings.ffmpeg = root.join("no-ffmpeg-here").to_string_lossy().to_string();
+        let convert = ctx(&[("transcode", "1"), ("redirect", "0")], HOME);
+        kid.allow_transcode = Some(false);
+        assert_eq!(json_of(hls_start(&app, &convert, &kid, "1")).1["decisionCode"], 2000);
+        assert_eq!(json_of(progressive(&app, &convert, &kid, "1")).1["decisionCode"], 2000);
+        // Repackaging is allowed for them, but ffmpeg cannot start.
+        let (code, v) = json_of(hls_start(&app, &ctx(&[("redirect", "0")], HOME), &kid, "1"));
+        assert_eq!(code, 500);
+        assert!(v["error"].as_str().unwrap().starts_with("ffmpeg could not be started"), "{v}");
+        assert_eq!(json_of(progressive(&app, &convert, &admin, "1")).0, 500);
+        assert!(app.hls.lock().unwrap().is_empty() && app.progressive.lock().unwrap().is_empty());
+        // The limit of conversions at once, here none at all.
+        {
+            let mut db = app.db.lock().unwrap();
+            db.settings.max_transcodes = 1;
+        }
+        app.progressive.lock().unwrap().insert("busy".into(), Playing { user_id: 1, item_id: 1, offset_ms: 0, state: "playing".into(), method: "transcode".into(),
+            updated: Instant::now(), client: String::new(), height: 0, audio: None, viewer: viewer(), session_at: 0, watched_ms: 0 });
+        assert_eq!(json_of(progressive(&app, &convert, &admin, "1")).1["decisionCode"], 4010);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_streams_playlist_and_parts_are_served_once_they_are_written() {
+        let (app, root) = app("stream-hls-files");
+        assert_eq!(hls_file(&app, "abc", "../etc/passwd").status_code().0, 404);
+        assert_eq!(hls_file(&app, "nothex!", "index.m3u8").status_code().0, 404);
+        assert_eq!(json_of(hls_file(&app, "abc", "index.m3u8")).1["error"], "This stream has ended");
+        let dir = root.join("hls-abc");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("index.m3u8"), "#EXTM3U\n#EXTINF:4,\nseg0.ts\n").unwrap();
+        std::fs::write(dir.join("seg0.ts"), b"part zero").unwrap();
+        // A "converter" that is done at once (this test program listing its tests).
+        let child = Command::new(std::env::current_exe().unwrap()).arg("--list").stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+        app.hls.lock().unwrap().insert("abc".into(), HlsSession { id: "abc".into(), item_id: 1, user_id: 1, dir: dir.clone(), child: helper::Runner::Local(child),
+            last_access: Instant::now() - Duration::from_secs(60), started_at: now(), method: Method::Remux, height: 0, audio: None, viewer: viewer() });
+        let (code, h, b) = body(hls_file(&app, "abc", "index.m3u8"));
+        assert_eq!((code, head(&h, "Content-Type")), (200, Some("application/vnd.apple.mpegurl")));
+        assert!(String::from_utf8_lossy(&b).contains("seg0.ts"));
+        assert!(app.hls.lock().unwrap()["abc"].last_access.elapsed() < Duration::from_secs(5), "fetching keeps the stream alive");
+        assert_eq!(body(hls_file(&app, "abc", "seg0.ts")).2, b"part zero");
+        // The converter has ended and never wrote this part: not waited for.
+        let _ = app.hls.lock().unwrap().get_mut("abc").unwrap().child.wait();
+        assert_eq!(hls_file(&app, "abc", "seg9.ts").status_code().0, 404);
+        app.hls.lock().unwrap().clear();
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_subtitles_timing_is_set_by_hand_moved_further_and_reset() {
+        let (app, root) = app("stream-subtitle-timing");
+        let admin = user(&app, 1);
+        let vtt = |params: &[(&str, &str)]| String::from_utf8(body(subtitles(&app, &ctx(params, HOME), &admin, "1", "x0.vtt")).2).unwrap();
+        assert!(vtt(&[]).contains("00:00:10.000 --> 00:00:12.000"));
+        let set = |b: Value| json_of(subtitle_set_timing(&app, &admin, "1", "x0", &b));
+        assert_eq!(set(json!({"offset_ms": 2000})), (200, json!({"ok": true, "offsetMs": 2000, "scale": 1.0})));
+        assert_eq!(set(json!({"delta_ms": 500})).1["offsetMs"], 2500);
+        assert!(vtt(&[]).contains("00:00:12.500 --> 00:00:14.500"), "{}", vtt(&[]));
+        // A converted stream that starts 5 s in: the lines move back by that much.
+        assert!(vtt(&[("from", "5")]).contains("00:00:07.500 --> 00:00:09.500"));
+        assert_eq!(set(json!({"offset_ms": 4_000_000})).0, 400);
+        assert_eq!(set(json!({"offset_ms": 0, "scale": 3.0})).0, 400);
+        assert_eq!(set(json!({})).1["error"], "Give offset_ms, delta_ms or reset");
+        assert_eq!(set(json!({"reset": true})).1["offsetMs"], 0);
+        assert!(app.db.lock().unwrap().items[&1].extra["subsync"].get("x0").is_none(), "reset leaves no timing behind");
+        assert_eq!(json_of(subtitle_set_timing(&app, &admin, "1", "x5", &json!({"reset": true}))).0, 404);
+        assert_eq!(json_of(subtitles(&app, &ctx(&[], HOME), &admin, "1", "x5")).0, 404);
+        assert_eq!(json_of(subtitles(&app, &ctx(&[], HOME), &admin, "1", "zz")).0, 404);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}
