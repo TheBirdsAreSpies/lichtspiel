@@ -1,4 +1,5 @@
 // Library filters (src/filters.ts): names, chips, the address, and the list kept for a minute.
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLang } from '../src/i18n';
 import { chipLabel, filterName, fromQuery, loadFilters, loadKinds, loadValues, valueName } from '../src/filters';
@@ -23,6 +24,20 @@ describe('names', () => {
     expect(chipLabel('unwatched', 'false')).toBe('Nicht gesehen: nein');
     expect(valueName('decade', '1990')).toBe('1990er');
   });
+  it("every kind the server offers has a name; a music library's release types too", () => {
+    const rs = readFileSync('../src/library/query.rs', 'utf-8');
+    const lists = [...rs.matchAll(/pub const \w+_FILTERS: &\[&str\] = &\[([\s\S]*?)\];/g)].map(m => m[1]).join(',');
+    const kinds = [...new Set([...lists.matchAll(/"(\w+)"/g)].map(m => m[1]))];
+    expect(kinds.length).toBeGreaterThan(20);
+    expect(kinds.filter(k => filterName(k) === k)).toEqual([]);
+    expect(filterName('release')).toBe('Release type');
+    expect(valueName('release', 'ep')).toBe('EP');
+    setLang('de');
+    expect(filterName('artist')).toBe('Künstler');
+    expect(filterName('release')).toBe('Art der Veröffentlichung');
+    setLang('en');
+  });
+
   it('the filters in an address: f.<name>, empty ones left out', () => {
     expect(fromQuery({ 'f.genre': 'Drama', 'f.year': '', sort: 'title', 'f.x': ['a'] })).toEqual({ genre: 'Drama' });
   });

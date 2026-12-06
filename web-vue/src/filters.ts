@@ -4,7 +4,7 @@
 // Asked for once a minute at most; an older answer is shown at once while a new one is fetched, since a large
 // library's list (every actor) takes a moment on the server.
 import { get, list } from './api';
-import { langName } from './format';
+import { langName, releaseName } from './format';
 import { t } from './i18n';
 
 export interface FilterValue { value: string, count: number }
@@ -14,7 +14,8 @@ const NAMES: Record<string, string> = { genre: 'Genre', year: 'Year', decade: 'D
   actor: 'Actor', writer: 'Writer', producer: 'Producer', country: 'Country', studio: 'Studio', network: 'Network', video_resolution: 'Resolution', hdr: 'HDR',
   dovi: 'Dolby Vision', hdr10plus: 'HDR10+', atmos: 'Dolby Atmos', unwatched: 'Unwatched', in_progress: 'In progress', unwatched_leaves: 'Unwatched',
   unmatched: 'Unmatched', video_codec: 'Video codec', audio_codec: 'Audio codec', subtitle_codec: 'Subtitle format', audio_layout: 'Audio channels',
-  audio_language: 'Audio language', subtitle_language: 'Subtitle language', edition: 'Edition', label: 'Label', folder: 'Folder', duplicate: 'Duplicates' };
+  audio_language: 'Audio language', subtitle_language: 'Subtitle language', edition: 'Edition', label: 'Label', folder: 'Folder', duplicate: 'Duplicates',
+  artist: 'Artist', album: 'Album', release: 'Release type' };
 const RES: Record<string, string> = { '4k': '4K', 1080: '1080p', 720: '720p', 480: '480p', sd: 'SD' };
 
 /** The groups of the panel: states first, then the usual lists, then the rest. */
@@ -25,6 +26,7 @@ export const filterName = (f: string) => t(NAMES[f] || f);
 export function valueName(f: string, v: string): string {
   if (f === 'video_resolution') return RES[v] || v;
   if (f === 'decade') return t('{v}s', { v });
+  if (f === 'release') return releaseName(v);
   if (/_language$/.test(f)) return langName(v) || v;
   return v;
 }

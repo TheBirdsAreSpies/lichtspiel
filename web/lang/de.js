@@ -790,6 +790,7 @@ I18N.add('de', 'Deutsch', {
     'Artists': 'Künstler',
     'Albums': 'Alben',
     'Album': 'Album',
+    'Release type': 'Art der Veröffentlichung',
     'EPs': 'EPs',
     'EP': 'EP',
     'Singles': 'Singles',
