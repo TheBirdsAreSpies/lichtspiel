@@ -132,7 +132,8 @@ Future<void> shortDialog(BuildContext context, Api api, {({String id, String nam
   final from = playlist?.name ?? library?.name;
   // Filters of the library on (more than its kind of title): said in the text, so a short list is understood.
   final filtered = where.keys.any((k) => k != 'type');
-  var data = load(minutes);
+  // (..ignore(): a list that fails is shown by the FutureBuilder, not reported as an error nobody caught.)
+  var data = load(minutes)..ignore();
   final own = TextEditingController(text: shortTimes.contains(minutes) ? '' : '$minutes');
   if (!context.mounted) return;
   await showDialog<void>(
@@ -143,7 +144,7 @@ Future<void> shortDialog(BuildContext context, Api api, {({String id, String nam
         prefs.setInt('shortMinutes', m);
         set(() {
           minutes = m;
-          data = load(m);
+          data = load(m)..ignore();
           if (shortTimes.contains(m)) own.clear();
         });
       }

@@ -10,7 +10,7 @@ real hardware can do are in [todo.md](todo.md#checks-on-real-hardware).
 | --- | --- | --- | --- |
 | Server (Rust, `src/`) | 488 passed, 5 ignored (timings); `--self-test` in CI | **88.0 %** (25 540 / 29 009) | `cargo llvm-cov` |
 | Vue web app (`web-vue/`) | 611 in 57 files | **94.1 %** (5 962 / 6 335), branches 83.0 % | Vitest, v8 |
-| App (Flutter, `clients/lichtspiel`) | 425 in 53 files | **84.2 %** (8 369 / 9 939) | `flutter test --coverage` |
+| App (Flutter, `clients/lichtspiel`) | 467 in 59 files | **88.1 %** (8 760 / 9 941) | `flutter test --coverage` |
 | Plugins (Python, `plugins/`) | 247 in 15 plugins | 79–98 % per plugin | stdlib `trace` (see below) |
 | Classic web app (`web/`) | none (lint and type check only) | – | – |
 
@@ -69,21 +69,25 @@ the lowest; `StatsView.vue` and `DashboardView.vue` are at 88 % since `stats-mor
 
 ## App (Flutter)
 
-84.2 % of lines. Every file in `lib/` is loaded by some test. The most lines not run:
+88.1 % of lines. Every file in `lib/` is loaded by some test. The most lines not run:
 
 | File | Lines | Not run | Coverage |
 | --- | ---: | ---: | ---: |
 | `screens/player.dart` | 1 206 | 149 | 88 % |
-| `screens/edit.dart` | 352 | 126 | 64 % |
 | `screens/detail.dart` | 723 | 112 | 85 % |
 | `screens/plugins.dart` | 361 | 96 | 73 % |
-| `widgets/poster.dart` | 212 | 84 | 60 % |
-| `screens/users.dart` | 224 | 80 | 64 % |
 | `screens/library.dart` | 723 | 75 | 90 % |
 | `screens/playlists.dart` | 459 | 74 | 84 % |
-| `widgets/pick.dart` | 121 | 69 | 43 % |
 | `screens/shell.dart` | 307 | 65 | 79 % |
-| `screens/watchlist.dart` | 133 | 53 | 60 % |
+| `screens/calendar.dart` | 112 | 42 | 62 % |
+| `theme_music.dart` | 71 | 41 | 42 % |
+| `widgets/spotlight.dart` | 235 | 40 | 83 % |
+| `cast.dart` | 219 | 38 | 83 % |
+
+`edit.dart`, `users.dart`, `watchlist.dart`, `widgets/poster.dart` and `widgets/pick.dart` are at 95–100 %
+(`edit_more_test.dart`, `users_more_test.dart`, `watchlist_test.dart`, `poster_test.dart`,
+`pick_more_test.dart`). `i18n_complete_test.dart` checks that every text written out in a `tr()` call
+has its German text (a short list of texts that read the same in German is in the test).
 
 Not run at all, or hardly: `widgets/online_video.dart` (0 %), `pip.dart` (19 %),
 `widgets/page_tint.dart` (46 %): platform channels and the picture around mpv.
@@ -138,10 +142,8 @@ tested.
 
 ## What is open, most useful first
 
-1. **App screens** `edit.dart` (64 %), `users.dart` (64 %), `widgets/poster.dart` (60 %, its menu),
-   `widgets/pick.dart` (43 %, the dice and "Something short") and `watchlist.dart` (60 %), as widget
-   tests against the fake server in `test/support/server.dart` (as `library_more_test.dart`,
-   `shell_test.dart` and `detail_more_test.dart` do for the library, the frame and the title page).
+1. **App screens** `plugins.dart` (73 %), `calendar.dart` (62 %), `shell.dart` (79 %) and
+   `theme_music.dart` (42 %), as widget tests against the fake server in `test/support/server.dart`.
 2. **App player**, the rest (88 %): the controls over a video and PiP need a device.
 3. **Server** start-up (`main.rs`, `server/mod.rs`) and `connect/app_release.rs`.
 4. **Vue** branches: `PlexSyncPanel.vue` (72 %), `App.vue` (74 %), `LibrariesView.vue` (77 %).
