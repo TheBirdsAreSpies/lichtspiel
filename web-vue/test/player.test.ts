@@ -1,5 +1,7 @@
 // The player (views/PlayerView.vue), with a made-up <video>: how a file plays (the server's decision, the
-// quality of the account, where it starts), the keys, progress to the server, the end and the next episode.
+// quality of the account, where it starts), the keys, progress to the server, the end and the next episode; the
+// pre-roll, skipping intro and credits, chapters and the seek bar, subtitles and their timing, audio, ⚙ (quality,
+// speed, night mode, sleep timer), the list of keys, lyrics, "what happened so far", split movies, watching together.
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { session } from '../src/api';
@@ -234,5 +236,307 @@ describe('the end', () => {
     await flushPromises();
     expect(w.get('.p-next').text()).toContain('stops in 30 s');
     expect(w.findAll('.p-next button').map(b => b.text())).toEqual(['Yes, keep watching', 'Stop']);
+  });
+});
+
+describe('what the controls offer', () => {
+  const btn = (w: VueWrapper, text: string) => w.findAll('button').find(b => b.text().trim() === text || b.attributes('aria-label') === text)!;
+  const at = (w: VueWrapper, s: number) => { const v = vid(w); v.currentTime = s; v.dispatchEvent(new Event('timeupdate')); return flushPromises(); };
+  const prefsSent = () => calls.filter(c => c.path === '/api/me/prefs').map(c => c.body);
+  afterEach(async () => { const { tg } = await import('../src/together'); tg.code = ''; tg.members = []; tg.seq = 0; tg.quiet = 0; });
+
+  it('the pre-roll videos one after the other, "Next video", "Skip all"; one alone only "Skip"', async () => {
+    let w = await open('7', {}, { 'GET /api/preroll': { urls: ['/pre/a.mp4', '/pre/b.mp4', '/pre/c.mp4'] } });
+    expect(w.get('.p-preroll video').attributes('src')).toBe('/pre/a.mp4');
+    expect(decision()).toEqual([]);
+    await btn(w, 'Next video').trigger('click');
+    expect(w.get('.p-preroll video').attributes('src')).toBe('/pre/b.mp4');
+    await w.get('.p-preroll video').trigger('ended');
+    expect(w.get('.p-preroll video').attributes('src')).toBe('/pre/c.mp4');
+    await btn(w, 'Skip all').trigger('click');
+    await flushPromises();
+    expect(w.find('.p-preroll').exists()).toBe(false);
+    expect(decision()).toHaveLength(1);
+    w.unmount();
+    w = await open('7', {}, { 'GET /api/preroll': { urls: ['/pre/a.mp4'] } });
+    expect(w.findAll('.p-preroll button').map(b => b.text())).toEqual(['Skip']);
+  });
+
+  it('"Skip intro" while it runs; at the credits "Next episode ▸", which counts as watched to the end', async () => {
+    const w = await open('32', { t: '1' }, { 'GET /library/metadata/32': md({ ...EP, intro: { start: 10000, end: 60000 }, recap: { start: 0, end: 8000 }, credits: [570000] }) });
+    expect(w.findAll('.marks .mark')).toHaveLength(3);
+    await at(w, 3);
+    expect(w.get('.p-skip').text()).toBe('Skip recap');
+    await at(w, 20);
+    expect(w.get('.p-skip').text()).toBe('Skip intro');
+    await w.get('.p-skip').trigger('click');
+    expect(vid(w).currentTime).toBe(60);
+    await at(w, 100);
+    expect(w.find('.p-skip').exists()).toBe(false);
+    await at(w, 575);
+    expect(w.get('.p-skip').text()).toBe('Next episode ▸');
+    await w.get('.p-skip').trigger('click');
+    await flushPromises();
+    expect(timeline()).toContain('stopped 600000');
+    expect(w.get('.p-next').text()).toContain('S1E2 · Two');
+    // Cancelled: the box goes, the player stays.
+    await btn(w, 'Cancel').trigger('click');
+    expect(w.find('.p-next').exists()).toBe(false);
+  });
+
+  it('the chapters: marked on the bar, listed, one chosen; the bar shows the time and chapter under the pointer and seeks where it is let go', async () => {
+    const w = await open('7', { t: '1' }, { 'GET /library/metadata/7/chapters': { MediaContainer: { Chapter: [{ start: 0, title: 'Chapter 1' }, { start: 300000, title: 'Bank' }] } } });
+    expect(w.findAll('.mark.chap')).toHaveLength(1);
+    await btn(w, 'Chapters').trigger('click');
+    expect(w.findAll('.p-menu button').map(b => b.text())).toEqual(['Chapter 1 · 0:00', 'Bank · 5:00']);
+    await w.findAll('.p-menu button')[1].trigger('click');
+    expect(vid(w).currentTime).toBe(300);
+    expect(w.find('.p-menu').exists()).toBe(false);
+    const bar = w.get('.seek');
+    const el = bar.element as HTMLElement & { setPointerCapture: (id: number) => void };
+    el.getBoundingClientRect = () => ({ left: 0, width: 600, top: 0, height: 10, right: 600, bottom: 10, x: 0, y: 0, toJSON: () => ({}) });
+    el.setPointerCapture = () => {};
+    await bar.trigger('pointermove', { clientX: 450 });
+    expect(w.get('.seek-tip').text()).toBe('7:30 · Bank');
+    await bar.trigger('pointerdown', { clientX: 120, button: 0, pointerId: 1 });
+    await bar.trigger('pointermove', { clientX: 150, pointerId: 1 });
+    expect(bar.attributes('aria-valuenow')).toBe('150');
+    expect(vid(w).currentTime).toBe(300);
+    await bar.trigger('pointerup', { clientX: 150, pointerId: 1 });
+    expect(vid(w).currentTime).toBe(150);
+    await bar.trigger('pointerleave');
+    expect(w.find('.seek-tip').exists()).toBe(false);
+  });
+
+  it('subtitles: a text one as a track, a picture one burned in by a new stream, C switches them off and on again', async () => {
+    const subs = [{ key: '/library/streams/5', language: 'de', codec: 'srt' }, { key: '/library/streams/6', language: 'en', codec: 'hdmv_pgs_subtitle', embedded: true }];
+    const w = await open('7', { t: '1' }, { 'GET /library/metadata/7': md({ ...HEAT, Media: [{ ...HEAT.Media[0], subtitles: subs }] }) });
+    const v = vid(w);
+    expect(v.querySelectorAll('track')).toHaveLength(1);
+    await btn(w, 'Subtitles (C)').trigger('click');
+    const items = w.findAll('.p-menu button').map(b => b.text());
+    expect(items.slice(0, 3)).toEqual(['Off', 'German', 'English · burned in']);
+    await w.findAll('.p-menu button')[2].trigger('click');
+    await flushPromises();
+    expect(decision().at(-1)).toContain('&subtitle=1');
+    await press('c');
+    expect(w.get('.p-notice').text()).toBe('Subtitles off');
+    expect(decision().at(-1)).not.toContain('subtitle=');
+    await press('c');
+    expect(w.get('.p-notice').text()).toBe('Subtitles: English');
+    expect(decision().at(-1)).toContain('&subtitle=1');
+    // Not allowed to burn in: said, and none.
+    session.me!.prefs = { burnSubs: 'never' };
+    await btn(w, 'Subtitles (C)').trigger('click');
+    await w.findAll('.p-menu button')[2].trigger('click');
+    expect(w.get('.p-notice').text()).toContain('made of pictures');
+  });
+
+  it('a video without subtitles says so at C', async () => {
+    const w = await open('7', { t: '1' });
+    await press('c');
+    expect(w.get('.p-notice').text()).toBe('No subtitles for this video');
+  });
+
+  it("the owner moves a subtitle's timing: by the sound, half a second either way, back to none", async () => {
+    session.me = { id: 1, username: 'anna', admin: true, prefs: {} } as never;
+    const subs = [{ key: '/library/streams/5', language: 'de', codec: 'srt' }];
+    const w = await open('7', { t: '1' }, {
+      'GET /library/metadata/7': md({ ...HEAT, Media: [{ ...HEAT.Media[0], subtitles: subs }] }),
+      'POST /library/streams/5/sync': { applied: true, offsetMs: 1500, scale: 1.001 },
+      'PUT /library/streams/5/timing': (c: Call) => ((c.body as { reset?: boolean }).reset ? {} : { offsetMs: 2000 }),
+    });
+    await btn(w, 'Subtitles (C)').trigger('click');
+    await w.findAll('.p-menu button')[1].trigger('click');
+    await btn(w, 'Subtitles (C)').trigger('click');
+    await btn(w, 'Synchronize with the sound').trigger('click');
+    await flushPromises();
+    expect(w.get('.p-notice').text()).toBe('Subtitles moved by 1.5 s · and stretched for another frame rate');
+    await btn(w, 'Subtitles (C)').trigger('click');
+    expect(w.get('.p-menu-head:last-of-type').text()).toBe('Subtitle timing · 1.5 s');
+    await btn(w, 'Later by 0.5 s').trigger('click');
+    await flushPromises();
+    expect(calls.find(c => c.method === 'PUT' && c.path.endsWith('/timing'))?.body).toEqual({ delta_ms: 500 });
+    expect(w.get('.p-notice').text()).toBe('Subtitles moved by 2.0 s');
+    await btn(w, 'Reset timing').trigger('click');
+    await flushPromises();
+    expect(w.get('.p-notice').text()).toBe('Subtitle timing reset');
+    // The track is fetched anew with the new timing.
+    expect(vid(w).querySelector('track')!.getAttribute('src')).toContain('?r=');
+  });
+
+  it('another audio track: a repackaged stream with it, kept for the title', async () => {
+    const w = await open('7', { t: '1' });
+    await btn(w, 'Audio').trigger('click');
+    await w.findAll('.p-menu button')[1].trigger('click');
+    await flushPromises();
+    expect(decision().at(-1)).toContain('&audio=2');
+    expect(vid(w).getAttribute('src')).toContain('/video/transcode/7/stream.mp4?quality=original');
+    expect(vid(w).getAttribute('src')).toContain('&audio=2');
+  });
+
+  it('⚙: quality and speed kept with the account, night mode where the browser has none, the time left', async () => {
+    const w = await open('7', { t: '100' });
+    const v = vid(w);
+    await at(w, 100);
+    await btn(w, 'Settings').trigger('click');
+    await btn(w, 'Quality Original quality ›').trigger('click');
+    await btn(w, '720p 4 Mbps').trigger('click');
+    await flushPromises();
+    expect(prefsSent()).toEqual([{ quality: '720p-4' }]);
+    expect(decision().at(-1)).toMatch(/^quality=720p-4&offset=100\.000/);
+    await btn(w, 'Settings').trigger('click');
+    await btn(w, 'Playback speed Normal speed ›').trigger('click');
+    await btn(w, '1.5×').trigger('click');
+    expect(v.playbackRate).toBe(1.5);
+    await press('>');
+    expect([v.playbackRate, w.get('.p-notice').text()]).toEqual([1.75, 'Speed: 1.75×']);
+    await btn(w, 'Settings').trigger('click');
+    await btn(w, 'Night mode').trigger('click');
+    expect(w.get('.p-notice').text()).toBe('Night mode does not work in this browser.');
+    await w.get('button.time').trigger('click');
+    await flushPromises();
+    expect(w.get('button.time').text()).toBe('−8:20');
+    expect(prefsSent().at(-1)).toEqual({ timeLeft: '1' });
+  });
+
+  it('the sleep timer: the sound fades out and it pauses after the minutes chosen', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'Date'] });
+    const w = await open('7', { t: '100' });
+    const v = vid(w);
+    v.volume = 0.8;
+    await btn(w, 'Settings').trigger('click');
+    await btn(w, 'Sleep timer Off ›').trigger('click');
+    await btn(w, '15 minutes').trigger('click');
+    expect(w.get('.p-notice').text()).toBe('Sleep timer: 15 min left');
+    await vi.advanceTimersByTimeAsync(14 * 60_000 + 50_000);
+    expect(v.volume).toBeLessThan(0.8);
+    expect(w.get('.p-top .dim').text()).toContain('sleep timer 0:10');
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(v.paused).toBe(true);
+    expect(v.volume).toBe(0.8);
+    expect(w.get('.p-notice').text()).toBe('Sleep timer: paused. Good night!');
+    expect(watching.sleep).toBe(null);
+  });
+
+  it('the sleep timer at the end of the title stops at its credits', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const w = await open('7', { t: '100' }, { 'GET /library/metadata/7': md({ ...HEAT, credits: [550000] }) });
+    await btn(w, 'Settings').trigger('click');
+    await btn(w, 'Sleep timer Off ›').trigger('click');
+    await btn(w, 'End of this movie').trigger('click');
+    expect(w.get('.p-top .dim').text()).toContain('stops after this title');
+    await at(w, 560);
+    await vi.advanceTimersByTimeAsync(1000);
+    await flushPromises();
+    expect(timeline()).toContain('stopped 600000');
+    const { toastState } = await import('../src/toast');
+    expect(toastState.text).toBe('Sleep timer: stopped after this title. Good night!');
+  });
+
+  it('? lists the keys, Escape closes the list and then an open menu', async () => {
+    const w = await open('7', { t: '1' });
+    await press('?');
+    expect(w.findAll('.p-keys tr')).toHaveLength(16);
+    expect(w.get('.p-keys tr').html()).toContain('<kbd>Space</kbd> / <kbd>K</kbd>');
+    await press('Escape');
+    expect(w.find('.p-keys').exists()).toBe(false);
+    await btn(w, 'Settings').trigger('click');
+    await press('Escape');
+    expect(w.find('.p-menu').exists()).toBe(false);
+    await btn(w, 'Settings').trigger('click');
+    await btn(w, 'Keyboard shortcuts ?').trigger('click');
+    expect(w.find('.p-keys').exists()).toBe(true);
+  });
+
+  it('a song: its words follow the music, a line jumps there, Y hides them; a song without words says so', async () => {
+    const song = { id: 80, type: 'track', title: 'Lied', grandparentTitle: 'Band', parentTitle: 'Album', duration: 200000, Media: [{}] };
+    let w = await open('80', { t: '1' }, {
+      'GET /library/metadata/80': md(song), 'GET /library/metadata/80/decision': { method: 'direct', allowed: true }, 'GET /library/metadata/80/chapters': { MediaContainer: {} },
+      'GET /library/metadata/80/lyrics': { synced: true, lines: [{ t: 0, text: 'eins' }, { t: 10000, text: 'zwei' }, { t: 20000 }] },
+    });
+    expect(w.get('.p-top .dim').text()).toContain('Band · Album');
+    await at(w, 12);
+    expect(w.get('.p-lyrics .now').text()).toBe('zwei');
+    await w.findAll('.p-lyrics p')[0].trigger('click');
+    expect(vid(w).currentTime).toBe(0);
+    await press('y');
+    expect(w.find('.p-lyrics').exists()).toBe(false);
+    expect(localStorage.getItem('lyricsOn')).toBe('0');
+    w.unmount();
+    w = await open('80', { t: '1' }, { 'GET /library/metadata/80': md(song), 'GET /library/metadata/80/decision': { method: 'direct', allowed: true } });
+    await press('y');
+    expect(w.get('.p-notice').text()).toBe('No lyrics for this song');
+  });
+
+  it('"What happened so far": the end of the episode before, nothing saved, then the episode from its place', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const before = { ...EP, id: 31, title: 'Before', index: 1 };
+    let w = await open('31', { t: '1200', until: '1380', then: '32', at: '30' }, {
+      'GET /library/metadata/31': md({ ...before, duration: 1500000 }), 'GET /library/metadata/31/decision': { method: 'direct', allowed: true }, 'GET /library/metadata/31/chapters': { MediaContainer: {} },
+    });
+    expect(w.get('.p-top .dim').text()).toContain('What happened so far · S1E1 · Before');
+    expect(w.get('.p-skip').text()).toBe('On to the episode ▸');
+    await at(w, 1250);
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(timeline()).toEqual([]);
+    vid(w).dispatchEvent(new Event('playing'));
+    await at(w, 1381);
+    await vi.waitFor(() => expect(router.currentRoute.value.params.id).toBe('32'));
+    expect(router.currentRoute.value.query).toEqual({ t: '30' });
+    w.unmount();
+    w = await open('31', { t: '1200', until: '1380', then: '32', at: '30' }, {
+      'GET /library/metadata/31': md({ ...before, duration: 1500000 }), 'GET /library/metadata/31/decision': { method: 'direct', allowed: true },
+    });
+    await router.push('/');
+    await w.get('.p-skip').trigger('click');
+    await vi.waitFor(() => expect(router.currentRoute.value.params.id).toBe('32'));
+  });
+
+  it('a movie in two files: the part a place is in, and the next part at the end of the first', async () => {
+    const long = { id: 8, type: 'movie', title: 'Lang', duration: 1200000, Media: [{ Part: [{ duration: 600000 }, { duration: 600000 }] }] };
+    const w = await open('8', { t: '700' }, { 'GET /library/metadata/8': md(long), 'GET /library/metadata/8/decision': { method: 'direct', allowed: true }, 'GET /library/metadata/8/chapters': { MediaContainer: {} } });
+    expect(decision()).toHaveLength(1);
+    expect(decision()[0]).toMatch(/^quality=original&offset=100\.000.*&part=1$/);
+    expect(vid(w).getAttribute('src')).toContain('/library/parts/8/file?part=1');
+    await press('Home');
+    await flushPromises();
+    expect(decision().at(-1)).not.toContain('part=');
+    vid(w).dispatchEvent(new Event('ended'));
+    await flushPromises();
+    expect(decision().at(-1)).toMatch(/offset=0\.000.*&part=1$/);
+    expect(timeline()).toEqual([]);
+  });
+
+  it('a video the browser cannot play says so; N goes on to the next episode', async () => {
+    let w = await open('7', { t: '1' });
+    vid(w).dispatchEvent(new Event('error'));
+    await flushPromises();
+    expect(w.get('.p-msg h2').text()).toBe('This video could not be played. Try a lower quality in ⚙.');
+    w.unmount();
+    w = await open('32', { t: '100' });
+    await press('n');
+    await flushPromises();
+    expect(timeline()).toContain('stopped 600000');
+    expect(w.get('.p-next').text()).toContain('S1E2 · Two');
+  });
+
+  it('watching together: waiting for the others, following the room to its place and to another episode', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const { tg } = await import('../src/together');
+    tg.code = 'room1'; tg.seq = 1; tg.members = [{ id: 1, name: 'anna' }];
+    let room = { item: 32, position: 50000, paused: false, seq: 5, by: 'ben', members: [{ id: 1, name: 'anna' }, { id: 2, name: 'ben' }] };
+    const w = await open('32', { t: '0', together: '1', joined: '1' }, { 'GET /api/together/room1': () => room, 'POST /api/together/room1': { seq: 2 }, 'DELETE /api/together/room1': {} });
+    expect(w.get('.p-notice').text()).toBe('Waiting for the others — playing starts for everyone when you press play');
+    expect(w.get('.p-top .dim').text()).toContain('together (waiting for others)');
+    await vi.advanceTimersByTimeAsync(2000);
+    await flushPromises();
+    expect(w.get('.p-notice').text()).toBe('Watching together: anna, ben');
+    expect(w.get('.p-top .dim').text()).toContain('together with ben');
+    expect(vid(w).currentTime).toBe(50);
+    room = { ...room, item: 33, position: 0, seq: 6 };
+    await vi.advanceTimersByTimeAsync(2000);
+    await vi.waitFor(() => expect(router.currentRoute.value.params.id).toBe('33'));
+    expect(router.currentRoute.value.query).toEqual({ t: '0', together: '1' });
   });
 });
