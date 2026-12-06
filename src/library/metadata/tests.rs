@@ -500,3 +500,43 @@ mod tvmaze_tests {
         assert!(m["extra"].get("original_title").is_none());
     }
 }
+
+#[cfg(test)]
+mod coming_episodes_tests {
+    use super::*;
+    use fake_internet::{json as answer, Answer};
+
+    fn net(path: &str) -> Option<Answer> {
+        let (p, q) = path.split_once('?').unwrap_or((path, ""));
+        match p {
+            "api.themoviedb.org/3/tv/1399" => answer(json!({"status": "Returning Series", "next_episode_to_air": {"season_number": 2}})),
+            "api.themoviedb.org/3/tv/1400" => answer(json!({"status": "Ended", "next_episode_to_air": null})),
+            "api.themoviedb.org/3/tv/1399/season/2" if q.contains("language=de") => answer(json!({"episodes": [
+                {"episode_number": 1, "name": "Gestern", "air_date": "2026-01-01"},
+                {"episode_number": 2, "name": "Morgen", "air_date": "2027-02-01"},
+                {"episode_number": 3, "name": "Irgendwann", "air_date": null}]})),
+            "api.tvmaze.com/shows/169" if q == "embed=episodes" => answer(json!({"status": "Ended", "_embedded": {"episodes": [
+                {"season": 5, "number": 16, "name": "Felina", "airdate": "2027-09-29"}]}})),
+            "api.tvmaze.com/lookup/shows" if q == "thetvdb=81189" => answer(json!({"id": 169})),
+            _ => None,
+        }
+    }
+
+    fn settings(key: &str) -> Settings { let mut s = Settings::default(); s.tmdb_api_key = key.into(); s.metadata_language = "de".into(); s }
+
+    #[test]
+    fn coming_episodes_come_from_tmdb_with_a_key_and_its_id_else_from_tvmaze() {
+        let _n = fake_internet::serve(net);
+        // TMDB: the season of the next episode, from the day asked on, in the library's language.
+        let got = coming_episodes(&settings("k"), &json!({"tmdb": 1399, "tvmaze": "169"}), "2026-06-01");
+        assert_eq!(got, Ok((false, vec![(2, 2, "Morgen".to_string(), "2027-02-01".to_string())])));
+        assert_eq!(coming_episodes(&settings("k"), &json!({"tmdb": "1400"}), "2026-06-01"), Ok((true, vec![])), "ended, nothing to come");
+        // Without a key: TVmaze, by its own id or found by TheTVDB's.
+        let felina = Ok((true, vec![(5, 16, "Felina".to_string(), "2027-09-29".to_string())]));
+        assert_eq!(coming_episodes(&settings(""), &json!({"tmdb": 1399, "tvmaze": 169}), "2026-06-01"), felina);
+        assert_eq!(coming_episodes(&settings(""), &json!({"tvdb": "81189", "imdb": "tt0903747"}), "2026-06-01"), felina);
+        // Not known there, or no id at all (0 and "" count as none).
+        assert!(coming_episodes(&settings(""), &json!({"imdb": "tt0000001"}), "2026-06-01").is_err());
+        assert_eq!(coming_episodes(&settings("k"), &json!({"tvmaze": "0", "tvdb": ""}), "2026-06-01"), Err("no id TVmaze knows".to_string()));
+    }
+}

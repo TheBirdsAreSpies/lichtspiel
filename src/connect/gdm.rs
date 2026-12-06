@@ -58,23 +58,26 @@ pub fn start(app: &Arc<App>) {
     };
     let _ = sock.join_multicast_v4(&GROUP, &Ipv4Addr::UNSPECIFIED);
     let a = app.clone();
-    std::thread::spawn(move || {
-        // Say hello once, so apps that are already open notice the server.
-        if a.settings().gdm_enabled {
-            let hello = format!("HELLO * HTTP/1.0\r\n{}", description(&a));
-            let _ = sock.send_to(hello.as_bytes(), SocketAddr::from((GROUP, HELLO_PORT)));
+    std::thread::spawn(move || serve(&a, &sock, SocketAddr::from((GROUP, HELLO_PORT))));
+}
+
+/// Says hello to `hello` once, then answers searches on `sock` for as long as it can be read.
+fn serve(a: &App, sock: &UdpSocket, hello: SocketAddr) {
+    // Say hello once, so apps that are already open notice the server.
+    if a.settings().gdm_enabled {
+        let text = format!("HELLO * HTTP/1.0\r\n{}", description(a));
+        let _ = sock.send_to(text.as_bytes(), hello);
+    }
+    let mut buf = [0u8; 1024];
+    let mut limit = Limit::default();
+    while let Ok((n, from)) = sock.recv_from(&mut buf) {
+        let st = a.settings();
+        if !st.gdm_enabled { continue; }
+        if is_search(&String::from_utf8_lossy(&buf[..n])) && answers(from, &st.lan_networks) && limit.allow(from.ip(), Instant::now()) {
+            let reply = format!("HTTP/1.0 200 OK\r\n{}", description(a));
+            let _ = sock.send_to(reply.as_bytes(), from);
         }
-        let mut buf = [0u8; 1024];
-        let mut limit = Limit::default();
-        while let Ok((n, from)) = sock.recv_from(&mut buf) {
-            let st = a.settings();
-            if !st.gdm_enabled { continue; }
-            if is_search(&String::from_utf8_lossy(&buf[..n])) && answers(from, &st.lan_networks) && limit.allow(from.ip(), Instant::now()) {
-                let reply = format!("HTTP/1.0 200 OK\r\n{}", description(&a));
-                let _ = sock.send_to(reply.as_bytes(), from);
-            }
-        }
-    });
+    }
 }
 
 #[cfg(test)]
@@ -99,6 +102,40 @@ mod tests {
         for i in 0..2000u32 { limit.allow(IpAddr::from(Ipv4Addr::from(0x0a00_0000 + i)), t); }
         assert!(limit.allow("192.168.1.99".parse().unwrap(), t + Duration::from_secs(2)));
     }
+    #[test]
+    fn the_server_says_hello_and_answers_a_search_with_its_name_and_port_while_switched_on() {
+        let (app, root) = crate::server::tests::test_app("gdm");
+        {
+            let mut db = app.db.lock().unwrap();
+            db.settings.server_name = "Wohnzimmer".into();
+            db.settings.gdm_enabled = true;
+        }
+        *app.port.lock().unwrap() = 32499;
+        let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let server = sock.local_addr().unwrap();
+        let app_hello = UdpSocket::bind("127.0.0.1:0").unwrap();
+        app_hello.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let (a, hello) = (app.clone(), app_hello.local_addr().unwrap());
+        std::thread::spawn(move || serve(&a, &sock, hello));
+        let read = |s: &UdpSocket| { let mut b = [0u8; 1024]; s.recv_from(&mut b).ok().map(|(n, _)| String::from_utf8_lossy(&b[..n]).to_string()) };
+        let said = read(&app_hello).expect("no hello");
+        assert!(said.starts_with("HELLO * HTTP/1.0\r\n") && said.contains("Name: Wohnzimmer\r\n") && said.contains("Port: 32499\r\n"), "{said}");
+        // A search is answered with the same description; anything else is not.
+        let client = UdpSocket::bind("127.0.0.1:0").unwrap();
+        client.set_read_timeout(Some(Duration::from_millis(700))).unwrap();
+        client.send_to(b"GET / HTTP/1.1\r\n\r\n", server).unwrap();
+        client.send_to(b"M-SEARCH * HTTP/1.1\r\n\r\n", server).unwrap();
+        let got = read(&client).expect("no answer");
+        let id = app.db.lock().unwrap().machine_id.clone();
+        assert!(got.starts_with("HTTP/1.0 200 OK\r\nContent-Type: plex/media-server\r\n") && got.contains(&format!("Resource-Identifier: {id}\r\n")), "{got}");
+        assert_eq!(read(&client), None, "only the search was answered");
+        // Switched off: no answer.
+        app.db.lock().unwrap().settings.gdm_enabled = false;
+        client.send_to(b"M-SEARCH * HTTP/1.1\r\n\r\n", server).unwrap();
+        assert_eq!(read(&client), None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn only_the_home_network_is_answered() {
         let at = |ip: &str| SocketAddr::new(ip.parse().unwrap(), 5000);

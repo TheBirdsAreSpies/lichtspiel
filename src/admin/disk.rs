@@ -129,18 +129,27 @@ pub fn start(app: &Arc<crate::server::App>) {
         let mut told = HashSet::new();
         std::thread::sleep(Duration::from_secs(60));
         loop {
-            let found = disks(&places(&app), space);
-            let percent = app.settings().disk_warn_percent;
-            for d in to_report(&found, percent, &mut told) {
-                elog!("disk nearly full: {:.1} % free on the disk of {} ({})", d.free_percent(), d.holds.join(", "), d.paths.join(", "));
-                let mut data = d.to_json();
-                data["threshold_percent"] = json!(percent);
-                app.fire("disk.low", data);
-            }
-            *app.disks.lock().unwrap() = found;
+            check(&app, &mut told);
             std::thread::sleep(Duration::from_secs(CHECK_MINUTES * 60));
         }
     });
+}
+
+/// One look at the disks: keeps them for the dashboard, fires `disk.low` for each one to tell about,
+/// and gives what was fired.
+fn check(app: &Arc<crate::server::App>, told: &mut HashSet<String>) -> Vec<Value> {
+    let found = disks(&places(app), space);
+    let percent = app.settings().disk_warn_percent;
+    let mut fired = vec![];
+    for d in to_report(&found, percent, told) {
+        elog!("disk nearly full: {:.1} % free on the disk of {} ({})", d.free_percent(), d.holds.join(", "), d.paths.join(", "));
+        let mut data = d.to_json();
+        data["threshold_percent"] = json!(percent);
+        app.fire("disk.low", data.clone());
+        fired.push(data);
+    }
+    *app.disks.lock().unwrap() = found;
+    fired
 }
 
 #[cfg(test)]
@@ -177,6 +186,34 @@ mod tests {
         assert!(to_report(&disk(8), 5, &mut told).is_empty(), "room again");
         assert_eq!(to_report(&disk(4), 5, &mut told).len(), 1, "full again: told again");
         assert!(to_report(&disk(1), 0, &mut told).is_empty(), "0 = off");
+    }
+
+    #[test]
+    fn the_libraries_and_the_data_folder_are_looked_at_and_a_full_disk_is_told_once() {
+        let (app, root) = crate::server::tests::test_app("disk-check");
+        let movies = root.join("movies");
+        std::fs::create_dir_all(&movies).unwrap();
+        {
+            let mut db = app.db.lock().unwrap();
+            db.sections.push(serde_json::from_value(json!({"id": 1, "name": "Filme", "kind": "movie", "created_at": 0,
+                "paths": [movies.to_string_lossy(), root.join("gone").to_string_lossy()]})).unwrap());
+        }
+        let p = places(&app);
+        assert_eq!(&p[..2], [("Filme".to_string(), movies.to_string_lossy().to_string()), ("Filme".to_string(), root.join("gone").to_string_lossy().to_string())]);
+        assert_eq!(p[2], ("data".to_string(), app.data_dir.to_string_lossy().to_string()));
+        assert_eq!(p.len(), 4, "with the transcoder's folder");
+        assert!(space(&root.join("gone")).is_none(), "a folder that is not there");
+        // Every disk has less than 100 % free: told about once, and kept for the dashboard.
+        app.db.lock().unwrap().settings.disk_warn_percent = 100;
+        let mut told = HashSet::new();
+        let fired = check(&app, &mut told);
+        let again = check(&app, &mut told);
+        let _ = std::fs::remove_dir_all(&root);
+        let d = fired.iter().find(|d| d["holds"].as_array().unwrap().contains(&json!("Filme"))).expect("the library's disk");
+        assert_eq!(d["threshold_percent"], 100);
+        assert!(d["free_bytes"].as_u64().unwrap() <= d["total_bytes"].as_u64().unwrap() && d["free_percent"].as_f64().unwrap() < 100.0);
+        assert!(!app.disks.lock().unwrap().is_empty());
+        assert!(again.is_empty(), "only once");
     }
 
     #[test]
