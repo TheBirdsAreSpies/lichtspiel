@@ -127,4 +127,63 @@ mod import_tests {
         assert!(kept, "the unchanged old database was copied again");
         assert!(fresh, "a changed old database was not copied again");
     }
+
+    #[test]
+    fn the_import_options_find_the_old_database_and_read_the_choices() {
+        let root = std::env::temp_dir().join(format!("lichtspiel-import-options-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let dbs = root.join("Plug-in Support").join("Databases");
+        std::fs::create_dir_all(&dbs).unwrap();
+        std::fs::write(dbs.join(DB_NAME), b"x").unwrap();
+        let body = json!({"db": format!("  {}  ", root.display()), "path_map": [{"from": "/data", "to": "/volume1"}, {"from": " ", "to": "/x"}, {"from": "/a"}],
+            "accounts": {"1": 5, "7": 9, "x": 3, "8": 0}, "playlists": false, "markers": "no"});
+        let o = options_from(&body, 2);
+        let file = options_from(&json!({"db": dbs.join(DB_NAME).to_string_lossy()}), 2);
+        let missing = options_from(&json!({"db": root.join("nothing").to_string_lossy()}), 2);
+        let _ = std::fs::remove_dir_all(&root);
+        let o = o.unwrap();
+        assert_eq!(o.db, dbs.join(DB_NAME));
+        assert_eq!(o.path_map, vec![("/data".to_string(), "/volume1".to_string())]);
+        assert_eq!(o.accounts, HashMap::from([(1, 5), (7, 9)]));
+        // Everything is imported unless switched off (only a real false counts).
+        assert_eq!((o.libraries, o.watched, o.playlists, o.markers, o.details), (true, true, false, true, true));
+        // Without a choice of accounts the old owner's things become the caller's.
+        let file = file.unwrap();
+        assert_eq!((file.db, file.accounts), (dbs.join(DB_NAME), HashMap::from([(1, 2)])));
+        assert!(missing.is_err_and(|e| e.starts_with("No com.plexapp.plugins.library.db found at")));
+    }
+
+    #[test]
+    fn the_preview_counts_what_the_old_database_holds() {
+        let (app, root) = crate::server::tests::test_app("import-preview");
+        let f = old_db(&root.join("old"));
+        let p = preview(&app, &f);
+        let _ = std::fs::remove_dir_all(&root);
+        let p = p.unwrap();
+        assert_eq!(p["counts"]["movies"], 2);
+        assert_eq!(p["counts"]["files"], 2);
+        assert_eq!((p["counts"]["watched_states"].as_u64(), p["counts"]["ratings"].as_u64(), p["counts"]["resume_points"].as_u64()), (Some(1), Some(1), Some(0)));
+        let accounts = p["accounts"].as_array().unwrap();
+        assert_eq!(accounts.len(), 1, "{p}");
+        assert_eq!((accounts[0]["name"].as_str(), accounts[0]["owner"].as_bool(), accounts[0]["watched"].as_u64()), (Some("ste"), Some(true), Some(1)));
+    }
+
+    #[test]
+    fn an_old_account_given_to_nobody_brings_nothing() {
+        let (app, root, mut o) = app_with_two_copies("import-no-account");
+        o.accounts.clear();
+        let r = run(&app, &o);
+        let (views, history) = { let db = app.db.lock().unwrap(); (db.view(1, 10).view_count, db.history.len()) };
+        let _ = std::fs::remove_dir_all(&root);
+        let r = r.unwrap();
+        assert_eq!((views, history), (0, 0), "{r}");
+        assert!(summary(&r).starts_with("Import finished: "), "{}", summary(&r));
+    }
+
+    #[test]
+    fn the_summary_of_an_import_in_one_line() {
+        let r = json!({"files": {"found_here": 9, "in_old_database": 10}, "libraries_created": ["Filme", "Serien"],
+            "watched": {"watched": 3, "resume_points": 1, "ratings": 2}, "playlists": {"created": ["a"], "updated": ["b", "c"]}, "credits_markers": 4, "details": 5});
+        assert_eq!(summary(&r), "Import finished: 9 of 10 files found, 2 libraries added, 3 watched, 1 resume points, 2 ratings, 3 playlists, 4 credits markers, details for 5 items");
+    }
 }
