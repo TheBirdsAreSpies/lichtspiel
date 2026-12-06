@@ -1311,3 +1311,91 @@ fn the_watchlist_feed_is_switched_on_read_without_signing_in_and_a_new_address_e
     assert!(raw_get(&l, "", "/rss/watchlist/.xml").starts_with("HTTP/1.1 404"));
     let _ = std::fs::remove_dir_all(&l.root);
 }
+
+// ---- The home rows and search (hubs.rs)
+
+/// The ids in a list answer, in order.
+fn keys_of(v: &Value) -> Vec<u64> {
+    v["MediaContainer"]["Metadata"].as_array().map(|a| a.iter().filter_map(|m| m["ratingKey"].as_str()?.parse().ok()).collect()).unwrap_or_default()
+}
+
+#[test]
+fn search_finds_titles_original_titles_genres_years_and_episodes_by_their_code_only_where_one_may_look() {
+    let l = library("hub-search");
+    {
+        let mut db = l.app.db.lock().unwrap();
+        db.items.get_mut(&10).unwrap().genres = vec!["Crime".into()];
+        db.items.get_mut(&12).unwrap().extra.insert("original_title".into(), json!("Oben"));
+    }
+    let find = |tok: &str, q: &str| keys_of(&l.send(tok, "GET", &format!("/hubs/search?query={}", enc(q)), Value::Null).1);
+    assert_eq!(find(&l.kid, "heat"), [10]);
+    assert_eq!(find(&l.kid, "HEA"), [10], "the start of a title in any case");
+    assert_eq!(find(&l.kid, "oben"), [12], "by the original title");
+    assert_eq!(find(&l.kid, "crime"), [10], "by genre");
+    assert_eq!(find(&l.kid, "1979"), [11], "by year");
+    assert_eq!(find(&l.kid, "alien 1979"), [11], "a title and its year");
+    assert!(find(&l.kid, "alien 1980").is_empty(), "a title with another year");
+    assert_eq!(find(&l.kid, "lost s01e02"), [33], "an episode by its show and number");
+    assert_eq!(find(&l.kid, "lost 1x1"), [32]);
+    assert!(find(&l.kid, "geheim").is_empty(), "a library the person may not see");
+    assert_eq!(find(&l.admin, "geheim"), [20]);
+    assert!(find(&l.kid, "   ").is_empty());
+    assert!(find(&l.kid, "season").is_empty(), "seasons are not search hits");
+    // The older addresses answer the same; at most `limit`.
+    assert_eq!(keys_of(&l.send(&l.kid, "GET", "/search?q=Tabula", Value::Null).1), [33]);
+    assert_eq!(keys_of(&l.send(&l.kid, "GET", "/library/search?query=a&limit=1", Value::Null).1).len(), 1);
+    let _ = std::fs::remove_dir_all(&l.root);
+}
+
+#[test]
+fn recently_added_continue_watching_and_up_next_follow_what_the_person_did() {
+    let l = library("hub-rows");
+    let get = |tok: &str, p: &str| keys_of(&l.send(tok, "GET", p, Value::Null).1);
+    // Newest first (added_at is the id here), only what the person may see, of a type, at most `limit`.
+    assert_eq!(get(&l.kid, "/library/recentlyAdded?type=movie"), [12, 11, 10]);
+    assert_eq!(get(&l.admin, "/hubs/home/recentlyAdded?type=movie&limit=2"), [20, 12]);
+    assert_eq!(get(&l.kid, "/library/recentlyAdded?type=episode"), [33, 32]);
+    {
+        let t = crate::data::db::now();
+        let mut db = l.app.db.lock().unwrap();
+        // Begun two minutes in: continue. Under a minute is a look in, not begun.
+        let v = db.view_mut(2, 11);
+        (v.view_offset_ms, v.last_viewed_at) = (120_000, t);
+        let v = db.view_mut(2, 12);
+        (v.view_offset_ms, v.last_viewed_at) = (30_000, t);
+        // The pilot watched: the next episode is up.
+        let v = db.view_mut(2, 32);
+        (v.view_count, v.last_viewed_at) = (1, t - 60);
+        // Begun long ago: no longer.
+        let v = db.view_mut(2, 10);
+        (v.view_offset_ms, v.last_viewed_at) = (120_000, 1000);
+    }
+    let cw = get(&l.kid, "/hubs/continueWatching");
+    assert!(cw.contains(&11) && cw.contains(&33) && !cw.contains(&12) && !cw.contains(&10), "{cw:?}");
+    assert_eq!(get(&l.kid, "/library/onDeck"), [33]);
+    assert!(get(&l.admin, "/hubs/home/onDeck").is_empty(), "another person's up next");
+    // The home page: only rows with something in them.
+    let (s, home) = l.send(&l.kid, "GET", "/hubs", Value::Null);
+    let hubs = home["MediaContainer"]["Hub"].as_array().cloned().unwrap_or_default();
+    let ids: Vec<&str> = hubs.iter().filter_map(|h| h["hubIdentifier"].as_str()).collect();
+    assert_eq!(s, 200);
+    assert!(ids.contains(&"continueWatching") && ids.contains(&"recentlyAddedMovies") && ids.contains(&"recentlyAddedEpisodes"), "{ids:?}");
+    assert!(!ids.contains(&"watchlist") && !ids.contains(&"recentlyAddedAlbums"), "an empty row: {ids:?}");
+    assert!(hubs.iter().all(|h| h["size"].as_u64().unwrap_or(0) > 0));
+    let _ = std::fs::remove_dir_all(&l.root);
+}
+
+#[test]
+fn a_librarys_rows_only_for_who_may_see_it() {
+    let l = library("hub-section");
+    assert_eq!(l.send(&l.kid, "GET", "/hubs/sections/2", Value::Null).0, 403);
+    assert_eq!(l.send(&l.kid, "GET", "/hubs/sections/99", Value::Null).0, 404);
+    assert_eq!(l.send(&l.kid, "GET", "/hubs/sections/x", Value::Null).0, 404);
+    let (s, v) = l.send(&l.admin, "GET", "/hubs/sections/2?count=1", Value::Null);
+    assert_eq!((s, v["MediaContainer"]["librarySectionID"].as_u64()), (200, Some(2)));
+    for h in v["MediaContainer"]["Hub"].as_array().cloned().unwrap_or_default() {
+        assert!(h["Metadata"].as_array().is_some_and(|m| m.len() <= 1), "more than count: {h}");
+        assert!(h["Metadata"].as_array().unwrap().iter().all(|m| m["ratingKey"] == "20"), "{h}");
+    }
+    let _ = std::fs::remove_dir_all(&l.root);
+}
