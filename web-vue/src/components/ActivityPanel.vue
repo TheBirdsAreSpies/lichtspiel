@@ -17,10 +17,11 @@ interface Act {
 const emit = defineEmits<{ close: [] }>();
 const d = ref<Act | null>(null);
 const box = ref<HTMLElement | null>(null);
-let timer = 0;
+let timer = 0, gone = false;
 async function load() {
   try { d.value = await get<Act>('/api/activity'); } catch { /* tried again below */ }
-  timer = window.setTimeout(load, 3000);
+  // (An answer that comes after the panel was closed asks no more.)
+  if (!gone) timer = window.setTimeout(load, 3000);
 }
 const modes: Record<string, string> = { asap: 'as soon as possible', scheduled: 'once a day' };
 const mode = (m?: string) => (m && modes[m] ? ' · ' + t(modes[m]) : '');
@@ -35,7 +36,7 @@ const head = (j: NonNullable<Act['job']>) => (j.label === 'Optimizing' ? t('{lab
 // (The bar's own click toggles the panel: the panel ignores it here.)
 const outside = (e: Event) => { const el = e.target as Element; if (!box.value?.contains(el) && !el.closest('.activity, .actmini')) emit('close'); };
 onMounted(() => { load(); document.addEventListener('pointerdown', outside, true); });
-onBeforeUnmount(() => { clearTimeout(timer); document.removeEventListener('pointerdown', outside, true); });
+onBeforeUnmount(() => { gone = true; clearTimeout(timer); document.removeEventListener('pointerdown', outside, true); });
 </script>
 
 <template>
