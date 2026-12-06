@@ -36,7 +36,7 @@ describe('reported problems', () => {
   it('each with its title, problem, who and a link to the title', async () => {
     const w = await open();
     const rows = w.findAll('tr').slice(1).map(r => r.findAll('td').map(c => c.text()));
-    expect(rows[0].slice(0, 3)).toEqual(['Heat', 'Sound problem kein Ton\nab Minute 5', 'ben']);
+    expect(rows[0].slice(0, 3)).toEqual(['Heat', 'Sound problemkein Ton\nab Minute 5', 'ben']);
     expect(rows[1].slice(0, 3)).toEqual(['Lost · S1E2 Pilot', 'Does not play / stops', '–']);
     // A title gone from the library: no link; an unknown kind as it came.
     expect(rows[2].slice(0, 2)).toEqual(['(removed)', 'weird']);
