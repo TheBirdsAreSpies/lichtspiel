@@ -330,4 +330,168 @@ mod tests {
         assert_eq!(plot_headings("de")[0], "Handlung");
         assert!(plot_headings("xx").contains(&"Plot"));
     }
+
+    #[test]
+    fn a_long_plot_is_cut_at_a_sentence_end() {
+        assert_eq!(shorten("Kurz.\n\nNoch kürzer.", 100), "Kurz.\nNoch kürzer.");
+        assert_eq!(shorten("Eins zwei drei vier. Fünf sechs sieben acht", 25), "Eins zwei drei vier.");
+        // No sentence end in the second half: cut with "…".
+        assert_eq!(shorten("Eins. Zwei drei vier fünf sechs sieben", 25), "Eins. Zwei drei vier fünf…");
+    }
+
+    // ----------------------------------------- against a stand-in for Wikipedia and Wikidata (fake_internet)
+
+    use crate::library::metadata::fake_internet::{self, Answer};
+
+    fn strs(v: &[&str]) -> Value {
+        json!(v.iter().map(|x| json!({"mainsnak": {"datavalue": {"value": x}}})).collect::<Vec<_>>())
+    }
+
+    /// Wikidata entities by their id, each only with a German label.
+    fn named(pairs: &[(&str, &str)]) -> Value {
+        Value::Object(pairs.iter().map(|(id, name)| (id.to_string(), json!({"labels": {"de": {"value": name}}}))).collect())
+    }
+
+    fn german() -> Settings {
+        Settings { metadata_language: "de".into(), ..Default::default() }
+    }
+
+    /// Searching asks Wikipedia in the library's language (with the year and the word for film), finds the
+    /// Wikidata items of the articles and keeps only the films; nothing found asks nothing more.
+    #[test]
+    fn a_search_finds_films_on_wikipedia_and_reads_them_on_wikidata() {
+        let net = fake_internet::serve(|p| {
+            let wp = p.starts_with("de.wikipedia.org/w/api.php?format=json&formatversion=2&action=query");
+            if wp && p.contains("list=search") {
+                let found = if p.contains("srsearch=Nichts") { json!([]) } else { json!([{"title": "Der Pate (Roman)"}, {"title": "Der Pate"}, {"title": "Pate"}]) };
+                return fake_internet::json(json!({"query": {"search": found}}));
+            }
+            if wp && p.contains("prop=pageprops") {
+                return fake_internet::json(json!({"query": {"pages": [{"title": "Der Pate", "pageprops": {"wikibase_item": "Q47703"}},
+                    {"title": "Der Pate (Roman)", "pageprops": {"wikibase_item": "Q1196"}}, {"title": "Pate"}]}}));
+            }
+            if p.starts_with("www.wikidata.org/w/api.php?action=wbgetentities") {
+                return fake_internet::json(json!({"entities": {
+                    "Q47703": {"labels": {"de": {"value": "Der Pate"}}, "descriptions": {"en": {"value": "1972 film by Francis Ford Coppola"}},
+                        "claims": {"P31": ids(&["Q11424"]), "P577": times(&["+1972-03-15T00:00:00Z"])}},
+                    "Q1196": {"labels": {"de": {"value": "Der Pate"}}, "claims": {"P31": ids(&["Q7725634"]), "P577": times(&["+1969-03-10T00:00:00Z"])}}}}));
+            }
+            None
+        });
+        let found = wiki_search(&german(), "Der Pate", Some(1972)).unwrap();
+        let asked = net.asked.lock().unwrap().len();
+        let none = wiki_search(&german(), "Nichts", None).unwrap();
+        let asked_for_none = net.asked.lock().unwrap().len() - asked;
+        let first = net.asked.lock().unwrap()[0].clone();
+        assert_eq!(found.len(), 1, "the novel is no film: {found:?}");
+        let c = &found[0];
+        assert_eq!((c.source.as_str(), c.id.as_str(), c.title.as_str(), c.year, c.summary.as_str()),
+            ("wikidata", "Q47703", "Der Pate", Some(1972), "1972 film by Francis Ford Coppola"));
+        assert!(c.score > 0.9 && acceptable(c), "{}", c.score);
+        assert!(first.contains("srsearch=Der%20Pate%201972%20Film"), "{first}");
+        assert_eq!(asked, 3);
+        assert!(none.is_empty());
+        assert_eq!(asked_for_none, 1);
+    }
+
+    fn godfather() -> Value {
+        let cast = json!([
+            {"mainsnak": {"datavalue": {"value": {"id": "Q36949"}}}, "qualifiers": {"P453": [{"datavalue": {"value": {"id": "Q1047429"}}}]}},
+            {"mainsnak": {"datavalue": {"value": {"id": "Q4547"}}}},
+            {"mainsnak": {"datavalue": {"value": {"id": "Q999"}}}}]);
+        json!({"labels": {"de": {"value": "Der Pate"}, "en": {"value": "The Godfather"}},
+            "sitelinks": {"dewiki": {"title": "Der Pate"}, "enwiki": {"title": "The Godfather"}},
+            "claims": {"P577": times(&["+1972-03-15T00:00:00Z"]), "P57": ids(&["Q56094"]), "P58": ids(&["Q56094", "Q312556"]), "P161": cast,
+                "P136": ids(&["Q10", "Q11"]), "P272": ids(&["Q159846"]), "P162": ids(&["Q5"]), "P495": ids(&["Q30"]), "P1981": ids(&["Q20"]),
+                "P345": strs(&["tt0068646"]), "P4947": strs(&["238"]), "P1651": strs(&["sY1S34973zA"]), "P3383": strs(&["Godfather logo.jpg"])}})
+    }
+
+    fn wiki_answer(p: &str) -> Option<Answer> {
+        let entities = |e: Value| fake_internet::json(json!({"entities": e}));
+        if p.starts_with("www.wikidata.org/w/api.php?action=wbgetentities") {
+            if p.contains("props=labels&") {
+                return entities(named(&[("Q56094", "Francis Ford Coppola"), ("Q312556", "Mario Puzo"), ("Q36949", "Marlon Brando"), ("Q4547", "Al Pacino"),
+                    ("Q1047429", "Vito Corleone"), ("Q10", "Gangster-Film"), ("Q11", "drama film"), ("Q159846", "Paramount Pictures"), ("Q5", "Albert S. Ruddy"),
+                    ("Q30", "Vereinigte Staaten"), ("Q20", "FSK 16")]));
+            }
+            if p.contains("ids=Q47703&") { return entities(json!({"Q47703": godfather()})); }
+            if p.contains("ids=Q2&") {
+                return entities(json!({"Q2": {"labels": {"en": {"value": "The Room"}}, "sitelinks": {"enwiki": {"title": "The Room"}},
+                    "claims": {"P18": strs(&["Poster.jpg"])}}}));
+            }
+            return entities(json!({}));
+        }
+        if p.starts_with("query.wikidata.org/sparql") {
+            return fake_internet::json(json!({"results": {"bindings": [
+                {"p": {"value": "http://www.wikidata.org/entity/Q36949"}, "img": {"value": "http://commons.wikimedia.org/wiki/Special:FilePath/Brando.jpg"}}]}}));
+        }
+        let page = |v: Value| fake_internet::json(json!({"query": {"pages": [v]}}));
+        match (p.split('/').next().unwrap_or(""), p.contains("prop=extracts"), p.contains("prop=pageimages")) {
+            ("de.wikipedia.org", true, _) => page(json!({"extract": "Der Pate ist ein Film.\n\n== Handlung ==\nVito Corleone ist das Oberhaupt einer New Yorker Mafiafamilie. \
+                Als er einen Drogenhandel ablehnt, wird er niedergeschossen.\n\n=== Die Hochzeit ===\nMichael übernimmt.\n== Kritik ==\nGut."})),
+            ("de.wikipedia.org", _, true) => page(json!({"pageimage": "Der Pate Logo.svg", "original": {"source": "https://upload.wikimedia.org/logo.svg", "width": 800, "height": 300}})),
+            ("en.wikipedia.org", true, _) => page(json!({"extract": "The Room is a film.\n== Reception ==\nBad."})),
+            ("en.wikipedia.org", _, true) if p.contains("The%20Godfather") =>
+                page(json!({"pageimage": "Godfather ver1.jpg", "original": {"source": "https://upload.wikimedia.org/godfather.jpg", "width": 400, "height": 600}})),
+            ("en.wikipedia.org", _, true) => page(json!({"title": "The Room"})),
+            _ => None,
+        }
+    }
+
+    /// A film's details from Wikidata, with the names of everyone it points to, the plot section of the German
+    /// article (without its sub-headings), a poster from the articles that is no logo, the cast's photos and
+    /// the ids, the age rating and the trailer.
+    #[test]
+    fn a_film_is_read_from_wikidata_and_its_articles() {
+        let net = fake_internet::serve(wiki_answer);
+        let d = wiki_fetch(&german(), "Q47703").unwrap();
+        let asked = net.asked.lock().unwrap().clone();
+        let m = &d.meta;
+        assert_eq!((&m["title"], &m["year"], &m["studio"], &m["content_rating"]), (&json!("Der Pate"), &json!(1972), &json!("Paramount Pictures"), &json!("FSK 16")));
+        assert_eq!(m["summary"], json!("Vito Corleone ist das Oberhaupt einer New Yorker Mafiafamilie. Als er einen Drogenhandel ablehnt, wird er niedergeschossen.\nMichael übernimmt."));
+        assert_eq!(m["genres"], json!(["Gangster", "Drama"]));
+        let x = &m["extra"];
+        assert_eq!(x["cast"], json!([
+            {"name": "Marlon Brando", "role": "Vito Corleone", "photo": "https://commons.wikimedia.org/wiki/Special:FilePath/Brando.jpg?width=300", "person_id": "wd-Q36949"},
+            {"name": "Al Pacino", "role": "", "photo": null, "person_id": "wd-Q4547"}]), "someone without a name is left out");
+        assert_eq!((&x["directors"], &x["writers"], &x["producers"], &x["countries"]),
+            (&json!(["Francis Ford Coppola"]), &json!(["Francis Ford Coppola", "Mario Puzo"]), &json!(["Albert S. Ruddy"]), &json!(["Vereinigte Staaten"])));
+        assert_eq!(x["ids"], json!({"wikidata": "Q47703", "imdb": "tt0068646", "tmdb": "238", "wikipedia": "https://de.wikipedia.org/wiki/Der_Pate"}));
+        assert_eq!((&x["metadata_source"], &x["metadata_id"], &x["metadata_language"]), (&json!("wikidata"), &json!("Q47703"), &json!("de")));
+        assert_eq!(x["trailers"][0]["key"], json!("sY1S34973zA"));
+        assert_eq!(d.poster_url.as_deref(), Some("https://upload.wikimedia.org/godfather.jpg"), "not the logo of Wikidata or the German article");
+        assert!(!asked.iter().any(|a| a.starts_with("en.wikipedia.org") && a.contains("prop=extracts")), "the English plot is not needed: {asked:?}");
+    }
+
+    /// Without a German article the English one is used (its lead when it has no plot section) and the
+    /// details count as English; without a poster in the articles Wikidata's picture is taken. An unknown
+    /// entry is said.
+    #[test]
+    fn a_film_without_a_german_article_falls_back_to_english() {
+        let _net = fake_internet::serve(wiki_answer);
+        let d = wiki_fetch(&german(), "Q2").unwrap();
+        let gone = wiki_fetch(&german(), "Q404").unwrap_err();
+        let x = &d.meta["extra"];
+        assert_eq!((&d.meta["title"], &d.meta["summary"]), (&json!("The Room"), &json!("The Room is a film.")));
+        assert_eq!((&x["metadata_language"], &x["ids"]["wikipedia"]), (&json!("en"), &json!("https://en.wikipedia.org/wiki/The_Room")));
+        assert_eq!((&x["cast"], &x["directors"], &d.meta["genres"]), (&json!([]), &json!([]), &json!([])));
+        assert_eq!(d.poster_url.as_deref(), Some("https://commons.wikimedia.org/wiki/Special:FilePath/Poster.jpg?width=600"));
+        assert!(d.meta.get("year").is_none());
+        assert_eq!(gone, "Wikidata has no such entry");
+    }
+
+    /// People's photos come from one Wikidata query; when that service does not answer, from each person's entry.
+    #[test]
+    fn photos_of_people_come_from_wikidata() {
+        let net = fake_internet::serve(|p| {
+            if !p.starts_with("www.wikidata.org/") { return None; }
+            fake_internet::json(json!({"entities": {"Q36949": {"claims": {"P18": strs(&["Marlon Brando.jpg"])}}, "Q4547": {"claims": {}}}}))
+        });
+        let none = wd_photos(&[]);
+        let asked_for_none = net.asked.lock().unwrap().len();
+        let photos = wd_photos(&["Q36949".into(), "Q4547".into()]);
+        assert!(none.is_empty());
+        assert_eq!(asked_for_none, 0);
+        assert_eq!(photos, std::collections::HashMap::from([("Q36949".to_string(), "https://commons.wikimedia.org/wiki/Special:FilePath/Marlon%20Brando.jpg?width=300".to_string())]));
+    }
 }
