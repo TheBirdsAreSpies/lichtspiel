@@ -963,3 +963,151 @@ mod tests {
     }
 
 }
+
+#[cfg(test)]
+mod apply_tests {
+    use super::*;
+
+    fn movie(extra: Value) -> Item {
+        serde_json::from_value(json!({"id": 1, "section_id": 1, "kind": "movie", "title": "Der Pate", "sort_title": "pate", "added_at": 0, "updated_at": 0, "extra": extra})).unwrap()
+    }
+
+    #[test]
+    fn details_from_a_lookup_fill_the_fields_but_leave_the_ones_edited_by_hand() {
+        let mut it = movie(json!({"ids": {"imdb": "tt0068646"}}));
+        it.summary = "Mine.".into();
+        it.locked = vec!["summary".into(), "ids".into()];
+        apply_metadata(&mut it, &json!({"title": " The Godfather ", "summary": "Theirs.", "tagline": "An offer", "year": "1972", "rating": 9.2,
+            "genres": ["Drama", " ", " Crime "], "content_rating": "R", "studio": "Paramount", "poster": "/does/not/exist.jpg",
+            "extra": {"ids": {"imdb": "tt9"}, "original_title": "The Godfather"}}), false);
+        assert_eq!((it.title.as_str(), it.summary.as_str(), it.tagline.as_str()), ("The Godfather", "Mine.", "An offer"));
+        assert_eq!(it.sort_title, db::sort_title("The Godfather"));
+        assert_eq!((it.year, it.rating, it.content_rating.as_str(), it.studio.as_str()), (Some(1972), Some(9.2), "R", "Paramount"));
+        assert_eq!(it.genres, ["Drama", "Crime"]);
+        assert_eq!(it.poster, None, "a poster that is not on disk");
+        assert_eq!(it.extra["ids"], json!({"imdb": "tt0068646"}), "a locked extra was overwritten");
+        assert_eq!(it.extra["original_title"], "The Godfather");
+        assert_eq!(it.locked, ["summary", "ids"], "a lookup locked fields");
+        // An empty title is no title.
+        apply_metadata(&mut it, &json!({"title": "  "}), false);
+        assert_eq!(it.title, "The Godfather");
+    }
+
+    #[test]
+    fn an_edit_by_hand_overrides_and_locks_what_it_changes() {
+        let mut it = movie(json!({}));
+        it.locked = vec!["summary".into()];
+        apply_metadata(&mut it, &json!({"summary": "New.", "year": 1971, "rating": "8.5", "sort_title": "Pate 1"}), true);
+        assert_eq!((it.summary.as_str(), it.year, it.rating, it.sort_title.as_str()), ("New.", Some(1971), Some(8.5), "pate 1"));
+        let mut locked = it.locked.clone();
+        locked.sort();
+        assert_eq!(locked, ["rating", "sort_title", "summary", "year"]);
+        // A year or rating that is no number empties the field.
+        apply_metadata(&mut it, &json!({"year": "soon", "rating": null}), true);
+        assert_eq!((it.year, it.rating), (None, None));
+    }
+
+    #[test]
+    fn the_original_title_is_used_only_when_chosen_and_known() {
+        let mut it = movie(json!({"original_title": " Il Padrino "}));
+        use_original_title(&mut it);
+        assert_eq!(it.title, "Der Pate");
+        it.extra.insert("use_original_title".into(), json!("yes"));
+        use_original_title(&mut it);
+        assert_eq!((it.title.as_str(), it.sort_title.as_str()), ("Il Padrino", db::sort_title("Il Padrino").as_str()));
+        let mut none = movie(json!({"use_original_title": "yes", "original_title": "  "}));
+        use_original_title(&mut none);
+        assert_eq!(none.title, "Der Pate");
+    }
+
+    #[test]
+    fn a_plugins_collections_come_back_after_a_lookup_but_not_once_taken_off_by_hand() {
+        let mut it = movie(json!({"collections": ["Mine"], "auto_collections": ["Mafia", "Classics"]}));
+        // A lookup brings its own collections: the plugin's stay with them.
+        apply_metadata(&mut it, &json!({"extra": {"collections": ["The Godfather Collection"]}}), false);
+        assert_eq!(it.extra["collections"], json!(["The Godfather Collection", "Mafia", "Classics"]));
+        // Taken off by hand: no longer the plugin's.
+        apply_metadata(&mut it, &json!({"extra": {"collections": ["Classics"]}}), true);
+        assert_eq!((it.extra["collections"].clone(), it.extra["auto_collections"].clone()), (json!(["Classics"]), json!(["Classics"])));
+        apply_metadata(&mut it, &json!({"extra": {"collections": []}}), true);
+        assert!(!it.extra.contains_key("auto_collections"));
+        let mut plain = movie(json!({"collections": ["Mine"]}));
+        keep_auto_collections(&mut plain, false);
+        assert_eq!(plain.extra["collections"], json!(["Mine"]));
+    }
+
+    #[test]
+    fn people_are_known_by_the_sources_id_else_by_their_name() {
+        assert_eq!(person_key(&json!({"person_id": "TMDB-31", "name": "Tom Hanks"})), "tmdb-31");
+        assert_eq!(person_key(&json!({"person_id": "wd-Q2680"})), "wd-q2680");
+        // Ids that are none (empty, cut off, "null", odd letters, too long) fall back to the name.
+        for bad in ["", "tmdb-", "tmdb-null", "../etc", "tmdb 31", "x".repeat(41).as_str()] {
+            assert_eq!(person_key(&json!({"person_id": bad, "name": "Tom Hanks"})), name_key("Tom Hanks"), "{bad:?}");
+        }
+        assert_eq!(name_key("  tom   HANKS "), name_key("Tom Hanks"));
+        assert_ne!(name_key("Tom Hanks"), name_key("Tom Hank"));
+        let k = name_key("Tom Hanks");
+        assert!(k.starts_with("n-") && k.len() == 18 && k[2..].chars().all(|c| c.is_ascii_hexdigit()), "{k}");
+    }
+
+    #[test]
+    fn disc_folders_are_known() {
+        for n in ["CD1", "cd 2", "Disc.3", "DVD_1", "Part-2", "pt1", " Disk 10 "] {
+            assert!(is_disc_folder(n), "{n}");
+        }
+        for n in ["CD", "Discovery", "Partisan 2", "pt", "Heat (1995)", "Disc One"] {
+            assert!(!is_disc_folder(n), "{n}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod unmatch_tests {
+    use super::*;
+    use crate::server::route_tests::library;
+
+    #[test]
+    fn unmatching_goes_back_to_the_file_names_keeps_what_is_locked_and_is_left_alone_afterwards() {
+        let lib = library("unmatch");
+        let app = &lib.app;
+        let lib_dir = lib.root.join("films");
+        let file = lib_dir.join("Heat (1995)").join("Heat.1995.1080p.mkv");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, b"x").unwrap();
+        {
+            let mut db = app.db.lock().unwrap();
+            db.sections[0].paths = vec![lib_dir.to_string_lossy().to_string()];
+            let it = db.items.get_mut(&10).unwrap();
+            it.file = Some(db::MediaFile { path: file.to_string_lossy().to_string(), ..Default::default() });
+            (it.title, it.summary, it.tagline, it.studio) = ("Heat – Showdown".into(), "Cops and robbers.".into(), "A Los Angeles crime saga".into(), "Warner".into());
+            it.genres = vec!["Crime".into()];
+            it.rating = Some(8.3);
+            for (k, v) in [("metadata_source", json!("tmdb")), ("metadata_id", json!("949")), ("ids", json!({"imdb": "tt0113277"})), ("cast", json!([{"name": "Al Pacino"}])),
+                ("ratings", json!({"imdb": {"score": "8.3/10"}})), ("matched_at", json!(1)), ("collections", json!(["Mann", "Mine"])), ("auto_collections", json!(["Mine"]))] {
+                it.extra.insert(k.into(), v);
+            }
+            it.locked = vec!["studio".into(), "ids".into()];
+        }
+        let got = app.unmatch(10);
+        let it = app.db.lock().unwrap().items[&10].clone();
+        let queued = crate::server::details_retry_list(&app.db.lock().unwrap());
+        let season = app.unmatch(31);
+        let missing = app.unmatch(999);
+        let _ = std::fs::remove_dir_all(&lib.root);
+        assert_eq!(got.as_deref(), Ok("Heat: match removed"));
+        assert_eq!((it.title.as_str(), it.year), ("Heat", Some(1995)));
+        assert_eq!(it.sort_title, db::sort_title("Heat"));
+        assert_eq!((it.summary.as_str(), it.tagline.as_str(), it.genres.len(), it.rating), ("", "", 0, None));
+        assert_eq!(it.studio, "Warner", "a locked field was emptied");
+        assert_eq!(it.extra["ids"], json!({"imdb": "tt0113277"}), "a locked extra was emptied");
+        for k in ["metadata_source", "metadata_id", "cast", "ratings", "matched_at"] {
+            assert!(!it.extra.contains_key(k), "{k} stayed");
+        }
+        // The plugin's collection stays, the match's goes.
+        assert_eq!(it.extra["collections"], json!(["Mine"]));
+        assert_eq!((it.extra["metadata_status"].as_str(), it.extra["unmatched_by_hand"].as_bool()), (Some("unmatched"), Some(true)));
+        assert!(!queued.contains(&10), "taken apart by hand, yet queued for details again at start");
+        assert_eq!(season, Err("Details are looked up for movies and shows".into()));
+        assert_eq!(missing, Err("No such item".into()));
+    }
+}
