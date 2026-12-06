@@ -127,8 +127,14 @@ fn edit<R>(app: &App, f: impl FnOnce(&mut Config) -> R) -> Result<R, String> {
     Ok(r)
 }
 
+/// The secret's last four letters (counted as letters, not bytes); a short one not at all.
 fn hint(s: &str) -> String {
-    if s.is_empty() { String::new() } else { format!("…{}", &s[s.len().saturating_sub(4)..]) }
+    let n = s.chars().count();
+    match n {
+        0 => String::new(),
+        1..=4 => "…".into(),
+        _ => format!("…{}", s.chars().skip(n - 4).collect::<String>()),
+    }
 }
 
 /// What the settings page shows for the caller.
@@ -703,5 +709,17 @@ mod tests {
         let b = keys(&json!({"tmdb": "5", "tvdb": 9}));
         assert!(a.iter().any(|k| b.contains(k)));
         assert!(keys(&json!({"tmdb": 0, "imdb": ""})).is_empty());
+    }
+
+    #[test]
+    fn the_client_secret_is_shown_only_by_its_last_letters() {
+        assert_eq!(hint(""), "");
+        assert_eq!(hint("0123456789abcdef"), "…cdef");
+        // Letters that take more than one byte are no reason to fail.
+        assert_eq!(hint("geheimnis-ä"), "…is-ä");
+        assert_eq!(hint("geheimäxyz"), "…äxyz");
+        assert_eq!(hint("ääääää"), "…ääää");
+        // A secret of four letters or fewer is not shown whole.
+        assert_eq!(hint("abcd"), "…");
     }
 }
