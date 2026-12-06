@@ -10,7 +10,7 @@ real hardware can do are in [todo.md](todo.md#checks-on-real-hardware).
 | --- | --- | --- | --- |
 | Server (Rust, `src/`) | 488 passed, 5 ignored (timings); `--self-test` in CI | **88.0 %** (25 540 / 29 009) | `cargo llvm-cov` |
 | Vue web app (`web-vue/`) | 581 in 53 files | **93.5 %** (5 907 / 6 315), branches 80.5 % | Vitest, v8 |
-| App (Flutter, `clients/lichtspiel`) | 343 in 48 files | **70.1 %** (6 941 / 9 902) | `flutter test --coverage` |
+| App (Flutter, `clients/lichtspiel`) | 396 in 52 files | **77.3 %** (7 679 / 9 928) | `flutter test --coverage` |
 | Plugins (Python, `plugins/`) | 247 in 15 plugins | 79–98 % per plugin | stdlib `trace` (see below) |
 | Classic web app (`web/`) | none (lint and type check only) | – | – |
 
@@ -68,21 +68,20 @@ weakest measure here: `StatsView.vue` is at 48 % of its branches (charts without
 
 ## App (Flutter)
 
-70.1 % of lines. Every file in `lib/` is loaded by some test. The most lines not run:
+77.3 % of lines. Every file in `lib/` is loaded by some test. The most lines not run:
 
 | File | Lines | Not run | Coverage |
 | --- | ---: | ---: | ---: |
 | `screens/player.dart` | 1 195 | 793 | 34 % |
-| `screens/library.dart` | 722 | 402 | 44 % |
-| `screens/detail.dart` | 735 | 341 | 54 % |
-| `screens/shell.dart` | 305 | 164 | 46 % |
 | `screens/edit.dart` | 352 | 126 | 64 % |
-| `widgets/poster.dart` | 210 | 107 | 49 % |
+| `screens/detail.dart` | 723 | 112 | 85 % |
 | `screens/plugins.dart` | 361 | 96 | 73 % |
+| `widgets/poster.dart` | 212 | 84 | 60 % |
 | `screens/users.dart` | 224 | 80 | 64 % |
+| `screens/library.dart` | 723 | 75 | 90 % |
 | `screens/playlists.dart` | 459 | 74 | 84 % |
-| `widgets/pick.dart` | 119 | 67 | 44 % |
-| `widgets/page_tint.dart` | 59 | 59 | 0 % |
+| `widgets/pick.dart` | 121 | 69 | 43 % |
+| `screens/shell.dart` | 307 | 65 | 79 % |
 | `screens/watchlist.dart` | 133 | 53 | 60 % |
 
 Not run at all, or hardly: `widgets/page_tint.dart`, `widgets/online_video.dart`,
@@ -129,9 +128,10 @@ tested.
 
 ## What is open, most useful first
 
-1. **App screens** `library.dart` (44 %), `shell.dart` (46 %), `detail.dart` (54 %) and
-   `widgets/poster.dart` (49 %): the library's filters and sorting, the shell's navigation and the
-   title page's buttons, as widget tests against the fake server in `test/support/server.dart`.
+1. **App screens** `edit.dart` (64 %), `users.dart` (64 %), `widgets/poster.dart` (60 %, its menu),
+   `widgets/pick.dart` (43 %, the dice and "Something short") and `watchlist.dart` (60 %), as widget
+   tests against the fake server in `test/support/server.dart` (as `library_more_test.dart`,
+   `shell_test.dart` and `detail_more_test.dart` do for the library, the frame and the title page).
 2. **App player**, the rest (34 %): the controls over a video, casting and PiP need a device; the
    d-pad paths and the track menus can be tested over the stand-in for mpv.
 3. **Server** start-up (`main.rs`, `server/mod.rs`) and `connect/app_release.rs`.

@@ -210,6 +210,7 @@ const deStrings = <String, String>{
   'Match…': 'Zuordnen …',
   'Split the merged versions': 'Zusammengeführte Versionen trennen',
   'Which version?': 'Welche Version?',
+  '{a}/{b} watched': '{a}/{b} gesehen',
   'Version {n}': 'Version {n}',
   'Cut theme music': 'Titelmusik schneiden',
   'The link could not be opened': 'Der Link ließ sich nicht öffnen',

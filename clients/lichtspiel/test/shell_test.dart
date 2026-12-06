@@ -15,7 +15,7 @@ import 'support/server.dart';
 final _api = Api('http://nas:8484', 't');
 const _computer = Size(1280, 900), _phone = Size(400, 860);
 
-FakeServer _server({Map<String, dynamic> me = const {'admin': false}, List<Map<String, dynamic>>? sections, List<Map<String, dynamic>> panels = const [], Object? Function(dynamic)? sectionsAnswer}) =>
+FakeServer _server({Map<String, dynamic> me = const {'admin': false}, List<Map<String, dynamic>>? sections, List<Map<String, dynamic>> panels = const []}) =>
     FakeServer({
       '/api/me': (_) => me,
       '/library/sections': (_) => {

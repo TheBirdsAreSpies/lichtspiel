@@ -385,7 +385,7 @@ class _DetailScreenState extends State<DetailScreen> {
       if (dur > 0) fmtMs(dur),
       if (item['sharedFile'] is Map) tr('Episodes {a}–{b} in one file', {'a': item['sharedFile']['first'], 'b': item['sharedFile']['last']}),
       if (item['rating'] != null && ratings.isEmpty) '★ ${item['rating']}',
-      if (leafCount > 0) '${item['viewedLeafCount'] ?? 0}/$leafCount gesehen',
+      if (leafCount > 0) tr('{a}/{b} watched', {'a': item['viewedLeafCount'] ?? 0, 'b': leafCount}),
     ].join('  ·  ');
     final dim = TextStyle(color: context.dim);
 
