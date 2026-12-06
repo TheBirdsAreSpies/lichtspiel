@@ -6,7 +6,7 @@ import { setLang } from '../src/i18n';
 import { router } from '../src/router';
 import PluginsView from '../src/views/PluginsView.vue';
 import PluginSettings from '../src/components/PluginSettings.vue';
-import { fakeServer, json, type Answer, type Call } from './server';
+import { fakeServer, json, settle, type Answer, type Call } from './server';
 
 const plugin = (id: string, enabled: boolean, settings: Record<string, unknown> = {}, more: Record<string, unknown> = {}) =>
   ({ id, name: id.toUpperCase(), version: '1.0', author: 'Anna', description: 'Does ' + id, enabled, hooks: ['media.play'], settings, ...more });
@@ -179,5 +179,113 @@ describe('the settings form on its own', () => {
     const lists = w.findAll('datalist');
     expect(lists.map(l => l.findAll('option').map(o => o.attributes('value')))).toEqual([['de', 'en'], ['genre', 'year']]);
     expect(w.get('#ps-lang').attributes('list')).toBe(lists[0].attributes('id'));
+  });
+});
+
+describe('uploading a plugin', () => {
+  // Chooses `file` in the upload button.
+  async function choose(w: VueWrapper, file: File) {
+    const input = w.get<HTMLInputElement>('input[type=file]');
+    Object.defineProperty(input.element, 'files', { value: [file], configurable: true });
+    await input.trigger('change');
+    await settle();
+  }
+  const zip = (bytes = 'PK') => new File([bytes], 'plugin.zip', { type: 'application/zip' });
+
+  it('a new one installed, switched on or to be switched on below', async () => {
+    let enabled = false;
+    const w = await open({ 'POST /api/plugins/upload': () => ({ name: 'Digest', version: '2.0', enabled }) });
+    await choose(w, zip());
+    expect(sent('POST', '/api/plugins/upload')).toEqual([{ data: btoa('PK') }]);
+    expect(w.get('.toast').text()).toBe('“Digest” installed. Switch it on below.');
+    expect(w.text()).not.toContain('Installing…');
+    enabled = true;
+    await choose(w, zip());
+    expect(w.get('.toast').text()).toBe('“Digest” installed.');
+    // The list is read again after each.
+    expect(calls.filter(c => c.path === '/api/plugins')).toHaveLength(3);
+  });
+  it('one that is there already is replaced only after asking', async () => {
+    const w = await open({
+      'POST /api/plugins/upload': (c: Call) => (c.body as { replace?: boolean }).replace
+        ? { name: 'Digest', version: '2.0', replaced: true }
+        : json({ error: 'exists', exists: true, name: 'Digest', version: '1.0' }, 409),
+    });
+    await choose(w, zip());
+    expect(w.get('.modal').text()).toContain('“Digest v1.0” is installed already.');
+    await button(w.get('.modal'), 'Cancel').trigger('click');
+    expect(w.find('.modal').exists()).toBe(false);
+    await choose(w, zip());
+    await button(w.get('.modal'), 'Replace').trigger('click');
+    await flushPromises();
+    expect(sent('POST', '/api/plugins/upload')).toEqual([{ data: btoa('PK') }, { data: btoa('PK') }, { data: btoa('PK'), replace: true }]);
+    expect(w.get('.toast').text()).toBe('“Digest” replaced with version 2.0.');
+  });
+  it('a zip too big is not sent; a refusal is said; nothing chosen does nothing', async () => {
+    const w = await open({ 'POST /api/plugins/upload': json({ error: 'No plugin.json in the zip' }, 400) });
+    const big = zip();
+    Object.defineProperty(big, 'size', { value: 36 * 1024 * 1024 });
+    await choose(w, big);
+    expect(w.get('.toast').text()).toBe('The zip is too big (at most 35 MB).');
+    expect(sent('POST', '/api/plugins/upload')).toEqual([]);
+    await choose(w, zip());
+    expect(w.get('.toast').text()).toBe('No plugin.json in the zip');
+    const input = w.get<HTMLInputElement>('input[type=file]');
+    Object.defineProperty(input.element, 'files', { value: [], configurable: true });
+    await input.trigger('change');
+    await settle();
+    expect(sent('POST', '/api/plugins/upload')).toHaveLength(1);
+  });
+});
+
+describe('when something fails', () => {
+  it('the list not readable is said', async () => {
+    const w = await open({ 'GET /api/plugins/log': json({ error: 'Plugins are switched off' }, 503) });
+    expect(w.get('p.err').text()).toBe('Plugins are switched off');
+  });
+  it('switching, the place, reloading and deleting refused say why', async () => {
+    const no = json({ error: 'Not now' }, 409);
+    const w = await open({ 'POST /api/plugins/webhook/enable': no, 'PUT /api/plugins/digest/placement': no, 'POST /api/plugins/reload': no, 'DELETE /api/plugins/webhook': no });
+    const toasts: string[] = [];
+    const step = async (act: () => Promise<unknown>) => { await act(); await flushPromises(); toasts.push(w.get('.toast').text()); };
+    await step(() => button(panel(w, 'WEBHOOK'), 'Switch on').trigger('click'));
+    await step(() => panel(w, 'DIGEST').get('#pl-digest').setValue('both'));
+    await step(() => button(w, 'Reload plugins').trigger('click'));
+    await step(async () => { await button(panel(w, 'WEBHOOK'), 'Delete').trigger('click'); await w.get('.modal button.danger').trigger('click'); });
+    expect(toasts).toEqual(['Not now', 'Not now', 'Not now', 'Not now']);
+    expect(w.findAll('h2.plugin-group').map(h => h.text())).toEqual(['Switched on · 1', 'Switched off · 1']);
+  });
+  it('a delete cancelled sends nothing; a message goes after a while', async () => {
+    vi.useFakeTimers();
+    try {
+      const w = await open();
+      await button(panel(w, 'WEBHOOK'), 'Delete').trigger('click');
+      await button(w.get('.modal'), 'Cancel').trigger('click');
+      expect(w.find('.modal').exists()).toBe(false);
+      expect(sent('DELETE', '/api/plugins/webhook')).toEqual([]);
+      await button(w, 'Reload plugins').trigger('click');
+      await flushPromises();
+      expect(w.find('.toast').exists()).toBe(true);
+      vi.advanceTimersByTime(5000);
+      await flushPromises();
+      expect(w.find('.toast').exists()).toBe(false);
+    } finally { vi.useRealTimers(); }
+  });
+  it('none installed and nothing done yet', async () => {
+    const w = await open({ 'GET /api/plugins': { plugins: [], folder: '/data/plugins', errors: [], events: [] }, 'GET /api/plugins/log': { log: [] } });
+    expect(w.get('.empty').text()).toBe('No plugins installed yet.');
+    expect(w.text()).toContain('Nothing yet.');
+    expect(w.find('.panel.err').exists()).toBe(false);
+  });
+});
+
+describe('a plugin\'s settings as JSON', () => {
+  it('the button switches the form and back', async () => {
+    const w = await open();
+    await button(panel(w, 'DIGEST'), 'Edit as JSON').trigger('click');
+    expect(panel(w, 'DIGEST').find('textarea.json, textarea').exists()).toBe(true);
+    expect(button(panel(w, 'DIGEST'), 'Edit as fields')).toBeTruthy();
+    await button(panel(w, 'DIGEST'), 'Edit as fields').trigger('click');
+    expect(panel(w, 'DIGEST').find('#ps-hour').exists()).toBe(true);
   });
 });
