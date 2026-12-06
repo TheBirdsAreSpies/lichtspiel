@@ -16,7 +16,7 @@ document.documentElement.style.setProperty('--cast-size', String(readCastSize())
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { api, get, list, picture, pref, session, ticket, withTicket, type Chapter, type Hub, type Item, type Person } from '../api';
-import { chapterName, fmtDur, fmtSize, fmtTime, isPlayable, isWatched, RELEASES, releaseName, resumeAt, seasonTitle } from '../format';
+import { chapterName, fmtDur, fmtTime, isPlayable, isWatched, RELEASES, releaseName, resumeAt, seasonTitle } from '../format';
 import { playAll, smartShuffle } from '../queue';
 import { lang, t } from '../i18n';
 import { cardsIn } from '../motion';
@@ -35,6 +35,7 @@ import PickBar from '../components/PickBar.vue';
 import EpisodeNav from '../components/EpisodeNav.vue';
 import TrackPicker from '../components/TrackPicker.vue';
 import { pictureTint } from '../tint';
+import { keepVersion, keptVersion, versionName } from '../versions';
 
 const props = defineProps<{ id: string }>();
 const router = useRouter();
@@ -344,12 +345,8 @@ const crew = computed(() => ([[t('Directed by'), x.value.directors], [t('Written
 // here and kept per title in this browser (as in the classic app, under the same key).
 const versions = computed(() => (it.value && it.value.Media && it.value.Media.length > 1 ? it.value.Media : null));
 const version = ref(0);
-watch(() => props.id, id => {
-  let v = 0; try { v = Number(localStorage.getItem('version:' + id)) || 0; } catch { /* none */ }
-  version.value = v;
-}, { immediate: true });
-function setVersion(v: number) { version.value = v; try { localStorage.setItem('version:' + props.id, String(v)); } catch { /* none */ } }
-const versionName = (m: NonNullable<Item['Media']>[number]) => [m.height ? (m.height >= 2000 ? '4K' : m.height + 'p') : '', m.edition, m.size ? fmtSize(m.size) : ''].filter(Boolean).join(' · ');
+watch(() => props.id, id => { version.value = keptVersion(id) ?? 0; }, { immediate: true });
+function setVersion(v: number) { version.value = v; keepVersion(props.id, v); }
 // The id that plays for this title: the chosen version's (each version is an item of its own).
 // The file shown under the buttons: the chosen version's.
 const shownMedia = computed(() => { const l = it.value?.Media || []; return l[Math.min(version.value, l.length - 1)] || null; });

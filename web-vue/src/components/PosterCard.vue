@@ -9,6 +9,7 @@ import { t } from '../i18n';
 import Icon from './Icon.vue';
 import EditDetails from './EditDetails.vue';
 import ItemMenu from './ItemMenu.vue';
+import { playIdFor } from '../versions';
 
 // pickable: a circle on the poster selects it (so do Ctrl and Shift with a click, and on a touch screen a tap
 // while something is selected); the page keeps what is selected and says so with picked.
@@ -42,8 +43,10 @@ const unseen = computed(() => (it.value.leafCount ? it.value.leafCount - (it.val
 const img = computed(() => (it.value.type === 'episode' && it.value.grandparentThumb && !props.wide ? it.value.grandparentThumb : it.value.thumb));
 const src = computed(() => picture(img.value, props.wide ? 480 : 360));
 const srcset = computed(() => (img.value && !props.wide ? [240, 360, 600].map(w => `${picture(img.value, w)} ${w}w`).join(', ') : undefined));
-function play() {
-  router.push({ name: 'play', params: { id: it.value.id }, query: { t: String(Math.floor(resumeAt(it.value))) } });
+// (Several versions: which one is asked first.)
+async function play() {
+  const id = await playIdFor(it.value);
+  if (id !== null) router.push({ name: 'play', params: { id }, query: { t: String(Math.floor(resumeAt(it.value))) } });
 }
 // A show or season: its episode up next, the first not watched (specials last; all watched, the first again).
 const series = computed(() => (it.value.type === 'show' || it.value.type === 'season') && !!it.value.leafCount && !it.value.missing);
@@ -51,7 +54,8 @@ async function playNext() {
   const all = list<Item>(await get(`/library/metadata/${it.value.id}/allLeaves`).catch(() => null));
   const eps = [...all.filter(e => e.parentIndex !== 0), ...all.filter(e => e.parentIndex === 0)];
   const next = eps.find(e => !e.viewCount) || eps[0];
-  if (next) router.push({ name: 'play', params: { id: next.id }, query: { t: String(Math.floor(resumeAt(next))) } });
+  const id = next ? await playIdFor(next) : null;
+  if (next && id !== null) router.push({ name: 'play', params: { id }, query: { t: String(Math.floor(resumeAt(next))) } });
 }
 </script>
 

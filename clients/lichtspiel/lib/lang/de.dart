@@ -209,6 +209,8 @@ const deStrings = <String, String>{
   'Fix match…': 'Zuordnung korrigieren …',
   'Match…': 'Zuordnen …',
   'Split the merged versions': 'Zusammengeführte Versionen trennen',
+  'Which version?': 'Welche Version?',
+  'Version {n}': 'Version {n}',
   'Cut theme music': 'Titelmusik schneiden',
   'The link could not be opened': 'Der Link ließ sich nicht öffnen',
   'reviews': 'Kritiken',

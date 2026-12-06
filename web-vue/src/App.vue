@@ -14,6 +14,7 @@ import { checkInvites, declineInvite, invites } from './together';
 import { activity, cancelJob, poke } from './activity';
 import Modal from './components/Modal.vue';
 import PlayOnDialog from './components/PlayOnDialog.vue';
+import VersionDialog from './components/VersionDialog.vue';
 import { applyLook } from './look';
 import SideList from './components/SideList.vue';
 import QueueChip from './components/QueueChip.vue';
@@ -223,6 +224,7 @@ const playingLabel =computed(() => (activity.playing ? t('Dashboard · {n} playi
   <PlayerView v-if="playing.id && session.me" :id="playing.id" :key="playing.id" :query="playing.query" />
   <div v-if="toastState.text" :key="toastState.n" class="toast" role="status">{{ toastState.text }}<button v-if="toastState.action" class="small toast-act" @click="toastRun">{{ toastState.action.label }}</button></div>
   <PlayOnDialog v-if="remoteOpen" @close="remoteOpen = false" />
+  <VersionDialog />
   <CommandPalette v-if="session.me" ref="palette" />
   <Modal v-if="invites.shown" :title="t('Watch together')" @close="invites.shown = null">
     <p>{{ t('{by} asks you to watch “{title}” together.', { by: invites.shown.by, title: invites.shown.title }) }}</p>

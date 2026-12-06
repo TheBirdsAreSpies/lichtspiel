@@ -21,6 +21,7 @@ import '../theme.dart';
 import '../theme_music.dart';
 import '../widgets/bar.dart';
 import '../widgets/states.dart';
+import '../widgets/versions.dart';
 import '../widgets/tv_field.dart' show onTv;
 import '../widgets/tv_rows.dart' show TvScroll;
 import '../i18n.dart';
@@ -231,23 +232,8 @@ class _DetailScreenState extends State<DetailScreen> {
   /// Which of several merged versions (1080p, 4K ...) plays; 0 = the item's own file.
   int ver = 0;
 
-  static String versionName(Map v) {
-    final h = ((v['height'] ?? 0) as num).toInt();
-    final size = ((v['size'] ?? 0) as num).toDouble();
-    final e = '${v['edition'] ?? ''}';
-    return [
-      if (h > 0) h >= 2000 ? '4K' : '${h}p',
-      if (e.isNotEmpty) e,
-      if (size > 0) size > 1e9 ? '${(size / 1e9).toStringAsFixed(1)} GB' : '${(size / 1e6).round()} MB',
-    ].join(' · ');
-  }
-
-  Map<String, dynamic> versioned(Map<String, dynamic> item) {
-    final m = item['Media'] as List? ?? const [];
-    if (ver <= 0 || ver >= m.length || '${item['ratingKey']}' != '${it?['ratingKey']}') return item;
-    final v = m[ver]['id'];
-    return {...item, 'id': v, 'ratingKey': '$v', 'Media': null};
-  }
+  Map<String, dynamic> versioned(Map<String, dynamic> item) =>
+      '${item['ratingKey']}' != '${it?['ratingKey']}' ? item : asVersion(item, ver);
 
   Future<void> play(Map<String, dynamic> item) async {
     item = versioned(item);

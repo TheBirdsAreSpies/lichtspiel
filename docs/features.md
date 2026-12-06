@@ -15,7 +15,9 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   60 seconds, a file only once it has been copied completely), or scanned on a timer (each
   library can have its own interval), or with **Scan library files**, also for one folder only.
   The top bar shows how far a scan is and names the videos found so far. Several files of the
-  same movie or episode become **versions** of one title (choose one on its page); titles can
+  same movie or episode become **versions** of one title (choose one on its page; started from a
+  poster, the banner or the dice, the web app and the app ask which one plays, except where the web
+  app keeps a choice made on the title's page); titles can
   also be put together by hand (**Merge into one…** for picked posters) and split again. Names
   like "Affe im Menschen, Der" are read as "Der Affe im Menschen", and a `.lichtspielignore` file
   leaves files out. Details: [libraries.md](libraries.md), [metadata.md](metadata.md#naming-files-the-plex-way).

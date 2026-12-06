@@ -7,6 +7,7 @@ import '../theme.dart';
 import 'bar.dart';
 import 'poster.dart';
 import 'states.dart';
+import 'versions.dart';
 import '../i18n.dart';
 
 /// "1 h 5 min", "25 min", like the web app.
@@ -32,7 +33,9 @@ Future<void> playNext(BuildContext context, Api api, Map<String, dynamic> it) as
     num n(Map x, String k) => (x[k] ?? 0) as num;
     e = leaves.firstWhere((x) => n(x, 'viewOffset') > 0 && n(x, 'viewCount') == 0, orElse: () => leaves.firstWhere((x) => n(x, 'viewCount') == 0, orElse: () => leaves.first));
   }
-  if (context.mounted) await Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerScreen(api: api, item: e)));
+  if (!context.mounted) return;
+  final chosen = await chooseVersion(context, e);
+  if (chosen != null && context.mounted) await Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerScreen(api: api, item: chosen)));
 }
 
 /// The dice of a library: the title picked at random, with its description, to play, to open, or to throw again.

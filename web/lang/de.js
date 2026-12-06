@@ -1562,6 +1562,8 @@ I18N.add('de', 'Deutsch', {
     'Merge into one': 'Zu einem zusammenführen',
     'Merge': 'Zusammenführen',
     'Split the merged versions': 'Zusammengeführte Versionen trennen',
+    'Which version?': 'Welche Version?',
+    'Version {n}': 'Version {n}',
     '{n} versions are separate titles again': '{n} Versionen sind wieder eigene Titel',
     '{n} merged into one': '{n} zu einem zusammengeführt',
     'The one you pick stays with its details. The others are left out of the lists and offered on its page as other versions to play. Taking them apart again is possible.': 'Der gewählte bleibt mit seinen Details. Die anderen verschwinden aus den Listen und stehen auf seiner Seite als weitere Versionen zum Abspielen bereit. Du kannst sie später wieder trennen.',

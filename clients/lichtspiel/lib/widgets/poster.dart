@@ -11,6 +11,7 @@ import 'tv_focus.dart';
 import 'dart:async';
 import 'item_extras.dart';
 import 'states.dart';
+import 'versions.dart';
 import '../screens/playlists.dart' show addToPlaylistDialog;
 import '../screens/downloads.dart';
 import '../theme.dart';
@@ -106,7 +107,9 @@ class _PosterState extends State<Poster> {
         return;
       }
     }
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerScreen(api: widget.api, item: what)));
+    final chosen = await chooseVersion(context, what);
+    if (chosen == null || !mounted) return;
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerScreen(api: widget.api, item: chosen)));
     reload();
   }
 

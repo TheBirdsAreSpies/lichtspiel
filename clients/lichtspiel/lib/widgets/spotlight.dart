@@ -10,6 +10,7 @@ import '../theme.dart';
 import 'bar.dart';
 import 'pick.dart' show minutesText, playNext;
 import 'tv_field.dart' show onTv;
+import 'versions.dart';
 import '../i18n.dart';
 
 /// One title of the banner and the row it comes from ("Weiterschauen", "Neu hinzugefügt" …).
@@ -198,7 +199,9 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
 
   Future<void> play(Map<String, dynamic> it) async {
     if (it['type'] == 'show' || it['type'] == 'season') return playNext(context, api, it);
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerScreen(api: api, item: it)));
+    final chosen = await chooseVersion(context, it);
+    if (chosen == null || !mounted) return;
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerScreen(api: api, item: chosen)));
   }
 
   String _art(Map<String, dynamic> it) => api.img('/library/metadata/${_artId(it)}/art?v=${it['updatedAt'] ?? 0}');

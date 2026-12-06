@@ -7,6 +7,7 @@ import { useRouter } from 'vue-router';
 import { get, list, picture, type Item } from '../api';
 import { fmtDur, fmtTime, isPlayable, resumeAt, seasonTitle } from '../format';
 import { t } from '../i18n';
+import { playIdFor } from '../versions';
 
 export interface Spot { it: Item, label: string }
 const props = defineProps<{ spots: Spot[] }>();
@@ -69,12 +70,13 @@ const playable = computed(() => isPlayable(spot.value.it) && !spot.value.it.miss
 const logo = computed(() => { const url = logoUrl(spot.value.it); return url && logoState.value[url] !== 'bad' ? url : ''; });
 const logoReady = computed(() => logoState.value[logo.value] === 'ok');
 
-function play() { const it = spot.value.it; router.push({ name: 'play', params: { id: it.id }, query: { t: String(Math.floor(at.value)) } }); }
+async function play() { const it = spot.value.it, from = at.value, id = await playIdFor(it); if (id !== null) router.push({ name: 'play', params: { id }, query: { t: String(Math.floor(from)) } }); }
 // A show or season: its next episode not watched yet (or the first).
 async function playNext() {
   const eps = list<Item>(await get(`/library/metadata/${spot.value.it.id}/allLeaves`).catch(() => null));
   const next = eps.find(e => (e.viewOffset || 0) > 0 && !e.viewCount) || eps.find(e => !e.viewCount) || eps[0];
-  if (next) router.push({ name: 'play', params: { id: next.id }, query: { t: String(Math.floor(resumeAt(next))) } });
+  const id = next ? await playIdFor(next) : null;
+  if (next && id !== null) router.push({ name: 'play', params: { id }, query: { t: String(Math.floor(resumeAt(next))) } });
 }
 
 // The running bar in the dot ends → the next title.
