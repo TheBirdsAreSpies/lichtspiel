@@ -33,6 +33,8 @@ export function useStagger(router: Router) {
   window.addEventListener('popstate', () => { back = true; });
   router.afterEach((to, from, failure) => {
     const wasBack = back; back = false; cameBack = wasBack;
+    // (Gone back within the 1.5 s the page before still watched: its cards are not this page's to move.)
+    if (!failure && (wasBack || calm())) stop();
     if (failure || wasBack || calm() || to.path === from.path && JSON.stringify(to.query) === JSON.stringify(from.query)) return;
     stop();
     const main = document.querySelector('.main'); if (!main) return;
