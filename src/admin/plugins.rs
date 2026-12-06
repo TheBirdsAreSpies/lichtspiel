@@ -481,4 +481,71 @@ mod tests {
         assert_eq!(p.remove("hello").err().as_deref(), Some("No such plugin"));
         let _ = std::fs::remove_dir_all(&root);
     }
+
+    #[test]
+    fn the_plugin_folder_is_read_in_order_and_broken_plugins_are_reported() {
+        let root = std::env::temp_dir().join(format!("lichtspiel-plugin-folder-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let put = |dir: &str, json: &str| {
+            std::fs::create_dir_all(root.join(dir)).unwrap();
+            std::fs::write(root.join(dir).join("plugin.json"), json).unwrap();
+        };
+        put("zeta", r#"{"id": "zeta", "name": "Zeta", "command": ["z"]}"#);
+        // Without an id: the folder's name.
+        put("alpha", r#"{"name": "Alpha", "command": ["a"]}"#);
+        put("no-command", r#"{"id": "nc", "name": "NC", "command": []}"#);
+        put("broken", "{not json");
+        // A folder without plugin.json and a loose file are no plugins.
+        std::fs::create_dir_all(root.join("empty")).unwrap();
+        std::fs::write(root.join("readme.txt"), "x").unwrap();
+        let p = Plugins::load(&root);
+        let ids: Vec<&str> = p.list.iter().map(|x| x.manifest.id.as_str()).collect();
+        let errors = p.errors.clone();
+        let alpha_timeout = p.get("alpha").map(|x| x.manifest.timeout_seconds);
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(ids, ["alpha", "zeta"]);
+        assert_eq!(errors.len(), 2, "{errors:?}");
+        assert!(errors.iter().any(|e| e == "nc: plugin.json has no command"), "{errors:?}");
+        assert!(errors.iter().any(|e| e.contains("broken") && e.contains("plugin.json")), "{errors:?}");
+        assert_eq!(alpha_timeout, Some(20));
+    }
+
+    #[test]
+    fn plugin_ids_must_work_as_folder_names_and_the_log_keeps_the_last_300() {
+        for ok in ["hello", "a.b-c_d", "X1", &"x".repeat(64)] {
+            assert!(valid_id(ok), "{ok}");
+        }
+        for bad in ["", ".hidden", "a/b", "a\\b", "..", "ä", "a b", &"x".repeat(65)] {
+            assert!(!valid_id(bad), "{bad}");
+        }
+        let mut p = Plugins::default();
+        for n in 0..305 {
+            p.note("hello", "schedule.daily", n % 2 == 0, format!("run {n}"));
+        }
+        assert_eq!(p.log.len(), 300);
+        assert_eq!((p.log[0]["detail"].as_str(), p.log[299]["detail"].as_str()), (Some("run 5"), Some("run 304")));
+        assert_eq!((p.log[299]["plugin"].as_str(), p.log[299]["event"].as_str(), p.log[299]["ok"].as_bool()), (Some("hello"), Some("schedule.daily"), Some(true)));
+    }
+
+    #[test]
+    fn a_zip_for_a_folder_that_is_there_already_is_not_written_over_unasked() {
+        let root = std::env::temp_dir().join(format!("lichtspiel-plugin-taken-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        // A folder of that name without a plugin in it (a half-deleted one, say).
+        std::fs::create_dir_all(root.join("hello")).unwrap();
+        std::fs::write(root.join("hello").join("notes.txt"), "mine").unwrap();
+        let mut p = Plugins::load(&root);
+        let zip = crate::admin::unzip::tests::make(&[("plugin.json", br#"{"id": "hello", "name": "Hello", "command": ["x"]}"#, false)]);
+        let first = p.install_zip(&zip, false);
+        let refused = matches!(first, Err(InstallError::Exists { ref id, ref version, .. }) if id == "hello" && version.is_empty());
+        let notes = std::fs::read_to_string(root.join("hello").join("notes.txt")).unwrap_or_default();
+        let listed = p.get("hello").is_some();
+        // Asked: written into it, its own file stays.
+        let second = p.install_zip(&zip, true).ok().map(|i| (i.replaced, i.files));
+        let after = (p.get("hello").is_some(), std::fs::read_to_string(root.join("hello").join("notes.txt")).unwrap_or_default());
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(refused && notes == "mine" && !listed);
+        assert_eq!(second, Some((true, 1)));
+        assert_eq!(after, (true, "mine".into()));
+    }
 }
