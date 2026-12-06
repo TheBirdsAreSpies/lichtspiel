@@ -93,9 +93,15 @@ fn ffmpeg_ok() -> bool {
 
 /// A few seconds of test picture and tone, in the given codecs.
 fn make_clip(path: &Path, vcodec: &str, acodec: &str, extra: &[&str], have_ffmpeg: bool) {
+    make_clip_secs(path, vcodec, acodec, extra, have_ffmpeg, 5);
+}
+
+/// A clip of [secs] seconds (five are enough for most; "Continue Watching" needs one that runs over a minute).
+fn make_clip_secs(path: &Path, vcodec: &str, acodec: &str, extra: &[&str], have_ffmpeg: bool, secs: u32) {
     let _ = std::fs::create_dir_all(path.parent().unwrap());
     if have_ffmpeg {
-        let mut a: Vec<String> = ["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=24", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-t", "5", "-c:v", vcodec]
+        let secs = secs.to_string();
+        let mut a: Vec<String> = ["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=24", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-t", secs.as_str(), "-c:v", vcodec]
             .iter().map(|s| s.to_string()).collect();
         a.extend(extra.iter().map(|s| s.to_string()));
         a.extend(["-c:a".to_string(), acodec.to_string(), path.to_string_lossy().to_string()]);
@@ -195,7 +201,8 @@ pub fn run(out: &Path) -> bool {
     let movie_c = media.join("Movies").join("Old Classic (1968).avi");
     let ep1 = media.join("TV").join("Test Show").join("Season 01").join("Test Show - S01E01 - Pilot.mkv");
     let ep2 = media.join("TV").join("Test Show").join("Season 01").join("Test.Show.S01E02.The.Second.One.720p.ts");
-    make_clip(&movie_a, "libx264", "aac", &["-pix_fmt", "yuv420p"], have_ffmpeg);
+    // Three minutes: half-way is past the minute "Continue Watching" asks for (less is only a look in).
+    make_clip_secs(&movie_a, "libx264", "aac", &["-pix_fmt", "yuv420p"], have_ffmpeg, 180);
     make_clip(&movie_b, "libx264", "ac3", &["-pix_fmt", "yuv420p"], have_ffmpeg);
     make_clip(&movie_c, "mpeg4", "mp3", &[], have_ffmpeg);
     make_clip(&ep1, "libx264", "aac", &["-pix_fmt", "yuv420p"], have_ffmpeg);
@@ -375,8 +382,14 @@ pub fn run(out: &Path) -> bool {
     }
     steps.add("act", act_ok, detail);
 
-    // ---- hud: the web app and the API list are served
-    let web = c.get("/");
+    // ---- hud: the web apps and the API list are served (the Vue app at /, the classic one at /classic/)
+    let vue = c.get("/");
+    let vue_html = String::from_utf8_lossy(&vue.body).to_string();
+    let vue_script = vue_html.split("src=\"").skip(1).filter_map(|x| x.split('"').next()).find(|x| x.starts_with("/assets/")).unwrap_or("").to_string();
+    // (A program built without the Vue app says so at /; that is not counted against it here.)
+    let vue_unbuilt = vue_html.contains("The Vue web app is not built");
+    let vue_ok = vue.status == 200 && (vue_unbuilt || (!vue_script.is_empty() && c.get(&vue_script).status == 200));
+    let web = c.get("/classic/");
     let html = String::from_utf8_lossy(&web.body).to_string();
     let docs = c.get("/api/docs").json();
     let n_routes = docs["routes"].as_array().map(|a| a.len()).unwrap_or(0);
@@ -402,9 +415,9 @@ pub fn run(out: &Path) -> bool {
     c.call("PUT", "/api/settings", Some(json!({"server_name": "Self-test server"})), &[]);
     steps.add(
         "hud",
-        web.status == 200 && missing.is_empty() && n_routes >= 60 && status["name"] == "Self-test server" && no_cache && !fallback.is_empty(),
-        format!("web app served ({} KB, shows {}{}); API lists {n_routes} addresses; server name and version shown ({}); API replies not cached: {no_cache}; without a name the server is called \"{fallback}\"",
-            html.len() / 1024, parts.join(", "), if missing.is_empty() { String::new() } else { format!(", missing {missing:?}") }, status["version"]),
+        vue_ok && web.status == 200 && missing.is_empty() && n_routes >= 60 && status["name"] == "Self-test server" && no_cache && !fallback.is_empty(),
+        format!("Vue web app served with its script: {}; classic web app served ({} KB, shows {}{}); API lists {n_routes} addresses; server name and version shown ({}); API replies not cached: {no_cache}; without a name the server is called \"{fallback}\"",
+            if vue_unbuilt { "not built into this program".to_string() } else { vue_ok.to_string() }, html.len() / 1024, parts.join(", "), if missing.is_empty() { String::new() } else { format!(", missing {missing:?}") }, status["version"]),
     );
 
     // ---- playlists: default, manual, smart, filter and sort
@@ -912,7 +925,8 @@ pub fn run(out: &Path) -> bool {
                 }
                 let png = shots_dir.join(format!("web-{name}.png"));
                 let _ = std::fs::remove_file(&png);
-                let url = format!("http://127.0.0.1:{port}/?token={token}#/{route}");
+                // (The classic web app: a link with ?token= signs it in; the Vue app has no such link.)
+                let url = format!("http://127.0.0.1:{port}/classic/?token={token}#/{route}");
                 if browser_screenshot(&browser, &profile, &url, &png) {
                     made.push(*name);
                 } else {

@@ -29,6 +29,35 @@ jobs:
       - name: cargo test
         run: cargo test --release --locked --no-default-features
 
+  # --self-test starts a real server with a made-up library and uses every feature through the HTTP API
+  # (src/admin/selftest.rs). No test runs it, so here it breaks the build when a step fails.
+  self-test:
+    name: Server self-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      # The Vue web app goes into the program (the self-test checks it is served).
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web-vue/package-lock.json
+      - run: npm ci && npm run build
+        working-directory: web-vue
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: lichtspiel --self-test
+        run: cargo run --release --locked --no-default-features -- --self-test selftest/results.json
+      - name: Results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: self-test
+          path: selftest/
+          if-no-files-found: ignore
+
   web:
     name: Web app lint and type check
     runs-on: ubuntu-latest
