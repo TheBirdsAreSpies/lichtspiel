@@ -23,6 +23,7 @@ For developers: where things are, how to build and test, and the conventions. Wh
 | Server tests, before a commit | `cargo test --no-default-features` (a debug build: about 10 s after a change, against about 40 s with `--release`) |
 | Server tests, as CI runs them | `cargo test --release --no-default-features` |
 | Server test coverage | `cargo llvm-cov --no-default-features --summary-only` (once: `rustup component add llvm-tools-preview` and `cargo install cargo-llvm-cov`); `--html` for a page per file in `target/llvm-cov/html`; where every part stands is in [test-coverage.md](test-coverage.md) |
+| Server self-test | `cargo run --release --no-default-features -- --self-test selftest/results.json`: a real server with made-up videos, every feature through the HTTP API, about a minute (needs ffmpeg; build `web-vue` first, the Vue app is checked as well). GitHub's CI runs it as a job of its own and keeps `selftest/` |
 | Server build (desktop, with the status window) | `cargo build --release` |
 | Client tests | `flutter test` in `clients/lichtspiel` |
 | Client lint | `flutter analyze` in `clients/lichtspiel` |
