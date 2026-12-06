@@ -695,3 +695,133 @@ mod tests {
         assert_eq!(continue_watching(&db, &user), vec![12]);
     }
 }
+
+/// The JSON of a title with everything a detail page shows, and the smaller shapes around it.
+#[cfg(test)]
+mod shape_tests {
+    use super::*;
+
+    fn item(v: Value) -> Item { serde_json::from_value(v).unwrap() }
+    fn stream(v: Value) -> crate::data::db::Stream { serde_json::from_value(v).unwrap() }
+    fn user(id: u64, admin: bool) -> User {
+        serde_json::from_value(json!({"id": id, "username": format!("u{id}"), "password_hash": "", "salt": "", "admin": admin, "created_at": 0})).unwrap()
+    }
+
+    /// Heat ({edition-Director's Cut} in its file name, 1080p) merged with a 4K version, with a trailer and a
+    /// featurette, an embedded and a side subtitle, credits and an intro set by hand, review scores, its loudness, a logo, the cast
+    /// (Al Pacino also in another movie) and online trailers that are switched off.
+    fn library() -> Db {
+        let mut db = Db::default();
+        db.settings.trailers_online = false;
+        let mut heat = item(json!({"id": 1, "section_id": 1, "kind": "movie", "title": "Heat", "sort_title": "Heat", "year": 1995, "rating": 8.3, "content_rating": "R",
+            "studio": "Warner", "added_at": 1, "updated_at": 9, "duration_ms": 6_000_000,
+            "extra": {"intro_ms": [1000, 61_000], "originally_available": "1995-12-15", "ratings": {"imdb": {"score": "8.3"}, "rt": {"count": 5}}, "loudness_lufs": -23.5, "logo": "logo.png",
+                "trailers": [{"key": "x"}], "cast": [{"name": "Al Pacino", "role": "Hanna"}, {"name": "Val Kilmer", "role": "Chris"}]}}));
+        let mut f = crate::data::db::MediaFile { path: "/m/Heat (1995) {edition-Director's Cut}.mkv".into(), container: "mkv".into(), size: 10, bitrate: 8_000_000,
+            credits_ms: vec![5_700_000], probed: true, ..Default::default() };
+        f.streams = vec![stream(json!({"kind": "video", "index": 0, "codec": "h264", "width": 1920, "height": 1080, "bit_depth": 8})),
+            stream(json!({"kind": "audio", "index": 1, "codec": "ac3", "channels": 6})),
+            stream(json!({"kind": "subtitle", "index": 2, "codec": "subrip", "language": "ger", "forced": true}))];
+        f.external_subtitles = vec!["/m/Heat (1995) {edition-Director's Cut}.en.sdh.srt".into()];
+        heat.file = Some(f);
+        db.items.insert(1, heat);
+        let mut uhd = item(json!({"id": 2, "section_id": 1, "kind": "movie", "title": "Heat", "sort_title": "Heat", "added_at": 1, "updated_at": 1, "extra": {"version_of": 1, "edition": "4K"}}));
+        uhd.file = Some(crate::data::db::MediaFile { path: "/m4k/Heat.mkv".into(), container: "mkv".into(),
+            streams: vec![stream(json!({"kind": "video", "index": 0, "codec": "hevc", "width": 3840, "height": 2160}))], ..Default::default() });
+        db.items.insert(2, uhd);
+        for (id, title, kind) in [(3, "Featurette", "featurette"), (4, "Trailer", "trailer")] {
+            db.items.insert(id, item(json!({"id": id, "section_id": 1, "kind": "video", "title": title, "sort_title": title, "parent_id": 1, "added_at": 1, "updated_at": 1,
+                "duration_ms": 90_000, "extra": {"extra_type": kind}})));
+        }
+        db.items.insert(5, item(json!({"id": 5, "section_id": 1, "kind": "movie", "title": "Insider", "sort_title": "Insider", "added_at": 1, "updated_at": 1,
+            "extra": {"cast": [{"name": "Al Pacino"}, {"name": "al pacino"}]}})));
+        db.items.insert(6, item(json!({"id": 6, "section_id": 1, "kind": "movie", "title": "Gone", "sort_title": "Gone", "added_at": 1, "updated_at": 1, "extra": {"missing_since": 5}})));
+        db.users.push(user(1, true));
+        db.users.push(user(2, false));
+        let v = db.view_mut(1, 1);
+        (v.favorite, v.watchlist_at, v.rating, v.audio_pick, v.sub_pick) = (true, 77, Some(9.0), "ger".into(), "off".into());
+        db
+    }
+
+    #[test]
+    fn a_titles_detail_has_its_files_versions_extras_markers_and_cast() {
+        let db = library();
+        let admin = user(1, true);
+        let o = item_json(&db, &admin, &db.items[&1], true);
+        assert_eq!([&o["year"], &o["originallyAvailableAt"], &o["contentRating"], &o["studio"], &o["rating"], &o["userRating"], &o["favorite"], &o["watchlist"], &o["watchlistedAt"]],
+            [&json!(1995), &json!("1995-12-15"), &json!("R"), &json!("Warner"), &json!(8.3f32), &json!(9.0), &json!(true), &json!(true), &json!(77)]);
+        assert_eq!((&o["scores"], &o["loudness"], &o["editionTitle"]), (&json!({"imdb": "8.3"}), &json!(-23.5), &json!("Director's Cut")));
+        assert_eq!(o["clearLogo"], json!("/library/metadata/1/logo?v=9"));
+        assert!(o.get("squareThumb").is_none());
+        assert_eq!((&o["credits"], &o["intro"]), (&json!([5_700_000]), &json!({"start": 1000, "end": 61_000})));
+        assert_eq!(o["trackPick"], json!({"audio": "ger", "subtitle": "off"}));
+        let media = o["Media"].as_array().unwrap();
+        assert_eq!(media.iter().map(|m| (m["id"].as_u64().unwrap(), m["height"].as_u64().unwrap(), m["edition"].as_str().unwrap())).collect::<Vec<_>>(),
+            [(1, 1080, "Director's Cut"), (2, 2160, "4K")], "its own file first, then the other versions");
+        let m = &media[0];
+        assert_eq!([&m["bitrate"], &m["videoCodec"], &m["audioCodec"], &m["audioChannels"], &m["file"]], [&json!(8000), &json!("h264"), &json!("ac3"), &json!(6), &json!("/m/Heat (1995) {edition-Director's Cut}.mkv")]);
+        assert_eq!(m["Part"], json!([{"key": "/library/parts/1/file", "part": 0, "size": 10, "container": "mkv", "duration": 0}]));
+        assert_eq!(m["subtitles"], json!([
+            {"key": "/library/parts/1/subtitles/0", "language": "ger", "codec": "subrip", "title": "", "forced": true, "sdh": false, "embedded": true, "offsetMs": null},
+            {"key": "/library/parts/1/subtitles/x0", "file": "Heat (1995) {edition-Director's Cut}.en.sdh.srt", "embedded": false, "language": "en", "forced": false, "sdh": true, "offsetMs": null}]));
+        assert_eq!(o["Extras"].as_array().unwrap().iter().map(|x| x["title"].as_str().unwrap()).collect::<Vec<_>>(), ["Trailer", "Featurette"], "the trailer first");
+        assert!(o["extra"].get("trailers").is_none(), "online trailers are switched off");
+        assert_eq!(o["extra"]["cast"].as_array().unwrap().iter().map(|c| c["count"].as_u64().unwrap()).collect::<Vec<_>>(), [2, 1], "counted once per movie, by name");
+        // Someone else: no file path, no choices of their own; in a list neither streams nor extras.
+        let other = item_json(&db, &user(2, false), &db.items[&1], true);
+        assert!(other["Media"][0].get("file").is_none() && other.get("trackPick").is_none() && other.get("userRating").is_none());
+        let brief = item_json(&db, &admin, &db.items[&1], false);
+        assert!(brief["Media"][0].get("streams").is_none() && brief.get("Extras").is_none() && brief.get("credits").is_none());
+        assert_eq!(item_json(&db, &admin, &db.items[&6], false)["missing"], json!(true));
+    }
+
+    #[test]
+    fn a_library_counts_titles_videos_and_what_is_missing() {
+        let db = library();
+        let s: Section = serde_json::from_value(json!({"id": 1, "name": "Filme", "kind": "movie", "paths": ["/m", "/m4k"], "created_at": 3})).unwrap();
+        let v = section_json(&db, &s);
+        assert_eq!([&v["count"], &v["videoCount"], &v["trash"], &v["Location"]], [&json!(3), &json!(3), &json!(1), &json!([{"path": "/m"}, {"path": "/m4k"}])],
+            "the 4K version and the extras are not titles of their own");
+    }
+
+    #[test]
+    fn a_playlist_its_pictures_owner_and_kind() {
+        let mut db = library();
+        db.items.insert(7, item(json!({"id": 7, "section_id": 9, "kind": "track", "title": "Teardrop", "sort_title": "Teardrop", "added_at": 1, "updated_at": 1, "duration_ms": 330_000})));
+        let pl = |id: u64, owner: u64, items: Vec<u64>| Playlist { id, owner_id: owner, title: "L".into(), summary: String::new(), kind: PlaylistKind::Manual, items, query: None,
+            default_key: None, shared: false, pinned: false, created_at: 0, updated_at: 0 };
+        let (songs, n, length) = playlist_json_with(&db, &user(2, false), &pl(1, 0, vec![]), vec![7]);
+        let (movies, ..) = playlist_json_with(&db, &user(2, false), &pl(2, 2, vec![]), vec![1, 5, 1, 5, 6]);
+        let (theirs, ..) = playlist_json_with(&db, &user(2, false), &pl(3, 1, vec![]), vec![]);
+        assert_eq!((&songs["playlistType"], &songs["owner"], &songs["editable"], n, length), (&json!("audio"), &json!("server"), &json!(false), 1, 330_000));
+        assert_eq!((&movies["playlistType"], &movies["owner"], &movies["editable"], &movies["kind"]), (&json!("video"), &json!("u2"), &json!(true), &json!("manual")));
+        assert_eq!(movies["thumbs"].as_array().unwrap().len(), 2, "each picture once: {}", movies["thumbs"]);
+        assert_eq!((&theirs["owner"], &theirs["thumb"], &theirs["playlistType"]), (&json!("u1"), &Value::Null, &json!("video")));
+        assert!(visible_playlist(&pl(4, 0, vec![]), &user(2, false)) && !visible_playlist(&pl(4, 1, vec![]), &user(2, false)));
+    }
+
+    #[test]
+    fn people_invites_and_what_a_request_names() {
+        let mut db = library();
+        let mut u = user(3, false);
+        (u.allow_download, u.pin_hash, u.totp_secret) = (Some(false), "h".into(), "s".into());
+        let j = user_json(&u);
+        assert_eq!([&j["allow_download"], &j["allow_transcode"], &j["has_pin"], &j["two_factor"]], [&json!(false), &json!(true), &json!(true), &json!(true)]);
+        let inv = |code: &str, expires: u64, used: Option<u64>| Invite { code: code.into(), email: String::new(), note: String::new(), created_by: 1, created_at: 0, expires_at: expires,
+            allowed_sections: None, admin: false, used_by: used, used_at: Default::default() };
+        db.users.push(u);
+        let st: Vec<(Value, Value)> = [inv("a", u64::MAX, None), inv("b", 1, None), inv("c", u64::MAX, Some(3))].iter()
+            .map(|i| { let v = invite_json(&db, i, "https://kino"); (v["status"].clone(), v["used_by"].clone()) }).collect();
+        assert_eq!(st, [(json!("open"), Value::Null), (json!("expired"), Value::Null), (json!("used"), json!("u3"))]);
+        assert_eq!(invite_json(&db, &inv("a", u64::MAX, None), "https://kino")["url"], json!("https://kino/#/invite/a"));
+        let ctx = |params: &[(&str, &str)], body: Value| Ctx { method: "GET".into(), path: "/".into(), params: params.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+            body, user: None, host: String::new(), range: None, token: None, remote: None, remote_trusted: true, lan_extra: false, device: String::new() };
+        assert_eq!(ids_from(&ctx(&[("ids", "4, 5,x"), ("uri", "server://x/library/metadata/7,8")], json!({"ids": [1, "2", "z"]}))), [1, 2, 4, 5, 7, 8]);
+        assert_eq!(paths_from(&ctx(&[], json!({"paths": " /a ;/b\n\n"}))), ["/a", "/b"]);
+        assert_eq!(paths_from(&ctx(&[], json!({"paths": ["/a", " ", "/c"]}))), ["/a", "/c"]);
+        assert_eq!(paths_from(&ctx(&[("location", "/x"), ("path", "/y"), ("other", "/z")], Value::Null)), ["/x", "/y"]);
+        let list = [1, 2, 3, 4, 5];
+        assert_eq!(page(&ctx(&[("start", "1"), ("size", "2")], Value::Null), &list), (vec![2, 3], 1));
+        assert_eq!(page(&ctx(&[("offset", "3")], Value::Null), &list), (vec![4, 5], 3));
+    }
+}
