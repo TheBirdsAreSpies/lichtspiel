@@ -630,3 +630,27 @@ fn a_songs_lyrics_from_the_file_next_to_it() {
     let (s, v) = l.kid("GET", "/library/metadata/10/lyrics", Value::Null);
     assert_eq!((s, &v["error"]), (404, &json!("Only songs have lyrics")));
 }
+
+#[test]
+fn a_playback_event_tells_plugins_the_title_how_far_and_who_by_name() {
+    let l = library("fire-playback");
+    let dir = l.app.plugins.lock().unwrap().dir.join("watcher");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("plugin.json"), json!({"id": "watcher", "name": "Watcher", "hooks": ["playback.started"], "command": crate::admin::plugins::tests::stand_in_command()}).to_string()).unwrap();
+    l.app.plugins.lock().unwrap().reload();
+    {
+        let mut db = l.app.db.lock().unwrap();
+        db.plugins.entry("watcher".into()).or_default().enabled = true;
+        db.users[1].full_name = "Lena".into();
+        db.items.get_mut(&10).unwrap().duration_ms = 6_000_000;
+    }
+    // Nobody listens to another event: nothing runs.
+    l.app.fire_now("playback.stopped", json!({"id": 10}));
+    assert!(!dir.join("last_playback.json").exists());
+    l.app.fire_now("playback.started", json!({"id": 10, "time": 600_000, "user": "kid"}));
+    let got: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("last_playback.json")).unwrap()).unwrap();
+    let d = &got["data"];
+    assert_eq!((&d["item"]["title"], &d["item"]["year"], &d["progress"], &d["user_name"]), (&json!("Heat"), &json!(1995), &json!(10.0), &json!("Lena")), "{d}");
+    let log = l.app.plugins.lock().unwrap().log.back().cloned().unwrap();
+    assert_eq!((&log["plugin"], &log["event"], &log["ok"]), (&json!("watcher"), &json!("playback.started"), &json!(true)));
+}
