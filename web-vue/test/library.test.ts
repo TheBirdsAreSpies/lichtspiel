@@ -325,3 +325,104 @@ describe('a library: choosing and finding', () => {
     expect(w.get('.crumbs').text()).toContain('Filme · Collections');
   });
 });
+
+describe('a library: big ones, the letters by finger, the more controls', () => {
+  const paged = (total: number) => (c: Call) => { const start = Number(new URLSearchParams(c.path.split('?')[1]).get('start')); return page(Math.max(0, Math.min(60, total - start)), total, start); };
+  const drawn = () => w!.findAll('.grid > [data-i]').map(e => Number(e.attributes('data-i')));
+  const space = () => w!.findAll('.grid-space').map(e => e.attributes('style'));
+
+  it('a big library draws only the cards near the screen and moves them along when scrolled', async () => {
+    vi.stubGlobal('scrollTo', vi.fn());
+    const w = await open({}, {
+      'GET /library/sections/1/all': paged(5000),
+      'GET /library/sections/1/firstCharacter': { MediaContainer: { Directory: [{ key: 'A', size: 4000 }, { key: 'Z', size: 1000 }] } },
+    });
+    await flushPromises();
+    // (Here a row is one card, 60 px tall: the screen and 1500 px above and below.)
+    expect(drawn()[0]).toBe(0);
+    expect(drawn().length).toBeLessThan(100);
+    expect(space()).toHaveLength(1);
+    const grid = w.get('.grid').element as HTMLElement;
+    grid.getBoundingClientRect = () => ({ top: -6000, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: -6000, toJSON() {} });
+    window.dispatchEvent(new Event('scroll'));
+    await new Promise(r => setTimeout(r, 50));
+    await flushPromises();
+    expect(drawn()[0]).toBeGreaterThan(50);
+    expect(drawn()).toContain(100);
+    expect(space()).toHaveLength(2);
+    expect(space()[0]).toBe(`height: ${drawn()[0] * 60}px;`);
+    // A letter far down: to its row's place, though its card is not drawn, and its page loaded.
+    await w.findAll('.letters button')[1].trigger('click');
+    await flushPromises();
+    expect(scrollTo).toHaveBeenCalledWith({ top: -6000 + 4000 * 60 - 60 - 12, behavior: 'smooth' });
+    expect(allAsked().at(-1)).toBe('sort=title:asc&start=3960&size=60');
+  });
+
+  it('a finger resting on the letters runs down them and the list follows; moving at once scrolls as usual', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.stubGlobal('scrollTo', vi.fn());
+    try {
+      const w = await open({}, {
+        'GET /library/sections/1/all': paged(100),
+        'GET /library/sections/1/firstCharacter': { MediaContainer: { Directory: [{ key: 'A', size: 70 }, { key: 'Z', size: 30 }] } },
+      });
+      const box = w.get('.letters');
+      w.findAll('.letters button').forEach((b, n) => { (b.element as HTMLElement).getBoundingClientRect = () => ({ top: 100 + n * 20, height: 20, bottom: 120 + n * 20, left: 0, right: 0, width: 0, x: 0, y: 0, toJSON() {} }); });
+      const touch = (type: string, y: number) => box.element.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), { touches: [{ clientY: y }] }));
+      // Moved at once: the page scrolls, no letter.
+      touch('touchstart', 110);
+      touch('touchmove', 140);
+      vi.advanceTimersByTime(300);
+      await flushPromises();
+      expect(w.find('.letterbubble').exists()).toBe(false);
+      // Resting a moment: the bubble shows the letter under the finger, and running down jumps to the next.
+      touch('touchstart', 110);
+      vi.advanceTimersByTime(200);
+      await flushPromises();
+      expect(w.get('.letterbubble').text()).toBe('A');
+      touch('touchmove', 130);
+      await flushPromises();
+      expect(w.get('.letterbubble').text()).toBe('Z');
+      expect(allAsked().at(-1)).toBe('sort=title:asc&start=60&size=60');
+      touch('touchend', 130);
+      await flushPromises();
+      expect(w.find('.letterbubble').exists()).toBe(false);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('years and file type into the address, "More" folds them; something short; the home row switched; the dice failing', async () => {
+    let w = await open({}, { 'GET /library/sections/1/all': (c: Call) => (c.path.includes('size=1&') || c.path.endsWith('size=1') ? json({ error: 'Gone' }, 500) : page(3, 3)) });
+    const more = w.get('.toolsmore');
+    expect(more.attributes('aria-expanded')).toBe('false');
+    await more.trigger('click');
+    expect(more.attributes('aria-expanded')).toBe('true');
+    await w.get('input[aria-label="Year from"]').setValue('1990');
+    await w.get('input[aria-label="Year from"]').trigger('change');
+    await flushPromises();
+    await w.get('input[aria-label="Year to"]').setValue(' 1999 ');
+    await w.get('input[aria-label="Year to"]').trigger('change');
+    await flushPromises();
+    await w.get('select[aria-label="File type"]').setValue('mkv');
+    await flushPromises();
+    expect(router.currentRoute.value.query).toEqual({ from: '1990', to: '1999', container: 'mkv' });
+    expect(allAsked().at(-1)).toBe('year>=1990&year<=1999&container=mkv&sort=title:asc&start=0&size=60');
+    await w.get('button[aria-label="Pick one at random"]').trigger('click');
+    await flushPromises();
+    expect(w.get('.err').text()).toBe('Gone');
+    await w.get('button[aria-label="Something short"]').trigger('click');
+    expect(w.findComponent({ name: 'ShortDialog' }).exists()).toBe(true);
+    w.findComponent({ name: 'ShortDialog' }).vm.$emit('close');
+    await flushPromises();
+    expect(w.findComponent({ name: 'ShortDialog' }).exists()).toBe(false);
+    w.unmount();
+    w = await open({ collection: 'Bond' }, {
+      'GET /library/sections/1/collections': { MediaContainer: { Metadata: [{ title: 'Bond', childCount: 25 }] } },
+      'PUT /library/sections/1/collections/home': {},
+    });
+    await w.findAll('button').find(b => b.text() === 'Show on home')!.trigger('click');
+    await flushPromises();
+    expect(calls.find(c => c.method === 'PUT')!.body).toEqual({ title: 'Bond', on: true });
+    expect(w.findAll('button').some(b => b.text() === 'Remove from home')).toBe(true);
+    expect(w.findAll('button').some(b => b.text() === 'Scan now')).toBe(false);
+  });
+});
