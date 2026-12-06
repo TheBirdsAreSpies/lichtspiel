@@ -770,3 +770,123 @@ mod tests {
         assert!(off.is_none(), "switched off in the settings");
     }
 }
+
+#[cfg(test)]
+mod imdb_update_tests {
+    use super::*;
+    use crate::server::tests::test_app;
+    use std::io::Write;
+
+    fn item(id: u64, kind: &str, extra: Value) -> Item {
+        serde_json::from_value(json!({"id": id, "section_id": 1, "kind": kind, "title": "x", "sort_title": "x", "added_at": 0, "updated_at": 0, "extra": extra})).unwrap()
+    }
+    fn write_ratings(file: &Path, rows: &str) {
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let mut gz = flate2::write::GzEncoder::new(std::fs::File::create(file).unwrap(), flate2::Compression::default());
+        gz.write_all(format!("tconst\taverageRating\tnumVotes\n{rows}").as_bytes()).unwrap();
+    }
+    fn ratings_file(app: &App) -> PathBuf {
+        app.data_dir.join("cache").join("imdb-ratings.tsv.gz")
+    }
+    fn library(app: &App) {
+        let mut db = app.db.lock().unwrap();
+        db.settings.imdb_ratings_file = true;
+        for i in [
+            item(1, "movie", json!({"ids": {"imdb": "tt0000001"}, "ratings": {"tmdb": {"score": "6.1/10"}}})),
+            // The same title twice (two versions in two libraries): both get it.
+            item(2, "movie", json!({"ids": {"imdb": "tt0000001"}})),
+            item(3, "show", json!({"ids": {"imdb": "tt0000003"}})),
+            // Not in the file; no IMDb id; not an IMDb id; an episode.
+            item(4, "movie", json!({"ids": {"imdb": "tt0000004"}})),
+            item(5, "movie", json!({"ids": {"tmdb": "5"}})),
+            item(6, "movie", json!({"ids": {"imdb": "nm0000006"}})),
+            item(7, "episode", json!({"ids": {"imdb": "tt0000007"}})),
+        ] {
+            db.items.insert(i.id, i);
+        }
+    }
+
+    #[test]
+    fn a_fresh_ratings_file_is_read_without_downloading_and_then_the_titles_are_up_to_date() {
+        let (app, root) = test_app("imdb-fresh");
+        library(&app);
+        write_ratings(&ratings_file(&app), "tt0000001\t7.5\t100\ntt0000003\t8.3\t2000\ntt0000007\t9.0\t5\n");
+        let first = app.imdb_update(false, |_| panic!("a file younger than a week was downloaded again"));
+        let second = app.imdb_update(false, |_| panic!("downloaded again"));
+        let (items, job, last) = {
+            let db = app.db.lock().unwrap();
+            (db.items.clone(), app.job.lock().unwrap().clone(), app.meta_progress.lock().unwrap().last.clone())
+        };
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(first.as_deref(), Ok("IMDb ratings updated for 2 of 3 titles"));
+        assert_eq!(second.as_deref(), Ok("IMDb ratings are up to date"));
+        assert!(job.is_none(), "the job was not cleared");
+        assert_eq!(last["title"], "IMDb ratings");
+        let r = |id: u64| items[&id].extra.get("ratings").cloned().unwrap_or(Value::Null);
+        assert_eq!(r(1)["imdb"]["score"], "7.5/10");
+        assert_eq!(r(1)["tmdb"]["score"], "6.1/10", "the other ratings went");
+        assert_eq!(r(2)["imdb"]["count"], 100);
+        assert_eq!(r(3)["imdb"]["score"], "8.3/10");
+        assert!(r(4).is_null() && items[&4].extra.contains_key("imdb_ratings_checked"), "a title the file lacks is marked as looked at");
+        for id in [5, 6, 7] {
+            assert!(r(id).is_null() && !items[&id].extra.contains_key("imdb_ratings_checked"), "{id}");
+        }
+    }
+
+    #[test]
+    fn an_old_or_missing_file_is_downloaded_and_a_new_title_is_read_from_the_file_there_is() {
+        let (app, root) = test_app("imdb-stale-download");
+        library(&app);
+        let file = ratings_file(&app);
+        // None yet: downloaded.
+        let got = app.imdb_update(false, |p| { write_ratings(p, "tt0000001\t6.0\t10\n"); Ok(()) });
+        // A week and more old: downloaded again, everyone looked at again.
+        std::fs::File::options().write(true).open(&file).unwrap().set_modified(std::time::SystemTime::now() - Duration::from_secs(8 * 86400)).unwrap();
+        let again = app.imdb_update(false, |p| { write_ratings(p, "tt0000001\t6.5\t20\n"); Ok(()) });
+        // A title added since, with a fresh file: only read.
+        app.db.lock().unwrap().items.insert(8, item(8, "movie", json!({"ids": {"imdb": "tt0000001"}})));
+        let new = app.imdb_update(false, |_| panic!("downloaded for one new title"));
+        let rating = |id: u64| app.db.lock().unwrap().items[&id].extra["ratings"]["imdb"]["score"].clone();
+        let (one, eight) = (rating(1), rating(8));
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(got.as_deref(), Ok("IMDb ratings updated for 1 of 3 titles"));
+        assert_eq!(again.as_deref(), Ok("IMDb ratings updated for 1 of 3 titles"));
+        assert_eq!(new.as_deref(), Ok("IMDb ratings updated for 1 of 1 titles"));
+        assert_eq!((one, eight), (json!("6.5/10"), json!("6.5/10")));
+    }
+
+    #[test]
+    fn no_file_and_no_download_is_an_error_and_another_job_or_the_switch_keeps_it_from_running() {
+        let (app, root) = test_app("imdb-no-file");
+        library(&app);
+        let failed = app.imdb_update(false, |_| Err("offline".into()));
+        let job_after = app.job.lock().unwrap().clone();
+        *app.job.lock().unwrap() = Some(("Detecting credits".into(), 1, 5));
+        let busy = app.imdb_update(true, |_| panic!("ran beside another job"));
+        let job_busy = app.job.lock().unwrap().clone();
+        *app.job.lock().unwrap() = None;
+        app.db.lock().unwrap().settings.imdb_ratings_file = false;
+        let off = app.imdb_update(false, |_| panic!("ran though switched off"));
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(failed, Err("offline".into()));
+        assert!(job_after.is_none(), "a failed update left its job behind");
+        assert_eq!(busy, Err("Another job is running".into()));
+        assert_eq!(job_busy, Some(("Detecting credits".into(), 1, 5)), "the other job was replaced");
+        assert_eq!(off.as_deref(), Ok("IMDb ratings file is switched off"));
+    }
+
+    #[test]
+    fn review_scores_switched_off_end_the_retries_without_asking_wikidata() {
+        let (app, root) = test_app("review-retry-off");
+        {
+            let mut db = app.db.lock().unwrap();
+            db.settings.meta_ratings = false;
+            db.items.insert(1, item(1, "movie", json!({"ids": {"imdb": "tt0857265"}, "review_scores_tries": 1, "review_scores_at": 0, "ratings": {"metacritic": {"score": "49/100"}}})));
+        }
+        app.retry_review_scores();
+        let extra = app.db.lock().unwrap().items[&1].extra.clone();
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(!extra.contains_key("review_scores_tries") && !extra.contains_key("review_scores_at"), "{extra:?}");
+        assert_eq!(extra["ratings"], json!({"metacritic": {"score": "49/100"}}), "the known scores stay");
+    }
+}
