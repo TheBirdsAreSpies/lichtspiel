@@ -3,10 +3,11 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { session, type Item } from '../src/api';
 import { setLang } from '../src/i18n';
-import { queue } from '../src/queue';
+import { queue, upQueue } from '../src/queue';
 import { router } from '../src/router';
 import { toastRun, toastState } from '../src/toast';
 import PickBar from '../src/components/PickBar.vue';
+import AskDialog from '../src/components/AskDialog.vue';
 import { fakeServer, type Answer, type Call } from './server';
 
 let calls: Call[];
@@ -113,5 +114,122 @@ describe('the bar', () => {
     expect(w.findAll('button').map(b => b.text())).not.toContain('Edit');
     await button(w, '⋯').trigger('click');
     expect(w.findAll('.menu-row').map(b => b.text())).toEqual(['Shuffle', 'Add to queue', 'Select all']);
+  });
+});
+
+describe('the rest of the bar', () => {
+  it('to the watchlist and off it again, where it is the watchlist', async () => {
+    let { w, changed } = await open([HEAT, RONIN]);
+    await button(w, '+ Watchlist').trigger('click');
+    await flushPromises();
+    expect(posts('/api/watchlist')).toEqual(['/api/watchlist {"ids":[11,12],"watchlist":true}']);
+    expect(toastState.text).toBe('1 added to your watchlist');
+    expect(changed).not.toHaveBeenCalled();
+    expect(w.emitted('clear')).toHaveLength(1);
+    w.unmount();
+    ({ w, changed } = await open([HEAT, RONIN], { onWatchlist: true }));
+    await button(w, 'Remove from watchlist').trigger('click');
+    await flushPromises();
+    expect(posts('/api/watchlist')).toEqual(['/api/watchlist {"ids":[11,12],"watchlist":false}']);
+    expect(toastState.text).toBe('2 removed from your watchlist');
+    expect(changed).toHaveBeenCalledWith([]);
+  });
+
+  it('unwatched: "Undo" marks watched again only the one that was', async () => {
+    const { w, changed } = await open([RONIN]);
+    await button(w, 'Mark unwatched').trigger('click');
+    await flushPromises();
+    expect(posts('/:/')).toEqual(['/:/unscrobble?key=12']);
+    expect(toastState.text).toBe('Marked as unwatched');
+    toastRun();
+    await flushPromises();
+    expect(posts('/:/').at(-1)).toBe('/:/scrobble?key=12');
+    expect(posts('/api/watchlist')).toEqual([]);
+    expect(changed).toHaveBeenLastCalledWith([12]);
+  });
+
+  it('a refusal is said; nothing playable says so', async () => {
+    const { w } = await open([HEAT, { ...RONIN, missing: true } as Item], {}, { 'POST /:/scrobble': new Response(JSON.stringify({ error: 'Read only' }), { status: 403 }) });
+    await button(w, 'Mark watched').trigger('click');
+    await flushPromises();
+    expect(toastState.text).toBe('Read only');
+    w.unmount();
+    const { w: w2 } = await open([{ ...HEAT, missing: true } as Item, { id: 40, type: 'show', title: 'Leer', leafCount: 0 } as Item]);
+    await button(w2, '▶ Play').trigger('click');
+    await flushPromises();
+    expect(toastState.text).toBe('Nothing to add');
+  });
+
+  it('under ⋯: shuffle, to the queue, select all', async () => {
+    const { w } = await open([HEAT, RONIN]);
+    await button(w, '⋯').trigger('click');
+    upQueue.list.splice(0);
+    await button(w, 'Add to queue').trigger('click');
+    await flushPromises();
+    expect(upQueue.list.map(i => i.id)).toEqual([11, 12]);
+    upQueue.list.splice(0);
+    expect(w.find('.pick-menu').exists()).toBe(false);
+    await button(w, '⋯').trigger('click');
+    await button(w, 'Select all').trigger('click');
+    expect(w.emitted('all')).toHaveLength(1);
+    queue.items = [];
+    await button(w, '⋯').trigger('click');
+    await button(w, 'Shuffle').trigger('click');
+    await flushPromises();
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('play'));
+    expect([Number(router.currentRoute.value.params.id), ...queue.items.map(i => i.id)].sort()).toEqual([11, 12]);
+  });
+
+  it('the owner: details again and analysis for each, one by one', async () => {
+    const { w } = await open([HEAT, RONIN], {}, { 'POST /library/metadata/11/refresh': {}, 'POST /library/metadata/12/refresh': {}, 'POST /library/metadata/11/analyze': {}, 'POST /library/metadata/12/analyze': {} });
+    await button(w, '⋯').trigger('click');
+    await button(w, 'Refresh metadata').trigger('click');
+    await flushPromises();
+    expect(toastState.text).toBe('Downloading details for 2 titles');
+    await button(w, '⋯').trigger('click');
+    await button(w, 'Analyze').trigger('click');
+    await flushPromises();
+    expect(toastState.text).toBe('Analyzing — progress is shown at the top');
+    expect(posts('/library/metadata/')).toEqual(['/library/metadata/11/refresh', '/library/metadata/12/refresh', '/library/metadata/11/analyze', '/library/metadata/12/analyze']);
+  });
+
+  it('editing: one title in its own dialog, several together; saved, they are read again', async () => {
+    let { w, changed } = await open([HEAT]);
+    await button(w, 'Edit').trigger('click');
+    const one = w.findComponent({ name: 'EditDetails' });
+    expect(one.props('id')).toBe(11);
+    one.vm.$emit('saved');
+    await flushPromises();
+    expect(changed).toHaveBeenCalledWith([11]);
+    expect(w.findComponent({ name: 'EditDetails' }).exists()).toBe(false);
+    w.unmount();
+    ({ w, changed } = await open([HEAT, RONIN]));
+    await button(w, 'Edit').trigger('click');
+    const many = w.findComponent({ name: 'BulkEdit' });
+    expect(many.props('ids')).toEqual([11, 12]);
+    many.vm.$emit('saved');
+    await flushPromises();
+    expect(changed).toHaveBeenCalledWith([11, 12]);
+    expect(w.emitted('clear')).toHaveLength(1);
+    many.vm.$emit('close');
+    await flushPromises();
+    expect(w.findComponent({ name: 'BulkEdit' }).exists()).toBe(false);
+  });
+
+  it('added to a playlist; a new one not named, merging cancelled: nothing sent', async () => {
+    const { w } = await open([HEAT, RONIN], {}, { 'POST /playlists/5/items': { added: 2 } });
+    await w.get('select').setValue('5');
+    await flushPromises();
+    expect(toastState.text).toBe('Added to playlist');
+    await w.get('select').setValue('new');
+    w.findComponent(AskDialog).vm.$emit('done', null);
+    await flushPromises();
+    expect(w.findComponent(AskDialog).exists()).toBe(false);
+    await w.get('select').setValue('');
+    await button(w, '⋯').trigger('click');
+    await button(w, 'Merge into one…').trigger('click');
+    await button(w, 'Cancel').trigger('click');
+    expect(w.find('.modal').exists()).toBe(false);
+    expect(calls.filter(c => c.method === 'POST' && (c.path === '/playlists' || c.path === '/api/merge'))).toEqual([]);
   });
 });
