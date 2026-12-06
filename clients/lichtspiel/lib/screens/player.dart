@@ -1786,7 +1786,24 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
                 normal: theme,
                 fullscreen: theme,
                 child: PlayerScreen.debugNoVideo
-                    ? Stack(children: [lyricsPanel(), prerollButtons(), overlay(), scanBar()])
+                    // The app's own buttons and keys, without media_kit's (which need the picture).
+                    ? CallbackShortcuts(
+                        bindings: theme.keyboardShortcuts!,
+                        child: Focus(
+                          autofocus: !onTv,
+                          child: Stack(children: [
+                            Column(children: [
+                              Row(children: top),
+                              const Spacer(),
+                              Row(children: [for (final b in theme.bottomButtonBar) if (b is MaterialDesktopCustomButton || b is StreamBuilder) b]),
+                            ]),
+                            lyricsPanel(),
+                            prerollButtons(),
+                            overlay(),
+                            scanBar(),
+                          ]),
+                        ),
+                      )
                     : Video(
                   controller: controller,
                   subtitleViewConfiguration: SubtitleViewConfiguration(

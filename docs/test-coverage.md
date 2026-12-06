@@ -10,7 +10,7 @@ real hardware can do are in [todo.md](todo.md#checks-on-real-hardware).
 | --- | --- | --- | --- |
 | Server (Rust, `src/`) | 488 passed, 5 ignored (timings); `--self-test` in CI | **88.0 %** (25 540 / 29 009) | `cargo llvm-cov` |
 | Vue web app (`web-vue/`) | 611 in 57 files | **94.1 %** (5 962 / 6 335), branches 83.0 % | Vitest, v8 |
-| App (Flutter, `clients/lichtspiel`) | 396 in 52 files | **77.3 %** (7 679 / 9 928) | `flutter test --coverage` |
+| App (Flutter, `clients/lichtspiel`) | 425 in 53 files | **84.2 %** (8 369 / 9 939) | `flutter test --coverage` |
 | Plugins (Python, `plugins/`) | 247 in 15 plugins | 79–98 % per plugin | stdlib `trace` (see below) |
 | Classic web app (`web/`) | none (lint and type check only) | – | – |
 
@@ -69,11 +69,11 @@ the lowest; `StatsView.vue` and `DashboardView.vue` are at 88 % since `stats-mor
 
 ## App (Flutter)
 
-77.3 % of lines. Every file in `lib/` is loaded by some test. The most lines not run:
+84.2 % of lines. Every file in `lib/` is loaded by some test. The most lines not run:
 
 | File | Lines | Not run | Coverage |
 | --- | ---: | ---: | ---: |
-| `screens/player.dart` | 1 195 | 793 | 34 % |
+| `screens/player.dart` | 1 206 | 149 | 88 % |
 | `screens/edit.dart` | 352 | 126 | 64 % |
 | `screens/detail.dart` | 723 | 112 | 85 % |
 | `screens/plugins.dart` | 361 | 96 | 73 % |
@@ -85,14 +85,23 @@ the lowest; `StatsView.vue` and `DashboardView.vue` are at 88 % since `stats-mor
 | `screens/shell.dart` | 307 | 65 | 79 % |
 | `screens/watchlist.dart` | 133 | 53 | 60 % |
 
-Not run at all, or hardly: `widgets/page_tint.dart`, `widgets/online_video.dart`,
-`widgets/player_clock.dart`, `pip.dart` (19 %): platform channels and the picture around mpv.
+Not run at all, or hardly: `widgets/online_video.dart` (0 %), `pip.dart` (19 %),
+`widgets/page_tint.dart` (46 %): platform channels and the picture around mpv.
 
-The player screen is tested over a stand-in for mpv (`test/player_screen_test.dart`): the test sets
+The player screen is tested over a stand-in for mpv (`test/support/mpv.dart`): the test sets
 `PlayerScreen.makePlayer` to a media_kit `Player` over a fake `PlatformPlayer`, and
-`PlayerScreen.debugNoVideo` leaves out the `Video` widget (it needs a real texture). What stays
-untested there is the picture itself: the controls' layout over a video, casting, PiP, the remote's
-d-pad paths and the subtitle styling.
+`PlayerScreen.debugNoVideo` leaves out the `Video` widget (it needs a real texture) and media_kit's
+own controls, keeping the app's buttons and keys. `player_screen_test.dart` covers playing and going
+on; `player_more_test.dart` the settings menu (quality, speed, sound, subtitles and their timing,
+chapters, night mode, sleep timer), the keys and a TV remote's scanning, pre-rolls, "Previously on",
+watching together, a song's words and casting to the pretend Chromecast in `test/support/tv.dart`
+(over a real local connection, driven with `tester.runAsync`). What stays untested is the picture
+itself: the controls' layout over a video, the seek bar's still and chapter marks, PiP and the
+subtitle styling.
+
+Two traps in these tests: cancelling a media_kit stream finishes in the root zone, which the test's
+clock does not run (`tester.runAsync` lets it); and what the pretend TV says arrives in the zone it was
+connected in, so it is connected inside `FakeServer.run`.
 
 ## Plugins (Python)
 
@@ -133,12 +142,11 @@ tested.
    `widgets/pick.dart` (43 %, the dice and "Something short") and `watchlist.dart` (60 %), as widget
    tests against the fake server in `test/support/server.dart` (as `library_more_test.dart`,
    `shell_test.dart` and `detail_more_test.dart` do for the library, the frame and the title page).
-2. **App player**, the rest (34 %): the controls over a video, casting and PiP need a device; the
-   d-pad paths and the track menus can be tested over the stand-in for mpv.
+2. **App player**, the rest (88 %): the controls over a video and PiP need a device.
 3. **Server** start-up (`main.rs`, `server/mod.rs`) and `connect/app_release.rs`.
 4. **Vue** branches: `PlexSyncPanel.vue` (72 %), `App.vue` (74 %), `LibrariesView.vue` (77 %).
 
-Not reachable by tests at all, only by hand: hardware encoders, Chromecast and casting from the app,
+Not reachable by tests at all, only by hand: hardware encoders, a real Chromecast,
 PiP and the media session on the phones, the relay. These are the
 [checks on real hardware](todo.md#checks-on-real-hardware).
 

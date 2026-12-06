@@ -7,89 +7,13 @@ import 'package:lichtspiel/screens/player.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/mpv.dart';
 import 'support/server.dart';
 
 /// The player screen, over a stand-in for mpv: what it opens (the file, or the converted stream, where it was
 /// left off), what it tells the server, trying the converted stream once when the file does not play, the
 /// tracks of the languages chosen, the next episode (counted down, or asked for), "Still watching?", the owner
 /// stopping it, and a remote control's orders.
-
-/// mpv as far as the screen uses it: what was asked of it lands in [calls], the test moves it along with
-/// [emit] and [end].
-class FakeMpv extends PlatformPlayer {
-  FakeMpv() : super(configuration: const PlayerConfiguration());
-  final calls = <String>[];
-  Media? opened;
-
-  void emit({bool? playing, Duration? position, Duration? duration, double? volume, Tracks? tracks}) {
-    state = state.copyWith(playing: playing, position: position, duration: duration, volume: volume, tracks: tracks);
-    if (playing != null) playingController.add(playing);
-    if (position != null) positionController.add(position);
-    if (duration != null) durationController.add(duration);
-    if (volume != null) volumeController.add(volume);
-    if (tracks != null) tracksController.add(tracks);
-  }
-
-  void end() {
-    state = state.copyWith(completed: true, playing: false);
-    completedController.add(true);
-  }
-
-  void fail(String e) => errorController.add(e);
-
-  @override
-  Future<void> open(Playable playable, {bool play = true}) async {
-    final m = playable as Media;
-    opened = m;
-    calls.add('open ${m.uri} at ${m.start?.inSeconds ?? 0} s');
-    emit(position: m.start ?? Duration.zero, duration: const Duration(minutes: 50), playing: play);
-  }
-
-  @override
-  Future<void> play() async {
-    calls.add('play');
-    emit(playing: true);
-  }
-
-  @override
-  Future<void> pause() async {
-    calls.add('pause');
-    emit(playing: false);
-  }
-
-  @override
-  Future<void> playOrPause() async {
-    calls.add('playOrPause');
-    emit(playing: !state.playing);
-  }
-
-  @override
-  Future<void> seek(Duration d) async {
-    calls.add('seek ${d.inSeconds} s');
-    emit(position: d);
-  }
-
-  @override
-  Future<void> setRate(double rate) async => calls.add('rate $rate');
-
-  @override
-  Future<void> setVolume(double volume) async {
-    calls.add('volume $volume');
-    emit(volume: volume);
-  }
-
-  @override
-  Future<void> setAudioTrack(AudioTrack track) async => calls.add('audio ${track.id}');
-
-  @override
-  Future<void> setSubtitleTrack(SubtitleTrack track) async => calls.add('subtitle ${track.id}');
-
-  @override
-  Future<void> dispose() async {
-    calls.add('dispose');
-    await super.dispose();
-  }
-}
 
 Map<String, Object?> _mc(List<Object?> items) => {'MediaContainer': {'Metadata': items}};
 
