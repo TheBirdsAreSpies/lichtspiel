@@ -264,3 +264,54 @@ mod tests {
     }
 
 }
+
+/// The Vue app's files, what a plugin is told about a title, the server's name.
+#[cfg(test)]
+mod more_tests {
+    use super::*;
+
+    fn heads(r: &Resp) -> Vec<String> { r.headers().iter().map(|h| format!("{}: {}", h.field, h.value)).collect() }
+
+    #[test]
+    fn the_vue_page_is_checked_each_time_its_scripts_kept_for_good() {
+        let page = vue_file(&[]);
+        assert_eq!(page.status_code().0, 200);
+        assert!(heads(&page).iter().any(|h| h.starts_with("Content-Security-Policy")) && heads(&page).iter().any(|h| h == "Cache-Control: no-cache"));
+        assert!(heads(&vue_file(&["index.html"])).iter().any(|h| h.contains("text/html")));
+        assert_eq!(vue_file(&["assets", "nothing-here.js"]).status_code().0, 404);
+        for (path, _) in VUE_FILES.iter().filter(|f| f.0 != "index.html").take(20) {
+            let parts: Vec<&str> = path.split('/').collect();
+            let h = heads(&vue_file(&parts));
+            assert_eq!(h.iter().any(|h| h.contains("immutable")), path.starts_with("assets/"), "{path}");
+            if path.ends_with(".js") { assert!(h.iter().any(|h| h.contains("text/javascript")), "{path}"); }
+        }
+    }
+
+    #[test]
+    fn a_plugin_is_told_an_episodes_season_and_show_and_a_videos_files() {
+        let mut db = Db::default();
+        let it = |v: Value| -> Item { serde_json::from_value(v).unwrap() };
+        db.items.insert(1, it(json!({"id": 1, "section_id": 3, "kind": "show", "title": "Lost", "year": 2004, "added_at": 0, "updated_at": 0, "extra": {"ids": {"tvdb": 73739}}})));
+        db.items.insert(2, it(json!({"id": 2, "section_id": 3, "kind": "season", "title": "Season 1", "index": 1, "parent_id": 1, "added_at": 0, "updated_at": 0})));
+        let mut e = it(json!({"id": 3, "section_id": 3, "kind": "episode", "title": "Pilot", "index": 1, "parent_id": 2, "added_at": 0, "updated_at": 0, "duration_ms": 60}));
+        e.file = Some(crate::data::db::MediaFile { path: "/s/lost.mkv".into(), size: 9, container: "mkv".into(), external_subtitles: vec!["/s/lost.de.srt".into()],
+            streams: vec![serde_json::from_value(json!({"kind": "audio", "index": 1, "codec": "aac", "channels": 2, "language": "eng"})).unwrap()], ..Default::default() });
+        db.items.insert(3, e);
+        let ep = detail_in(&db, 3);
+        assert_eq!((&ep["episode"], &ep["season"], &ep["show"]["title"], &ep["show"]["ids"], &ep["section_id"]), (&json!(1), &json!(1), &json!("Lost"), &json!({"tvdb": 73739}), &json!(3)));
+        assert_eq!(ep["files"], json!([{"path": "/s/lost.mkv", "size": 9, "container": "mkv", "duration_ms": 0, "external_subtitles": ["/s/lost.de.srt"],
+            "streams": [{"kind": "audio", "codec": "aac", "language": "eng", "channels": 2, "width": 0, "height": 0, "forced": false, "sdh": false}]}]));
+        let season = brief_in(&db, 2);
+        assert_eq!((&season["season"], &season["show"]["year"], &season["poster"]), (&json!(1), &json!(2004), &Value::Null));
+        assert_eq!((brief_in(&db, 9), detail_in(&db, 9)), (Value::Null, Value::Null));
+    }
+
+    #[test]
+    fn the_servers_name_is_the_one_set_else_the_computers() {
+        let mut s = crate::data::db::Settings::default();
+        s.server_name = "  Kino  ".into();
+        assert_eq!(display_name(&s), "Kino");
+        s.server_name = String::new();
+        assert!(!display_name(&s).is_empty());
+    }
+}

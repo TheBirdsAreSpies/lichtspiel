@@ -435,3 +435,106 @@ mod tests {
         assert!(!kept(vec![]) && !kept(vec![("v".into(), "old".into())]));
     }
 }
+
+/// Reading requests, naming devices, the redirect to HTTPS and the certificate files.
+#[cfg(test)]
+mod request_tests {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn addresses_are_read_with_their_odd_spellings() {
+        assert_eq!(url_decode("a+b%20c%C3%A4%zz%4"), "a b cä%zz%4");
+        assert_eq!(parse_query("a=1&&b&c=x%3Dy&D=%2F"), [("a".into(), "1".into()), ("b".into(), String::new()), ("c".into(), "x=y".into()), ("D".into(), "/".into())]);
+        let ctx = Ctx { method: "GET".into(), path: "/".into(), params: parse_query("Name=param&n=7&x=1"), body: json!({"s": "body", "n": 5, "b": true, "o": {}}), user: None,
+            host: String::new(), range: None, token: None, remote: None, remote_trusted: true, lan_extra: false, device: String::new() };
+        assert_eq!([ctx.body_or_param("s"), ctx.body_or_param("n"), ctx.body_or_param("b"), ctx.body_or_param("name"), ctx.body_or_param("o"), ctx.body_or_param("none")],
+            [Some("body".into()), Some("5".into()), Some("true".into()), Some("param".into()), None, None]);
+        assert_eq!((ctx.num("N"), ctx.num("name")), (Some(7), None));
+    }
+
+    #[test]
+    fn a_device_is_named_by_its_app_and_device_else_by_the_browser() {
+        let p = |v: &[(&str, &str)]| v.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect::<Vec<_>>();
+        assert_eq!(device_label("Plex for Samsung", " TV 2020 ", &[], ""), "Plex for Samsung — TV 2020");
+        assert_eq!(device_label("Plex Web", "Plex Web", &[], ""), "Plex Web");
+        assert_eq!(device_label("", "", &p(&[("x-plex-product", "Infuse"), ("X-Plex-Device", "Apple TV")]), ""), "Infuse — Apple TV");
+        assert_eq!(device_label("", "", &p(&[("X-Plex-Device-Name", "Wohnzimmer")]), ""), "Wohnzimmer");
+        assert!(!device_label("", "", &[], "Mozilla/5.0 (Windows NT 10.0) Chrome/120.0 Safari/537.36").is_empty());
+        assert_eq!(device_label(&"x".repeat(300), "", &[], "").len(), 100);
+    }
+
+    #[test]
+    fn a_form_post_is_read_like_json() {
+        let (app, root) = super::super::tests::test_app("serve-form");
+        let tok = crate::api::handlers::new_token(&mut app.db.lock().unwrap(), 1, "test");
+        let body = "full_name=Anna+B%26C&x=1";
+        let got = super::super::tests::ask(&app, &format!("POST /api/me/profile HTTP/1.1\r\nHost: x\r\nX-Token: {tok}\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()));
+        assert!(got.starts_with("HTTP/1.1 200"), "{got}");
+        assert_eq!(app.db.lock().unwrap().users[0].full_name, "Anna B&C");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_plain_port_sends_everyone_on_to_https() {
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        redirect_to_https("127.0.0.1", port, 8443).unwrap();
+        assert!(redirect_to_https("127.0.0.1", port, 8443).is_err(), "the port is taken");
+        let ask = |host: &str| {
+            let mut c = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+            write!(c, "GET /movies?a=1 HTTP/1.1\r\n{host}Connection: close\r\n\r\n").unwrap();
+            let mut s = String::new();
+            let _ = c.read_to_string(&mut s);
+            s.lines().find(|l| l.to_ascii_lowercase().starts_with("location:")).map(|l| l[9..].trim().to_string()).unwrap_or_default()
+        };
+        assert_eq!(ask("Host: kino.example:8080\r\n"), "https://kino.example:8443/movies?a=1");
+        assert_eq!(ask("Host: [::1]:8080\r\n"), "https://[::1]:8443/movies?a=1");
+        assert_eq!(ask(""), "https://localhost:8443/movies?a=1");
+    }
+
+    #[test]
+    fn requests_are_answered_each_on_its_own_thread() {
+        let (app, root) = super::super::tests::test_app("serve-loop");
+        let server = Arc::new(tiny_http::Server::http("127.0.0.1:0").unwrap());
+        let addr = server.server_addr().to_ip().unwrap();
+        // (The loop runs until the listener fails; it is left to the end of the tests.)
+        std::thread::spawn(move || serve(app, server));
+        let mut c = std::net::TcpStream::connect(addr).unwrap();
+        c.write_all(b"GET /identity HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").unwrap();
+        let mut s = String::new();
+        let _ = c.read_to_string(&mut s);
+        assert!(s.starts_with("HTTP/1.1 200") && s.contains("machineIdentifier"), "{s}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn certificate_files_are_checked_before_they_are_used() {
+        let dir = std::env::temp_dir().join(format!("lichtspiel-tls-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (cert, key) = (dir.join("cert.pem"), dir.join("key.pem"));
+        let (c, k) = (cert.to_string_lossy().to_string(), key.to_string_lossy().to_string());
+        assert_eq!(read_tls(" ", ""), Ok(None));
+        assert!(read_tls(&c, "").unwrap_err().contains("both"));
+        assert!(read_tls(&c, &k).unwrap_err().starts_with("could not read the certificate"));
+        std::fs::write(&cert, "hello").unwrap();
+        assert!(read_tls(&c, &k).unwrap_err().starts_with("could not read the key"));
+        std::fs::write(&key, "hello").unwrap();
+        assert!(read_tls(&c, &k).unwrap_err().contains("is not a PEM certificate"));
+        std::fs::write(&cert, "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n").unwrap();
+        assert!(read_tls(&c, &k).unwrap_err().contains("is not a PEM private key"));
+        std::fs::write(&key, "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n").unwrap();
+        assert!(read_tls(&c, &k).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_address_handed_out_is_the_public_one_or_the_callers() {
+        let mut db = Db::default();
+        let ctx = |host: &str| Ctx { method: "GET".into(), path: "/".into(), params: vec![], body: Value::Null, user: None, host: host.into(), range: None, token: None,
+            remote: None, remote_trusted: true, lan_extra: false, device: String::new() };
+        assert_eq!(base_url(&db, &ctx("nas:32400")), format!("{}://nas:32400", scheme()));
+        assert_eq!(base_url(&db, &ctx("")), format!("{}://localhost:{DEFAULT_PORT}", scheme()));
+        db.settings.public_url = " https://kino.example/ ".into();
+        assert_eq!(base_url(&db, &ctx("nas")), "https://kino.example");
+    }
+}
