@@ -10,7 +10,9 @@ import '../widgets/tv_field.dart';
 
 class LoginScreen extends StatefulWidget {
   final void Function(Api) onSignedIn;
-  const LoginScreen({super.key, required this.onSignedIn});
+  /// How servers on the home network are found (a test hands in its own).
+  final Future<List<FoundServer>> Function() discover;
+  const LoginScreen({super.key, required this.onSignedIn, this.discover = discoverServers});
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
@@ -31,7 +33,9 @@ class _LoginScreenState extends State<LoginScreen> {
   void initState() {
     super.initState();
     SharedPreferences.getInstance().then((p) {
-      if (mounted) setState(() => server.text = p.getString('server') ?? '');
+      // (Not over a server the search found, or an address typed, meanwhile.)
+      final saved = p.getString('server');
+      if (mounted && saved != null && server.text.trim().isEmpty) setState(() => server.text = saved);
       loadProfiles();
     });
     search();
@@ -49,7 +53,7 @@ class _LoginScreenState extends State<LoginScreen> {
   /// Looks for servers on the home network; quietly finds nothing when the network doesn't allow it.
   Future<void> search() async {
     setState(() => searching = true);
-    final list = await discoverServers();
+    final list = await widget.discover();
     if (!mounted) return;
     setState(() { found = list; searching = false; });
     // Only one server and nothing typed yet: take it.
@@ -158,6 +162,8 @@ class _LoginScreenState extends State<LoginScreen> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 380),
           child: AutofillGroup(
+            // (The fields have keys: the home profiles can appear above them while one is typed in, and
+            // without them its state, and with it the focus, went to another child.)
             child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(24), children: [
               const Text('Lichtspiel', textAlign: TextAlign.center, style: TextStyle(fontSize: 34, fontWeight: FontWeight.w600)),
               const SizedBox(height: 28),
@@ -173,7 +179,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     onTap: busy ? null : () => pick(s),
                   ),
               ],
-              TvField(focusNode: serverFocus, builder: (focus, readOnly) => TextField(
+              TvField(key: const ValueKey('server'), focusNode: serverFocus, builder: (focus, readOnly) => TextField(
                 controller: server,
                 focusNode: focus,
                 readOnly: readOnly,
@@ -199,10 +205,10 @@ class _LoginScreenState extends State<LoginScreen> {
                 ]),
                 Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Center(child: Text(tr('or sign in with a password'), style: TextStyle(color: context.faint)))),
               ],
-              TvField(builder: (focus, readOnly) => TextField(focusNode: focus, readOnly: readOnly, controller: user, autofillHints: const [AutofillHints.username], decoration: InputDecoration(labelText: tr('User name')))),
-              TvField(builder: (focus, readOnly) => TextField(focusNode: focus, readOnly: readOnly, controller: pass, obscureText: true, autofillHints: const [AutofillHints.password], onSubmitted: (_) => submit(), decoration: InputDecoration(labelText: tr('Password')))),
+              TvField(key: const ValueKey('user'), builder: (focus, readOnly) => TextField(focusNode: focus, readOnly: readOnly, controller: user, autofillHints: const [AutofillHints.username], decoration: InputDecoration(labelText: tr('User name')))),
+              TvField(key: const ValueKey('pass'), builder: (focus, readOnly) => TextField(focusNode: focus, readOnly: readOnly, controller: pass, obscureText: true, autofillHints: const [AutofillHints.password], onSubmitted: (_) => submit(), decoration: InputDecoration(labelText: tr('Password')))),
               if (needsCode)
-                TvField(builder: (focus, readOnly) => TextField(focusNode: focus, readOnly: readOnly, controller: code, keyboardType: TextInputType.number, onSubmitted: (_) => submit(), decoration: InputDecoration(labelText: tr('Code from the authenticator app')))),
+                TvField(key: const ValueKey('code'), builder: (focus, readOnly) => TextField(focusNode: focus, readOnly: readOnly, controller: code, keyboardType: TextInputType.number, onSubmitted: (_) => submit(), decoration: InputDecoration(labelText: tr('Code from the authenticator app')))),
               const SizedBox(height: 20),
               FilledButton(
                 onPressed: busy ? null : submit,
