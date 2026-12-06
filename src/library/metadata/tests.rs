@@ -450,3 +450,53 @@ mod helper_tests {
         assert!(tvmaze_coming(&json!({}), "2026-01-01").is_empty());
     }
 }
+
+#[cfg(test)]
+mod tvmaze_tests {
+    use super::*;
+    use fake_internet::{json as answer, Answer};
+
+    /// TVmaze knowing "Dark" as show 17861 (in English only), Wikidata and the German Wikipedia knowing it in German.
+    fn net(path: &str, wikidata: bool, scores: bool) -> Option<Answer> {
+        let (p, q) = path.split_once('?').unwrap_or((path, ""));
+        match p {
+            "api.tvmaze.com/shows/17861" => answer(json!({"id": 17861, "name": "Dark", "premiered": "2017-12-01", "summary": "<p>A missing child.</p>",
+                "webChannel": {"name": "Netflix"}, "externals": {"imdb": "tt5753856"}, "_embedded": {"episodes": [{"season": 1, "number": 1, "name": "Secrets"}]}})),
+            "api.tvmaze.com/shows/17861/images" => Some((500, "text/plain", b"down".to_vec())),
+            // The review scores (P444), and the show by its TVmaze id or its IMDb id.
+            "query.wikidata.org/sparql" if q.contains("P444") => if scores { answer(json!({"results": {"bindings": []}})) } else { Some((503, "text/plain", b"busy".to_vec())) },
+            "query.wikidata.org/sparql" => answer(if wikidata { json!({"results": {"bindings": [{"item": {"value": "http://www.wikidata.org/entity/Q27665148"}}]}}) } else { json!({"results": {"bindings": []}}) }),
+            "www.wikidata.org/w/api.php" => answer(json!({"entities": {"Q27665148": {"labels": {"de": {"value": "Dark (Serie)"}}, "sitelinks": {"dewiki": {"title": "Dark (Fernsehserie)"}}}}})),
+            "de.wikipedia.org/w/api.php" if q.contains("Dark%20%28Fernsehserie%29") || q.contains("Dark+%28Fernsehserie%29") =>
+                answer(json!({"query": {"pages": [{"extract": "Dark ist eine deutsche Science-Fiction-Serie über das Verschwinden von Kindern in Winden."}]}})),
+            _ => None,
+        }
+    }
+
+    fn german() -> Settings { let mut s = Settings::default(); s.metadata_language = "de".into(); s }
+
+    #[test]
+    fn a_show_from_tvmaze_gets_its_german_title_and_summary_from_wikidata_and_wikipedia() {
+        let n = fake_internet::serve(|p| net(p, true, true));
+        let d = tvmaze_fetch(&german(), "17861").unwrap();
+        let m = &d.meta;
+        assert_eq!((&m["title"], &m["extra"]["original_title"], &m["extra"]["metadata_language"]), (&json!("Dark (Serie)"), &json!("Dark"), &json!("de")), "{m}");
+        assert!(m["summary"].as_str().unwrap().starts_with("Dark ist eine deutsche"), "{m}");
+        assert_eq!((&m["studio"], &m["year"]), (&json!("Netflix"), &json!(2017)));
+        assert_eq!((d.art_url, d.episodes.len()), (None, 1), "no background when TVmaze's pictures cannot be read");
+        // Looked for by the TVmaze id and the IMDb id together.
+        let asked = n.asked.lock().unwrap().clone();
+        assert!(asked.iter().any(|a| a.starts_with("query.wikidata.org/sparql") && !a.contains("P444") && a.contains("P8600") && a.contains("tt5753856")), "{asked:?}");
+    }
+
+    #[test]
+    fn without_wikidata_the_show_stays_english_and_failed_review_scores_are_noted() {
+        let _n = fake_internet::serve(|p| net(p, false, false));
+        let d = tvmaze_fetch(&german(), "17861").unwrap();
+        let m = &d.meta;
+        assert_eq!((&m["title"], &m["summary"], &m["extra"]["metadata_language"]), (&json!("Dark"), &json!("A missing child."), &json!("en")), "{m}");
+        assert_eq!(m["extra"]["ratings"], json!({}));
+        assert!(m["extra"]["review_scores_failed"].is_string(), "{m}");
+        assert!(m["extra"].get("original_title").is_none());
+    }
+}

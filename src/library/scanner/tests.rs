@@ -757,3 +757,73 @@ fn a_show_folder_with_another_year_is_another_show() {
     assert_eq!(shows(&db), vec![(Some(2001), 1), (Some(2026), 1)]);
     assert!(db.items.values().all(|i| i.version_of().is_none()), "an episode of another show is no version");
 }
+
+/// Makes a test video of `picture` seconds of a test picture and then `credits` seconds of black with a small
+/// white bar (as credits look to `frame_kind`), one key frame a second. None without ffmpeg.
+fn credits_video(path: &Path, picture: u32, credits: u32, chapters: Option<&Path>) -> Option<()> {
+    let mut c = Command::new("ffmpeg");
+    c.args(["-nostdin", "-loglevel", "error", "-y", "-f", "lavfi", "-i", &format!("testsrc=size=160x90:rate=1:duration={picture}")]);
+    if credits > 0 {
+        c.args(["-f", "lavfi", "-i", &format!("color=black:size=160x90:rate=1:duration={credits},drawbox=x=60:y=40:w=40:h=6:color=white:t=fill")]);
+    }
+    if let Some(meta) = chapters { c.arg("-i").arg(meta).args(["-map_metadata", if credits > 0 { "2" } else { "1" }]); }
+    if credits > 0 { c.args(["-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]"]); }
+    c.args(["-c:v", "libx264", "-preset", "ultrafast", "-g", "1", "-pix_fmt", "yuv420p"]).arg(path);
+    c.status().ok().filter(|s| s.success()).map(|_| ())
+}
+
+#[test]
+fn the_end_credits_are_found_in_the_picture_of_the_last_minutes() {
+    let dir = std::env::temp_dir().join(format!("lichtspiel-credits-in-picture-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let short = dir.join("short.mp4");
+    if credits_video(&short, 100, 50, None).is_none() { let _ = std::fs::remove_dir_all(&dir); return; } // no ffmpeg here
+    let s = short.to_string_lossy().to_string();
+    // The last 30 % (at least a minute): credits from 100 s on.
+    let got = detect_credits_in_video("ffmpeg", &s, 150_000).unwrap().unwrap();
+    assert!((99_000..=102_000).contains(&got), "{got}");
+    assert_eq!(find_credits("ffmpeg", "ffprobe", &s, 150_000, true).map(|(c, how)| (c.len(), how)), Ok((1, "picture")));
+    // Without looking at the picture: the chapters only, none here.
+    assert_eq!(find_credits("ffmpeg", "ffprobe", &s, 150_000, false), Ok((vec![], "chapters")));
+    // Shorter than a minute: not looked at.
+    assert_eq!(detect_credits_in_video("ffmpeg", &s, 59_000), Ok(None));
+    // Longer than 5 minutes for the window: the last 5 minutes first, found there well after their start.
+    let long = dir.join("long.mp4");
+    credits_video(&long, 1040, 60, None).unwrap();
+    let got = detect_credits_in_video("ffmpeg", &long.to_string_lossy(), 1_100_000).unwrap().unwrap();
+    assert!((1_039_000..=1_042_000).contains(&got), "{got}");
+    // No credits at all, in the last 5 minutes nor before.
+    let none = dir.join("none.mp4");
+    credits_video(&none, 1100, 0, None).unwrap();
+    assert_eq!(detect_credits_in_video("ffmpeg", &none.to_string_lossy(), 1_100_000), Ok(None));
+    // What is no video, and an ffmpeg that is not there.
+    let text = dir.join("text.mp4");
+    std::fs::write(&text, "not a video").unwrap();
+    let t = text.to_string_lossy().to_string();
+    assert_eq!(read_credits("ffprobe", &t), None);
+    assert!(find_credits("ffmpeg", "ffprobe", &t, 150_000, false).unwrap_err().contains("ffprobe could not read"));
+    assert!(detect_credits_in_video("ffmpeg", &t, 150_000).unwrap_err().contains("could not read the picture"));
+    assert!(detect_credits_in_video("no-such-ffmpeg-here", &s, 150_000).unwrap_err().contains("could not be started"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn chapters_named_credits_come_before_the_picture() {
+    let dir = std::env::temp_dir().join(format!("lichtspiel-credit-chapters-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let meta = dir.join("meta.txt");
+    std::fs::write(&meta, ";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=20000\ntitle=Film\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=20000\nEND=30000\ntitle=Abspann\n").unwrap();
+    let f = dir.join("c.mkv");
+    if credits_video(&f, 30, 0, Some(&meta)).is_none() { let _ = std::fs::remove_dir_all(&dir); return; } // no ffmpeg here
+    let p = f.to_string_lossy().to_string();
+    assert_eq!(read_credits("ffprobe", &p), Some(vec![20_000]));
+    assert_eq!(find_credits("no-such-ffmpeg-here", "ffprobe", &p, 30_000, true), Ok((vec![20_000], "chapters")));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn too_few_seconds_are_no_credits() {
+    assert_eq!(credits_start(&[FrameKind::Credits; 5], 20), None);
+}

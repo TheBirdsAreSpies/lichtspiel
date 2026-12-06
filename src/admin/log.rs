@@ -127,6 +127,29 @@ mod tests {
     }
 
     #[test]
+    fn the_last_run_is_read_back_and_the_file_exported_as_readable_text() {
+        let dir = std::env::temp_dir().join(format!("lichtspiel-log-init-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // The older file, then the current one with lines that are no message or have no time a message can have.
+        std::fs::write(dir.join("server.log.1"), "1764500000\tolder\n").unwrap();
+        std::fs::write(dir.join("server.log"), "1764500060\tnewer\nno tab\nx\tno time\n17645000001764500001\ttwo run together\n").unwrap();
+        super::init(&dir);
+        super::add("added now".into());
+        let text = super::export_text();
+        // Other tests log too: from now on not into this file.
+        *super::FILE.lock().unwrap() = None;
+        let lines = super::lines();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(lines.contains(&(1_764_500_060, "newer".into())), "the last run's lines are shown again");
+        assert!(!lines.iter().any(|l| l.1 == "two run together" || l.1 == "no time"));
+        let (older, newer) = (text.find("2025-11-30 10:53:20 UTC  older\n"), text.find("2025-11-30 10:54:20 UTC  newer\n"));
+        assert!(older.is_some() && older < newer, "{text}");
+        assert!(text.contains(" UTC  added now\n") && !text.contains("two run together") && !text.contains("no time"), "{text}");
+        assert_eq!(super::export_text(), "", "without a file there is nothing to save");
+    }
+
+    #[test]
     fn only_times_after_2000_and_not_far_ahead_are_plausible() {
         let now = crate::data::db::now();
         assert!(super::plausible(now));
