@@ -1017,3 +1017,155 @@ mod tick_tests {
         assert_eq!(ran, (true, true));
     }
 }
+
+/// Optimizing, the copy of the library file, the backups, and the night's tasks with and without ffmpeg.
+#[cfg(test)]
+mod troubleshooting_tests {
+    use super::*;
+    use std::io::Read;
+
+    fn body(r: Resp) -> (u16, Option<String>, Vec<u8>) {
+        let code = r.status_code().0;
+        let name = r.headers().iter().find(|h| h.field.equiv("Content-Disposition")).map(|h| h.value.to_string());
+        let mut b = vec![];
+        let _ = r.into_reader().read_to_end(&mut b);
+        (code, name, b)
+    }
+
+    /// One movie whose file is there, in a library folder.
+    fn app_with_movie(name: &str, file: &[u8]) -> (std::sync::Arc<App>, std::path::PathBuf, std::path::PathBuf) {
+        let (app, root) = crate::server::tests::test_app(name);
+        let movies = root.join("movies");
+        std::fs::create_dir_all(&movies).unwrap();
+        let path = movies.join("heat.mp4");
+        std::fs::write(&path, file).unwrap();
+        let mut it: crate::data::db::Item = serde_json::from_value(json!({"id": 1, "section_id": 1, "kind": "movie", "title": "Heat", "sort_title": "Heat", "added_at": 0, "updated_at": 0})).unwrap();
+        it.file = Some(crate::data::db::MediaFile { path: path.to_string_lossy().to_string(), ..Default::default() });
+        app.db.lock().unwrap().items.insert(1, it);
+        app.save();
+        (app, root, path)
+    }
+
+    #[test]
+    fn the_library_file_is_optimized_and_copied_for_download() {
+        let (app, root, _) = app_with_movie("maint-optimize", b"x");
+        let (code, _, b) = body(optimize(&app));
+        let r: serde_json::Value = serde_json::from_slice(&b).unwrap();
+        let (dl, name, file) = body(database(&app));
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!((code, &r["ok"]), (200, &json!(true)));
+        assert!(r["before"].as_u64().unwrap() > 0 && r["after"].as_u64().unwrap() > 0, "{r}");
+        assert_eq!(dl, 200);
+        assert!(name.unwrap_or_default().contains("lichtspiel-library.db"));
+        assert!(file.starts_with(b"SQLite format 3"), "not a copy of the library file");
+    }
+
+    /// Backups go into the folder set (or data/backups), the newest kept as many as asked, listed newest first.
+    /// A restore refuses a name that is not a backup, one that is gone and a file that holds no library.
+    #[test]
+    fn backups_are_kept_listed_and_only_real_ones_restored() {
+        let (app, root, _) = app_with_movie("maint-backups", b"x");
+        let dir = root.join("elsewhere");
+        {
+            let mut db = app.db.lock().unwrap();
+            db.settings.backup_dir = dir.to_string_lossy().to_string();
+            db.settings.backups_keep = 2;
+        }
+        // Three backups a second apart each (their names are the time).
+        let mut names = vec![];
+        for n in 0..3 {
+            if n > 0 { std::thread::sleep(std::time::Duration::from_millis(1100)); }
+            names.push(backup(&app).unwrap());
+        }
+        let listed = backups(&app);
+        std::fs::write(dir.join("library-1.db"), b"not a library").unwrap();
+        let refused = ["../library-1.db", "notes.txt", "library-9.db", "library-1.db"].map(|n| restore(&app, n).unwrap_err());
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(names.iter().all(|n| n.starts_with(&dir.to_string_lossy().to_string())), "{names:?}");
+        assert_eq!(listed.len(), 2, "only the newest two are kept: {listed:?}");
+        assert!(listed[0].0 > listed[1].0 && listed.iter().all(|b| b.1 > 0 && b.2 > 0));
+        assert_eq!(refused[..3], ["That is not a backup file".to_string(), "That is not a backup file".into(), "That backup does not exist any more".into()]);
+        assert!(!refused[3].is_empty());
+    }
+
+    /// Without a working ffmpeg: a video whose loudness or pictures could not be made is noted, so it is not
+    /// tried every night; one without its file is left out. Subtitles whose timing was set before are not
+    /// listened to, only noted as checked.
+    #[test]
+    fn the_nights_tasks_note_what_could_not_be_done() {
+        let (app, root, path) = app_with_movie("maint-no-ffmpeg", b"x");
+        {
+            let mut db = app.db.lock().unwrap();
+            db.settings.ffmpeg = root.join("no-ffmpeg").to_string_lossy().to_string();
+            db.settings.ffprobe = root.join("no-ffprobe").to_string_lossy().to_string();
+            let mut gone: crate::data::db::Item = serde_json::from_value(json!({"id": 2, "section_id": 1, "kind": "movie", "title": "Gone", "sort_title": "Gone", "added_at": 0, "updated_at": 0})).unwrap();
+            gone.file = Some(crate::data::db::MediaFile { path: root.join("gone.mp4").to_string_lossy().to_string(), ..Default::default() });
+            db.items.insert(2, gone);
+            let f = db.items.get_mut(&1).unwrap().file.as_mut().unwrap();
+            f.streams = vec![serde_json::from_value(json!({"kind": "audio", "index": 0, "codec": "aac"})).unwrap()];
+            f.external_subtitles = vec![path.with_extension("de.srt").to_string_lossy().to_string()];
+            db.items.get_mut(&1).unwrap().extra.insert("subsync".into(), json!({"x0": {"offset_ms": 500}}));
+        }
+        let loud = (analyze_loudness(&app, 5), analyze_loudness(&app, 5));
+        let thumbs = (make_thumbnails(&app, 5), make_thumbnails(&app, 5));
+        let subs = (sync_new_subtitles(&app, 5), sync_new_subtitles(&app, 5));
+        let deep = deep_analysis(&app, 5);
+        let it = app.db.lock().unwrap().items[&1].clone();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(loud, (1, 0));
+        assert!(it.extra["loudness_failed"].as_u64().unwrap() > 0);
+        assert_eq!(thumbs, (1, 0));
+        assert_eq!(it.extra["thumbnails_done"], json!(0));
+        assert_eq!(subs, (1, 0));
+        assert!(it.extra["subsync_checked"].get(path.with_extension("de.srt").to_string_lossy().as_ref()).is_some());
+        assert_eq!(it.extra["subsync"], json!({"x0": {"offset_ms": 500}}), "a timing set before stays");
+        assert!(deep <= 1);
+    }
+
+    /// Theme music on demand: refused while it is switched off, nothing to do without a show waiting.
+    #[test]
+    fn theme_music_on_demand_needs_the_switch_and_a_show_waiting() {
+        let (app, root, _) = app_with_movie("maint-themes", b"x");
+        app.db.lock().unwrap().settings.theme_from_intros = false;
+        let off = start_intro_themes(&app);
+        app.db.lock().unwrap().settings.theme_from_intros = true;
+        let none = start_intro_themes(&app);
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(off.unwrap_err().starts_with("Switch on"));
+        assert_eq!(none, Ok(0));
+    }
+
+    /// With ffmpeg on this computer: a picture every ten seconds for the seek bar, named by its time, and the
+    /// loudness of the sound. Skipped without it.
+    #[test]
+    fn seek_bar_pictures_and_loudness_with_ffmpeg() {
+        let dir = std::env::temp_dir().join(format!("lichtspiel-maint-frames-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let clip = dir.join("clip.mp4");
+        let made = std::process::Command::new("ffmpeg").args(["-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=5", "-f", "lavfi", "-i", "sine",
+            "-t", "21", "-c:v", "libx264", "-c:a", "aac", "-shortest"]).arg(&clip).status().is_ok_and(|s| s.success());
+        if !made { let _ = std::fs::remove_dir_all(&dir); eprintln!("ffmpeg not found, skipped"); return; }
+        let (app, root, _) = app_with_movie("maint-frames", &std::fs::read(&clip).unwrap());
+        {
+            let mut db = app.db.lock().unwrap();
+            (db.settings.ffmpeg, db.settings.ffprobe) = ("ffmpeg".into(), "ffprobe".into());
+        }
+        let done = make_thumbnails(&app, 2);
+        let frames: Vec<String> = {
+            let mut v: Vec<String> = std::fs::read_dir(app.data_dir.join("cache/frames")).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+            v.sort();
+            v
+        };
+        let measured = analyze_loudness(&app, 2);
+        let it = app.db.lock().unwrap().items[&1].clone();
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(done, 1);
+        // (How many ffmpeg's fps filter makes near the end varies with its version.)
+        assert_eq!(frames[..2], ["1-0.jpg".to_string(), "1-10.jpg".into()], "{frames:?}");
+        assert!(frames.iter().all(|f| f.starts_with("1-") && !f.contains("tmp")), "{frames:?}");
+        assert!(it.extra["thumbnails_done"].as_u64().unwrap() > 0);
+        assert_eq!(measured, 1);
+        assert!(it.extra["loudness_lufs"].as_f64().is_some_and(|l| l < 0.0), "{:?}", it.extra.get("loudness_lufs"));
+    }
+}
