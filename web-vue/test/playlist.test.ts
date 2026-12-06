@@ -7,6 +7,9 @@ import { setLang } from '../src/i18n';
 import { queue } from '../src/queue';
 import { router } from '../src/router';
 import PlaylistView from '../src/views/PlaylistView.vue';
+import FilterButton from '../src/components/FilterButton.vue';
+import PickBar from '../src/components/PickBar.vue';
+import PosterCard from '../src/components/PosterCard.vue';
 import { fakeServer, json, type Answer, type Call } from './server';
 
 let calls: Call[];
@@ -125,5 +128,146 @@ describe('a playlist', () => {
     w.unmount();
     w = await open({ 'GET /playlists/5': json({ error: 'Not yours' }, 403) });
     expect(w.get('.err').text()).toBe('Not yours');
+  });
+});
+
+describe('playing, filtering and showing', () => {
+  it('"Play all" and "Shuffle" take the whole playlist as filtered, not only the rows loaded', async () => {
+    const w = await open({}, { 'f.genre': 'Drama' });
+    await button(w, '▶ Play all').trigger('click');
+    await flushPromises();
+    expect(calls.some(c => c.path === '/playlists/5/items?genre=Drama')).toBe(true);
+    await vi.waitFor(() => expect(router.currentRoute.value.params.id).toBe('11'));
+    expect(queue.items.map(i => i.id)).toEqual([12, 13]);
+    w.unmount();
+    const w2 = await open();
+    await button(w2, 'Shuffle').trigger('click');
+    await flushPromises();
+    expect(calls.filter(c => c.path === '/playlists/5/items?')).toHaveLength(1);
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('play'));
+    expect([Number(router.currentRoute.value.params.id), ...queue.items.map(i => i.id)].sort()).toEqual([11, 12, 13]);
+  });
+
+  it('filters as chips, taken off one by one or all; the menu asked with the kind; no moving while filtered', async () => {
+    const w = await open({ 'GET /playlists/5/items': md([]) }, { 'f.genre': 'Drama', 'f.unwatched': 'true', type: 'movie' });
+    expect(w.findComponent(FilterButton).props('url')).toBe('/playlists/5/filters?genre=Drama&unwatched=true&type=movie');
+    expect(calls.find(c => c.path.startsWith('/playlists/5/items'))?.path).toBe('/playlists/5/items?kind=movie&genre=Drama&unwatched=true&start=0&size=100');
+    expect(w.findAll('.chips .chip')).toHaveLength(2);
+    expect(w.text()).toContain('Nothing matches these rules right now.');
+    await w.findAll('.chips .chip')[0].trigger('click');
+    await flushPromises();
+    expect(router.currentRoute.value.query).toEqual({ type: 'movie', 'f.unwatched': 'true' });
+    await router.replace({ query: { 'f.genre': 'Drama', 'f.year': '1995' } });
+    await flushPromises();
+    await button(w, 'Clear filters').trigger('click');
+    await flushPromises();
+    expect(router.currentRoute.value.query).toEqual({});
+    w.findComponent(FilterButton).vm.$emit('set', 'year', '1998');
+    await flushPromises();
+    expect(router.currentRoute.value.query).toEqual({ 'f.year': '1998' });
+  });
+
+  it('the title filter goes into the address after a pause', async () => {
+    const w = await open();
+    await w.get('input[type=search]').setValue('ron');
+    expect(router.currentRoute.value.query.q).toBeUndefined();
+    await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({ q: 'ron' }));
+    await flushPromises();
+    expect(calls.at(-1)?.path).toBe('/playlists/5/items?q=ron&start=0&size=100');
+    expect(w.find('button[aria-label="Move up"]').exists()).toBe(false);
+  });
+
+  it('as posters, kept in this browser; moving and taking out there too', async () => {
+    const w = await open({ 'PUT /playlists/5/items/12/move': {} });
+    await w.get('select[aria-label="Show as"]').setValue('grid');
+    expect(localStorage.getItem('playlistView')).toBe('grid');
+    expect(w.findAllComponents(PosterCard)).toHaveLength(3);
+    expect(w.findAll('.pl-tools button').map(b => b.text())).toEqual(['←', '→', 'Remove', '←', '→', 'Remove', '←', '→', 'Remove']);
+    await w.findAll('.pl-tools button')[3].trigger('click');
+    await flushPromises();
+    expect(calls.at(-1)?.path).toBe('/playlists/5/items/12/move?after=0');
+    expect(w.findAllComponents(PosterCard).map(c => (c.props('item') as { id: number }).id)).toEqual([12, 11, 13]);
+    w.unmount();
+    const again = await open();
+    expect(again.findAllComponents(PosterCard)).toHaveLength(3);
+  });
+
+  it('a song as a row with its artist and album', async () => {
+    const w = await open({ 'GET /playlists/5/items': md([{ id: 20, type: 'track', title: 'Teardrop', grandparentTitle: 'Massive Attack', parentTitle: 'Mezzanine', duration: 330_000 }]) });
+    expect(titles(w)).toEqual(['Massive Attack · Teardrop']);
+    expect(w.get('.ep.li .dim').text()).toBe('Mezzanine · 6 min');
+  });
+
+  it('shown on home; a refusal is said', async () => {
+    let pinned = false;
+    const w = await open({
+      'GET /playlists/5': () => md([{ ...PL, pinned }]),
+      'PUT /playlists/5': (c: Call) => { pinned = (c.body as { pinned: boolean }).pinned; return {}; },
+      'POST /playlists/5/copy': json({ error: 'Too many playlists' }, 400),
+    });
+    await button(w, 'Show on home').trigger('click');
+    await flushPromises();
+    expect(button(w, 'Remove from home').exists()).toBe(true);
+    expect(w.findAll('select[aria-label="Sort"] option')[0].text()).toBe('Playlist order');
+    w.unmount();
+    const smart = await open({ 'POST /playlists/5/copy': json({ error: 'Too many playlists' }, 400) }, {}, { ...PL, kind: 'smart', smart: true });
+    await button(smart, 'Save as normal playlist').trigger('click');
+    await flushPromises();
+    expect(smart.get('.err').text()).toBe('Too many playlists');
+    expect(button(smart, 'Edit rules').exists()).toBe(true);
+    expect(smart.findAll('select[aria-label="Sort"] option')[0].text()).toBe('Rule order');
+  });
+});
+
+describe('selecting titles', () => {
+  const bar = (w: VueWrapper) => w.findComponent(PickBar);
+  const ids = (w: VueWrapper) => (bar(w).props('items') as { id: number }[]).map(i => i.id);
+
+  it('by the circle, a run with Shift, by Ctrl on a title; all; Escape lets go', async () => {
+    const w = await open();
+    await w.findAll('.li-pick')[0].trigger('click');
+    await w.findAll('.li-pick')[2].trigger('click', { shiftKey: true });
+    expect(ids(w)).toEqual([11, 12, 13]);
+    await w.findAll('.li-pick')[1].trigger('click');
+    expect(ids(w)).toEqual([11, 13]);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await flushPromises();
+    expect(bar(w).exists()).toBe(false);
+    await w.findAll('.ep.li b')[1].trigger('click', { ctrlKey: true });
+    expect(ids(w)).toEqual([12]);
+    expect(router.currentRoute.value.path).toBe('/playlist/5');
+    bar(w).vm.$emit('all');
+    await flushPromises();
+    expect(ids(w)).toEqual([11, 12, 13]);
+    bar(w).vm.$emit('clear');
+    await flushPromises();
+    expect(bar(w).exists()).toBe(false);
+  });
+
+  it('taken out from the bar where they are; changed ones read again; none named: the whole list', async () => {
+    const w = await open({ 'DELETE /playlists/5/items/11': {}, 'DELETE /playlists/5/items/13': {}, 'GET /library/metadata/12': md([{ ...ITEMS[1], title: 'Pilot (1)' }]) });
+    await w.findAll('.li-pick')[0].trigger('click');
+    await w.findAll('.li-pick')[2].trigger('click');
+    const takeOut = bar(w).props('takeOut') as (items: unknown[]) => Promise<void>;
+    await takeOut(bar(w).props('items') as unknown[]);
+    await flushPromises();
+    expect(titles(w)).toEqual(['Lost · S1E1 Pilot']);
+    expect(calls.filter(c => c.path === '/playlists/5').length).toBeGreaterThan(1);
+    expect(bar(w).exists()).toBe(false);
+    await w.findAll('.li-pick')[0].trigger('click');
+    const changed = bar(w).props('changed') as (ids: number[]) => Promise<void>;
+    await changed([12, 99]);
+    await flushPromises();
+    expect(titles(w)).toEqual(['Lost · S1E1 Pilot (1)']);
+    const before = calls.filter(c => c.path.startsWith('/playlists/5/items')).length;
+    await changed([]);
+    await flushPromises();
+    expect(calls.filter(c => c.path.startsWith('/playlists/5/items')).length).toBe(before + 1);
+  });
+
+  it('someone else\'s playlist: the bar cannot take titles out', async () => {
+    const w = await open({}, {}, { ...PL, editable: false });
+    await w.findAll('.li-pick')[0].trigger('click');
+    expect(bar(w).props('takeOut')).toBeUndefined();
   });
 });
