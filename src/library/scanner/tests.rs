@@ -563,6 +563,21 @@ fn credits_in_picture() {
     assert_eq!(credits_start(&short, 20), None);
 }
 #[test]
+fn season_folders_and_video_files() {
+    for (name, n) in [("Season 1", Some(1)), ("season01", Some(1)), ("Staffel 02", Some(2)), ("Series 3", Some(3)), ("S04", Some(4)), ("Season 1 (2008)", Some(1)), ("Specials", Some(0)), ("Season 00", Some(0))] {
+        assert_eq!(season_from_folder(name), n, "{name}");
+    }
+    // A folder that only starts with an s, or a season without its number, is no season.
+    for name in ["Sample", "Season", "Sonstiges", "Extras", "Saison 2"] {
+        assert_eq!(season_from_folder(name), None, "{name}");
+    }
+    assert!(is_video(Path::new("/m/Heat (1995).MKV")));
+    assert!(is_video(Path::new("/m/a.mp4")));
+    assert!(!is_video(Path::new("/m/a.srt")));
+    assert!(!is_video(Path::new("/m/mkv")));
+}
+
+#[test]
 fn titles() {
     assert_eq!(parse_title_year("The.Matrix.1999.1080p.BluRay.x264"), ("The Matrix".into(), Some(1999)));
     assert_eq!(parse_title_year("Abyss.-.Abgrund.des.Todes.THEATRICAL.1989.German.DL.AC3D.1080p.WebHD.x265-FuN"), ("Abyss - Abgrund des Todes".into(), Some(1989)));
