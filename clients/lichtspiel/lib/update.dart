@@ -38,7 +38,13 @@ class AppUpdate {
   /// The newer release found by the last [check] (null: none, or not looked yet).
   static final available = ValueNotifier<AppRelease?>(null);
 
-  static bool get android => !kIsWeb && Platform.isAndroid;
+  static bool get android => debugAndroid ?? (!kIsWeb && Platform.isAndroid);
+
+  /// A test's stand-ins: Android or not, and the folder [download] puts the APK into.
+  @visibleForTesting
+  static bool? debugAndroid;
+  @visibleForTesting
+  static Future<Directory> Function() cacheDir = getTemporaryDirectory;
 
   /// Like the server's order: 0.10.0 after 0.9.2, and 0.4.0 after 0.4.0-rc.1.
   static int compare(String a, String b) {
@@ -85,7 +91,7 @@ class AppUpdate {
     if (version.isEmpty) return;
     if (android) {
       try {
-        final old = Directory('${(await getTemporaryDirectory()).path}/updates');
+        final old = Directory('${(await cacheDir()).path}/updates');
         if (await old.exists()) await old.delete(recursive: true);
       } catch (_) {}
     }
@@ -106,7 +112,7 @@ class AppUpdate {
 
   /// The APK [r] from the server into the app's cache (res/xml/update_paths.xml lets the installer read it).
   static Future<File> download(Api api, AppRelease r, http.Client client, void Function(double?) progress, bool Function() cancelled) async {
-    final dir = Directory('${(await getTemporaryDirectory()).path}/updates');
+    final dir = Directory('${(await cacheDir()).path}/updates');
     await dir.create(recursive: true);
     final f = File('${dir.path}/lichtspiel-${r.version}-android.apk');
     final res = await client.send(http.Request('GET', Uri.parse(api.abs('/app.apk'))));
