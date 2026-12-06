@@ -179,10 +179,14 @@ fn rows(c: &Connection, sql: &str, n: usize, warnings: &mut Vec<String>) -> Vec<
 pub(super) fn open_copy(src: &Path, work: &Path) -> Result<Connection, String> {
     std::fs::create_dir_all(work).map_err(|e| e.to_string())?;
     let dst = work.join("library.db");
-    // The old database rarely changes after the move: a copy newer than it (and its journal) is used as it is.
+    // The old database rarely changes after the move: a copy of the same file newer than it (and its journal) is
+    // used as it is. Which file it is a copy of is kept beside it: a preview of another file leaves its copy here.
     let modified = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
     let source_time = ["", "-wal"].iter().filter_map(|e| modified(Path::new(&format!("{}{e}", src.display())))).max();
-    if !matches!((modified(&dst), source_time), (Some(d), Some(s)) if d > s) {
+    let from = work.join("library.db.from");
+    let same_file = std::fs::read_to_string(&from).is_ok_and(|f| f == src.to_string_lossy());
+    if !(same_file && matches!((modified(&dst), source_time), (Some(d), Some(s)) if d > s)) {
+        let _ = std::fs::remove_file(&from);
         for ext in ["-wal", "-shm"] {
             let _ = std::fs::remove_file(work.join(format!("library.db{ext}")));
         }
@@ -195,6 +199,7 @@ pub(super) fn open_copy(src: &Path, work: &Path) -> Result<Connection, String> {
                 let _ = std::fs::copy(&s, work.join(format!("library.db{ext}")));
             }
         }
+        let _ = std::fs::write(&from, src.to_string_lossy().as_bytes());
     }
     let c = Connection::open(&dst).map_err(|e| format!("not a database the import can read: {e}"))?;
     // The old server sorts with its own "naturalsort" collation; plain order is enough here.

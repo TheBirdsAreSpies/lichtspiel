@@ -115,7 +115,7 @@ fn make_clip_secs(path: &Path, vcodec: &str, acodec: &str, extra: &[&str], have_
 
 /// A small library database in the old server's layout (only the columns the
 /// import reads), with library folders on "the old PC".
-fn make_old_db(path: &Path, films: &str, tv: &str) -> bool {
+pub(crate) fn make_old_db(path: &Path, films: &str, tv: &str) -> bool {
     let _ = std::fs::create_dir_all(path.parent().unwrap());
     let _ = std::fs::remove_file(path);
     let Ok(c) = rusqlite::Connection::open(path) else { return false };

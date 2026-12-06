@@ -129,6 +129,22 @@ mod import_tests {
     }
 
     #[test]
+    fn a_copy_of_another_file_is_not_taken_for_the_old_database() {
+        let root = std::env::temp_dir().join(format!("lichtspiel-open-other-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let src = old_db(&root);
+        let work = root.join("work");
+        // A wrong file looked at first (its copy is newer than the old database), then the right one.
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let wrong = root.join("wrong.db");
+        std::fs::write(&wrong, b"not a database").unwrap();
+        assert!(open_copy(&wrong, &work).is_err());
+        let right = open_copy(&src, &work).map(|_| ());
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(right, Ok(()));
+    }
+
+    #[test]
     fn the_import_options_find_the_old_database_and_read_the_choices() {
         let root = std::env::temp_dir().join(format!("lichtspiel-import-options-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);

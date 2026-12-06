@@ -221,6 +221,40 @@ fn the_import_from_the_old_server_and_plex_and_trakt_refuse_what_is_missing() {
 }
 
 #[test]
+fn the_import_from_the_old_server_shows_what_it_would_take_runs_once_at_a_time_and_says_how_it_went() {
+    let l = library("cn-import");
+    let old = l.root.join("old").join("com.plexapp.plugins.library.db");
+    assert!(crate::admin::selftest::make_old_db(&old, r"D:\Filme", r"D:\Serien"));
+    let enc = |s: &str| s.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect::<String>();
+    // The preview: the old libraries with their folders, and the accounts to match.
+    let (s, v) = l.admin("GET", &format!("/api/import/old-server/preview?db={}", enc(&old.to_string_lossy())), Value::Null);
+    assert_eq!(s, 200, "{v}");
+    assert!(v.to_string().contains("Old films") && v.to_string().contains("friend"), "{v}");
+    // A file that is no database of the old server.
+    let junk = l.root.join("junk.db");
+    std::fs::write(&junk, b"not sqlite at all, just bytes").unwrap();
+    let (s, v) = l.admin("GET", &format!("/api/import/old-server/preview?db={}", enc(&junk.to_string_lossy())), Value::Null);
+    assert!(s == 400 || s == 404, "{s} {v}");
+    // While another job runs, nothing starts.
+    *l.app.job.lock().unwrap() = Some(("Analyzing".into(), 0, 1));
+    let body = json!({"db": old.to_string_lossy(), "libraries": false, "details": false, "playlists": false, "markers": false});
+    assert_eq!(l.admin("POST", "/api/import/old-server", body.clone()).0, 409);
+    *l.app.job.lock().unwrap() = None;
+    // Started: runs on its own, then says how it went and frees the job.
+    let before = l.app.meta_progress.lock().unwrap().done;
+    let (s, v) = l.admin("POST", "/api/import/old-server", body);
+    assert_eq!((s, &v["started"]), (202, &json!(true)), "{v}");
+    let t = std::time::Instant::now();
+    while l.app.meta_progress.lock().unwrap().done == before && t.elapsed() < std::time::Duration::from_secs(20) {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let last = l.app.meta_progress.lock().unwrap().last.clone();
+    assert_eq!((&last["title"], &last["ok"]), (&json!("Import"), &json!(true)), "{last}");
+    assert!(l.app.job.lock().unwrap().is_none());
+    let _ = std::fs::remove_dir_all(&l.root);
+}
+
+#[test]
 fn what_is_planned_says_why_it_waits_and_a_job_is_cancelled() {
     let l = library("cn-held");
     let held = || l.admin("GET", "/api/activity", Value::Null).1["next"]["held"].clone();
