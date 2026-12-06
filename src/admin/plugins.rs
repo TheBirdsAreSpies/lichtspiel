@@ -417,8 +417,69 @@ pub fn example_plugin_main() {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+
+    /// The command of a stand-in plugin: this test program running only [`stand_in_plugin`], which answers
+    /// as the example plugin does. (It prints the test runner's lines around the answer; `invoke` takes the last JSON line.)
+    pub(crate) fn stand_in_command() -> Vec<String> {
+        ["{server}", "admin::plugins::tests::stand_in_plugin", "--exact", "--ignored", "--nocapture", "--test-threads=1"].map(String::from).to_vec()
+    }
+
+    /// Not a test: the stand-in plugin's program (see [`stand_in_command`]); does nothing unless run as a plugin.
+    #[test]
+    #[ignore]
+    fn stand_in_plugin() {
+        if std::env::var_os("LICHTSPIEL_EVENT").is_none() { return; }
+        // On a line of its own, after the runner's "test … ".
+        println!();
+        example_plugin_main();
+    }
+
+    fn stand_in(dir: &Path, command: Vec<String>) -> Plugin {
+        let m: Manifest = serde_json::from_value(json!({"id": "stand-in", "name": "Stand-in", "command": command, "settings": {"tagline_prefix": "Default", "other": 1}})).unwrap();
+        Plugin { manifest: m, dir: dir.to_path_buf() }
+    }
+
+    #[test]
+    fn a_plugin_is_run_with_its_settings_and_its_last_json_line_is_the_answer() {
+        let dir = std::env::temp_dir().join(format!("lichtspiel-plugin-run-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = stand_in(&dir, stand_in_command());
+        // The admin's settings over the plugin's own.
+        let mine = serde_json::Map::from_iter([("tagline_prefix".to_string(), json!("Mine"))]);
+        let v = invoke(&p, &mine, "metadata.lookup", &json!({"title": "Heat"}), &Value::Null).unwrap();
+        assert_eq!(v["metadata"]["tagline"], "Mine: Heat", "{v}");
+        let v = invoke(&p, &serde_json::Map::new(), "metadata.lookup", &json!({"title": "Heat"}), &Value::Null).unwrap();
+        assert_eq!(v["metadata"]["tagline"], "Default: Heat");
+        let v = invoke(&p, &serde_json::Map::new(), "api.call", &json!({"action": "hello", "body": {"a": 1}}), &Value::Null).unwrap();
+        assert_eq!((&v["action"], &v["echo"]), (&json!("hello"), &json!({"a": 1})));
+        // It runs in its own folder and is told the event.
+        invoke(&p, &serde_json::Map::new(), "playback.started", &json!({"id": 10}), &json!({"url": "http://x"})).unwrap();
+        let written: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("last_playback.json")).unwrap()).unwrap();
+        assert_eq!((&written["event"], &written["data"]["id"], &written["server"]["url"]), (&json!("playback.started"), &json!(10), &json!("http://x")));
+        // Output that is no JSON comes back as it is; a failing program and one that is not there are said.
+        let v = invoke(&stand_in(&dir, vec!["{server}".into(), "--list".into()]), &serde_json::Map::new(), "api.call", &Value::Null, &Value::Null).unwrap();
+        assert!(v["output"].as_str().is_some_and(|o| o.contains(": test")), "{v}");
+        let e = invoke(&stand_in(&dir, vec!["{server}".into(), "--no-such-flag".into()]), &serde_json::Map::new(), "api.call", &Value::Null, &Value::Null).unwrap_err();
+        assert!(e.starts_with("exit "), "{e}");
+        let e = invoke(&stand_in(&dir, vec!["no-such-program-here".into()]), &serde_json::Map::new(), "api.call", &Value::Null, &Value::Null).unwrap_err();
+        assert!(e.starts_with("could not start"), "{e}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_program_in_the_plugins_folder_is_run_from_there() {
+        let dir = std::env::temp_dir().join(format!("lichtspiel-plugin-prog-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("bin")).unwrap();
+        std::fs::write(dir.join("bin/run"), "").unwrap();
+        assert_eq!(resolve_program(&dir, "./bin/run"), dir.join("./bin/run"));
+        assert_eq!(resolve_program(&dir, "bin/run"), dir.join("bin/run"));
+        assert_eq!(resolve_program(&dir, "./bin/missing"), PathBuf::from("./bin/missing"), "not there: as it is");
+        assert_eq!(resolve_program(&dir, "{server}"), std::env::current_exe().unwrap());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[cfg(unix)]
     #[test]

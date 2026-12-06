@@ -423,3 +423,144 @@ fn a_picture_from_an_address_on_this_computer_is_refused_and_an_unknown_one_not_
     assert_eq!(l.admin("DELETE", "/library/metadata/999/image/poster", Value::Null).0, 404);
     assert_eq!(l.admin("DELETE", "/library/metadata/x/image/poster", Value::Null).0, 404);
 }
+
+// ---- plugins
+
+/// A plugin folder with plugin.json in the server's plugin folder.
+fn put_plugin(l: &Lib, id: &str, command: Vec<String>) {
+    let dir = l.app.plugins.lock().unwrap().dir.join(id);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("plugin.json"), json!({"id": id, "name": format!("Plugin {id}"), "version": "1.0", "command": command, "settings": {"tagline_prefix": "Hi"}}).to_string()).unwrap();
+}
+
+fn plugin_of<'a>(list: &'a Value, id: &str) -> &'a Value {
+    list["plugins"].as_array().and_then(|a| a.iter().find(|p| p["id"] == id)).unwrap_or_else(|| panic!("{id} is not listed: {list}"))
+}
+
+#[test]
+fn a_plugin_is_switched_on_set_up_placed_and_called_only_by_an_admin() {
+    let l = library("plug-routes");
+    put_plugin(&l, "standin", crate::admin::plugins::tests::stand_in_command());
+    put_plugin(&l, "gone", vec!["no-such-program-here".into()]);
+    for (m, path) in [("GET", "/api/plugins"), ("POST", "/api/plugins/reload"), ("GET", "/api/plugins/log"), ("POST", "/api/plugins/standin/enable"),
+        ("PUT", "/api/plugins/standin/settings"), ("PUT", "/api/plugins/standin/placement"), ("DELETE", "/api/plugins/standin")] {
+        assert_eq!(l.kid(m, path, json!({})).0, 403, "{m} {path}");
+    }
+    let (s, v) = l.admin("POST", "/api/plugins/reload", Value::Null);
+    assert_eq!(s, 200, "{v}");
+    assert!(v["count"].as_u64().unwrap() >= 2);
+    let (_, list) = l.admin("GET", "/api/plugins", Value::Null);
+    assert_eq!((&plugin_of(&list, "standin")["enabled"], &plugin_of(&list, "standin")["settings"]["tagline_prefix"]), (&json!(false), &json!("Hi")));
+    // Switched off, it is not called.
+    assert_eq!(l.kid("POST", "/api/plugins/standin/call/hello", json!({})).0, 409);
+    assert_eq!(l.admin("POST", "/api/plugins/nope/enable", Value::Null).0, 404);
+    let (s, v) = l.admin("POST", "/api/plugins/standin/enable", Value::Null);
+    assert_eq!((s, &v["enabled"]), (200, &json!(true)));
+    assert!(l.app.db.lock().unwrap().plugins["standin"].enabled);
+    // Its settings: an object, kept next to the plugin's own.
+    assert_eq!(l.admin("PUT", "/api/plugins/nope/settings", json!({})).0, 404);
+    assert_eq!(l.admin("PUT", "/api/plugins/standin/settings", json!([1])).0, 400);
+    assert_eq!(l.admin("PUT", "/api/plugins/standin/settings", json!({"tagline_prefix": "Hallo"})).0, 200);
+    // Where it shows: one of the places, or the plugin's own choice.
+    assert_eq!(l.admin("PUT", "/api/plugins/nope/placement", json!({"placement": "sidebar"})).0, 404);
+    assert_eq!(l.admin("PUT", "/api/plugins/standin/placement", json!({"placement": "nowhere"})).0, 400);
+    assert_eq!(l.admin("PUT", "/api/plugins/standin/placement", json!({"placement": "sidebar"})).0, 200);
+    let (_, list) = l.admin("GET", "/api/plugins", Value::Null);
+    let p = plugin_of(&list, "standin");
+    assert_eq!((&p["settings"]["tagline_prefix"], &p["placement"]), (&json!("Hallo"), &json!("sidebar")), "{p}");
+    assert_eq!(list["plugins"][0]["enabled"], true, "switched-on plugins first");
+    // Called by anyone signed in: it gets the body, and what it answers comes back.
+    let (s, v) = l.kid("POST", "/api/plugins/standin/call/hello", json!({"a": 1}));
+    assert_eq!((s, &v["action"], &v["echo"]), (200, &json!("hello"), &json!({"a": 1})), "{v}");
+    // One that cannot start: said, and written in the log.
+    l.admin("POST", "/api/plugins/gone/enable", Value::Null);
+    let (s, v) = l.kid("POST", "/api/plugins/gone/call/hello", json!({}));
+    assert!(s == 502 && v["error"].as_str().is_some_and(|e| e.contains("could not start")), "{s} {v}");
+    assert_eq!(l.kid("POST", "/api/plugins/nope/call/hello", json!({})).0, 404);
+    let (_, v) = l.admin("GET", "/api/plugins/log", Value::Null);
+    let log: Vec<(String, bool)> = v["log"].as_array().unwrap().iter().map(|e| (e["plugin"].as_str().unwrap().to_string(), e["ok"].as_bool().unwrap())).collect();
+    assert_eq!(&log[..2], [("gone".to_string(), false), ("standin".to_string(), true)], "newest first");
+    l.admin("POST", "/api/plugins/standin/disable", Value::Null);
+    assert!(!l.app.db.lock().unwrap().plugins["standin"].enabled);
+}
+
+#[test]
+fn a_plugin_is_uploaded_as_a_zip_replaced_only_when_asked_and_deleted_with_its_settings() {
+    let l = library("plug-upload");
+    let zip = |version: &str| b64(&crate::admin::unzip::tests::make(&[
+        ("plugin.json", json!({"id": "uploaded", "name": "Uploaded", "version": version, "command": ["x"]}).to_string().as_bytes(), true),
+        ("main.py", b"print(1)", false),
+    ]));
+    assert_eq!(l.kid("POST", "/api/plugins/upload", json!({"data": zip("1")})).0, 403);
+    assert_eq!(l.admin("POST", "/api/plugins/upload", json!({})).0, 400);
+    assert_eq!(l.admin("POST", "/api/plugins/upload", json!({"data": "aGFsbG8="})).0, 400, "not a zip");
+    let (s, v) = l.admin("POST", "/api/plugins/upload", json!({"data": format!("data:application/zip;base64,{}", zip("1"))}));
+    assert_eq!((s, &v["id"], &v["version"], &v["replaced"], &v["files"]), (200, &json!("uploaded"), &json!("1"), &json!(false), &json!(2)), "{v}");
+    let (s, v) = l.admin("POST", "/api/plugins/upload", json!({"data": zip("2")}));
+    assert_eq!((s, &v["exists"], &v["version"]), (409, &json!(true), &json!("1")), "{v}");
+    let (s, v) = l.admin("POST", "/api/plugins/upload", json!({"data": zip("2"), "replace": true}));
+    assert_eq!((s, &v["replaced"], &v["version"]), (200, &json!(true), &json!("2")), "{v}");
+    // Deleted: its folder and its settings go.
+    l.admin("PUT", "/api/plugins/uploaded/settings", json!({"token": "secret"}));
+    let (s, v) = l.admin("DELETE", "/api/plugins/uploaded", Value::Null);
+    assert_eq!((s, &v["name"]), (200, &json!("Uploaded")));
+    assert!(!l.app.db.lock().unwrap().plugins.contains_key("uploaded"));
+    assert_eq!(l.admin("DELETE", "/api/plugins/uploaded", Value::Null).0, 404);
+}
+
+// ---- watching, the log, maintenance and the dashboard
+
+#[test]
+fn titles_leave_continue_watching_and_the_watchlist_has_its_filters() {
+    let l = library("watch-more");
+    assert_eq!(l.kid("POST", "/api/continue/remove", json!({"ids": []})).0, 400);
+    assert_eq!(l.kid("POST", "/api/continue/remove", json!({"ids": [20]})).0, 404, "not the profile's");
+    assert_eq!(l.kid("POST", "/api/continue/remove", json!({"ids": ["30"]})).0, 200);
+    {
+        let db = l.app.db.lock().unwrap();
+        assert!(db.view(2, 32).cw_hidden_at > 0 && db.view(2, 33).cw_hidden_at > 0, "a show: each episode");
+        assert_eq!(db.view(1, 32).cw_hidden_at, 0, "only for who asked");
+    }
+    assert_eq!(l.kid("POST", "/api/items/10/watchlist", json!({"watchlist": true})).0, 200);
+    let (s, v) = l.kid("GET", "/api/watchlist/filters?type=movie", Value::Null);
+    assert!(s == 200 && v["MediaContainer"]["Filter"].is_array(), "{v}");
+    let (s, v) = l.kid("GET", "/api/short?minutes=5000&limit=5", Value::Null);
+    assert!(s == 200 && v["MediaContainer"].is_object(), "{v}");
+}
+
+#[test]
+fn the_log_maintenance_and_the_dashboard_only_for_an_admin() {
+    let l = library("watch-admin");
+    for (m, path) in [("GET", "/api/log"), ("GET", "/api/log/download"), ("POST", "/api/maintenance/restore"), ("POST", "/api/maintenance/themes"),
+        ("GET", "/api/dashboard/stats"), ("POST", "/api/dashboard/stop"), ("GET", "/api/dashboard/history"), ("POST", "/library/metadata/30/theme")] {
+        assert_eq!(l.kid(m, path, json!({})).0, 403, "{m} {path}");
+    }
+    crate::admin::log::add("a line for the route test".into());
+    let (s, v) = l.admin("GET", "/api/log", Value::Null);
+    assert!(s == 200 && v["lines"].as_array().unwrap().iter().any(|x| x["msg"].as_str().is_some_and(|m| m.contains("a line for the route test"))), "{v}");
+    // (Saved from the log file, which tests do not write.)
+    let (code, head, _) = get(&l, &l.admin, "/api/log/download");
+    assert!(code == 200 && head.contains("text/plain") && head.contains("lichtspiel-server-log.txt"), "{head}");
+    let (code, head, _) = get(&l, &l.admin, "/api/log/download?gz=1");
+    assert!(code == 200 && head.contains("application/gzip") && head.contains("lichtspiel-server-log.txt.gz"), "{head}");
+    // A backup that is not there; theme music while it is switched off.
+    assert_eq!(l.admin("POST", "/api/maintenance/restore", json!({"name": "nope.json.gz"})).0, 400);
+    l.app.db.lock().unwrap().settings.theme_from_intros = false;
+    assert_eq!(l.admin("POST", "/api/maintenance/themes", Value::Null).0, 409);
+    assert_eq!(l.admin("POST", "/library/metadata/30/theme", Value::Null).0, 400);
+    assert_eq!(l.admin("POST", "/library/metadata/x/theme", Value::Null).0, 404);
+    l.app.db.lock().unwrap().settings.theme_from_intros = true;
+    let (s, v) = l.admin("POST", "/api/maintenance/themes", Value::Null);
+    assert_eq!((s, &v["started"], &v["shows"]), (200, &json!(false), &json!(0)), "no show has an intro: {v}");
+    let (s, v) = l.admin("POST", "/library/metadata/10/theme", Value::Null);
+    assert_eq!(s, 400, "a movie: {v}");
+    // The dashboard: stopping needs whom and what.
+    assert_eq!(l.admin("POST", "/api/dashboard/stop", json!({"user": 2})).0, 400);
+    let (s, v) = l.admin("POST", "/api/dashboard/stop", json!({"user": 2, "item": 10, "message": "Schlafenszeit"}));
+    assert_eq!((s, &v["stopped"]), (200, &json!(0)));
+    assert_eq!(l.admin("GET", "/api/dashboard/stats?range=realtime", Value::Null).0, 200);
+    assert_eq!(l.admin("GET", "/api/dashboard/history?days=7", Value::Null).0, 200);
+    // The statistics: anyone their own.
+    assert_eq!(l.kid("GET", "/api/stats/plays?days=30&user=1", Value::Null).0, 200);
+    assert_eq!(l.admin("GET", "/api/stats/plays?user=2", Value::Null).0, 200);
+}
