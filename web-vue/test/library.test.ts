@@ -1,5 +1,6 @@
 // A library (views/LibraryView.vue): the first page, sorting and filters in the address and kept for the next
-// visit, the kind of title of a show library, the letters, the tabs, the collections.
+// visit, the kind of title of a show library, the letters, the tabs, the collections; filter chips, the advanced
+// filters, the title search, the dice, selecting posters, a letter's page, failures said.
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { session } from '../src/api';
@@ -16,7 +17,7 @@ const global = {
   stubs: {
     teleport: true, FilterButton: true, AdvancedFilters: true, RandomPick: true, ShortDialog: true, PickBar: true, Icon: true,
     PosterRow: { props: ['title', 'items'], template: '<section class="prow">{{ title }}</section>' },
-    PosterCard: { props: ['item'], template: '<div class="card">{{ item.title }}</div>' },
+    PosterCard: { name: 'PosterCard', props: ['item', 'picked'], emits: ['pick', 'changed'], template: '<div class="card">{{ item.title }}</div>' },
   },
 };
 const page = (n: number, total: number, start = 0) => ({ MediaContainer: { totalSize: total, Metadata: Array.from({ length: n }, (_, i) => ({ id: start + i + 1, type: 'movie', title: 'T' + (start + i + 1) })) } });
@@ -163,5 +164,164 @@ describe('a library', () => {
     w = await open({ tab: 'playlists' }, { 'GET /playlists': { MediaContainer: { Metadata: [] } } });
     expect(calls.at(-1)?.path).toBe('/playlists?section=1&sort=title');
     expect(w.text()).toContain('No playlists with anything from this library yet.');
+  });
+});
+
+describe('a library: choosing and finding', () => {
+  const card = (w: VueWrapper, n: number) => w.findAllComponents({ name: 'PosterCard' })[n];
+
+  it('a filter chip takes its filter off; with two or more "Clear filters" takes all but the kind of title', async () => {
+    const w = await open({ 'f.genre': 'Drama', 'f.year': '1999', type: 'episode', from: '1990' }, {}, '2');
+    expect(w.findAll('.chips .chip')).toHaveLength(2);
+    await w.findAll('.chips .chip')[0].trigger('click');
+    await flushPromises();
+    expect(router.currentRoute.value.query).toEqual({ 'f.year': '1999', type: 'episode', from: '1990' });
+    expect(w.findAll('.chips button').some(b => b.text() === 'Clear filters')).toBe(false);
+    await router.replace({ query: { 'f.year': '1999', 'f.genre': 'Drama', type: 'episode', from: '1990' } });
+    await flushPromises();
+    await w.findAll('.chips button').find(b => b.text() === 'Clear filters')!.trigger('click');
+    await flushPromises();
+    expect(router.currentRoute.value.query).toEqual({ type: 'episode' });
+  });
+
+  it('the advanced filters: applied into the address and asked for, "any" kept, none takes them off', async () => {
+    const w = await open({ 'f.genre': 'Drama' });
+    const rules = [{ field: 'year', op: '>', value: '2000' }];
+    expect(w.findComponent({ name: 'AdvancedFilters' }).exists()).toBe(false);
+    w.findComponent({ name: 'FilterButton' }).vm.$emit('advanced');
+    await flushPromises();
+    w.findComponent({ name: 'AdvancedFilters' }).vm.$emit('apply', rules, true);
+    await flushPromises();
+    expect(router.currentRoute.value.query).toEqual({ 'f.genre': 'Drama', rules: JSON.stringify(rules), rmatch: 'any' });
+    expect(allAsked().at(-1)).toBe(`genre=Drama&rules=${JSON.stringify(rules)}&rmatch=any&sort=title:asc&start=0&size=60`);
+    expect(w.findComponent({ name: 'AdvancedFilters' }).exists()).toBe(false);
+    expect(w.findAll('.chips .chip').map(c => c.text())).toContain('Advanced filters (1)');
+    await w.findAll('.chips .chip').find(c => c.text() === 'Advanced filters (1)')!.trigger('click');
+    w.findComponent({ name: 'AdvancedFilters' }).vm.$emit('apply', [], false);
+    await flushPromises();
+    expect(router.currentRoute.value.query).toEqual({ 'f.genre': 'Drama' });
+    // A broken address is no rules at all.
+    await router.replace({ query: { rules: '[nope' } });
+    await flushPromises();
+    expect(allAsked().at(-1)).toBe('sort=title:asc&start=0&size=60');
+  });
+
+  it('filtering by title waits for a pause in typing, then asks once', async () => {
+    const w = await open();
+    const before = allAsked().length;
+    await w.get('input.title-q').setValue('al');
+    await w.get('input.title-q').setValue('alien ');
+    await new Promise(r => setTimeout(r, 100));
+    expect(allAsked()).toHaveLength(before);
+    await new Promise(r => setTimeout(r, 300));
+    await flushPromises();
+    expect(allAsked().slice(before)).toEqual(['q=alien&sort=title:asc&start=0&size=60']);
+  });
+
+  it('the dice picks one title at random from what the filters leave, and again on request', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const w = await open({ 'f.genre': 'Drama' });
+    await w.get('button[aria-label="Pick one at random"]').trigger('click');
+    await flushPromises();
+    expect(allAsked().at(-1)).toBe('genre=Drama&sort=title:asc&start=1&size=1');
+    const pick = w.findComponent({ name: 'RandomPick' });
+    expect((pick.props('item') as { title: string }).title).toBe('T1');
+    pick.vm.$emit('again');
+    await flushPromises();
+    expect(allAsked().filter(a => a.endsWith('size=1'))).toHaveLength(2);
+    w.findComponent({ name: 'RandomPick' }).vm.$emit('close');
+    await flushPromises();
+    expect(w.findComponent({ name: 'RandomPick' }).exists()).toBe(false);
+    vi.restoreAllMocks();
+  });
+
+  it('selecting posters: one by one, a run with Shift, all, Escape clears; a changed one is read again where it is', async () => {
+    const w = await open({}, { 'GET /library/metadata/2': { MediaContainer: { Metadata: [{ id: 2, type: 'movie', title: 'T2 neu' }] } } });
+    const picked = () => (w.findComponent({ name: 'PickBar' }).exists() ? (w.findComponent({ name: 'PickBar' }).props('items') as { id: number }[]).map(i => i.id) : []);
+    card(w, 0).vm.$emit('pick', new MouseEvent('click'));
+    await flushPromises();
+    expect(picked()).toEqual([1]);
+    card(w, 2).vm.$emit('pick', new MouseEvent('click', { shiftKey: true }));
+    await flushPromises();
+    expect(picked()).toEqual([1, 2, 3]);
+    card(w, 1).vm.$emit('pick', new MouseEvent('click'));
+    await flushPromises();
+    expect(picked()).toEqual([1, 3]);
+    expect(card(w, 1).props('picked')).toBe(false);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await flushPromises();
+    expect(picked()).toEqual([]);
+    card(w, 0).vm.$emit('pick', new MouseEvent('click'));
+    await flushPromises();
+    w.findComponent({ name: 'PickBar' }).vm.$emit('all');
+    await flushPromises();
+    expect(picked()).toEqual([1, 2, 3]);
+    // Changed by its menu: only that title is asked for again.
+    const before = allAsked().length;
+    card(w, 1).vm.$emit('changed', 2);
+    await flushPromises();
+    expect(w.findAll('.card').map(c => c.text())).toEqual(['T1', 'T2 neu', 'T3']);
+    expect(allAsked()).toHaveLength(before);
+    // Changed without saying which (merged): the whole list again, the selection gone.
+    (w.findComponent({ name: 'PickBar' }).props('changed') as (ids: number[]) => void)([]);
+    await flushPromises();
+    expect(allAsked()).toHaveLength(before + 1);
+    expect(picked()).toEqual([]);
+  });
+
+  it('a click on a letter loads the page where its titles begin and lights it', async () => {
+    vi.stubGlobal('scrollTo', vi.fn());
+    const w = await open({}, {
+      'GET /library/sections/1/all': (c: Call) => { const start = Number(new URLSearchParams(c.path.split('?')[1]).get('start')); return page(Math.min(60, 100 - start), 100, start); },
+      'GET /library/sections/1/firstCharacter': { MediaContainer: { Directory: [{ key: 'A', size: 70 }, { key: 'Z', size: 30 }] } },
+    });
+    await w.findAll('.letters button')[1].trigger('click');
+    await flushPromises();
+    expect(allAsked().at(-1)).toBe('sort=title:asc&start=60&size=60');
+    expect(w.get('.letters button.on').text()).toBe('Z');
+    expect(w.findAll('.card').at(-1)!.text()).toBe('T100');
+  });
+
+  it('back from a tab to the titles brings the kept filters; categories and playlists with their pictures', async () => {
+    localStorage.setItem('vue-lib:1', JSON.stringify({ filters: { genre: 'Drama' } }));
+    let w = await open({ tab: 'categories' }, { 'GET /library/sections/1/categories': { MediaContainer: { Metadata: [{ title: 'Krimi', art: '/a.jpg', childCount: 12 }, { title: 'Western', childCount: 1 }] } } });
+    expect(w.findAll('.cat').map(c => c.text())).toEqual(['Krimi12 items', 'Western1 items']);
+    expect(w.findAll('.cat img')).toHaveLength(1);
+    await w.findAll('.tabs button').find(b => b.text() === 'Library')!.trigger('click');
+    await flushPromises();
+    expect(router.currentRoute.value.query).toEqual({ 'f.genre': 'Drama' });
+    await router.replace({ query: { tab: 'categories' } });
+    await flushPromises();
+    await w.findAll('.cat')[0].trigger('click');
+    await flushPromises();
+    expect(router.currentRoute.value.query).toEqual({ 'f.genre': 'Krimi' });
+    w.unmount();
+    w = await open({ tab: 'playlists' }, { 'GET /playlists': { MediaContainer: { Metadata: [
+      { id: 7, title: 'Abend', leafCount: 3, duration: 5400000, thumbs: ['/p.jpg'] }, { id: 8, title: 'Neu', smart: true, leafCount: 0 },
+    ] } } });
+    const rows = w.findAll('.list .li');
+    expect(rows.map(r => r.get('.dim').text())).toEqual(['Playlist · 3 items · 1 h 30 min', 'Smart playlist · 0 items']);
+    expect(rows[0].find('img').exists()).toBe(true);
+    expect(rows[1].get('.initials').text()).toBe('♪');
+    expect(rows[0].get('a').attributes('href')).toBe('#/playlist/7');
+  });
+
+  it('a scan or a home row that fails says why', async () => {
+    let w = await open({}, { 'POST /library/sections/1/refresh': json({ error: 'Already scanning' }, 409) });
+    await w.findAll('button').find(b => b.text() === 'Scan now')!.trigger('click');
+    await flushPromises();
+    expect(toastState.text).toBe('Already scanning');
+    w.unmount();
+    w = await open({ collection: 'Bond' }, {
+      'GET /library/sections/1/collections': { MediaContainer: { Metadata: [{ title: 'Bond', childCount: 25, onHome: true }] } },
+      'PUT /library/sections/1/collections/home': json({ error: 'Not allowed' }, 403),
+    });
+    const btn = () => w.findAll('button').find(b => b.text() === 'Remove from home' || b.text() === 'Show on home')!;
+    expect(btn().text()).toBe('Remove from home');
+    await btn().trigger('click');
+    await flushPromises();
+    expect(toastState.text).toBe('Not allowed');
+    expect(btn().text()).toBe('Remove from home');
+    expect(w.get('.crumbs').text()).toContain('Filme · Collections');
   });
 });
