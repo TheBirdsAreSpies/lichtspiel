@@ -1269,3 +1269,45 @@ fn a_plugins_import_rates_lists_and_makes_a_playlist_for_whoever_pressed_it() {
     assert_eq!(l.app.db.lock().unwrap().playlists.iter().filter(|p| p.title == "Letterboxd").count(), 1);
     assert_eq!(crate::api::handlers::apply_plugin_user_changes(&l.app, &kid, &mut json!({"message": "x"})), None);
 }
+
+#[test]
+fn the_watchlist_feed_is_switched_on_read_without_signing_in_and_a_new_address_ends_the_old_one() {
+    let l = library("rss");
+    l.app.db.lock().unwrap().items.get_mut(&10).unwrap().summary = "Cops & <robbers>".into();
+    assert_eq!(l.send(&l.kid, "GET", "/api/rss", Value::Null).1, json!({"enabled": false, "url": ""}));
+    for id in [10, 11] {
+        assert_eq!(l.send(&l.kid, "PUT", &format!("/api/items/{id}/watchlist"), json!({})).0, 200);
+    }
+    let (status, on) = l.send(&l.kid, "POST", "/api/rss", json!({"enabled": true}));
+    let url = on["url"].as_str().unwrap_or("").to_string();
+    assert!(status == 200 && on["enabled"] == true && url.contains("/rss/watchlist/") && url.ends_with(".xml"), "{on}");
+    let path = url[url.find("/rss/").unwrap()..].to_string();
+    // Switching on again keeps the address.
+    assert_eq!(l.send(&l.kid, "POST", "/api/rss", json!({"enabled": true})).1["url"], json!(url));
+    let feed = raw_get(&l, "", &path);
+    assert!(feed.starts_with("HTTP/1.1 200") && feed.to_ascii_lowercase().contains("content-type: application/rss+xml"), "{}", feed.lines().next().unwrap_or(""));
+    assert!(feed.contains("watchlist of kid</title>"), "{feed}");
+    // Newest first, with the year, the summary made safe for XML and a date.
+    let (alien, heat) = (feed.find("<title>Alien (1979)</title>"), feed.find("<title>Heat (1995)</title>"));
+    assert!(alien.is_some() && heat.is_some() && alien < heat, "{feed}");
+    assert!(feed.contains("<description>Cops &amp; &lt;robbers&gt;</description>"), "{feed}");
+    assert!(feed.contains("/#/item/10</link>") && feed.contains("+0000</pubDate>"), "{feed}");
+    // What the person may no longer see leaves the feed.
+    l.app.db.lock().unwrap().users[1].allowed_sections = Some(vec![2]);
+    let narrowed = raw_get(&l, "", &path);
+    assert!(narrowed.starts_with("HTTP/1.1 200") && !narrowed.contains("<item>"), "{narrowed}");
+    // Another person's feed is their own; a new address ends the old one; switched off, none.
+    let other = l.send(&l.admin, "POST", "/api/rss", json!({"enabled": true})).1["url"].as_str().unwrap_or("").to_string();
+    assert!(!other.is_empty() && other != url);
+    let new = l.send(&l.kid, "POST", "/api/rss", json!({"regenerate": true})).1["url"].as_str().unwrap_or("").to_string();
+    assert!(!new.is_empty() && new != url);
+    assert!(raw_get(&l, "", &path).starts_with("HTTP/1.1 404"));
+    let new_path = new[new.find("/rss/").unwrap()..].to_string();
+    assert!(raw_get(&l, "", &new_path).starts_with("HTTP/1.1 200"));
+    assert_eq!(l.send(&l.kid, "POST", "/api/rss", json!({"enabled": false})).1, json!({"enabled": false, "url": ""}));
+    assert!(raw_get(&l, "", &new_path).starts_with("HTTP/1.1 404"));
+    // A new address for a feed that is off does not switch it on; no key is no feed.
+    assert_eq!(l.send(&l.kid, "POST", "/api/rss", json!({"regenerate": true})).1["enabled"], false);
+    assert!(raw_get(&l, "", "/rss/watchlist/.xml").starts_with("HTTP/1.1 404"));
+    let _ = std::fs::remove_dir_all(&l.root);
+}
