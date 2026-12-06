@@ -87,13 +87,14 @@ const appLink = (href: string) => href.replace(/^#\/section\//, '/library/').rep
 
 // ---- a code to type in somewhere else: asked about again until it is done
 const poll = ref<{ title: string, message: string, code: string, link: string, wait: string } | null>(null);
-let pollTimer = 0;
+let pollTimer = 0, gone = false;
 function startPoll(title: string, first: Answer) {
   poll.value = { title, message: '', code: '', link: '', wait: '' };
   next(first);
 }
 function next(r: Answer) {
-  const box = poll.value; if (!box) return;
+  // (An answer that comes after the page was left asks no more.)
+  const box = poll.value; if (!box || gone) return;
   if (r.message) box.message = r.message;
   if (r.code) box.code = r.code;
   if (r.link) box.link = r.link;
@@ -105,7 +106,7 @@ function next(r: Answer) {
   }, Math.max(2, r.poll.seconds || 5) * 1000);
 }
 function stopPoll() { clearTimeout(pollTimer); if (poll.value) { poll.value = null; load(); } }
-onBeforeUnmount(() => clearTimeout(pollTimer));
+onBeforeUnmount(() => { gone = true; clearTimeout(pollTimer); });
 </script>
 
 <template>
