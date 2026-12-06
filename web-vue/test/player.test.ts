@@ -540,3 +540,186 @@ describe('what the controls offer', () => {
     expect(router.currentRoute.value.query).toEqual({ t: '0', together: '1' });
   });
 });
+
+describe('subtitles on the screen', () => {
+  const SUBS = [{ key: '/library/streams/5', language: 'de', codec: 'srt' }];
+  const withSubs = (decision: Answer = { method: 'direct', allowed: true }) => ({
+    'GET /library/metadata/7': md({ ...HEAT, Media: [{ ...HEAT.Media[0], subtitles: SUBS }] }), 'GET /library/metadata/7/decision': decision,
+  });
+  /** The <video>'s text tracks, made up: each with its lines on the screen now. */
+  function fakeTracks(v: HTMLVideoElement, cues: Record<string, unknown>[]) {
+    const list = [{ mode: 'disabled', activeCues: cues, oncuechange: null as null | (() => void) }];
+    Object.defineProperty(v, 'textTracks', { configurable: true, get: () => list });
+    Object.defineProperty(v, 'clientHeight', { configurable: true, get: () => 500 });
+    return list;
+  }
+
+  it('a converted stream starts at the place, so its lines move back by as much; one that cannot load is said', async () => {
+    session.me = { ...(session.me as object), prefs: { subLang: 'de' } } as never;
+    const w = await open('7', { t: '100' }, withSubs({ method: 'transcode', allowed: true }));
+    const el = vid(w).querySelector('track')!;
+    expect(el.getAttribute('src')).toBe('/library/streams/5?ticket=tk');
+    const cues = [{ startTime: 130, endTime: 132 }, { startTime: 50, endTime: 101 }];
+    Object.defineProperty(el, 'track', { value: { cues } });
+    el.dispatchEvent(new Event('load'));
+    expect(cues).toEqual([{ startTime: 30, endTime: 32 }, { startTime: 0, endTime: 1 }]);
+    el.dispatchEvent(new Event('error'));
+    await flushPromises();
+    expect(w.get('.p-notice').text()).toBe('This subtitle can’t be shown here.');
+  });
+
+  it('the lines sit above the controls while they show, lifted as set, else where the browser puts them', async () => {
+    session.me = { ...(session.me as object), prefs: { subLang: 'de', subLift: '2' } } as never;
+    const w = await open('7', { t: '1' }, withSubs());
+    const v = vid(w);
+    const cue: Record<string, unknown> = {};
+    const list = fakeTracks(v, [cue]);
+    // Off and on again with C: the chosen track shows.
+    await press('c');
+    await press('c');
+    expect(list[0].mode).toBe('showing');
+    const bar = w.get('.p-bottom').element as HTMLElement;
+    Object.defineProperty(bar, 'offsetHeight', { configurable: true, get: () => 100 });
+    list[0].oncuechange!();
+    expect(cue).toEqual({ snapToLines: false, lineAlign: 'end', line: 100 - 20 - 2 - 10 });
+    // A bar taller than half the picture: only lifted.
+    Object.defineProperty(bar, 'offsetHeight', { configurable: true, get: () => 400 });
+    list[0].oncuechange!();
+    expect(cue).toEqual({ snapToLines: true, lineAlign: 'start', line: -3 });
+    session.me = { ...(session.me as object), prefs: { subLang: 'de' } } as never;
+    list[0].oncuechange!();
+    expect(cue).toEqual({ snapToLines: true, lineAlign: 'start', line: 'auto' });
+  });
+});
+
+describe('more of the player', () => {
+  const btn = (w: VueWrapper, text: string) => w.findAll('button').find(b => b.text().trim() === text || b.attributes('aria-label') === text)!;
+
+  it('over the seek bar a still of that place comes after a moment; one that does not load goes; leaving hides it', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const made: { src: string, onload?: () => void, onerror?: () => void }[] = [];
+    vi.stubGlobal('Image', class { src = ''; onload?: () => void; onerror?: () => void; constructor() { made.push(this); } });
+    const w = await open('7', { t: '1' });
+    const bar = w.get('.seek');
+    (bar.element as HTMLElement).getBoundingClientRect = () => ({ left: 0, width: 1000, top: 0, right: 1000, bottom: 10, height: 10, x: 0, y: 0, toJSON() {} });
+    await bar.trigger('pointermove', { clientX: 255 });
+    expect(w.get('.seek-tip').text()).toBe('2:33');
+    expect(made).toHaveLength(0);
+    vi.advanceTimersByTime(150);
+    expect(made[0].src).toBe('/library/parts/7/frame?t=150&ticket=tk');
+    made[0].onload!();
+    await flushPromises();
+    expect(w.get('.seek-tip img').attributes('src')).toBe('/library/parts/7/frame?t=150&ticket=tk');
+    // The same ten seconds: not asked again; further on: the next one, which fails.
+    await bar.trigger('pointermove', { clientX: 258 });
+    vi.advanceTimersByTime(150);
+    expect(made).toHaveLength(1);
+    await bar.trigger('pointermove', { clientX: 500 });
+    vi.advanceTimersByTime(150);
+    made[1].onerror!();
+    await flushPromises();
+    expect(w.find('.seek-tip img').exists()).toBe(false);
+    await bar.trigger('pointerleave');
+    expect(w.find('.seek-tip').exists()).toBe(false);
+  });
+
+  it("the sound finds no place for the subtitle, or the server can't: said", async () => {
+    session.me = { id: 1, username: 'anna', admin: true, prefs: { subLang: 'de' } } as never;
+    const w = await open('7', { t: '1' }, {
+      'GET /library/metadata/7': md({ ...HEAT, Media: [{ ...HEAT.Media[0], subtitles: [{ key: '/library/streams/5', language: 'de', codec: 'srt' }] }] }),
+      'POST /library/streams/5/sync': { applied: false, message: 'No speech found' },
+      'PUT /library/streams/5/timing': json({ error: 'Read-only folder' }, 500),
+    });
+    await btn(w, 'Subtitles (C)').trigger('click');
+    await btn(w, 'Synchronize with the sound').trigger('click');
+    await flushPromises();
+    expect(w.get('.p-notice').text()).toBe('No speech found');
+    await btn(w, 'Subtitles (C)').trigger('click');
+    await btn(w, 'Earlier by 0.5 s').trigger('click');
+    await flushPromises();
+    expect(w.get('.p-notice').text()).toBe('Read-only folder');
+  });
+
+  it('the keys for a minute either way, the start and the end, the speed; Escape closes a menu first', async () => {
+    const w = await open('7', { t: '100' });
+    const v = vid(w);
+    v.currentTime = 100; v.dispatchEvent(new Event('timeupdate'));
+    await press('ArrowRight', { shiftKey: true });
+    expect(v.currentTime).toBe(160);
+    await press('j');
+    expect(v.currentTime).toBe(150);
+    await press('Home');
+    expect(v.currentTime).toBe(0);
+    await press('End');
+    expect(v.currentTime).toBe(585);
+    await press('>');
+    expect(v.playbackRate).toBe(1.25);
+    await press('<');
+    await press('<');
+    expect(v.playbackRate).toBe(0.75);
+    await btn(w, 'Audio').trigger('click');
+    expect(w.find('.p-menu').exists()).toBe(true);
+    await press('Escape');
+    expect(w.find('.p-menu').exists()).toBe(false);
+    // Typed with Ctrl: not the player's.
+    await press('ArrowRight', { ctrlKey: true });
+    expect(v.currentTime).toBe(585);
+  });
+
+  it("the video's own events: waiting and playing, the browser's speed menu, the volume kept, a file that fails", async () => {
+    const w = await open('7', { t: '1' });
+    const v = vid(w);
+    v.dispatchEvent(new Event('waiting'));
+    await flushPromises();
+    expect(w.find('.spinner').exists()).toBe(true);
+    v.dispatchEvent(new Event('playing'));
+    await flushPromises();
+    expect(w.find('.spinner').exists()).toBe(false);
+    v.playbackRate = 1.5; v.dispatchEvent(new Event('ratechange'));
+    await flushPromises();
+    expect(calls.some(c => c.method === 'POST' && JSON.stringify(c.body).includes('1.5'))).toBe(true);
+    v.volume = 0.3; v.muted = true; v.dispatchEvent(new Event('volumechange'));
+    expect(localStorage.getItem('muted')).toBe('1');
+    v.dispatchEvent(new Event('error'));
+    await flushPromises();
+    expect(w.text()).toContain('This video could not be played. Try a lower quality in ⚙.');
+  });
+
+  it('picture in picture: refused by the browser said; when the small window shows, P closes it', async () => {
+    Object.defineProperty(document, 'pictureInPictureEnabled', { configurable: true, value: true });
+    try {
+      const w = await open('7', { t: '1' });
+      const v = vid(w) as HTMLVideoElement & { requestPictureInPicture: () => Promise<unknown> };
+      v.requestPictureInPicture = vi.fn(() => Promise.reject(new Error('Not allowed now')));
+      await press('p');
+      await flushPromises();
+      expect(w.get('.p-notice').text()).toBe('Not allowed now');
+      const exit = vi.fn(() => Promise.resolve());
+      Object.defineProperty(document, 'pictureInPictureElement', { configurable: true, value: v });
+      Object.defineProperty(document, 'exitPictureInPicture', { configurable: true, value: exit });
+      await press('p');
+      expect(exit).toHaveBeenCalled();
+    } finally {
+      for (const k of ['pictureInPictureEnabled', 'pictureInPictureElement', 'exitPictureInPicture']) delete (document as unknown as Record<string, unknown>)[k];
+    }
+  });
+
+  it('watching together: the room pausing pauses here; the room gone is said and left', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const { tg } = await import('../src/together');
+    tg.code = 'room2'; tg.seq = 1; tg.members = [{ id: 1, name: 'anna' }, { id: 2, name: 'ben' }];
+    let room: Answer = { item: 32, position: 10000, paused: true, seq: 5, by: 'ben', members: [{ id: 1, name: 'anna' }, { id: 2, name: 'ben' }] };
+    const w = await open('32', { t: '10', together: '1' }, { 'GET /api/together/room2': () => room, 'POST /api/together/room2': { seq: 2 }, 'DELETE /api/together/room2': {} });
+    const v = vid(w);
+    await v.play();
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(2000);
+    await flushPromises();
+    expect(v.pause).toHaveBeenCalled();
+    room = json({ error: 'That room is closed' }, 404);
+    await vi.advanceTimersByTimeAsync(2000);
+    await flushPromises();
+    expect(w.get('.p-notice').text()).toBe('That room is closed');
+    expect(tg.code).toBe('');
+  });
+});
