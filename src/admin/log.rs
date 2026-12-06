@@ -109,4 +109,31 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&p).unwrap(), "5\ta | b\n");
         let _ = std::fs::remove_file(&p);
     }
+
+    #[test]
+    fn a_full_file_becomes_the_older_one() {
+        let p = std::env::temp_dir().join(format!("lichtspiel-log-full-{}.log", std::process::id()));
+        let old = p.with_extension("log.1");
+        let _ = std::fs::remove_file(&old);
+        std::fs::write(&p, vec![b'x'; super::MAX_BYTES as usize + 1]).unwrap();
+        super::append(&p, 7, "new");
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "7\tnew\n");
+        assert_eq!(std::fs::metadata(&old).unwrap().len(), super::MAX_BYTES + 1);
+        // Below the size it is only added to.
+        super::append(&p, 8, "more\r\n");
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "7\tnew\n8\tmore |  | \n");
+        let _ = std::fs::remove_file(&p);
+        let _ = std::fs::remove_file(&old);
+    }
+
+    #[test]
+    fn only_times_after_2000_and_not_far_ahead_are_plausible() {
+        let now = crate::data::db::now();
+        assert!(super::plausible(now));
+        assert!(super::plausible(946_684_800));
+        assert!(!super::plausible(946_684_799));
+        assert!(!super::plausible(now + 2 * 86_400));
+        // Two times run together.
+        assert!(!super::plausible(17_645_000_001_764_500_001));
+    }
 }
