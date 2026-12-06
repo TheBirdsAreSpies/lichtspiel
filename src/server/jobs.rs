@@ -816,3 +816,181 @@ mod eta_tests {
         assert_eq!(super::eta(10, 60.0, 0), None, "nothing left");
     }
 }
+
+#[cfg(test)]
+mod pending_tests {
+    use super::*;
+    use crate::data::db::{Item, MediaFile};
+    use crate::server::tests::test_app;
+
+    fn section(id: u64, kind: &str, on: bool) -> crate::data::db::Section {
+        serde_json::from_value(json!({"id": id, "name": format!("s{id}"), "kind": kind, "paths": [], "created_at": 0, "intro_detection": on, "credits_detection": on})).unwrap()
+    }
+    fn item(id: u64, section: u64, kind: &str, title: &str, parent: Option<u64>, index: Option<u32>, file: Option<MediaFile>) -> Item {
+        let mut it: Item = serde_json::from_value(json!({"id": id, "section_id": section, "kind": kind, "title": title, "sort_title": title, "added_at": id, "updated_at": 0})).unwrap();
+        (it.parent_id, it.index, it.file) = (parent, index, file);
+        it
+    }
+    /// A file whose intro was looked at by detector `intro` (with an intro found or not) and recap detector `recap`.
+    fn ep_file(intro: u32, has_intro: bool, recap: u32) -> Option<MediaFile> {
+        Some(MediaFile { path: "/x.mkv".into(), intro_checked: intro, intro_ms: if has_intro { vec![1000, 2000] } else { vec![] }, recap_checked: recap, credits_checked: 1, ..Default::default() })
+    }
+
+    #[test]
+    fn seasons_wait_for_intro_detection_old_detector_first_then_the_newest_and_only_with_two_episodes() {
+        let (app, root) = test_app("intros-pending");
+        let (d, r) = (crate::library::intro::DETECTOR_VERSION, crate::library::intro::RECAP_VERSION);
+        {
+            let mut db = app.db.lock().unwrap();
+            db.settings.intro_markers_behaviour = "asap".into();
+            db.sections = vec![section(1, "show", true), section(2, "show", false)];
+            let mut add = |i: Item| { db.items.insert(i.id, i); };
+            add(item(100, 1, "show", "Lost", None, None, None));
+            // Two episodes never looked at.
+            add(item(101, 1, "season", "Season 1", Some(100), Some(1), None));
+            add(item(102, 1, "episode", "a", Some(101), Some(1), ep_file(0, false, r)));
+            add(item(103, 1, "episode", "b", Some(101), Some(2), ep_file(0, false, r)));
+            // An intro from an older detector (added earlier, still first).
+            add(item(51, 1, "season", "Season 2", Some(100), Some(2), None));
+            add(item(52, 1, "episode", "a", Some(51), Some(1), ep_file(d - 1, true, r)));
+            add(item(53, 1, "episode", "b", Some(51), Some(2), ep_file(d, true, r)));
+            // An older detector that found nothing is not looked at again.
+            add(item(54, 1, "season", "Season 3", Some(100), Some(3), None));
+            add(item(55, 1, "episode", "a", Some(54), Some(1), ep_file(d - 1, false, r)));
+            add(item(56, 1, "episode", "b", Some(54), Some(2), ep_file(d, false, r)));
+            // One episode alone has nothing to be compared with; a second part of a file is no episode.
+            add(item(107, 1, "season", "Season 4", Some(100), Some(4), None));
+            add(item(108, 1, "episode", "a", Some(107), Some(1), ep_file(0, false, r)));
+            let mut part = item(109, 1, "episode", "b", Some(107), Some(2), ep_file(0, false, r));
+            part.extra.insert("file_of".into(), json!(108));
+            add(part);
+            // Given up on after too many errors, the recaps done.
+            add(item(110, 1, "season", "Season 5", Some(100), Some(5), None));
+            for id in [111, 112] {
+                let mut f = ep_file(0, false, r).unwrap();
+                f.intro_errors = 4;
+                add(item(id, 1, "episode", "e", Some(110), Some(1), Some(f)));
+            }
+            // Only the recap detector is new: due as well.
+            add(item(113, 1, "season", "Season 6", Some(100), Some(6), None));
+            add(item(114, 1, "episode", "a", Some(113), Some(1), ep_file(d, false, r.saturating_sub(1))));
+            add(item(115, 1, "episode", "b", Some(113), Some(2), ep_file(d, false, r)));
+            // A library with intro detection off.
+            add(item(200, 2, "show", "Other", None, None, None));
+            add(item(201, 2, "season", "Season 1", Some(200), Some(1), None));
+            add(item(202, 2, "episode", "a", Some(201), Some(1), ep_file(0, false, r)));
+            add(item(203, 2, "episode", "b", Some(201), Some(2), ep_file(0, false, r)));
+        }
+        let due = app.intros_pending();
+        app.db.lock().unwrap().settings.intro_markers_behaviour = "never".into();
+        let never = app.intros_pending();
+        let _ = std::fs::remove_dir_all(&root);
+        // (The recap only season's episode was never "new" either: it is with the older ones, the newest first.)
+        assert_eq!(due, vec![113, 51, 101]);
+        assert!(never.is_empty());
+    }
+
+    #[test]
+    fn videos_wait_for_credits_detection_by_their_last_part_and_their_library_or_own_choice() {
+        let (app, root) = test_app("credits-pending");
+        let file = |checked: u32, errors: u32| Some(MediaFile { path: "/x.mkv".into(), credits_checked: checked, credits_errors: errors, ..Default::default() });
+        {
+            let mut db = app.db.lock().unwrap();
+            db.settings.credits_markers_behaviour = "asap".into();
+            db.sections = vec![section(1, "movie", true), section(2, "movie", false)];
+            let mut add = |i: Item| { db.items.insert(i.id, i); };
+            add(item(1, 1, "movie", "never looked at", None, None, file(0, 0)));
+            add(item(2, 1, "movie", "done", None, None, file(1, 0)));
+            add(item(3, 1, "movie", "given up", None, None, file(0, 4)));
+            add(item(4, 1, "movie", "three errors, once more", None, None, file(0, 3)));
+            add(item(5, 2, "movie", "library off", None, None, file(0, 0)));
+            let mut on = item(6, 2, "movie", "on for itself", None, None, file(0, 0));
+            on.extra.insert("credits_detection".into(), json!("on"));
+            add(on);
+            let mut off = item(7, 1, "movie", "off for itself", None, None, file(0, 0));
+            off.extra.insert("credits_detection".into(), json!("off"));
+            add(off);
+            // The credits are in the last part.
+            let mut split = item(8, 1, "movie", "two parts", None, None, file(1, 0));
+            split.parts = vec![file(0, 0).unwrap()];
+            add(split);
+            let mut part = item(9, 1, "movie", "a part", None, None, file(0, 0));
+            part.extra.insert("file_of".into(), json!(1));
+            add(part);
+            add(item(10, 1, "movie", "no file", None, None, None));
+        }
+        let mut due = app.credits_pending();
+        due.sort();
+        app.db.lock().unwrap().settings.credits_markers_behaviour = "never".into();
+        let never = app.credits_pending();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(due, vec![1, 4, 6, 8]);
+        assert!(never.is_empty());
+    }
+
+    #[test]
+    fn the_activity_panel_counts_again_only_after_a_while_or_when_a_job_starts() {
+        let (app, root) = test_app("pending-panel");
+        let file = Some(MediaFile { path: "/x.mkv".into(), ..Default::default() });
+        {
+            let mut db = app.db.lock().unwrap();
+            db.settings.credits_markers_behaviour = "asap".into();
+            db.sections = vec![section(1, "movie", true)];
+            db.items.insert(1, item(1, 1, "movie", "a", None, None, file.clone()));
+        }
+        let first = app.pending_for_panel();
+        app.db.lock().unwrap().items.insert(2, item(2, 1, "movie", "b", None, None, file));
+        let cached = app.pending_for_panel();
+        *app.job.lock().unwrap() = Some(("Detecting credits".into(), 0, 2));
+        let started = app.pending_for_panel();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(first.0, vec![1]);
+        assert_eq!(cached.0, vec![1], "counted again on every look");
+        let mut now = started.0;
+        now.sort();
+        assert_eq!(now, vec![1, 2], "a job started and the plan was not counted again");
+    }
+
+    #[test]
+    fn work_is_named_with_its_show_and_season() {
+        let (app, root) = test_app("label-of");
+        {
+            let mut db = app.db.lock().unwrap();
+            db.items.insert(1, item(1, 1, "show", "Lost", None, None, None));
+            db.items.insert(2, item(2, 1, "season", "Season 1", Some(1), Some(1), None));
+            db.items.insert(3, item(3, 1, "episode", "Pilot", Some(2), Some(4), None));
+            db.items.insert(4, item(4, 1, "movie", "Heat", None, None, None));
+            // An episode whose season is gone.
+            db.items.insert(5, item(5, 1, "episode", "Lone", Some(99), None, None));
+        }
+        app.set_job_items("Detecting intros", &[3, 2, 4, 5, 77]);
+        let (label, names, ids) = app.job_items.lock().unwrap().clone();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(label, "Detecting intros");
+        assert_eq!(names, ["Lost \u{b7} S1E4 Pilot", "Lost \u{b7} Season 1", "Heat", " \u{b7} S0E0 Lone", "#77"]);
+        assert_eq!(ids, [3, 2, 4, 5, 77]);
+    }
+
+    #[test]
+    fn cancelling_stops_the_job_drops_waiting_details_and_pauses_automatic_runs() {
+        let (app, root) = test_app("cancel-job");
+        let nothing = app.cancel_job();
+        let cancelled_nothing = app.job_cancelled();
+        app.meta_queue.lock().unwrap().extend([(1, false), (2, true)]);
+        let waiting = app.cancel_job();
+        let queue_left = app.meta_queue.lock().unwrap().len();
+        let paused_by_details = app.auto_paused.load(AtomicOrdering::SeqCst);
+        // A job started by hand: stopped, nothing paused.
+        *app.job.lock().unwrap() = Some(("Analyzing".into(), 1, 3));
+        let by_hand = (app.cancel_job(), app.job_cancelled(), app.auto_paused.load(AtomicOrdering::SeqCst));
+        // An automatic one: what runs by itself waits until a restart or a start by hand.
+        app.job_cancel.store(false, AtomicOrdering::SeqCst);
+        app.job_auto.store(true, AtomicOrdering::SeqCst);
+        let auto = (app.cancel_job(), app.job_cancelled(), app.auto_paused.load(AtomicOrdering::SeqCst));
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(!nothing && !cancelled_nothing);
+        assert!(waiting && queue_left == 0 && !paused_by_details);
+        assert_eq!(by_hand, (true, true, false));
+        assert_eq!(auto, (true, true, true));
+    }
+}
