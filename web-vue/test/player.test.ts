@@ -115,6 +115,20 @@ describe('how a file plays', () => {
 });
 
 describe('the keys and the progress', () => {
+  it('a jump in a converted stream while the server is away: said, and no endless spinner', async () => {
+    let down = false;
+    const w = await open('7', { t: '100' }, { 'GET /library/metadata/7/decision': () => (down ? json({ error: 'The server is not reachable' }, 502) : { method: 'transcode', allowed: true }) });
+    const v = vid(w);
+    v.dispatchEvent(new Event('playing'));
+    await flushPromises();
+    down = true;
+    await press('ArrowRight', { shiftKey: true });
+    await flushPromises();
+    expect(w.get('.p-notice').text()).toBe('The server is not reachable');
+    expect(w.find('.spinner').exists()).toBe(false);
+  });
+
+
   it('space pauses (saved there) and plays; arrows jump back 10 s and on 30 s; a number goes to its tenth', async () => {
     const w = await open('7', { t: '100' });
     const v = vid(w);

@@ -183,8 +183,18 @@ async function load(at: number) {
   at = Math.max(0, at - base.value);
   const extra = (CODECS && !casting ? `&videoCodecs=${CODECS}` : '') + (audio.value !== null ? `&audio=${audio.value}` : '') + (p ? `&part=${p}` : '')
     + (burn.value !== null ? `&subtitle=${burn.value}` : '');
-  const d = await get<{ method: 'direct' | 'remux' | 'transcode', allowed: boolean, start?: number }>(`/library/metadata/${i.id}/decision?quality=${q}&offset=${at.toFixed(3)}${extra}`);
-  tk = await ticket('item=' + i.id);
+  let d: { method: 'direct' | 'remux' | 'transcode', allowed: boolean, start?: number };
+  try {
+    d = await get<typeof d>(`/library/metadata/${i.id}/decision?quality=${q}&offset=${at.toFixed(3)}${extra}`);
+    tk = await ticket('item=' + i.id);
+  } catch (e) {
+    // (A jump or another quality while the server is away: said, and the spinner goes; the first start says it
+    // in the player's own error box.)
+    if (seq !== loadSeq || gone) return;
+    waiting.value = false;
+    if (v.getAttribute('src')) say((e as Error).message); else throw e;
+    return;
+  }
   if (seq !== loadSeq) return;
   let m = audio.value !== null && d.method === 'direct' ? 'remux' : d.method;
   const noDirect = pref('directPlay', '1') === '0' && m === 'direct' && d.allowed;
