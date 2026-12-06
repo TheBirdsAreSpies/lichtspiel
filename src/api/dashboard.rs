@@ -930,3 +930,82 @@ mod tests {
         assert!(short_ids(&db, &user, 15, 10).is_empty());
     }
 }
+
+/// The owner's dashboard against an app with plays going on.
+#[cfg(test)]
+mod dashboard_tests {
+    use super::*;
+    use crate::server::{Playing, Viewer};
+    use std::io::Read;
+    use std::time::{Duration, Instant};
+
+    fn json_of(r: Resp) -> Value {
+        let mut b = vec![];
+        let _ = r.into_reader().read_to_end(&mut b);
+        serde_json::from_slice(&b).unwrap()
+    }
+
+    fn playing(user: u64, state: &str, method: &str, client: &str, height: u32, audio: Option<u32>, viewer: Viewer, ago: u64) -> Playing {
+        Playing { user_id: user, item_id: 1, offset_ms: 600_000, state: state.into(), method: method.into(), updated: Instant::now().checked_sub(Duration::from_secs(ago)).unwrap(),
+            client: client.into(), height, audio, viewer, session_at: 0, watched_ms: 0 }
+    }
+
+    /// Heat in 4K HDR with English 5.1 (the default) and German stereo. The admin paused it in the browser
+    /// and then jumped: a converted stream to 1080p with the German sound runs since. The kid plays it as it
+    /// is on a TV from far away. Each play is one entry joining what the player said and how the stream goes.
+    #[test]
+    fn the_dashboard_joins_each_play_with_its_stream_and_lists_who_is_about() {
+        let (app, root) = crate::server::tests::test_app("dashboard-now");
+        {
+            let mut db = app.db.lock().unwrap();
+            let mut it: crate::data::db::Item = serde_json::from_value(json!({"id": 1, "section_id": 1, "kind": "movie", "title": "Heat", "sort_title": "Heat", "year": 1995,
+                "duration_ms": 6_000_000, "added_at": 0, "updated_at": 7})).unwrap();
+            it.file = Some(crate::data::db::MediaFile { path: "/m/heat.mkv".into(), container: "mkv".into(), bitrate: 40_000_000, streams: vec![
+                serde_json::from_value(json!({"kind": "video", "index": 0, "codec": "hevc", "height": 2160, "width": 3840, "color_transfer": "smpte2084"})).unwrap(),
+                serde_json::from_value(json!({"kind": "audio", "index": 1, "codec": "ac3", "channels": 6, "language": "eng", "default": true})).unwrap(),
+                serde_json::from_value(json!({"kind": "audio", "index": 2, "codec": "aac", "channels": 2, "language": "ger"})).unwrap()], ..Default::default() });
+            db.items.insert(1, it);
+            db.record_play_at(2, 1, false, 123);
+            // Converted by the graphics chip (not looked for in tests).
+            db.settings.hw_accel = "nvenc".into();
+        }
+        let home = Viewer { device: "Chrome on Windows".into(), ip: "192.168.1.5".into(), local: true };
+        app.playing.lock().unwrap().insert("a".into(), playing(1, "paused", "direct", "web", 0, None, Viewer::default(), 10));
+        app.progressive.lock().unwrap().insert("b".into(), playing(1, "playing", "transcode", "", 1080, Some(2), home, 0));
+        app.playing.lock().unwrap().insert("c".into(), playing(2, "playing", "direct", "Plex for Samsung", 0, None, Viewer::default(), 0));
+        let t = now();
+        {
+            let mut seen = app.stats.seen.lock().unwrap();
+            seen.insert(1, crate::admin::stats::Seen { at: t, ip: "192.168.1.5".into(), agent: "Chrome".into() });
+            seen.insert(2, crate::admin::stats::Seen { at: t - 1000, ip: "8.8.8.8".into(), agent: "Firefox".into() });
+        }
+        app.stats.user_bps.lock().unwrap().insert(1, 5000);
+        app.stats.samples.lock().unwrap().push_back(crate::admin::stats::Sample { at: t, out_bps: 5000, streams: 2, transcodes: 1, ..Default::default() });
+        let d = json_of(dashboard(&app));
+        let realtime = json_of(stats_range(&app, "bogus"));
+        let week = json_of(stats_range(&app, "7d"));
+        let _ = std::fs::remove_dir_all(&root);
+
+        let p = d["playing"].as_array().unwrap();
+        assert_eq!(p.len(), 2, "{d}");
+        let a = &p[0];
+        assert_eq!([&a["user_id"], &a["state"], &a["offset"], &a["method"], &a["stream"], &a["client"], &a["ip"], &a["local"], &a["height"], &a["year"], &a["out_bps"]],
+            [&json!(1), &json!("playing"), &json!(600_000), &json!("transcode"), &json!("progressive"), &json!("Chrome on Windows"), &json!("192.168.1.5"), &json!(true), &json!(1080), &json!(1995), &json!(5000)],
+            "a stream started after the last pause plays");
+        assert_eq!(a["thumb"], json!("/library/metadata/1/thumb?v=7"));
+        assert_eq!(a["video"], json!({"height": 2160, "codec": "hevc", "profile": "", "hdr": true, "action": "transcode", "out_codec": "h264", "out_height": 1080, "hw": true, "helper": false}));
+        assert_eq!((&a["audio"]["language"], &a["audio"]["action"], &a["audio"]["out_codec"], &a["audio"]["out_channels"]), (&json!("ger"), &json!("transcode"), &json!("aac"), &json!(2)));
+        assert_eq!(a["source"], json!({"container": "mkv", "height": 2160, "video_codec": "hevc", "bitrate": 40_000_000}));
+        let k = &p[1];
+        assert_eq!([&k["user_id"], &k["method"], &k["stream"], &k["client"], &k["ip"], &k["local"], &k["height"]],
+            [&json!(2), &json!("direct"), &json!("player"), &json!("Plex for Samsung"), &json!("8.8.8.8"), &json!(false), &Value::Null]);
+        assert_eq!((&k["video"]["action"], &k["video"]["out_height"]), (&json!("copy"), &json!(2160)));
+        assert_eq!((&k["audio"]["language"], &k["audio"]["action"], &k["audio"]["out_channels"]), (&json!("eng"), &json!("copy"), &json!(6)), "the default track as it is");
+        let users = d["users"].as_array().unwrap();
+        assert_eq!(users.iter().map(|u| (u["id"].as_u64().unwrap(), u["active"].as_bool().unwrap(), u["playing"].as_u64().unwrap())).collect::<Vec<_>>(), [(1, true, 1), (2, false, 1)]);
+        assert_eq!((&users[1]["last_play"], &users[1]["client"], &users[0]["out_bps"]), (&json!(123), &json!("Firefox"), &json!(5000)));
+        assert_eq!((&d["current"]["streams"], &d["samples"].as_array().unwrap().len(), &d["active_seconds"]), (&json!(2), &1, &json!(ACTIVE_SECONDS)));
+        assert_eq!((&realtime["range"], &week["range"]), (&json!("realtime"), &json!("7d")));
+        assert!(week["step"].as_u64().unwrap() > realtime["step"].as_u64().unwrap());
+    }
+}
