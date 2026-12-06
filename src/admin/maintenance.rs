@@ -861,3 +861,159 @@ mod intro_theme_tests {
         assert!(off.unwrap_err().contains("Switch on"));
     }
 }
+
+#[cfg(test)]
+mod tick_tests {
+    use crate::data::db::now;
+    use serde_json::json;
+    use std::sync::atomic::Ordering;
+    const DAY: u64 = 86400;
+
+    /// An app with every scheduled task switched off and the window open (or, with `closed`, shut for
+    /// the next hours), and one matched movie whose details are long due again.
+    fn app(name: &str, closed: bool) -> (std::sync::Arc<crate::server::App>, std::path::PathBuf) {
+        let (app, root) = crate::server::tests::test_app(name);
+        let mut db = app.db.lock().unwrap();
+        let it: crate::data::db::Item = serde_json::from_value(json!({"id": 1, "section_id": 1, "kind": "movie", "title": "x", "sort_title": "x", "year": 1999,
+            "added_at": 0, "updated_at": 0, "extra": {"metadata_source": "tmdb", "matched_at": 0, "originally_available": "1999-03-31"}})).unwrap();
+        db.items.insert(1, it);
+        let s = &mut db.settings;
+        s.utc_offset_minutes = 0;
+        let hour = ((now() / 3600) % 24) as u32;
+        (s.maintenance_start_hour, s.maintenance_end_hour) = if closed { ((hour + 2) % 24, (hour + 3) % 24) } else { (0, 0) };
+        (s.backup_enabled, s.optimize_weekly, s.cleanup_weekly, s.refresh_metadata, s.refresh_details) = (false, false, false, false, false);
+        (s.analyze_loudness, s.deep_analysis, s.generate_thumbnails, s.theme_from_intros, s.sync_subtitles) = (false, false, false, false, false);
+        (s.credits_markers_behaviour, s.intro_markers_behaviour) = ("never".into(), "never".into());
+        s.maintenance_last.clear();
+        drop(db);
+        (app, root)
+    }
+    fn last(app: &crate::server::App, k: &str) -> Option<u64> {
+        app.settings().maintenance_last.get(k).copied()
+    }
+    fn backups(root: &std::path::Path) -> usize {
+        std::fs::read_dir(root.join("backups")).map(|d| d.flatten().filter(|e| e.file_name().to_string_lossy().starts_with("library-")).count()).unwrap_or(0)
+    }
+
+    #[test]
+    fn nothing_runs_outside_the_maintenance_window() {
+        let (a, root) = app("tick-closed", true);
+        {
+            let mut db = a.db.lock().unwrap();
+            let s = &mut db.settings;
+            (s.backup_enabled, s.cleanup_weekly, s.refresh_details, s.metadata_enabled) = (true, true, true, true);
+        }
+        super::tick(&a);
+        let got = (last(&a, "backup"), last(&a, "cleanup"), last(&a, "details"), a.meta_queue.lock().unwrap().len(), backups(&root));
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(got, (None, None, None, 0, 0));
+    }
+
+    #[test]
+    fn a_backup_every_three_days_and_a_weekly_cleanup_each_with_an_hour_to_spare_and_kept_across_a_restart() {
+        let (a, root) = app("tick-due", false);
+        let t = now();
+        {
+            let mut db = a.db.lock().unwrap();
+            let s = &mut db.settings;
+            (s.backup_enabled, s.optimize_weekly, s.cleanup_weekly) = (true, true, true);
+            // A backup made a little less than three days ago (at a slightly later hour): due tonight.
+            s.maintenance_last.insert("backup".into(), t - 3 * DAY + 1800);
+            // Optimized six days ago: not yet. The cleanup never ran: due.
+            s.maintenance_last.insert("optimize".into(), t - 6 * DAY);
+        }
+        super::tick(&a);
+        let made = backups(&root);
+        let (backup, optimize, cleanup) = (last(&a, "backup"), last(&a, "optimize"), last(&a, "cleanup"));
+        // A minute later nothing is due again.
+        super::tick(&a);
+        let again = backups(&root);
+        drop(a);
+        // What ran is on disk, so a restart does not run it again.
+        let saved = crate::server::App::open(&root).settings().maintenance_last.get("backup").copied();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(made, 1, "the backup was due");
+        assert!(backup.is_some_and(|b| b >= t));
+        assert_eq!(optimize, Some(t - 6 * DAY), "optimize is weekly");
+        assert!(cleanup.is_some_and(|c| c >= t));
+        assert_eq!(again, 1, "a second backup in the same night");
+        assert_eq!(saved, backup);
+    }
+
+    #[test]
+    fn a_backup_two_days_old_waits_and_one_switched_off_never_runs() {
+        let (a, root) = app("tick-not-due", false);
+        let t = now();
+        {
+            let mut db = a.db.lock().unwrap();
+            db.settings.backup_enabled = true;
+            db.settings.maintenance_last.insert("backup".into(), t - 2 * DAY);
+        }
+        super::tick(&a);
+        let waited = last(&a, "backup");
+        {
+            let mut db = a.db.lock().unwrap();
+            db.settings.backup_enabled = false;
+            db.settings.maintenance_last.clear();
+        }
+        super::tick(&a);
+        let off = last(&a, "backup");
+        let made = backups(&root);
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!((waited, off, made), (Some(t - 2 * DAY), None, 0));
+    }
+
+    #[test]
+    fn the_nightly_details_refresh_queues_what_is_due_once_a_night_and_only_when_nothing_waits() {
+        let (a, root) = app("tick-details", false);
+        {
+            let mut db = a.db.lock().unwrap();
+            (db.settings.refresh_details, db.settings.metadata_enabled) = (true, true);
+        }
+        // Details still being fetched: the refresh waits for them.
+        a.meta_queue.lock().unwrap().push_back((7, false));
+        super::tick(&a);
+        let busy: (Option<u64>, Vec<(u64, bool)>) = (last(&a, "details"), a.meta_queue.lock().unwrap().iter().copied().collect());
+        a.meta_queue.lock().unwrap().clear();
+        // Idle: the due title goes in line, fetched anew (force).
+        super::tick(&a);
+        let queued: Vec<(u64, bool)> = a.meta_queue.lock().unwrap().iter().copied().collect();
+        let ran = last(&a, "details");
+        a.meta_queue.lock().unwrap().clear();
+        super::tick(&a);
+        let twice = a.meta_queue.lock().unwrap().len();
+        // Online details switched off: no refresh either.
+        {
+            let mut db = a.db.lock().unwrap();
+            db.settings.metadata_enabled = false;
+            db.settings.maintenance_last.clear();
+        }
+        super::tick(&a);
+        let off = (last(&a, "details"), a.meta_queue.lock().unwrap().len());
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(busy, (None, vec![(7, false)]));
+        assert_eq!(queued, vec![(1, true)]);
+        assert!(ran.is_some());
+        assert_eq!(twice, 0, "queued again in the same night");
+        assert_eq!(off, (None, 0));
+    }
+
+    #[test]
+    fn scheduled_credits_and_intros_wait_after_the_owner_stopped_an_automatic_run() {
+        let (a, root) = app("tick-paused", false);
+        {
+            let mut db = a.db.lock().unwrap();
+            (db.settings.credits_markers_behaviour, db.settings.intro_markers_behaviour) = ("scheduled".into(), "scheduled".into());
+        }
+        a.auto_paused.store(true, Ordering::SeqCst);
+        super::tick(&a);
+        let paused = (last(&a, "credits"), last(&a, "intros"));
+        a.auto_paused.store(false, Ordering::SeqCst);
+        // Nothing waiting for either: counted as done for the day.
+        super::tick(&a);
+        let ran = (last(&a, "credits").is_some(), last(&a, "intros").is_some());
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(paused, (None, None));
+        assert_eq!(ran, (true, true));
+    }
+}
