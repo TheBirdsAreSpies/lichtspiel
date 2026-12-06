@@ -557,7 +557,7 @@ pub fn write_cached(file: &std::path::Path, print: &[u32]) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// A little random generator, so the test sounds are the same every time.
@@ -572,7 +572,7 @@ mod tests {
     }
 
     /// "Music": a few changing tones with a beat, so it has a shape over time.
-    fn tune(seconds: f32, seed: u64) -> Vec<f32> {
+    pub(crate) fn tune(seconds: f32, seed: u64) -> Vec<f32> {
         let mut r = Rng(seed);
         let n = (seconds * SAMPLE_RATE as f32) as usize;
         let mut notes = vec![];

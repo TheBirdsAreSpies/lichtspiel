@@ -88,8 +88,68 @@ fn agent() -> ureq::Agent {
     ureq::AgentBuilder::new().timeout(Duration::from_secs(20)).user_agent(UA).build()
 }
 
+/// The address a request goes to: the given one, in tests the stand-in for the internet (fake_internet).
+fn address(url: &str) -> std::borrow::Cow<'_, str> {
+    #[cfg(test)]
+    if let Some(base) = fake_internet::BASE.with(|b| b.borrow().clone()) {
+        if let Some((_, rest)) = url.split_once("://") {
+            return format!("{base}/{rest}").into();
+        }
+    }
+    url.into()
+}
+
+/// In tests: a web server on this computer that stands for the internet for the calling thread
+/// ("https://api.tvmaze.com/shows/1" is asked as "/api.tvmaze.com/shows/1"), so looking titles up can be
+/// tested without going online.
+#[cfg(test)]
+pub mod fake_internet {
+    use std::cell::RefCell;
+    use std::sync::{Arc, Mutex};
+
+    thread_local! {
+        pub(super) static BASE: RefCell<Option<String>> = const { RefCell::new(None) };
+    }
+
+    /// An answer: status, content type, body.
+    pub type Answer = (u16, &'static str, Vec<u8>);
+
+    /// While it lives, this thread's requests go to `answer` (given "host/path?query"; None is a 404).
+    /// `asked` lists what was asked for, in order.
+    pub struct Internet { pub asked: Arc<Mutex<Vec<String>>> }
+
+    impl Drop for Internet {
+        fn drop(&mut self) { BASE.with(|b| *b.borrow_mut() = None); }
+    }
+
+    pub fn serve(answer: impl Fn(&str) -> Option<Answer> + Send + Sync + 'static) -> Internet {
+        let http = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", http.server_addr().to_ip().unwrap());
+        let asked = Arc::new(Mutex::new(vec![]));
+        let seen = asked.clone();
+        std::thread::spawn(move || for req in http.incoming_requests() {
+            let path = req.url().trim_start_matches('/').to_string();
+            seen.lock().unwrap().push(path.clone());
+            let (code, ctype, body) = answer(&path).unwrap_or((404, "text/plain", b"not here".to_vec()));
+            let h = tiny_http::Header::from_bytes("Content-Type", ctype).unwrap();
+            let _ = req.respond(tiny_http::Response::from_data(body).with_status_code(code).with_header(h));
+        });
+        BASE.with(|b| *b.borrow_mut() = Some(base));
+        Internet { asked }
+    }
+
+    pub fn json(v: serde_json::Value) -> Option<Answer> { Some((200, "application/json", v.to_string().into_bytes())) }
+
+    /// A small JPEG (as far as a picture check looks).
+    pub fn jpeg() -> Option<Answer> {
+        let mut b = vec![0xFF, 0xD8, 0xFF, 0xE0];
+        b.resize(400, 0);
+        Some((200, "image/jpeg", b))
+    }
+}
+
 pub(super) fn get_json(url: &str, bearer: Option<&str>) -> Result<Value, String> {
-    let mut r = agent().get(url).set("Accept", "application/json");
+    let mut r = agent().get(&address(url)).set("Accept", "application/json");
     if let Some(b) = bearer {
         r = r.set("Authorization", &format!("Bearer {b}"));
     }
@@ -179,7 +239,7 @@ fn download_try(url: &str, dest: &Path, may_convert: bool) -> Result<(), String>
     // Picture servers (Wikimedia, TMDB) answer 429 when asked too quickly: wait and retry.
     let mut tries = 0;
     let resp = loop {
-        match agent().get(url).call() {
+        match agent().get(&address(url)).call() {
             Ok(r) => break r,
             Err(ureq::Error::Status(429 | 503, r)) if tries < 3 => {
                 tries += 1;

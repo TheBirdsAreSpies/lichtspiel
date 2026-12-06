@@ -994,3 +994,168 @@ mod pending_tests {
         assert_eq!(auto, (true, true, true));
     }
 }
+
+/// Intro, recap and credits detection run as jobs. Without an ffmpeg: the intros come from sound
+/// fingerprints put into the cache beforehand (as an earlier run leaves them), and what has none fails.
+#[cfg(test)]
+mod detection_tests {
+    use super::*;
+    use crate::library::intro::{self, tests::tune};
+    use crate::server::tests::test_app;
+
+    /// A show (1) with season 1 (10: episodes 11–13) and season 2 (20: episodes 21, 22), files of their own.
+    fn show(name: &str) -> (Arc<App>, PathBuf) {
+        let (app, root) = test_app(name);
+        let media = root.join("serien");
+        std::fs::create_dir_all(&media).unwrap();
+        let mut db = app.db.lock().unwrap();
+        db.settings.ffmpeg = root.join("no-ffmpeg").to_string_lossy().to_string();
+        db.settings.ffprobe = root.join("no-ffprobe").to_string_lossy().to_string();
+        db.sections.push(serde_json::from_value(json!({"id": 1, "name": "Serien", "kind": "show", "intro_detection": true, "credits_detection": true, "paths": [media.to_string_lossy()], "created_at": 0})).unwrap());
+        let item = |id: u64, kind: &str, parent: Option<u64>, index: u32| -> Item {
+            serde_json::from_value(json!({"id": id, "section_id": 1, "kind": kind, "parent_id": parent, "title": format!("{kind} {id}"), "sort_title": "x", "index": index, "added_at": 0, "updated_at": 0})).unwrap()
+        };
+        db.items.insert(1, item(1, "show", None, 0));
+        for (sid, n, eps) in [(10u64, 1u32, vec![11u64, 12, 13]), (20, 2, vec![21, 22])] {
+            db.items.insert(sid, item(sid, "season", Some(1), n));
+            for (k, id) in eps.into_iter().enumerate() {
+                let mut e = item(id, "episode", Some(sid), k as u32 + 1);
+                e.file = Some(db::MediaFile { path: media.join(format!("{id}.mkv")).to_string_lossy().to_string(), size: 1000 + id, modified: 5, duration_ms: 1_500_000, ..Default::default() });
+                db.items.insert(id, e);
+            }
+        }
+        drop(db);
+        (app, root)
+    }
+
+    /// Puts an episode's sound into the cache: a different opening of `cold` seconds, the season's intro, its own story.
+    fn cache_sound(app: &App, id: u64, cold: f32, theme: &[f32]) {
+        let mut s = tune(cold, id);
+        s.extend_from_slice(theme);
+        s.extend(tune(50.0, id + 100));
+        let print = intro::fingerprint(&s);
+        let f = app.db.lock().unwrap().items[&id].file.clone().unwrap();
+        let dir = app.data_dir.join("cache").join("intro");
+        std::fs::create_dir_all(&dir).unwrap();
+        // (Short "episodes": the start and the whole sound are the same.)
+        intro::write_cached(&dir.join(intro::cache_name(&f.path, f.size, f.modified)), &print);
+        intro::write_cached(&dir.join(intro::cache_name_whole(&f.path, f.size, f.modified)), &print);
+    }
+
+    fn wait(app: &App) -> Value {
+        let start = std::time::Instant::now();
+        while app.job.lock().unwrap().is_some() {
+            assert!(start.elapsed().as_secs() < 120, "the job did not end");
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        app.meta_progress.lock().unwrap().last.clone()
+    }
+
+    fn file(app: &App, id: u64) -> db::MediaFile { app.db.lock().unwrap().items[&id].file.clone().unwrap() }
+
+    #[test]
+    fn intros_are_found_per_season_from_the_sound_and_a_season_not_read_is_tried_again() {
+        let (app, root) = show("intros");
+        let theme = tune(35.0, 7);
+        for (id, cold) in [(11, 12.0), (12, 30.0), (13, 20.0)] {
+            cache_sound(&app, id, cold, &theme);
+        }
+        assert_eq!(app.detect_intros(vec![1], true, false), Ok(5));
+        let last = wait(&app);
+        assert_eq!(last["message"], "Intro detection finished: intros found in 3 of 5 episodes, 2 could not be read");
+        assert_eq!(last["ok"], false);
+        for (id, cold) in [(11u64, 12.0f32), (12, 30.0), (13, 20.0)] {
+            let f = file(&app, id);
+            assert_eq!(f.intro_ms.len(), 2, "no intro in episode {id}");
+            assert!((f.intro_ms[0] as f32 / 1000.0 - cold).abs() < 2.5, "episode {id}: intro at {:?}", f.intro_ms);
+            assert_eq!((f.intro_checked, f.intro_errors), (intro::DETECTOR_VERSION, 0));
+            // Looked at for a recap too: none (each story is its own).
+            assert_eq!((f.recap_checked, f.recap_ms.len()), (intro::RECAP_VERSION, 0), "episode {id}");
+        }
+        for id in [21, 22] {
+            let f = file(&app, id);
+            assert_eq!((f.intro_errors, f.intro_ms.len()), (1, 0), "episode {id}");
+        }
+        // Up to date: only the season that could not be read is taken again.
+        assert_eq!(app.detect_intros(vec![1], true, false), Ok(2));
+        wait(&app);
+        assert_eq!(file(&app, 21).intro_errors, 2);
+        // An episode or a season alone means its season.
+        assert_eq!(app.detect_intros(vec![12], true, true), Ok(3));
+        wait(&app);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn intro_detection_is_refused_when_switched_off_busy_or_with_nothing_to_compare() {
+        let (app, root) = show("intros-refused");
+        app.db.lock().unwrap().settings.intro_markers_behaviour = "never".into();
+        assert!(app.detect_intros(vec![1], true, false).unwrap_err().starts_with("Intro markers are switched off"));
+        app.db.lock().unwrap().settings.intro_markers_behaviour = "always".into();
+        *app.job.lock().unwrap() = Some(("Scanning".into(), 0, 1));
+        assert!(app.detect_intros(vec![1], true, false).unwrap_err().starts_with("Another job"));
+        *app.job.lock().unwrap() = None;
+        // Only one episode left in each season: nothing to compare with.
+        {
+            let mut db = app.db.lock().unwrap();
+            for id in [12, 13, 22] { db.items.remove(&id); }
+        }
+        assert_eq!(app.detect_intros(vec![1], true, false), Err("Everything is already up to date".into()));
+        assert!(app.detect_intros(vec![1], true, true).unwrap_err().starts_with("No season with at least two episodes"));
+        // The library with intro detection off.
+        let (app, root2) = show("intros-off");
+        app.db.lock().unwrap().sections[0].intro_detection = false;
+        assert!(app.detect_intros(vec![10], true, true).unwrap_err().starts_with("No season"));
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&root2);
+    }
+
+    #[test]
+    fn credits_detection_counts_files_it_cannot_read_and_gives_up_on_them_after_a_few_tries() {
+        let (app, root) = show("credits");
+        assert_eq!(app.detect_credits(vec![10], true, false), Ok(3));
+        let last = wait(&app);
+        assert_eq!(last["message"], "Credits detection finished: credits found in 0 of 3 videos, 3 could not be read");
+        assert_eq!(file(&app, 11).credits_errors, 1);
+        // Tried again until it failed too often; by hand with "force" still.
+        for id in [11, 12, 13] {
+            app.db.lock().unwrap().items.get_mut(&id).unwrap().file.as_mut().unwrap().credits_errors = db::CREDITS_MAX_ERRORS + 1;
+        }
+        assert_eq!(app.detect_credits(vec![10], true, false), Err("Everything is already up to date".into()));
+        assert_eq!(app.detect_credits(vec![1], true, true), Ok(5), "the whole show, both seasons");
+        wait(&app);
+        // A title with it off, the setting "never", another job.
+        app.db.lock().unwrap().items.get_mut(&21).unwrap().extra.insert("credits_detection".into(), json!("off"));
+        assert_eq!(app.detect_credits(vec![21, 99], true, true), Err("No videos to check (or credits detection is off for this library)".into()));
+        *app.job.lock().unwrap() = Some(("Scanning".into(), 0, 1));
+        assert!(app.detect_credits(vec![22], true, true).unwrap_err().starts_with("Another job"));
+        *app.job.lock().unwrap() = None;
+        app.db.lock().unwrap().settings.credits_markers_behaviour = "never".into();
+        assert!(app.detect_credits(vec![22], true, true).unwrap_err().starts_with("Credits markers are switched off"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn an_automatic_run_steps_aside_for_details_and_says_nothing() {
+        let (app, root) = show("credits-yield");
+        // Started by itself (not by hand): details waiting make it stop after the file it is on.
+        assert_eq!(app.detect_credits(vec![1], false, true), Ok(5));
+        // (The library held meanwhile, so no file is finished before.)
+        let held = app.db.lock().unwrap();
+        app.yield_to_details();
+        assert!(app.job_cancelled());
+        let before = app.meta_progress.lock().unwrap().done;
+        drop(held);
+        wait(&app);
+        assert_eq!(app.meta_progress.lock().unwrap().done, before, "a run that gave way reported a result");
+        assert!(!app.job_auto.load(AtomicOrdering::SeqCst));
+        // One started by hand does not give way.
+        assert_eq!(app.detect_credits(vec![1], true, true), Ok(5));
+        let held = app.db.lock().unwrap();
+        app.yield_to_details();
+        assert!(!app.job_cancelled());
+        drop(held);
+        assert_eq!(wait(&app)["message"], "Credits detection finished: credits found in 0 of 5 videos, 5 could not be read");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

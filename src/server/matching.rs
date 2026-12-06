@@ -1129,3 +1129,329 @@ mod unmatch_tests {
         assert_eq!(missing, Err("No such item".into()));
     }
 }
+
+/// Looking titles up against a stand-in for the internet (metadata::fake_internet): TVmaze for a show
+/// without a TMDB key, what is kept when nothing is found or nobody answers, a match gone online, an id in
+/// the folder's name, and what the settings leave out.
+#[cfg(test)]
+mod online_tests {
+    use super::*;
+    use crate::library::metadata::fake_internet::{self, jpeg, Answer, Internet};
+    use crate::server::tests::test_app;
+
+    /// A show library: "Breaking Bad" (1) as `folder`, its season 1 (2) with two episodes (3, 4).
+    fn show_library(name: &str, folder: &str) -> (Arc<App>, PathBuf) {
+        let (app, root) = test_app(name);
+        let media = root.join("serien");
+        let dir = media.join(folder).join("Season 1");
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut db = app.db.lock().unwrap();
+        db.settings.metadata_language = "en".into();
+        db.sections.push(serde_json::from_value(json!({"id": 1, "name": "Serien", "kind": "show", "paths": [media.to_string_lossy()], "created_at": 0})).unwrap());
+        let item = |id: u64, kind: &str, parent: Option<u64>, title: &str, index: Option<u32>| -> Item {
+            serde_json::from_value(json!({"id": id, "section_id": 1, "kind": kind, "parent_id": parent, "title": title, "sort_title": title, "index": index, "added_at": 0, "updated_at": 0})).unwrap()
+        };
+        db.items.insert(1, item(1, "show", None, "Breaking Bad", None));
+        db.items.insert(2, item(2, "season", Some(1), "Season 1", Some(1)));
+        for (id, n) in [(3u64, 1u32), (4, 2)] {
+            let mut e = item(id, "episode", Some(2), &format!("Episode {n}"), Some(n));
+            let f = dir.join(format!("S01E0{n}.mkv"));
+            std::fs::write(&f, "x").unwrap();
+            e.file = Some(db::MediaFile { path: f.to_string_lossy().to_string(), ..Default::default() });
+            db.items.insert(id, e);
+        }
+        drop(db);
+        (app, root)
+    }
+
+    /// TVmaze knowing "Breaking Bad" as show 169, Wikidata without scores, pictures on TVmaze's picture server.
+    fn tvmaze(path: &str) -> Option<Answer> {
+        let (p, q) = path.split_once('?').unwrap_or((path, ""));
+        match p {
+            "api.tvmaze.com/search/shows" if q.contains("Breaking") => fake_internet::json(json!([
+                {"show": {"id": 169, "name": "Breaking Bad", "premiered": "2008-01-20", "summary": "<p>A teacher.</p>", "image": {"medium": "https://static.tvmaze.com/m.jpg"}}},
+                {"show": {"id": 1, "name": "Breaking Point", "premiered": "1990-01-01"}},
+            ])),
+            "api.tvmaze.com/search/shows" => fake_internet::json(json!([])),
+            "api.tvmaze.com/lookup/shows" if q == "thetvdb=81189" => fake_internet::json(json!({"id": 169})),
+            "api.tvmaze.com/shows/169" => fake_internet::json(json!({
+                "id": 169, "name": "Breaking Bad", "premiered": "2008-01-20", "summary": "<p>A <b>chemistry</b> teacher.</p>", "genres": ["Drama", "Crime"],
+                "network": {"name": "AMC"}, "rating": {"average": 9.2}, "externals": {"imdb": "tt0903747", "thetvdb": 81189},
+                "image": {"original": "https://static.tvmaze.com/poster.jpg"},
+                "_embedded": {
+                    "cast": [{"person": {"id": 14245, "name": "Bryan Cranston", "image": {"medium": "https://static.tvmaze.com/bryan.jpg"}}, "character": {"name": "Walter White"}}],
+                    "crew": [{"type": "Creator", "person": {"name": "Vince Gilligan"}}, {"type": "Producer", "person": {"name": "Someone"}}],
+                    "seasons": [{"number": 1, "summary": "<p>The start.</p>", "image": {"original": "https://static.tvmaze.com/s1.jpg"}}],
+                    "episodes": [
+                        {"season": 1, "number": 1, "name": "Pilot", "summary": "<p>It begins.</p>", "airdate": "2008-01-20", "rating": {"average": 8.9}, "image": {"original": "https://static.tvmaze.com/e1.jpg"}},
+                        {"season": 1, "number": 2, "name": "Cat's in the Bag...", "summary": "", "airdate": "2008-01-27", "image": null},
+                    ],
+                },
+            })),
+            "api.tvmaze.com/shows/169/images" => fake_internet::json(json!([{"type": "poster"}, {"type": "background", "resolutions": {"original": {"url": "https://static.tvmaze.com/bg.jpg"}}}])),
+            "query.wikidata.org/sparql" => fake_internet::json(json!({"results": {"bindings": []}})),
+            _ if p.starts_with("static.tvmaze.com/") => jpeg(),
+            _ => None,
+        }
+    }
+
+    fn asked(net: &Internet, start: &str) -> usize { net.asked.lock().unwrap().iter().filter(|a| a.starts_with(start)).count() }
+
+    #[test]
+    fn a_show_is_matched_on_tvmaze_with_its_pictures_cast_seasons_and_episodes() {
+        let (app, root) = show_library("online-tvmaze", "Breaking Bad");
+        let _net = fake_internet::serve(tvmaze);
+        assert_eq!(app.match_online(1, None, false), Ok("Breaking Bad: details from tvmaze, 2 episodes".into()));
+        let db = app.db.lock().unwrap();
+        let show = &db.items[&1];
+        assert_eq!((show.summary.as_str(), show.year, show.studio.as_str(), show.rating), ("A chemistry teacher.", Some(2008), "AMC", Some(9.2)));
+        assert_eq!(show.genres, ["Drama", "Crime"]);
+        let x = &show.extra;
+        assert_eq!((x["metadata_source"].as_str(), x["metadata_id"].as_str(), x["metadata_status"].as_str()), (Some("tvmaze"), Some("169"), Some("matched")));
+        assert_eq!(x["ids"]["imdb"], "tt0903747");
+        assert_eq!(x["ids"]["tvdb"], 81189);
+        assert_eq!(x["creators"], json!(["Vince Gilligan"]));
+        assert_eq!(x["file_title"], "Breaking Bad");
+        assert_eq!(x["poster_tries"], 0);
+        // The pictures are kept on this server, the actor's photo once for the whole library.
+        assert_eq!(show.poster.as_deref(), Some(app.metadata_dir(1).join("poster.jpg").to_string_lossy().as_ref()));
+        assert!(x["art"].as_str().is_some_and(|a| Path::new(a).is_file()));
+        assert_eq!(x["cast"][0]["role"], "Walter White");
+        assert_eq!(x["cast"][0]["thumb"], "/library/people/tvmaze-14245/thumb");
+        assert!(app.person_photo("tvmaze-14245").is_file());
+        // The season and the episodes, a still only where TVmaze has one.
+        assert_eq!(db.items[&2].summary, "The start.");
+        assert!(db.items[&2].poster.as_deref().is_some_and(|p| Path::new(p).is_file()));
+        let (e1, e2) = (&db.items[&3], &db.items[&4]);
+        assert_eq!((e1.title.as_str(), e1.summary.as_str(), e1.rating), ("Pilot", "It begins.", Some(8.9)));
+        assert_eq!(e1.extra["originally_available"], "2008-01-20");
+        assert_eq!(e1.extra["file_title"], "Episode 1");
+        assert!(e1.poster.as_deref().is_some_and(|p| p.ends_with("still.jpg")));
+        assert_eq!((e2.title.as_str(), e2.poster.as_deref()), ("Cat's in the Bag...", None));
+        drop(db);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn nothing_found_is_kept_for_a_week_unless_asked_by_hand_and_no_answer_is_no_miss() {
+        let (app, root) = show_library("online-nothing", "Breaking Bad");
+        app.db.lock().unwrap().items.get_mut(&1).unwrap().title = "Unbekannte Serie".into();
+        let net = fake_internet::serve(tvmaze);
+        assert_eq!(app.match_online(1, None, false), Err("Nothing found online for \"Unbekannte Serie\"".into()));
+        {
+            let db = app.db.lock().unwrap();
+            assert_eq!(db.items[&1].extra["metadata_status"], "unmatched");
+            assert_eq!(db.items[&1].extra["match_version"], json!(MATCH_VERSION));
+        }
+        // Shorter titles were tried too ("Unbekannte").
+        assert!(net.asked.lock().unwrap().iter().any(|a| a == "api.tvmaze.com/search/shows?q=Unbekannte"), "{:?}", net.asked.lock().unwrap());
+        let before = asked(&net, "api.tvmaze.com/search");
+        assert_eq!(app.match_online(1, None, false), Err("No match was found recently; use Fix match".into()));
+        assert_eq!(asked(&net, "api.tvmaze.com/search"), before, "asked again within the week");
+        assert!(app.match_online(1, None, true).unwrap_err().starts_with("Nothing found online"));
+        drop(net);
+        // TVmaze down: said, and not counted as a miss.
+        let (app, root2) = show_library("online-down", "Breaking Bad");
+        let _net = fake_internet::serve(|_| Some((500, "text/plain", b"down".to_vec())));
+        assert_eq!(app.match_online(1, None, false), Err("api.tvmaze.com answered HTTP 500".into()));
+        assert!(!app.db.lock().unwrap().items[&1].extra.contains_key("metadata_status"));
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&root2);
+    }
+
+    #[test]
+    fn a_close_title_that_is_not_sure_enough_is_named_but_not_taken() {
+        let (app, root) = show_library("online-unsure", "Breaking Bad");
+        app.db.lock().unwrap().items.get_mut(&1).unwrap().title = "Breaking".into();
+        let _net = fake_internet::serve(tvmaze);
+        let e = app.match_online(1, None, false).unwrap_err();
+        assert!(e.starts_with("No sure match for \"Breaking\" (closest: Breaking"), "{e}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_match_gone_online_is_forgotten_and_the_title_looked_up_again() {
+        let (app, root) = show_library("online-gone", "Breaking Bad");
+        {
+            let mut db = app.db.lock().unwrap();
+            let x = &mut db.items.get_mut(&1).unwrap().extra;
+            x.insert("metadata_source".into(), json!("tvmaze"));
+            x.insert("metadata_id".into(), json!("999"));
+        }
+        let net = fake_internet::serve(tvmaze);
+        assert_eq!(app.match_online(1, None, false), Ok("Breaking Bad: details from tvmaze, 2 episodes".into()));
+        assert_eq!(app.db.lock().unwrap().items[&1].extra["metadata_id"], "169");
+        assert_eq!(asked(&net, "api.tvmaze.com/shows/999"), 1);
+        // Chosen by hand, it is only said.
+        assert_eq!(app.match_online(1, Some(("tvmaze".into(), "999".into())), false), Err("tvmaze-999 was not found online (HTTP 404)".into()));
+        assert_eq!(app.match_online(1, Some(("nowhere".into(), "1".into())), false), Err("unknown source nowhere".into()));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn an_id_in_the_folder_name_decides_without_a_search() {
+        let (app, root) = show_library("online-tag", "Breaking Bad (2008) {tvdb-81189}");
+        let net = fake_internet::serve(tvmaze);
+        assert!(app.match_online(1, None, false).is_ok());
+        assert_eq!(asked(&net, "api.tvmaze.com/lookup/shows?thetvdb=81189"), 1);
+        assert_eq!(asked(&net, "api.tvmaze.com/search"), 0, "searched although the folder names the show");
+        assert_eq!(app.db.lock().unwrap().items[&1].extra["metadata_id"], "169");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_settings_leave_out_people_pictures_episodes_and_ratings() {
+        let (app, root) = show_library("online-settings", "Breaking Bad");
+        {
+            let mut db = app.db.lock().unwrap();
+            (db.settings.meta_cast, db.settings.meta_artwork, db.settings.meta_episodes, db.settings.meta_ratings) = (false, false, false, false);
+        }
+        let net = fake_internet::serve(tvmaze);
+        assert_eq!(app.match_online(1, None, false), Ok("Breaking Bad: details from tvmaze, 0 episodes".into()));
+        assert_eq!(asked(&net, "static.tvmaze.com/"), 0, "pictures were downloaded");
+        let db = app.db.lock().unwrap();
+        let show = &db.items[&1];
+        assert_eq!((show.poster.as_deref(), show.rating), (None, None));
+        assert_eq!(show.extra["cast"], json!([]));
+        assert!(!show.extra.contains_key("ratings") && !show.extra.contains_key("art"));
+        assert_eq!(db.items[&3].title, "Episode 1");
+        drop(db);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_match_removed_by_hand_is_looked_for_again_only_when_asked() {
+        let (app, root) = show_library("online-by-hand", "Breaking Bad");
+        app.db.lock().unwrap().items.get_mut(&1).unwrap().extra.insert("unmatched_by_hand".into(), json!(true));
+        let _net = fake_internet::serve(tvmaze);
+        assert_eq!(app.match_online(1, None, false), Err("The match was removed by hand; use Match… to pick one".into()));
+        assert!(app.match_online(1, None, true).is_ok());
+        assert!(!app.db.lock().unwrap().items[&1].extra.contains_key("unmatched_by_hand"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn refetching_queues_the_matched_titles_of_the_libraries_chosen() {
+        let (app, root) = show_library("online-refetch", "Breaking Bad");
+        app.db.lock().unwrap().items.get_mut(&1).unwrap().extra.insert("metadata_status".into(), json!("matched"));
+        assert_eq!(app.refetch_details(|s| s.id == 2), 0);
+        assert_eq!(app.refetch_details(|s| s.id == 1), 1);
+        assert!(app.meta_queue.lock().unwrap().iter().any(|q| *q == (1, true)));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
+/// A movie looked up on TMDB (with a key) against the stand-in for the internet.
+#[cfg(test)]
+mod tmdb_tests {
+    use super::*;
+    use crate::library::metadata::fake_internet::{self, jpeg, Answer};
+    use crate::server::tests::test_app;
+
+    /// A movie library in German with a TMDB key: "Heat" (1) in `folder`.
+    fn movie_library(name: &str, folder: &str) -> (Arc<App>, PathBuf) {
+        let (app, root) = test_app(name);
+        let media = root.join("filme");
+        std::fs::create_dir_all(media.join(folder)).unwrap();
+        let f = media.join(folder).join("Heat.1995.mkv");
+        std::fs::write(&f, "x").unwrap();
+        let mut db = app.db.lock().unwrap();
+        db.settings.tmdb_api_key = "abc123".into();
+        db.sections.push(serde_json::from_value(json!({"id": 1, "name": "Filme", "kind": "movie", "language": "de", "paths": [media.to_string_lossy()], "created_at": 0})).unwrap());
+        let mut it: Item = serde_json::from_value(json!({"id": 1, "section_id": 1, "kind": "movie", "title": "Heat", "sort_title": "Heat", "year": 1995, "added_at": 0, "updated_at": 0})).unwrap();
+        it.file = Some(db::MediaFile { path: f.to_string_lossy().to_string(), ..Default::default() });
+        db.items.insert(1, it);
+        drop(db);
+        (app, root)
+    }
+
+    fn tmdb(path: &str) -> Option<Answer> {
+        let (p, q) = path.split_once('?').unwrap_or((path, ""));
+        assert!(!p.starts_with("api.themoviedb.org") || q.contains("api_key=abc123"), "TMDB asked without the key: {path}");
+        match p {
+            "api.themoviedb.org/3/search/movie" => fake_internet::json(json!({"results": [
+                {"id": 949, "title": "Heat", "original_title": "Heat", "release_date": "1995-12-15", "overview": "", "poster_path": "/p.jpg"},
+            ]})),
+            "api.themoviedb.org/3/find/tt0113277" => fake_internet::json(json!({"movie_results": [{"id": 949}], "tv_results": []})),
+            "api.themoviedb.org/3/movie/949" if q.starts_with("language=en") => fake_internet::json(json!({"overview": "Cops and robbers."})),
+            "api.themoviedb.org/3/movie/949" => fake_internet::json(json!({
+                "id": 949, "title": "Heat", "original_title": "Heat", "overview": "", "tagline": "A Los Angeles crime saga", "release_date": "1995-12-15", "runtime": 170,
+                "genres": [{"name": "Krimi"}, {"name": "Drama"}], "production_companies": [{"name": "Warner Bros."}], "production_countries": [{"name": "USA"}],
+                "vote_average": 7.94, "vote_count": 7000, "poster_path": null, "backdrop_path": "/b.jpg",
+                "release_dates": {"results": [{"iso_3166_1": "US", "release_dates": [{"certification": "R"}]}, {"iso_3166_1": "DE", "release_dates": [{"certification": ""}, {"certification": "16"}]}]},
+                "credits": {
+                    "cast": [{"id": 1158, "name": "Al Pacino", "character": "Vincent Hanna", "profile_path": "/al.jpg"}, {"id": 380, "name": "Robert De Niro", "character": "Neil McCauley", "profile_path": null}],
+                    "crew": [{"job": "Director", "department": "Directing", "name": "Michael Mann"}, {"job": "Screenplay", "department": "Writing", "name": "Michael Mann"},
+                             {"job": "Writer", "department": "Writing", "name": "Michael Mann"}, {"job": "Producer", "department": "Production", "name": "Art Linson"}],
+                },
+                "external_ids": {"imdb_id": "tt0113277"},
+                "videos": {"results": []},
+                "images": {"logos": [{"file_path": "/l.svg", "iso_639_1": "de"}, {"file_path": "/l.png", "iso_639_1": "en", "vote_average": 5.0}, {"file_path": "/x.png", "iso_639_1": "fr"}]},
+                "belongs_to_collection": null,
+            })),
+            "api.themoviedb.org/3/movie/949/images" => fake_internet::json(json!({"posters": [{"file_path": "/en.jpg"}], "backdrops": []})),
+            "query.wikidata.org/sparql" => fake_internet::json(json!({"results": {"bindings": []}})),
+            _ if p.starts_with("image.tmdb.org/t/p/") => jpeg(),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn a_movie_is_matched_on_tmdb_in_the_librarys_language_with_english_where_german_is_missing() {
+        let (app, root) = movie_library("tmdb-movie", "Heat (1995)");
+        let net = fake_internet::serve(tmdb);
+        assert_eq!(app.match_online(1, None, false), Ok("Heat: details from tmdb".into()));
+        let asked = net.asked.lock().unwrap().clone();
+        assert!(asked.iter().any(|a| a.starts_with("api.themoviedb.org/3/search/movie?query=Heat&language=de&include_adult=false&year=1995")), "{asked:?}");
+        let db = app.db.lock().unwrap();
+        let it = &db.items[&1];
+        // The German plot is empty: the English one. The German age rating, not the American.
+        assert_eq!((it.summary.as_str(), it.content_rating.as_str(), it.studio.as_str(), it.tagline.as_str()), ("Cops and robbers.", "FSK 16", "Warner Bros.", "A Los Angeles crime saga"));
+        assert_eq!((it.year, it.rating), (Some(1995), Some(7.9)));
+        let x = &it.extra;
+        assert_eq!(x["directors"], json!(["Michael Mann"]));
+        assert_eq!(x["writers"], json!(["Michael Mann"]), "a writer named twice");
+        assert_eq!(x["producers"], json!(["Art Linson"]));
+        assert_eq!((x["runtime_minutes"].as_u64(), x["metadata_language"].as_str()), (Some(170), Some("de")));
+        assert_eq!(x["ids"], json!({"tmdb": "949", "imdb": "tt0113277"}));
+        assert_eq!(x["ratings"]["tmdb"]["score"], "7.9/10");
+        assert_eq!(x["countries"], json!(["USA"]));
+        assert_eq!(x["cast"][0]["thumb"], "/library/people/tmdb-1158/thumb");
+        assert!(x["cast"][1].get("thumb").is_none(), "a photo for someone without one");
+        // No German poster: the English one; the logo a picture in English, never the drawing.
+        assert!(asked.iter().any(|a| a == "image.tmdb.org/t/p/w500/en.jpg"));
+        assert!(asked.iter().any(|a| a == "image.tmdb.org/t/p/w500/l.png"));
+        assert!(!asked.iter().any(|a| a.contains("l.svg")));
+        assert!(it.poster.as_deref().is_some_and(|p| Path::new(p).is_file()));
+        assert!(x["logo"].as_str().is_some_and(|p| p.ends_with("logo.png")));
+        assert!(x["art"].as_str().is_some_and(|p| Path::new(p).is_file()));
+        drop(db);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn an_imdb_id_in_the_folder_name_is_found_on_tmdb() {
+        let (app, root) = movie_library("tmdb-tag", "Heat (1995) {imdb-tt0113277}");
+        let net = fake_internet::serve(tmdb);
+        assert!(app.match_online(1, None, false).is_ok());
+        let asked = net.asked.lock().unwrap().clone();
+        assert!(asked.iter().any(|a| a.starts_with("api.themoviedb.org/3/find/tt0113277?external_source=imdb_id")), "{asked:?}");
+        assert!(!asked.iter().any(|a| a.contains("/search/")), "searched although the folder names the movie");
+        assert_eq!(app.db.lock().unwrap().items[&1].extra["metadata_id"], "949");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_poster_that_cannot_be_downloaded_is_counted_and_tried_again_later() {
+        let (app, root) = movie_library("tmdb-no-poster", "Heat (1995)");
+        let _net = fake_internet::serve(|p| if p.starts_with("image.tmdb.org/t/p/w500/en.jpg") { Some((200, "text/html", b"<html>".to_vec())) } else { tmdb(p) });
+        assert!(app.match_online(1, None, false).is_ok());
+        assert_eq!(app.db.lock().unwrap().items[&1].extra["poster_tries"], 1);
+        assert!(app.match_online(1, None, true).is_ok());
+        let db = app.db.lock().unwrap();
+        assert_eq!(db.items[&1].extra["poster_tries"], 2);
+        assert_eq!(db.items[&1].poster, None);
+        drop(db);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}
