@@ -114,6 +114,9 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             let Some(u) = db.users.iter_mut().find(|u| u.id == uid) else { return fail(404, "No such user") };
             let new_pin = ctx.body.get("pin").and_then(|v| v.as_str());
             if let Some(p) = new_pin { if !p.is_empty() && !auth::valid_pin(p) { return fail(400, "A PIN is 4 to 8 digits"); } }
+            // Checked before anything changes: a refused change changes nothing.
+            let new_password = ctx.body.get("password").and_then(|v| v.as_str());
+            if new_password.is_some_and(|pw| pw.chars().count() < 6) { return fail(400, "Use at least 6 characters"); }
             let will_admin = ctx.body.get("admin").and_then(|v| v.as_bool()).unwrap_or(u.admin);
             let will_home = ctx.body.get("home").and_then(|v| v.as_bool()).unwrap_or(u.home);
             let will_pin = new_pin.map(|p| !p.is_empty()).unwrap_or(!u.pin_hash.is_empty());
@@ -134,8 +137,7 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             if let Some(e) = ctx.body.get("email").and_then(|v| v.as_str()) { u.email = e.into(); }
             if let Some(p) = new_pin { let _ = set_pin(u, p); }
             u.home = will_home;
-            if let Some(pw) = ctx.body.get("password").and_then(|v| v.as_str()) {
-                if pw.chars().count() < 6 { return fail(400, "Use at least 6 characters"); }
+            if let Some(pw) = new_password {
                 let (h, s) = auth::hash_password(pw);
                 u.password_hash = h;
                 u.salt = s;

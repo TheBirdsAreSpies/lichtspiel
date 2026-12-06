@@ -81,6 +81,85 @@ fn picking_a_folder_shows_its_folders_and_videos_for_an_admin() {
 }
 
 #[test]
+fn people_are_added_changed_and_removed_by_an_admin_and_a_refused_change_changes_nothing() {
+    let l = library("admin-users");
+    assert_eq!(l.kid("GET", "/api/users", Value::Null).0, 403);
+    assert_eq!(l.kid("PATCH", "/api/users/2", json!({"admin": true})).0, 403);
+    // Added: a name, a password of 6, a PIN of digits; a home profile may go without a password, an admin's needs a PIN.
+    for (bad, status) in [(json!({"username": "x", "password": "geheim1"}), 400), (json!({"username": "neu", "password": "kurz"}), 400),
+                          (json!({"username": "neu", "home": true, "pin": "12a4"}), 400), (json!({"username": "neu", "home": true, "admin": true}), 400),
+                          (json!({"username": "KID", "password": "geheim1"}), 409)] {
+        assert_eq!(l.admin("POST", "/api/users", bad.clone()).0, status, "{bad}");
+    }
+    let (s, made) = l.admin("POST", "/api/users", json!({"username": "oma", "home": true, "pin": "1234", "allowed_sections": [1, "2", "x"]}));
+    assert_eq!(s, 201, "{made}");
+    let oma = made["id"].as_u64().unwrap();
+    assert_eq!(l.admin("GET", "/api/users", Value::Null).1["users"].as_array().map(|a| a.len()), Some(3));
+    // A change with a password too short is refused whole.
+    let (s, v) = l.admin("PATCH", "/api/users/2", json!({"allow_delete": true, "max_age": 6, "allowed_sections": null, "home": false, "password": "123"}));
+    assert_eq!(s, 400, "{v}");
+    assert!(v["error"].as_str().unwrap_or("").contains("6 characters"), "{v}");
+    {
+        let db = l.app.db.lock().unwrap();
+        let kid = db.user(2).unwrap();
+        assert!(!kid.allow_delete && kid.max_age.is_none() && kid.home && kid.allowed_sections == Some(vec![1]),
+            "the refused change was kept: delete {}, age {:?}, home {}, sections {:?}", kid.allow_delete, kid.max_age, kid.home, kid.allowed_sections);
+    }
+    assert_eq!(l.admin("PATCH", "/api/users/2", json!({"pin": "12"})).0, 400);
+    assert_eq!(l.admin("PATCH", "/api/users/99", json!({})).0, 404);
+    assert_eq!(l.admin("PATCH", "/api/users/1", json!({"admin": false})).0, 400, "the last admin stays");
+    let (s, v) = l.admin("PATCH", "/api/users/2", json!({"max_age": 500, "block_unrated": true, "allow_download": false}));
+    assert_eq!(s, 200, "{v}");
+    assert_eq!(l.app.db.lock().unwrap().user(2).unwrap().max_age, Some(99));
+    // Removed with what was theirs, but not oneself.
+    assert_eq!(l.admin("DELETE", "/api/users/1", Value::Null).0, 400);
+    assert_eq!(l.admin("DELETE", &format!("/api/users/{oma}/tokens"), Value::Null).1["revoked"], 0);
+    assert_eq!(l.admin("DELETE", &format!("/api/users/{oma}"), Value::Null).0, 200);
+    assert!(l.app.db.lock().unwrap().user(oma).is_none());
+    // Invites: made for some days, listed, taken back.
+    let (s, inv) = l.admin("POST", "/api/invites", json!({"days": 9999, "note": "Für Bo", "allowed_sections": [1]}));
+    assert_eq!(s, 201, "{inv}");
+    let code = inv["code"].as_str().unwrap().to_string();
+    let left = l.app.db.lock().unwrap().invites.iter().find(|i| i.code == code).map(|i| i.expires_at - i.created_at);
+    assert_eq!(left, Some(365 * 86400), "at most a year");
+    assert_eq!(l.admin("POST", "/api/invites", json!({"send_mail": true, "email": "nope"})).0, 400);
+    assert_eq!(l.admin("GET", "/api/invites", Value::Null).1["invites"].as_array().map(|a| a.len()), Some(1));
+    assert_eq!(l.admin("DELETE", &format!("/api/invites/{code}"), Value::Null).0, 200);
+    assert!(l.app.db.lock().unwrap().invites.is_empty());
+}
+
+#[test]
+fn tokens_for_scripts_rotated_and_taken_back() {
+    let l = library("admin-tokens");
+    let (s, made) = l.kid("POST", "/api/tokens", json!({"device": "Skript"}));
+    assert_eq!(s, 201);
+    let script = made["token"].as_str().unwrap().to_string();
+    let list = l.kid("GET", "/api/tokens", Value::Null).1;
+    assert_eq!(list["tokens"].as_array().map(|a| a.len()), Some(2));
+    assert_eq!(list["tokens"].as_array().unwrap().iter().filter(|t| t["current"] == true).count(), 1);
+    // A new token for this sign-in: the old one stops, the script's goes on.
+    let (_, r) = l.send(&script, "POST", "/api/tokens/rotate", json!({}));
+    assert_eq!(r["revoked"], 1);
+    assert_eq!(l.send(&script, "GET", "/api/tokens", Value::Null).0, 401);
+    let fresh = r["token"].as_str().unwrap().to_string();
+    assert_eq!(l.kid("GET", "/api/tokens", Value::Null).0, 200);
+    // All: every other sign-in ends too.
+    let (_, r) = l.send(&fresh, "POST", "/api/tokens/rotate", json!({"all": true}));
+    assert_eq!(r["revoked"], 2);
+    assert_eq!(l.kid("GET", "/api/tokens", Value::Null).0, 401);
+    let newest = r["token"].as_str().unwrap().to_string();
+    assert_eq!(l.send(&newest, "DELETE", "/api/tokens/nope", Value::Null).0, 404);
+    // Tickets: for a title one may see, an address made for one, or for pictures.
+    assert_eq!(l.send(&newest, "GET", "/api/ticket?item=20", Value::Null).0, 404);
+    assert_eq!(l.send(&newest, "GET", "/api/ticket?item=10", Value::Null).0, 200);
+    assert_eq!(l.send(&newest, "GET", "/api/ticket?path=/api/me", Value::Null).0, 400);
+    assert!(l.send(&newest, "GET", "/api/ticket", Value::Null).1["ticket"].as_str().is_some());
+    let id = l.send(&newest, "GET", "/api/tokens", Value::Null).1["tokens"][0]["id"].as_str().unwrap().to_string();
+    assert_eq!(l.send(&newest, "DELETE", &format!("/api/tokens/{id}"), Value::Null).0, 200);
+    assert_eq!(l.send(&newest, "GET", "/api/tokens", Value::Null).0, 401);
+}
+
+#[test]
 fn plugins_only_for_an_admin_and_only_ones_that_exist() {
     let l = library("admin-plugins");
     for (m, p) in [("GET", "/api/plugins"), ("POST", "/api/plugins/reload"), ("GET", "/api/plugins/log"), ("POST", "/api/plugins/x/enable"),
