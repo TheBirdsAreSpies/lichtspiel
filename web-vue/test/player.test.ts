@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { session } from '../src/api';
 import { setLang } from '../src/i18n';
 import { playing } from '../src/pip';
-import { queue, watching } from '../src/queue';
+import { queue, upQueue, watching } from '../src/queue';
 import { router } from '../src/router';
 import PlayerView from '../src/views/PlayerView.vue';
 import { fakeServer, json, type Answer, type Call } from './server';
@@ -721,5 +721,111 @@ describe('more of the player', () => {
     await flushPromises();
     expect(w.get('.p-notice').text()).toBe('That room is closed');
     expect(tg.code).toBe('');
+  });
+});
+
+describe('the end, the small window, the bar by hand', () => {
+  const toEnd = async (w: VueWrapper) => {
+    const v = vid(w);
+    v.currentTime = 599; v.dispatchEvent(new Event('timeupdate'));
+    v.dispatchEvent(new Event('ended'));
+    await flushPromises();
+  };
+
+  it('nobody there: "still watching?" stops the player once its time is up', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    watching.autoRun = 3;
+    const w = await open('32', { t: '590' });
+    await toEnd(w);
+    expect(w.get('.p-next').text()).toContain('stops in 30 s');
+    // (Closing goes back to the page before, or to the title's page.)
+    const back = vi.spyOn(router, 'back').mockImplementation(() => {}), away = vi.spyOn(router, 'replace');
+    await vi.advanceTimersByTimeAsync(29000);
+    expect(back.mock.calls.length + away.mock.calls.length).toBe(0);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(back.mock.calls.length + away.mock.calls.length).toBe(1);
+    expect(w.find('.p-next').exists()).toBe(false);
+    back.mockRestore(); away.mockRestore();
+  });
+
+  it('without playing on by itself: "Up next" waits, Escape takes it away and the player stays', async () => {
+    session.me = { ...(session.me as object), prefs: { autoNext: '0' } } as never;
+    const w = await open('32', { t: '590' });
+    await toEnd(w);
+    expect(w.get('.p-next').text()).toContain('Up next');
+    expect(w.get('.p-next').text()).not.toContain(' s');
+    await press('Escape');
+    expect(w.find('.p-next').exists()).toBe(false);
+    expect(router.currentRoute.value.params.id).toBe('32');
+  });
+
+  it('what was added to the queue comes next and leaves it; a movie with nothing after it closes the player', async () => {
+    upQueue.list = [{ id: 7, type: 'movie', title: 'Heat' } as never];
+    try {
+      let w = await open('32', { t: '590' });
+      await toEnd(w);
+      expect(w.get('.p-next b').text()).toBe('Heat');
+      await w.findAll('.p-next button').find(b => b.text() === 'Play now')!.trigger('click');
+      await vi.waitFor(() => expect(router.currentRoute.value.params.id).toBe('7'));
+      expect(router.currentRoute.value.query).toEqual({ t: '0' });
+      expect(upQueue.list).toEqual([]);
+      w.unmount();
+      w = await open('7', { t: '590' });
+      const back = vi.spyOn(router, 'back').mockImplementation(() => {}), away = vi.spyOn(router, 'replace');
+      await toEnd(w);
+      expect(back.mock.calls.length + away.mock.calls.length).toBe(1);
+      expect(w.find('.p-next').exists()).toBe(false);
+      back.mockRestore(); away.mockRestore();
+    } finally { upQueue.list = []; }
+  });
+
+  it('the next title while only the small window shows goes into it; refused, the big player comes back; closed while paused, playing ends', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const asked = vi.fn(() => Promise.reject(new Error('needs a click')));
+    (HTMLMediaElement.prototype as unknown as Record<string, unknown>).requestPictureInPicture = asked;
+    try {
+      playing.small = true; playing.id = '7';
+      const w = await open('7', { t: '1' });
+      const v = vid(w);
+      expect(asked).not.toHaveBeenCalled();
+      v.dispatchEvent(new Event('loadedmetadata'));
+      await flushPromises();
+      expect(asked).toHaveBeenCalled();
+      expect(router.currentRoute.value.params.id).toBe('7');
+      v.pause();
+      v.dispatchEvent(new Event('leavepictureinpicture'));
+      vi.advanceTimersByTime(400);
+      expect([playing.id, playing.small]).toEqual(['', false]);
+    } finally { delete (HTMLMediaElement.prototype as unknown as Record<string, unknown>).requestPictureInPicture; }
+  });
+
+  it('the seek bar: pressed and dragged it follows the pointer, let go it seeks there; a cancel goes nowhere', async () => {
+    const w = await open('7', { t: '1' });
+    const bar = w.get('.seek');
+    const el = bar.element as HTMLElement & { setPointerCapture: (n: number) => void };
+    el.getBoundingClientRect = () => ({ left: 0, width: 1000, top: 0, right: 1000, bottom: 10, height: 10, x: 0, y: 0, toJSON() {} });
+    el.setPointerCapture = vi.fn();
+    await bar.trigger('pointerdown', { clientX: 400, button: 0, pointerId: 1 });
+    expect(bar.attributes('aria-valuenow')).toBe('240');
+    expect(bar.classes()).toContain('drag');
+    await bar.trigger('pointermove', { clientX: 500 });
+    expect(bar.attributes('aria-valuenow')).toBe('300');
+    await bar.trigger('pointerleave');
+    expect(w.find('.seek-tip').exists()).toBe(true);
+    await bar.trigger('pointerup', { clientX: 500 });
+    expect(vid(w).currentTime).toBe(300);
+    await bar.trigger('pointerdown', { clientX: 100, button: 0, pointerId: 1 });
+    await bar.trigger('pointercancel');
+    expect(bar.classes()).not.toContain('drag');
+    expect(vid(w).currentTime).toBe(300);
+    await bar.trigger('pointerdown', { clientX: 100, button: 2 });
+    expect(bar.classes()).not.toContain('drag');
+  });
+
+  it('full screen refused by the browser is said', async () => {
+    const w = await open('7', { t: '1' });
+    (w.get('.player').element as HTMLElement).requestFullscreen = vi.fn(() => Promise.reject(new Error('no')));
+    await press('f');
+    expect(w.get('.p-notice').text()).toBe('Full screen is not available here.');
   });
 });
