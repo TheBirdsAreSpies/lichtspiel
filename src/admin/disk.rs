@@ -11,6 +11,9 @@ use std::time::Duration;
 const CHECK_MINUTES: u64 = 30;
 /// A disk that was reported counts as full again only after it had this many points more free.
 const MARGIN_PERCENT: f64 = 2.0;
+/// Two folders are on one disk when its size is the same and its free space nearly: something may write to
+/// it between asking for the one and the other (a conversion, a download, the database being saved).
+const SAME_DISK_SLACK: u64 = 256 << 20;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Space {
@@ -74,13 +77,14 @@ impl Disk {
     }
 }
 
-/// Puts places (what, folder) on the disks they are on. Folders on one disk give the same numbers
-/// when asked at the same moment, so equal numbers are one disk. Folders that can't be read are left out.
+/// Puts places (what, folder) on the disks they are on. Folders on one disk give the same size and, but
+/// for what was written in between, the same free space, so those are one disk. Folders that can't be read
+/// are left out.
 pub fn disks(places: &[(String, String)], space: impl Fn(&Path) -> Option<Space>) -> Vec<Disk> {
     let mut out: Vec<Disk> = vec![];
     for (what, path) in places {
         let Some(s) = space(Path::new(path)) else { continue };
-        match out.iter_mut().find(|d| d.space == s) {
+        match out.iter_mut().find(|d| d.space.total == s.total && d.space.free.abs_diff(s.free) <= SAME_DISK_SLACK) {
             Some(d) => {
                 if !d.holds.contains(what) { d.holds.push(what.clone()); }
                 if !d.paths.contains(path) { d.paths.push(path.clone()); }
@@ -173,6 +177,23 @@ mod tests {
         assert_eq!(d[0].paths, vec!["/a/movies", "/a/shows"]);
         assert_eq!(d[1].holds, vec!["data"]);
         assert_eq!(d[0].free_percent(), 10.0);
+    }
+
+    #[test]
+    fn a_disk_written_to_between_two_folders_stays_one() {
+        const GB: u64 = 1 << 30;
+        let sp = |p: &Path| match p.to_str().unwrap() {
+            "/a/movies" => Some(Space { free: 100 * GB, total: 4000 * GB }),
+            // A conversion wrote 40 MB meanwhile.
+            "/a/shows" => Some(Space { free: 100 * GB - (40 << 20), total: 4000 * GB }),
+            // A second disk of the same size, but not as full.
+            "/b/music" => Some(Space { free: 900 * GB, total: 4000 * GB }),
+            _ => None,
+        };
+        let d = disks(&[place("Movies", "/a/movies"), place("Shows", "/a/shows"), place("Music", "/b/music")], sp);
+        assert_eq!(d.len(), 2);
+        assert_eq!(d[0].holds, vec!["Movies", "Shows"]);
+        assert_eq!(d[1].holds, vec!["Music"]);
     }
 
     #[test]
