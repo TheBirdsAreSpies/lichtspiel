@@ -407,7 +407,8 @@ fn call_tool(app: &Arc<App>, ctx: &Ctx, name: &str, args: &Value) -> Result<Valu
             let method = args["method"].as_str().unwrap_or("GET").to_ascii_uppercase();
             let raw = args["path"].as_str().unwrap_or("").trim();
             let (path, q) = raw.split_once('?').unwrap_or((raw, ""));
-            let path = if path.starts_with('/') { path.to_string() } else { format!("/{path}") };
+            // As the router reads it (empty pieces dropped), so "//mcp" is checked as "/mcp".
+            let path = format!("/{}", path.split('/').filter(|s| !s.is_empty()).collect::<Vec<_>>().join("/"));
             let mut p = parse_query(q);
             if let Value::Object(m) = &args["query"] {
                 for (k, v) in m { p.push((k.clone(), v.as_str().map(String::from).unwrap_or(v.to_string()))); }

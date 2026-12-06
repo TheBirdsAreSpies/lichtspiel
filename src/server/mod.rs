@@ -774,3 +774,5 @@ pub fn short(s: &str) -> String {
 pub(crate) mod tests;
 #[cfg(test)]
 pub(crate) mod route_tests;
+#[cfg(test)]
+mod mcp_tests;
