@@ -338,6 +338,61 @@ mod tests {
     }
 
     #[test]
+    fn what_is_due_is_looked_up_kept_in_its_file_and_the_calendar_plugins_asked() {
+        use crate::library::metadata::fake_internet;
+        let (app, root) = crate::server::tests::test_app("upcoming-refresh");
+        let soon = day(3);
+        let net = {
+            let soon = soon.clone();
+            fake_internet::serve(move |p| match p {
+                "api.tvmaze.com/shows/1?embed=episodes" => fake_internet::json(json!({"status": "Running", "_embedded": {"episodes": [
+                    {"season": 1, "number": 2, "name": "Yesterday", "airdate": "2020-01-01"},
+                    {"season": 1, "number": 3, "name": "Next", "airdate": soon}]}})),
+                _ => None,
+            })
+        };
+        {
+            let mut db = app.db.lock().unwrap();
+            for (id, ids) in [(10u64, json!({"tvmaze": 1})), (11, json!({"tvdb": 99})), (12, json!({}))] {
+                db.items.insert(id, serde_json::from_value(json!({"id": id, "section_id": 1, "kind": "show", "title": format!("Show {id}"), "year": 2020,
+                    "added_at": 0, "updated_at": 0, "extra": {"ids": ids}})).unwrap());
+            }
+            db.plugins.entry("cal".into()).or_default().enabled = true;
+        }
+        // A show that has left the library, and a calendar plugin (the example plugin, which lists nothing).
+        app.upcoming.lock().unwrap().shows.insert(99, ShowState { checked: 1, ended: false, entries: vec![] });
+        {
+            let mut p = app.plugins.lock().unwrap();
+            let dir = p.dir.join("cal");
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("plugin.json"), json!({"id": "cal", "name": "Cal", "hooks": ["calendar"], "command": crate::admin::plugins::tests::stand_in_command()}).to_string()).unwrap();
+            p.reload();
+        }
+        refresh(&app);
+        {
+            let store = app.upcoming.lock().unwrap();
+            let dark = &store.shows[&10];
+            assert_eq!((dark.ended, dark.entries.len()), (false, 1));
+            let e = &dark.entries[0];
+            assert_eq!((e.show_id, e.title.as_str(), e.year, e.season, e.episode, e.name.as_str(), e.date.as_str(), e.source.as_str()),
+                (Some(10), "Show 10", Some(2020), Some(1), Some(3), "Next", soon.as_str(), "tvmaze"));
+            // Not found at TVmaze: tried again later; without an id: not looked up; gone from the library: forgotten.
+            assert!(store.shows[&11].checked > 0 && store.shows[&11].entries.is_empty());
+            assert!(!store.shows.contains_key(&12) && !store.shows.contains_key(&99));
+            assert!(store.plugins_checked > 0 && store.plugins.is_empty());
+        }
+        let noted = app.plugins.lock().unwrap().log.iter().any(|l| l["plugin"] == "cal" && l["event"] == "calendar" && l["ok"] == true && l["detail"] == "0 coming");
+        assert!(noted);
+        // Kept in its file and read back from there.
+        assert!(Store::load(&app.data_dir).shows.get(&10).is_some_and(|s| s.entries.len() == 1));
+        // Nothing due a moment later: nothing asked.
+        let asked = net.asked.lock().unwrap().len();
+        refresh(&app);
+        assert_eq!(net.asked.lock().unwrap().len(), asked);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn a_running_show_is_due_daily_and_an_ended_one_monthly() {
         let db = db_with_shows();
         let mut store = Store::default();

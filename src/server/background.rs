@@ -131,28 +131,7 @@ pub fn start_background(app: &Arc<App>) {
     let a = app.clone();
     std::thread::spawn(move || loop {
         std::thread::sleep(Duration::from_secs(5));
-        let mut stale = vec![];
-        {
-            let mut map = a.hls.lock().unwrap();
-            let ids: Vec<String> = map.iter().filter(|(_, s)| s.last_access.elapsed() > Duration::from_secs(90)).map(|(k, _)| k.clone()).collect();
-            for id in ids {
-                if let Some(s) = map.remove(&id) {
-                    stale.push(s);
-                }
-            }
-        }
-        for mut s in stale {
-            let _ = s.child.kill();
-            let _ = s.child.wait();
-            let _ = std::fs::remove_dir_all(&s.dir);
-        }
-        // Players that stopped reporting: their play has ended.
-        let gone: Vec<Playing> = {
-            let mut map = a.playing.lock().unwrap();
-            let keys: Vec<String> = map.iter().filter(|(_, p)| p.updated.elapsed() >= Duration::from_secs(120)).map(|(k, _)| k.clone()).collect();
-            keys.iter().filter_map(|k| map.remove(k)).collect()
-        };
-        a.close_sessions(gone);
+        end_idle_streams(&a);
     });
     // Online details for new movies and shows.
     let a = app.clone();
@@ -190,34 +169,7 @@ pub fn start_background(app: &Arc<App>) {
                 std::thread::sleep(Duration::from_secs(1));
                 waited += 1;
             }
-            let (on, sections) = {
-                let db = a.db.lock().unwrap();
-                (db.settings.watch_folders, db.sections.clone())
-            };
-            if !on {
-                last.clear();
-                changed.clear();
-                continue;
-            }
-            last.retain(|id, _| sections.iter().any(|s| s.id == *id));
-            for s in sections {
-                let sig = scanner::folder_signature(&s.paths, s.kind == db::SectionKind::Music);
-                match last.insert(s.id, sig) {
-                    // First look (also catches files added while the server was off).
-                    None => {
-                        changed.insert(s.id);
-                    }
-                    // Still changing: wait one more round.
-                    Some(old) if old != sig => {
-                        changed.insert(s.id);
-                    }
-                    Some(_) => {
-                        if changed.contains(&s.id) && a.scan_now(s.id).is_some() {
-                            changed.remove(&s.id);
-                        }
-                    }
-                }
-            }
+            watch_folders(&a, &mut last, &mut changed);
         }
     });
     // Credits detection "as soon as possible" (within a minute of new files; "scheduled" runs
@@ -290,11 +242,7 @@ pub fn start_background(app: &Arc<App>) {
     let a = app.clone();
     std::thread::spawn(move || loop {
         std::thread::sleep(Duration::from_secs(30));
-        let minutes = a.settings().paused_stop_minutes;
-        if minutes == 0 { continue; }
-        let stale: Vec<(u64, u64)> = a.playing.lock().unwrap().values()
-            .filter(|p| p.state == "paused" && p.updated.elapsed() >= Duration::from_secs(minutes as u64 * 60)).map(|p| (p.user_id, p.item_id)).collect();
-        for (u, i) in stale { a.stop_playback(u, i, "Playback was ended because it stayed paused for too long"); }
+        end_long_pauses(&a);
     });
     // Scheduled library scans.
     let a = app.clone();
@@ -302,24 +250,99 @@ pub fn start_background(app: &Arc<App>) {
         let mut last: HashMap<u64, Instant> = HashMap::new();
         loop {
             std::thread::sleep(Duration::from_secs(30));
-            let (enabled, global, ids) = {
-                let db = a.db.lock().unwrap();
-                (db.settings.scheduled_scans_enabled, db.settings.scan_interval_minutes, db.sections.iter().map(|s| (s.id, s.scan_interval_minutes)).collect::<Vec<_>>())
-            };
-            if !enabled {
-                continue;
+            scheduled_scans(&a, &mut last);
+        }
+    });
+}
+
+/// Stops converted streams nobody fetched for 90 s (their folders go too) and ends the plays of players
+/// that stopped reporting for 2 minutes.
+fn end_idle_streams(a: &Arc<App>) {
+    let mut stale = vec![];
+    {
+        let mut map = a.hls.lock().unwrap();
+        let ids: Vec<String> = map.iter().filter(|(_, s)| s.last_access.elapsed() > Duration::from_secs(90)).map(|(k, _)| k.clone()).collect();
+        for id in ids {
+            if let Some(s) = map.remove(&id) {
+                stale.push(s);
             }
-            for (id, own) in ids {
-                let interval = own.unwrap_or(global);
-                if interval == 0 { continue; }
-                let due = last.get(&id).is_none_or(|t| t.elapsed() >= Duration::from_secs(interval * 60));
-                if due {
-                    last.insert(id, Instant::now());
-                    a.scan_now(id);
+        }
+    }
+    for mut s in stale {
+        let _ = s.child.kill();
+        let _ = s.child.wait();
+        let _ = std::fs::remove_dir_all(&s.dir);
+    }
+    // Players that stopped reporting: their play has ended.
+    let gone: Vec<Playing> = {
+        let mut map = a.playing.lock().unwrap();
+        let keys: Vec<String> = map.iter().filter(|(_, p)| p.updated.elapsed() >= Duration::from_secs(120)).map(|(k, _)| k.clone()).collect();
+        keys.iter().filter_map(|k| map.remove(k)).collect()
+    };
+    a.close_sessions(gone);
+}
+
+/// One look at the library folders (when watching them is on): a library whose files changed is scanned
+/// once they have stopped changing (`last`: each library's signature, `changed`: those waiting for a scan).
+fn watch_folders(a: &Arc<App>, last: &mut HashMap<u64, u64>, changed: &mut HashSet<u64>) {
+    let (on, sections) = {
+        let db = a.db.lock().unwrap();
+        (db.settings.watch_folders, db.sections.clone())
+    };
+    if !on {
+        last.clear();
+        changed.clear();
+        return;
+    }
+    last.retain(|id, _| sections.iter().any(|s| s.id == *id));
+    for s in sections {
+        let sig = scanner::folder_signature(&s.paths, s.kind == db::SectionKind::Music);
+        match last.insert(s.id, sig) {
+            // First look (also catches files added while the server was off).
+            None => {
+                changed.insert(s.id);
+            }
+            // Still changing: wait one more round.
+            Some(old) if old != sig => {
+                changed.insert(s.id);
+            }
+            Some(_) => {
+                if changed.contains(&s.id) && a.scan_now(s.id).is_some() {
+                    changed.remove(&s.id);
                 }
             }
         }
-    });
+    }
+}
+
+/// Ends the plays that stayed paused longer than the setting allows (0 = never).
+fn end_long_pauses(a: &Arc<App>) {
+    let minutes = a.settings().paused_stop_minutes;
+    if minutes == 0 { return; }
+    let stale: Vec<(u64, u64)> = a.playing.lock().unwrap().values()
+        .filter(|p| p.state == "paused" && p.updated.elapsed() >= Duration::from_secs(minutes as u64 * 60)).map(|p| (p.user_id, p.item_id)).collect();
+    for (u, i) in stale { a.stop_playback(u, i, "Playback was ended because it stayed paused for too long"); }
+}
+
+/// Scans each library whose interval (its own, else the general one; 0 = never) has passed since its last
+/// scheduled scan (`last`), when scheduled scans are on.
+fn scheduled_scans(a: &Arc<App>, last: &mut HashMap<u64, Instant>) {
+    let (enabled, global, ids) = {
+        let db = a.db.lock().unwrap();
+        (db.settings.scheduled_scans_enabled, db.settings.scan_interval_minutes, db.sections.iter().map(|s| (s.id, s.scan_interval_minutes)).collect::<Vec<_>>())
+    };
+    if !enabled {
+        return;
+    }
+    for (id, own) in ids {
+        let interval = own.unwrap_or(global);
+        if interval == 0 { continue; }
+        let due = last.get(&id).is_none_or(|t| t.elapsed() >= Duration::from_secs(interval * 60));
+        if due {
+            last.insert(id, Instant::now());
+            a.scan_now(id);
+        }
+    }
 }
 
 
@@ -375,6 +398,109 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         assert_eq!(n, 500, "not every event reached the plugin");
         assert!(most <= crate::admin::plugins::MAX_RUNNING, "{most} plugin programs ran at once");
+    }
+
+    /// A library "Filme" (1) in `<root>/movies` with one movie file.
+    fn with_library(name: &str) -> (Arc<App>, PathBuf) {
+        let (app, root) = test_app(name);
+        let movies = root.join("movies");
+        std::fs::create_dir_all(movies.join("Heat (1995)")).unwrap();
+        std::fs::write(movies.join("Heat (1995)").join("Heat (1995).mkv"), b"x").unwrap();
+        app.db.lock().unwrap().sections.push(serde_json::from_value(json!({"id": 1, "name": "Filme", "kind": "movie", "created_at": 0, "paths": [movies.to_string_lossy()]})).unwrap());
+        (app, root)
+    }
+
+    fn movies(app: &App) -> usize { app.db.lock().unwrap().items.values().filter(|i| i.kind == ItemKind::Movie).count() }
+
+    #[test]
+    fn a_watched_library_is_scanned_once_its_files_stop_changing() {
+        let (app, root) = with_library("watch-folders");
+        let (mut last, mut changed) = (HashMap::new(), HashSet::new());
+        // Switched off: nothing is looked at.
+        app.db.lock().unwrap().settings.watch_folders = false;
+        watch_folders(&app, &mut last, &mut changed);
+        assert!(last.is_empty() && changed.is_empty());
+        app.db.lock().unwrap().settings.watch_folders = true;
+        // The first look counts as a change; the next one, with nothing new, scans.
+        watch_folders(&app, &mut last, &mut changed);
+        assert_eq!((changed.len(), movies(&app)), (1, 0));
+        watch_folders(&app, &mut last, &mut changed);
+        assert_eq!((changed.len(), movies(&app)), (0, 1));
+        // A file still being copied: waited for one more round.
+        std::fs::create_dir_all(root.join("movies/Alien (1979)")).unwrap();
+        std::fs::write(root.join("movies/Alien (1979)/Alien (1979).mkv"), b"xy").unwrap();
+        watch_folders(&app, &mut last, &mut changed);
+        assert_eq!((changed.len(), movies(&app)), (1, 1));
+        watch_folders(&app, &mut last, &mut changed);
+        assert_eq!((changed.len(), movies(&app)), (0, 2));
+        // A library that was removed is forgotten; switched off, everything is.
+        app.db.lock().unwrap().sections.clear();
+        watch_folders(&app, &mut last, &mut changed);
+        assert!(last.is_empty());
+        app.db.lock().unwrap().settings.watch_folders = false;
+        changed.insert(5);
+        watch_folders(&app, &mut last, &mut changed);
+        assert!(changed.is_empty());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_library_is_scanned_on_its_own_schedule_or_the_general_one() {
+        let (app, root) = with_library("scheduled-scans");
+        {
+            let mut db = app.db.lock().unwrap();
+            db.settings.scheduled_scans_enabled = false;
+            db.settings.scan_interval_minutes = 60;
+            db.sections.push(serde_json::from_value(json!({"id": 2, "name": "Nie", "kind": "movie", "created_at": 0, "paths": [], "scan_interval_minutes": 0})).unwrap());
+        }
+        let mut last = HashMap::new();
+        scheduled_scans(&app, &mut last);
+        assert!(last.is_empty(), "switched off");
+        app.db.lock().unwrap().settings.scheduled_scans_enabled = true;
+        scheduled_scans(&app, &mut last);
+        assert_eq!((last.keys().copied().collect::<Vec<_>>(), movies(&app)), (vec![1], 1), "0 minutes: never");
+        // Not due again within the hour.
+        let first = last[&1];
+        scheduled_scans(&app, &mut last);
+        assert_eq!(last[&1], first);
+        last.insert(1, Instant::now() - Duration::from_secs(61 * 60));
+        scheduled_scans(&app, &mut last);
+        assert!(last[&1] > first);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    fn play(user: u64, item: u64, state: &str, ago: u64) -> Playing {
+        Playing { user_id: user, item_id: item, offset_ms: 1000, state: state.into(), method: "direct".into(), updated: Instant::now() - Duration::from_secs(ago),
+            client: "web".into(), height: 0, audio: None, viewer: Viewer::default(), session_at: 0, watched_ms: 0 }
+    }
+
+    #[test]
+    fn plays_that_stay_paused_too_long_or_stop_reporting_end_and_idle_streams_stop() {
+        let (app, root) = test_app("idle-streams");
+        {
+            let mut p = app.playing.lock().unwrap();
+            p.insert("paused-long".into(), play(1, 10, "paused", 11 * 60));
+            p.insert("paused-short".into(), play(1, 11, "paused", 60));
+            p.insert("playing".into(), play(2, 12, "playing", 11 * 60));
+        }
+        let keys = |app: &App| { let mut k: Vec<String> = app.playing.lock().unwrap().keys().cloned().collect(); k.sort(); k };
+        app.db.lock().unwrap().settings.paused_stop_minutes = 0;
+        end_long_pauses(&app);
+        assert_eq!(keys(&app).len(), 3, "0 = never");
+        app.db.lock().unwrap().settings.paused_stop_minutes = 10;
+        end_long_pauses(&app);
+        assert_eq!(keys(&app), ["paused-short", "playing"]);
+        // Not heard of for 2 minutes: ended; a stream nobody fetched for 90 s: stopped, its folder gone.
+        let dir = root.join("hls-old");
+        std::fs::create_dir_all(&dir).unwrap();
+        let child = std::process::Command::new(std::env::current_exe().unwrap()).arg("--list")
+            .stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap();
+        app.hls.lock().unwrap().insert("old".into(), HlsSession { id: "old".into(), item_id: 10, user_id: 1, dir: dir.clone(), child: crate::playback::helper::Runner::Local(child),
+            last_access: Instant::now() - Duration::from_secs(91), started_at: 0, method: Method::Remux, height: 0, audio: None, viewer: Viewer::default() });
+        end_idle_streams(&app);
+        assert_eq!(keys(&app), ["paused-short"]);
+        assert!(app.hls.lock().unwrap().is_empty() && !dir.exists());
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

@@ -540,3 +540,80 @@ mod coming_episodes_tests {
         assert_eq!(coming_episodes(&settings("k"), &json!({"tvmaze": "0", "tvdb": ""}), "2026-06-01"), Err("no id TVmaze knows".to_string()));
     }
 }
+
+#[cfg(test)]
+mod search_more_tests {
+    use super::*;
+    use fake_internet::{json as answer, Answer};
+
+    /// TVmaze knowing "Arsen" (show 7) and Breaking Bad (169, also by its IMDb id); TMDB knowing nothing by name
+    /// but Breaking Bad by its IMDb id (1396); Wikidata knowing TMDB's 1396 as TVmaze's 169; OMDb with IMDb's plot.
+    fn net(path: &str) -> Option<Answer> {
+        let (p, q) = path.split_once('?').unwrap_or((path, ""));
+        match p {
+            "api.tvmaze.com/search/shows" if q == "q=Arsen" => answer(json!([{"show": {"id": 7, "name": "Arsen", "premiered": "1944-01-01"}}])),
+            "api.tvmaze.com/search/shows" => answer(json!([])),
+            "api.tvmaze.com/lookup/shows" if q == "imdb=tt0903747" => answer(json!({"id": 169})),
+            "api.tvmaze.com/shows/169" => answer(json!({"id": 169, "name": "Breaking Bad", "premiered": "2008-01-20", "externals": {"imdb": "tt0903747"}, "image": {"original": "https://static.tvmaze.com/p.jpg"}})),
+            "api.themoviedb.org/3/search/tv" | "api.themoviedb.org/3/search/movie" => answer(json!({"results": []})),
+            "api.themoviedb.org/3/find/tt0903747" => answer(json!({"movie_results": [], "tv_results": [{"id": 1396}]})),
+            "api.themoviedb.org/3/find/81189" => answer(json!({"movie_results": [], "tv_results": []})),
+            "query.wikidata.org/sparql" if q.contains("P4983") => answer(json!({"results": {"bindings": [{"v": {"value": "169"}}]}})),
+            "query.wikidata.org/sparql" => answer(json!({"results": {"bindings": []}})),
+            "www.omdbapi.com/" if q.contains("i=tt0903747") => answer(json!({"Response": "True", "Plot": "IMDb's own plot."})),
+            "www.omdbapi.com/" => answer(json!({"Response": "True", "Plot": "N/A"})),
+            _ => None,
+        }
+    }
+
+    fn with_key(key: &str) -> Settings { let mut s = Settings::default(); s.tmdb_api_key = key.into(); s }
+
+    #[test]
+    fn a_title_nobody_knows_is_tried_without_its_year_and_then_with_fewer_words() {
+        let n = fake_internet::serve(net);
+        let got = search(&with_key(""), ItemKind::Show, "Arsen und Spitzenhaeubchen", Some(1944)).unwrap();
+        assert_eq!(got.iter().map(|c| (c.source.as_str(), c.id.as_str())).collect::<Vec<_>>(), [("tvmaze", "7")]);
+        let asked = n.asked.lock().unwrap().clone();
+        assert!(asked.iter().any(|a| a.contains("q=Arsen%20und%20Spitzenh%C3%A4ubchen")), "the umlaut spelling too: {asked:?}");
+        // With a TMDB key that knows nothing: TVmaze after all; and nothing anywhere is no error.
+        let got = search(&with_key("k"), ItemKind::Show, "Arsen", None).unwrap();
+        assert_eq!(got.len(), 1);
+        assert_eq!(search(&with_key("k"), ItemKind::Show, "Niemand", None).map(|l| l.len()), Ok(0));
+    }
+
+    #[test]
+    fn an_imdb_id_typed_in_finds_the_show_and_says_when_it_is_no_movie() {
+        let _n = fake_internet::serve(net);
+        let got = search(&with_key(""), ItemKind::Show, "tt0903747", None).unwrap();
+        assert_eq!((got[0].source.as_str(), got[0].id.as_str(), got[0].title.as_str(), got[0].year), ("tvmaze", "169", "Breaking Bad", Some(2008)));
+        assert_eq!(got[0].thumb.as_deref(), Some("https://static.tvmaze.com/p.jpg"));
+        assert_eq!(search(&with_key(""), ItemKind::Movie, "imdb-tt0903747", None).unwrap_err(), "imdb-tt0903747 is a show, but this item is a movie");
+    }
+
+    #[test]
+    fn an_id_is_resolved_through_tmdb_or_the_free_sources() {
+        let _n = fake_internet::serve(net);
+        assert_eq!(resolve_id(&with_key("k"), ItemKind::Show, "imdb", "tt0903747"), Ok(("tmdb".into(), "1396".into())));
+        assert_eq!(resolve_id(&with_key("k"), ItemKind::Show, "tmdb", "1396"), Ok(("tmdb".into(), "1396".into())));
+        // A TMDB id without a key: TVmaze's through Wikidata.
+        assert_eq!(resolve_id(&with_key(""), ItemKind::Show, "tmdb", "1396"), Ok(("tvmaze".into(), "169".into())));
+        // TheTVDB for a movie: TMDB only, and with it not known.
+        assert_eq!(resolve_id(&with_key(""), ItemKind::Movie, "tvdb", "81189"), Err("A TheTVDB id needs a TMDB key for movies".into()));
+        assert_eq!(resolve_id(&with_key("k"), ItemKind::Movie, "tvdb", "81189"), Err("Nothing found online for {tvdb-81189}".into()));
+        assert_eq!(resolve_id(&with_key(""), ItemKind::Movie, "imdb", "tt0000001"), Err("Nothing found online for {imdb-tt0000001}".into()));
+    }
+
+    #[test]
+    fn with_an_omdb_key_the_plot_is_imdbs() {
+        let _n = fake_internet::serve(net);
+        let mut s = with_key("");
+        assert!(fetch(&s, ItemKind::Show, "nowhere", "1", &[]).unwrap_err().contains("unknown source"));
+        s.omdb_api_key = "abc123".into();
+        let d = fetch(&s, ItemKind::Show, "tvmaze", "169", &[]).unwrap();
+        assert_eq!((&d.meta["summary"], &d.meta["extra"]["plot_source"]), (&json!("IMDb's own plot."), &json!("imdb")));
+        assert_eq!(imdb_plot(&s, "tt0000001"), None, "N/A is no plot");
+        assert_eq!(imdb_plot(&s, "nm0000001"), None, "not a title's id");
+        s.omdb_api_key = "a b".into();
+        assert_eq!(imdb_plot(&s, "tt0903747"), None, "a key that cannot be one");
+    }
+}

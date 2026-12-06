@@ -564,3 +564,69 @@ fn the_log_maintenance_and_the_dashboard_only_for_an_admin() {
     assert_eq!(l.kid("GET", "/api/stats/plays?days=30&user=1", Value::Null).0, 200);
     assert_eq!(l.admin("GET", "/api/stats/plays?user=2", Value::Null).0, 200);
 }
+
+// ---- pre-roll, chapters and lyrics
+
+#[test]
+fn a_pre_roll_video_at_random_from_those_that_exist() {
+    let l = library("extras-preroll");
+    let media = media(&l);
+    for n in ["a.mp4", "b.mp4"] { std::fs::write(media.join(n), "v").unwrap(); }
+    {
+        let mut db = l.app.db.lock().unwrap();
+        db.settings.preroll_paths = format!("{};{};{}", media.join("a.mp4").display(), media.join("gone.mp4").display(), media.join("b.mp4").display());
+        db.settings.preroll_mode = "random".into();
+    }
+    let (s, v) = l.kid("GET", "/api/preroll", Value::Null);
+    assert_eq!((s, &v["count"], v["urls"].as_array().map(|u| u.len())), (200, &json!(2), Some(1)), "{v}");
+    let url = v["url"].as_str().unwrap();
+    assert!((url.starts_with("/api/preroll/0/file?ticket=") || url.starts_with("/api/preroll/1/file?ticket=")) && !url.contains(&l.kid), "{url}");
+}
+
+#[test]
+fn a_split_movies_chapters_count_on_over_its_parts() {
+    let l = library("extras-chapters");
+    let media = media(&l);
+    let meta = l.root.join("chapters.txt");
+    std::fs::write(&meta, ";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=2000\ntitle=Anfang\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=2000\nEND=4000\ntitle=Ende\n").unwrap();
+    let f = media.join("part.mkv");
+    let made = std::process::Command::new("ffmpeg").args(["-nostdin", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=160x90:rate=5:duration=4", "-i"]).arg(&meta)
+        .args(["-map_metadata", "1", "-c:v", "libx264", "-preset", "ultrafast"]).arg(&f).status().is_ok_and(|s| s.success());
+    if !made { return; } // no ffmpeg here
+    set_file(&l, 12, &f, "matroska", 4000);
+    l.app.db.lock().unwrap().items.get_mut(&12).unwrap().parts = vec![db::MediaFile { path: f.to_string_lossy().to_string(), container: "matroska".into(), duration_ms: 4000, ..Default::default() }];
+    let (s, v) = l.kid("GET", "/library/metadata/12/chapters", Value::Null);
+    assert_eq!(s, 200, "{v}");
+    let got: Vec<(u64, u64, String)> = v["MediaContainer"]["Chapter"].as_array().unwrap().iter()
+        .map(|c| (c["start"].as_u64().unwrap(), c["end"].as_u64().unwrap(), c["title"].as_str().unwrap().to_string())).collect();
+    assert_eq!(got, [(0, 2000, "Anfang".to_string()), (2000, 4000, "Ende".into()), (4000, 6000, "Anfang".into()), (6000, 8000, "Ende".into())]);
+    assert_eq!(v["MediaContainer"]["Chapter"][2]["thumb"], "/library/parts/12/frame?exact=1&t=5", "a picture a little after its start");
+    assert_eq!(l.kid("GET", "/library/metadata/30/chapters", Value::Null).0, 400, "a show has no file");
+}
+
+#[test]
+fn a_songs_lyrics_from_the_file_next_to_it() {
+    let l = library("extras-lyrics");
+    let media = media(&l);
+    {
+        let mut db = l.app.db.lock().unwrap();
+        for (id, kind) in [(40u64, "album"), (41, "track"), (42, "track")] {
+            let mut i: Item = serde_json::from_value(json!({"id": id, "section_id": 1, "kind": kind, "title": format!("Lied {id}"), "added_at": 0, "updated_at": 0})).unwrap();
+            if kind == "track" { i.parent_id = Some(40); }
+            db.items.insert(id, i);
+        }
+    }
+    for (id, name) in [(41u64, "song.mp3"), (42, "quiet.mp3")] {
+        std::fs::write(media.join(name), "not really music").unwrap();
+        set_file(&l, id, &media.join(name), "mp3", 3000);
+    }
+    std::fs::write(media.join("song.lrc"), "[00:01.00]Hallo\n[00:02.50]Welt\n").unwrap();
+    let (s, v) = l.kid("GET", "/library/metadata/41/lyrics", Value::Null);
+    assert_eq!((s, &v["synced"], &v["lines"]), (200, &json!(true), &json!([{"t": 1000, "text": "Hallo"}, {"t": 2500, "text": "Welt"}])), "{v}");
+    assert_eq!(l.kid("GET", "/library/metadata/42/lyrics", Value::Null).0, 404, "no words anywhere");
+    let media_file = media.join("Heat.mp4");
+    std::fs::write(&media_file, "v").unwrap();
+    set_file(&l, 10, &media_file, "mp4", 3000);
+    let (s, v) = l.kid("GET", "/library/metadata/10/lyrics", Value::Null);
+    assert_eq!((s, &v["error"]), (404, &json!("Only songs have lyrics")));
+}
