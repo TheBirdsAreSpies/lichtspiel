@@ -160,3 +160,109 @@ describe('markers', () => {
     expect(sent('/library/metadata/42/markers')).toEqual({ intro: null });
   });
 });
+
+describe('the pictures', () => {
+  const slot = (w: Awaited<ReturnType<typeof open>>, name: string) => w.findAll('.pic').find(p => p.get('b').text() === name)!;
+  const click = async (el: ReturnType<Awaited<ReturnType<typeof open>>['get']>, text: string) => {
+    await el.findAll('button').find(b => b.text() === text)!.trigger('click');
+    await settle();
+  };
+  it('each slot; one chosen from TMDB, one from an address, one removed', async () => {
+    const w = await open();
+    calls = fakeServer({
+      'GET /library/metadata/42/images/poster': { images: [{ preview: '/p/small.jpg', url: 'https://tmdb/p.jpg', lang: 'de', width: 1000, height: 1500 }, { preview: '/p/2.jpg', url: 'https://tmdb/q.jpg' }] },
+      'GET /library/metadata/42/images/logo': { images: [] },
+      'PUT /library/metadata/42/image/poster': {}, 'PUT /library/metadata/42/image/art': {}, 'DELETE /library/metadata/42/image/square': {},
+    });
+    await tabTo(w, 'Pictures');
+    expect(w.findAll('.pic b').map(b => b.text())).toEqual(['Poster', 'Background', 'Logo', 'Square poster']);
+    expect(slot(w, 'Square poster').findAll('button').map(b => b.text())).not.toContain('Choose from TMDB');
+    await click(slot(w, 'Poster'), 'Choose from TMDB');
+    const picks = slot(w, 'Poster').findAll('.tmdb-pic');
+    expect(picks.map(p => p.attributes('title'))).toEqual(['DE · 1000×1500', 'no text']);
+    await picks[0].trigger('click');
+    await settle();
+    expect(w.text()).toContain('Picture saved');
+    expect(slot(w, 'Poster').find('.tmdb-pics').exists()).toBe(false);
+    await click(slot(w, 'Logo'), 'Choose from TMDB');
+    expect(slot(w, 'Logo').text()).toContain('TMDB has no pictures of this kind for it.');
+    const addr = slot(w, 'Background').get('.addr input');
+    await addr.setValue('  https://example.org/bg.jpg ');
+    await click(slot(w, 'Background'), 'Use this address');
+    await click(slot(w, 'Square poster'), 'Remove');
+    expect(w.text()).toContain('Picture removed');
+    expect(slot(w, 'Square poster').text()).toContain('No picture');
+    expect(calls.filter(c => c.method !== 'GET').map(c => [c.method, c.path, c.body ?? null])).toEqual([
+      ['PUT', '/library/metadata/42/image/poster', { url: 'https://tmdb/p.jpg' }],
+      ['PUT', '/library/metadata/42/image/art', { url: 'https://example.org/bg.jpg' }],
+      ['DELETE', '/library/metadata/42/image/square', null]]);
+  });
+  it('a refusal and a picture too big are said; one that does not load shows none', async () => {
+    const w = await open();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{"error":"No TMDB key"}', { status: 400 })));
+    await tabTo(w, 'Pictures');
+    await click(slot(w, 'Poster'), 'Choose from TMDB');
+    expect(slot(w, 'Poster').text()).toContain('No TMDB key');
+    await click(slot(w, 'Poster'), 'Remove');
+    expect(w.text()).toContain('No TMDB key');
+    const input = slot(w, 'Logo').get<HTMLInputElement>('input[type=file]');
+    const big = new File(['x'], 'big.png', { type: 'image/png' });
+    Object.defineProperty(big, 'size', { value: 4 * 1024 * 1024 });
+    Object.defineProperty(input.element, 'files', { value: [big], configurable: true });
+    await input.trigger('change');
+    expect(w.text()).toContain('The picture is too big (3 MB at most)');
+    await slot(w, 'Background').get('img').trigger('error');
+    expect(slot(w, 'Background').text()).toContain('No picture');
+  });
+  it('an upload is sent as data', async () => {
+    const w = await open();
+    calls = fakeServer({ 'PUT /library/metadata/42/image/art': {} });
+    await tabTo(w, 'Pictures');
+    const input = slot(w, 'Background').get<HTMLInputElement>('input[type=file]');
+    Object.defineProperty(input.element, 'files', { value: [new File(['img'], 'a.png', { type: 'image/png' })], configurable: true });
+    await input.trigger('change');
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    expect((calls[0].body as { data: string }).data).toMatch(/^data:image\/png;base64,/);
+  });
+});
+
+describe('the rest', () => {
+  it('Info: id, kind, when added and updated, the path', async () => {
+    calls = fakeServer({ 'GET /library/metadata/42': { MediaContainer: { Metadata: [{ id: 42, type: 'movie', title: 'Heat', addedAt: 1_700_000_000, updatedAt: 1_700_000_500,
+      Media: [{ file: '/movies/Heat.mkv' }] }] } } });
+    const w = mount(EditDetails, { props: { id: 42 }, global: { stubs: { teleport: true } } });
+    await settle();
+    expect(w.findAll('.tabs button').map(b => b.text())).not.toContain('Markers');
+    await tabTo(w as never, 'Info');
+    expect(w.get('.kv').text()).toContain('42');
+    expect(w.get('.kv').text()).toContain('/movies/Heat.mkv');
+    expect(w.findAll('.kv .dim').map(d => d.text())).toEqual(['ID', 'Type', 'Added', 'Last updated', 'Path']);
+  });
+  it('not found, or not readable', async () => {
+    fakeServer({ 'GET /library/metadata/42': { MediaContainer: { Metadata: [] } } });
+    let w = mount(EditDetails, { props: { id: 42 }, global: { stubs: { teleport: true } } });
+    await settle();
+    expect(w.get('.err').text()).toBe('Not found');
+    expect(w.get('button.primary').attributes('disabled')).toBeDefined();
+    fakeServer({ 'GET /library/metadata/42': new Response('{"error":"Not yours"}', { status: 403 }) });
+    w = mount(EditDetails, { props: { id: 42 }, global: { stubs: { teleport: true } } });
+    await settle();
+    expect(w.get('.err').text()).toBe('Not yours');
+  });
+  it('detection said with its failures; credits detected again; hand-set credits emptied are taken back', async () => {
+    const w = await open('movie', { ...markers, source: 'manual', introSource: 'sound', errors: 2 });
+    await tabTo(w, 'Markers');
+    expect(w.get('p.dim').text()).toContain('Intro: found by comparing the sound of the episodes.');
+    expect(w.get('p.dim').text()).toContain('Credits: set by hand; detection failed 2 time(s).');
+    fakeServer({ 'POST /library/metadata/42/credits': {}, 'PUT /library/metadata/42': {}, 'PUT /library/metadata/42/markers': {} });
+    await w.findAll('button').find(b => b.text() === 'Detect credits again')!.trigger('click');
+    await settle();
+    expect(w.text()).toContain('Detecting credits…');
+    calls = fakeServer({ 'PUT /library/metadata/42': {}, 'PUT /library/metadata/42/markers': {} });
+    await w.get('#ed-cs').setValue('');
+    await w.get('#ed-is').setValue('');
+    await w.get('#ed-ie').setValue('');
+    await save(w);
+    expect(sent('/library/metadata/42/markers')).toEqual({ credits: null });
+  });
+});
