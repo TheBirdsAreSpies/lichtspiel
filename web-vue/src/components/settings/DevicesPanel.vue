@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Settings → Devices: the browsers, apps and scripts signed in to your account (GET /api/tokens), the one
 // used last first; any but this one can be signed out.
-import { onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { api, get } from '../../api';
 import { lang, t } from '../../i18n';
 import LinkForm from '../LinkForm.vue';
@@ -26,14 +26,16 @@ async function signOut(k: Token) {
 // The Android app the server hands out at /app.apk (fetched from GitHub, connect/app_release.rs).
 interface AppInfo { ready: boolean, version?: string, size?: number, fetching?: boolean, error?: string, repo?: string, url?: string, qr?: string }
 const appInfo = ref<AppInfo | null>(null);
+let appTimer = 0, alive = true;
 async function loadApp(again = 0) {
   try {
     appInfo.value = await get<AppInfo>('/api/app');
-    // The first time the server fetches it in the background: look again a few times.
-    if (!appInfo.value.ready && !appInfo.value.error && again < 20) setTimeout(() => loadApp(again + 1), 3000);
+    // The first time the server fetches it in the background: look again a few times (while the page is open).
+    if (alive && !appInfo.value.ready && !appInfo.value.error && again < 20) appTimer = window.setTimeout(() => loadApp(again + 1), 3000);
   } catch { appInfo.value = null; }
 }
 onMounted(() => loadApp());
+onBeforeUnmount(() => { alive = false; clearTimeout(appTimer); });
 const mb = (n?: number) => (n ? (n / 1048576).toFixed(0) + ' MB' : '');
 const when = (s?: number) => (s ? new Date(s * 1000).toLocaleString(lang.value, { dateStyle: 'medium', timeStyle: 'short' }) : '–');
 </script>

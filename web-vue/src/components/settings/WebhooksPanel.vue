@@ -24,7 +24,11 @@ get<{ plugins: Plugin[] }>('/api/plugins').then(r => {
 }).catch(e => { error.value = (e as Error).message; });
 
 async function onOff() {
-  try { await api('POST', `/api/plugins/webhook-notify/${enabled.value ? 'enable' : 'disable'}`); toast(t('Saved')); } catch (e) { toast((e as Error).message, 5000); }
+  try { await api('POST', `/api/plugins/webhook-notify/${enabled.value ? 'enable' : 'disable'}`); toast(t('Saved')); } catch (e) {
+    // Refused: the switch shows the plugin as it still is.
+    enabled.value = !enabled.value;
+    toast((e as Error).message, 5000);
+  }
 }
 async function save(quiet = false) {
   await api('PUT', '/api/plugins/webhook-notify/settings', { urls: urls.value.split(/\s+/).filter(Boolean), events: events.value, discord_style: discord.value });
