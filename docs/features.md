@@ -285,7 +285,8 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
 - **Swapping a file**: a movie or episode whose file is replaced by another one (a better
   version, another name) stays the same title: watched state, ratings, playlists and details
   stay. The new file counts as the same movie when it has the same title and year, or is the
-  only other movie in the old file's own folder; an episode when it has the same season and
+  only other movie in the old file's own folder (named as the file: `Heat (1995)/…`; in a folder
+  of several movies, another movie is never taken for it); an episode when it has the same season and
   number. This works with the old file deleted first or the new one copied in first, and a title
   already in the trash takes the new file over at the next scan.
 - **Deleting files**: with *Allow media deletion* on (the default), admins — and people ticked

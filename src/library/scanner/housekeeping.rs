@@ -4,7 +4,7 @@ use super::*;
 
 /// Titles whose file is gone (not in `seen`, on a reachable folder) that another title of the
 /// library now stands in for: a movie with the same title and year (or the only other movie in the
-/// gone file's own folder), an episode with the same season and number. The other title's files
+/// gone file's own folder, named as the file), an episode with the same season and number. The other title's files
 /// move into the old one and the other title goes; what someone already did with the new one
 /// (watched, rated) moves along where the old one has nothing. Returns (old, new) ids.
 pub(super) fn adopt_replacements(db: &mut Db, section: u64, seen: &HashSet<String>, later_parts: &HashSet<String>, offline: &[PathBuf], only: Option<&Path>) -> Vec<(u64, u64)> {
@@ -34,9 +34,16 @@ pub(super) fn adopt_replacements(db: &mut Db, section: u64, seen: &HashSet<Strin
         } else {
             let same_year = |i: &Item| old.year.is_none() || i.year.is_none() || i.year == old.year;
             let by_title = others.iter().filter(|i| i.title.to_lowercase() == old.title.to_lowercase() && same_year(i)).map(|i| i.id).min();
-            // A movie in its own folder (not a library folder itself): the one other movie there.
+            // A movie in its own folder (not a library folder itself): the one other movie there. Its own folder
+            // is named as its file is ("Heat (1995)/Heat (1995).mkv"); in a folder of several movies ("Filme/")
+            // another movie is no stand-in.
+            let title_of = |name: Option<&std::ffi::OsStr>| name.map(|n| names::parse_title_year(&n.to_string_lossy()).0.to_lowercase()).unwrap_or_default();
+            let own_folder = |d: &Path| {
+                let file = old.file.as_ref().map(|f| title_of(Path::new(&f.path).file_stem())).unwrap_or_default();
+                !file.is_empty() && title_of(d.file_name()) == file
+            };
             let by_dir = || {
-                let dir = dir_of(&old).filter(|d| !roots.iter().any(|r| r == d))?;
+                let dir = dir_of(&old).filter(|d| !roots.iter().any(|r| r == d) && own_folder(d))?;
                 let here: Vec<u64> = others.iter().filter(|i| dir_of(i).as_ref() == Some(&dir)).map(|i| i.id).collect();
                 (here.len() == 1).then(|| here[0])
             };

@@ -925,3 +925,43 @@ fn an_episode_under_a_show_of_another_year_moves_to_its_own_show() {
     assert_eq!(now.year, Some(2026), "{:?}", now.title);
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn a_trailer_whose_movie_was_deleted_goes_to_the_other_movie_in_its_folder() {
+    let (root, mut db) = library_with("extra-moves", "movie", &["Filme/Alien (1979).mkv", "Filme/Heat (1995).mkv", "Filme/Trailers/Teaser.mkv"], true);
+    let section = db.sections[0].clone();
+    let scan = |db: &mut Db| scan_section(&section, "no-such-ffprobe", |f| f(db));
+    let of = |db: &Db, name: &str| db.items.values().find(|i| i.file.as_ref().is_some_and(|f| f.path.ends_with(name))).cloned();
+    scan(&mut db);
+    let (alien, heat) = (of(&db, "Alien (1979).mkv").unwrap().id, of(&db, "Heat (1995).mkv").unwrap().id);
+    // (Without a name to go by, the first movie of the folder has it.)
+    let first = alien.min(heat);
+    assert_eq!(of(&db, "Teaser.mkv").unwrap().parent_id, Some(first));
+    let gone = if first == alien { "Filme/Alien (1979).mkv" } else { "Filme/Heat (1995).mkv" };
+    std::fs::remove_file(root.join(gone)).unwrap();
+    scan(&mut db);
+    scan(&mut db);
+    let teaser = of(&db, "Teaser.mkv").unwrap();
+    let _ = std::fs::remove_dir_all(&root);
+    // (Heat is not taken for Alien's new file: they only share a folder of several movies.)
+    let left = if first == alien { "Heat (1995).mkv" } else { "Alien (1979).mkv" };
+    assert_eq!(listed(&db, ItemKind::Movie).iter().map(|t| t.1.as_str()).collect::<Vec<_>>(), vec![left]);
+    assert!(!db.items.contains_key(&first), "the deleted movie went (the trash is emptied by itself)");
+    assert_eq!((teaser.parent_id, teaser.extra.get("extra_type").and_then(|v| v.as_str())), (Some(alien.max(heat)), Some("trailer")));
+}
+
+#[test]
+fn in_a_movies_own_folder_a_file_of_any_name_stands_in_for_the_gone_one() {
+    let (root, mut db) = library_with("own-folder", "movie", &["Heat (1995)/Heat (1995).mkv"], false);
+    let section = db.sections[0].clone();
+    let scan = |db: &mut Db| scan_section(&section, "no-such-ffprobe", |f| f(db));
+    scan(&mut db);
+    let id = listed(&db, ItemKind::Movie)[0].0;
+    watched(&mut db, id);
+    std::fs::remove_file(root.join("Heat (1995)/Heat (1995).mkv")).unwrap();
+    std::fs::write(root.join("Heat (1995)/final-cut-remux.mkv"), b"xx").unwrap();
+    scan(&mut db);
+    let _ = std::fs::remove_dir_all(&root);
+    assert_eq!(listed(&db, ItemKind::Movie), vec![(id, "final-cut-remux.mkv".into(), false)]);
+    assert_eq!(db.views.get(&format!("1:{id}")).map(|v| v.view_count), Some(1));
+}
