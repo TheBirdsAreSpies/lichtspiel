@@ -9,7 +9,7 @@ real hardware can do are in [todo.md](todo.md#checks-on-real-hardware).
 | Part | Tests | Line coverage | Measured with |
 | --- | --- | --- | --- |
 | Server (Rust, `src/`) | 488 passed, 5 ignored (timings); `--self-test` in CI | **88.0 %** (25 540 / 29 009) | `cargo llvm-cov` |
-| Vue web app (`web-vue/`) | 581 in 53 files | **93.5 %** (5 907 / 6 315), branches 80.5 % | Vitest, v8 |
+| Vue web app (`web-vue/`) | 611 in 57 files | **94.1 %** (5 962 / 6 335), branches 83.0 % | Vitest, v8 |
 | App (Flutter, `clients/lichtspiel`) | 396 in 52 files | **77.3 %** (7 679 / 9 928) | `flutter test --coverage` |
 | Plugins (Python, `plugins/`) | 247 in 15 plugins | 79–98 % per plugin | stdlib `trace` (see below) |
 | Classic web app (`web/`) | none (lint and type check only) | – | – |
@@ -49,22 +49,23 @@ minute to every deploy).
 
 ## Vue web app
 
-93.5 % of lines, 90.0 % of statements, 82.6 % of functions, 80.5 % of branches. Every file is over
-60 %. The most lines not run:
+94.1 % of lines, 90.9 % of statements, 84.4 % of functions, 83.0 % of branches. Every file is over
+70 %. The most lines not run:
 
 | File | Lines | Not run | Coverage |
 | --- | ---: | ---: | ---: |
-| `views/ItemView.vue` | 329 | 34 | 90 % |
 | `views/PlayerView.vue` | 641 | 26 | 96 % |
-| `components/ItemMenu.vue` | 210 | 21 | 90 % |
-| `views/StatsView.vue` | 181 | 19 | 90 % |
+| `components/ItemMenu.vue` | 211 | 21 | 90 % |
+| `views/ItemView.vue` | 326 | 19 | 94 % |
 | `views/LibrariesView.vue` | 154 | 19 | 88 % |
 | `components/PlexSyncPanel.vue` | 100 | 17 | 83 % |
 | `views/PlaylistView.vue` | 147 | 14 | 90 % |
 | `router.ts` | 47 | 12 | 74 % |
 
-`router.ts` only misses the pages' lazy imports (its branches are at 98 %). Branches (80 %) are the
-weakest measure here: `StatsView.vue` is at 48 % of its branches (charts without data, other periods).
+`router.ts` only misses the pages' lazy imports (its branches are at 98 %). Branches (83 %) are the
+weakest measure here: `PlexSyncPanel.vue` (72 %), `App.vue` (74 %) and `LibrariesView.vue` (77 %) are
+the lowest; `StatsView.vue` and `DashboardView.vue` are at 88 % since `stats-more.test.ts` and
+`dashboard-more.test.ts`.
 
 ## App (Flutter)
 
@@ -135,7 +136,7 @@ tested.
 2. **App player**, the rest (34 %): the controls over a video, casting and PiP need a device; the
    d-pad paths and the track menus can be tested over the stand-in for mpv.
 3. **Server** start-up (`main.rs`, `server/mod.rs`) and `connect/app_release.rs`.
-4. **Vue** branches: `StatsView.vue` (48 % of its branches), `ItemView.vue`.
+4. **Vue** branches: `PlexSyncPanel.vue` (72 %), `App.vue` (74 %), `LibrariesView.vue` (77 %).
 
 Not reachable by tests at all, only by hand: hardware encoders, Chromecast and casting from the app,
 PiP and the media session on the phones, the relay. These are the
