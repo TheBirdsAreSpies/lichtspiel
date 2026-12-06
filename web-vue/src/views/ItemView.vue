@@ -324,7 +324,7 @@ watch([() => artMode.value === 'off' && it.value, artBroken], async ([on]) => {
 watch(() => props.id, () => { tint.value = ''; });
 const heading = computed(() => {
   const i = it.value; if (!i) return '';
-  return i.type === 'episode' ? `${i.index}. ${i.title}` : i.type === 'season' ? seasonTitle(i.title) : i.title;
+  return i.type === 'episode' ? (i.index != null ? `${i.index}. ${i.title}` : i.title) : i.type === 'season' ? seasonTitle(i.title) : i.title;
 });
 // The title's logo (movie or show), when it has one, above its name, like the classic page; a broken one is left out.
 const logoBroken = ref(false);
