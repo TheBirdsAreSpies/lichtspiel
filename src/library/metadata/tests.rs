@@ -253,3 +253,200 @@ fn the_rotten_tomatoes_audience_score_is_the_popcornmeter_not_the_critics_averag
     let r = pick_scores(&[rs("Q131100566", "51%")], None, None, None);
     assert!(r.get("rotten_tomatoes").is_none() && r["rotten_tomatoes_audience"]["score"] == "51%");
 }
+
+#[cfg(test)]
+mod helper_tests {
+    use super::*;
+
+    #[test]
+    fn review_scores_are_read_from_a_wikidata_entity_one_per_site_the_preferred_method_first_then_the_newest() {
+        let claim = |score: &str, by: &str, method: Option<&str>, time: &str, n: Option<&str>| {
+            let mut q = json!({"P447": [{"datavalue": {"value": {"id": by}}}], "P585": [{"datavalue": {"value": {"time": time}}}]});
+            if let Some(m) = method { q["P459"] = json!([{"datavalue": {"value": {"id": m}}}]); }
+            if let Some(n) = n { q["P7887"] = json!([{"datavalue": {"value": {"amount": n}}}]); }
+            json!({"mainsnak": {"datavalue": {"value": score}}, "qualifiers": q})
+        };
+        let e = json!({"claims": {
+            "P444": [
+                // IMDb: an older user rating and a newer one; the newer counts.
+                claim("7.9/10", "Q37312", Some("Q107218751"), "+2019-05-01T00:00:00Z", Some("+1000")),
+                claim("8.1/10", "Q37312", Some("Q107218751"), "+2023-02-10T00:00:00Z", Some("+2500")),
+                // Metacritic: a newer score by another method loses to the Metascore.
+                claim("70/100", "Q150248", Some("Q106515043"), "+2018-01-01T00:00:00Z", None),
+                claim("8.0/10", "Q150248", Some("Q000"), "+2024-01-01T00:00:00Z", None),
+                // Rotten Tomatoes: only a percentage counts as the Tomatometer.
+                claim("7.1/10", "Q105584", None, "+2024-01-01T00:00:00Z", None),
+                claim("88%", "Q105584", None, "+2020-01-01T00:00:00Z", Some("+250")),
+                // An empty score and an unknown site are left out.
+                claim("", "Q37312", Some("Q107218751"), "+2025-01-01T00:00:00Z", None),
+                claim("5/5", "Q999", None, "+2025-01-01T00:00:00Z", None),
+            ],
+            "P1258": [{"mainsnak": {"datavalue": {"value": "m/heat"}}}],
+            "P1712": [{"mainsnak": {"datavalue": {"value": "movie/heat"}}}],
+            "P345": [{"mainsnak": {"datavalue": {"value": "tt0113277"}}}],
+        }});
+        let s = scores_from_entity(&e);
+        assert_eq!(s, json!({
+            "imdb": {"score": "8.1/10", "source": "Wikidata", "as_of": "2023-02-10", "count": 2500, "count_label": "votes", "url": "https://www.imdb.com/title/tt0113277/"},
+            "metacritic": {"score": "70/100", "source": "Wikidata", "as_of": "2018-01-01", "url": "https://www.metacritic.com/movie/heat"},
+            "rotten_tomatoes": {"score": "88%", "source": "Wikidata", "as_of": "2020-01-01", "count": 250, "count_label": "reviews", "url": "https://www.rottentomatoes.com/m/heat"},
+        }));
+        // An entity without scores has none, and no addresses either.
+        assert_eq!(scores_from_entity(&json!({"claims": {"P345": [{"mainsnak": {"datavalue": {"value": "tt1"}}}]}})), json!({}));
+    }
+
+    #[test]
+    fn review_scores_wait_an_hour_after_the_first_failure() {
+        assert_eq!(review_scores_wait(0), 3600);
+        assert_eq!(review_scores_wait(1000), 7 * 86400);
+        // Never shorter than the one before.
+        let w: Vec<u64> = (0..40).map(review_scores_wait).collect();
+        assert!(w.windows(2).all(|p| p[0] <= p[1]), "{w:?}");
+    }
+
+    #[test]
+    fn the_imdb_ratings_file_is_read_for_the_wanted_ids_only_and_bad_lines_are_skipped() {
+        use std::io::Write;
+        let dir = std::env::temp_dir().join(format!("lichtspiel-imdb-read-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let file = dir.join("r.tsv.gz");
+        {
+            let mut gz = flate2::write::GzEncoder::new(std::fs::File::create(&file).unwrap(), flate2::Compression::default());
+            gz.write_all(b"tconst\taverageRating\tnumVotes\ntt1\t7.0\t10\ntt2\tx\t5\ntt3\n\ntt4\t6.4\t1234\ntt5\t9.9\t1\n").unwrap();
+        }
+        let wanted: std::collections::HashSet<String> = ["tt1", "tt2", "tt3", "tt4", "tt9"].iter().map(|s| s.to_string()).collect();
+        let got = read_imdb_ratings(&file, &wanted).unwrap();
+        let missing = read_imdb_ratings(&dir.join("none.gz"), &wanted);
+        // Not gzip: the file is damaged.
+        std::fs::write(&file, b"tconst\taverageRating\n").unwrap();
+        let damaged = read_imdb_ratings(&file, &wanted);
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut ids: Vec<&String> = got.keys().collect();
+        ids.sort();
+        assert_eq!(ids, ["tt1", "tt4"]);
+        assert_eq!(got["tt4"], (6.4, 1234));
+        assert!(missing.is_err());
+        assert!(damaged.is_err_and(|e| e.contains("damaged")), "a file that is not gzip read as empty");
+        let s = imdb_score(6.44, 1234, "tt4");
+        assert_eq!((s["score"].as_str(), s["count"].as_u64(), s["url"].as_str()), (Some("6.4/10"), Some(1234), Some("https://www.imdb.com/title/tt4/")));
+        assert_eq!(s["as_of"], crate::data::db::today());
+    }
+
+    #[test]
+    fn titles_with_a_typo_or_a_year_off_by_one_still_fit_and_other_years_do_not() {
+        assert!(near("terminator", "terminater") && near("matrix", "matrixx") && near("matrix", "matix"));
+        assert!(!near("matrix", "mtarix") && !near("alien", "aliens2") && !near("heat", "heap"), "short words must be equal");
+        assert!(near("up", "up"));
+        // Exact title: 1.0, plus 0.2 for the same year, 0.05 for one year off, minus 0.4 for others.
+        assert_eq!(score("Heat", Some(1995), "Heat", Some(1995)), 1.2);
+        assert_eq!(score("Heat", Some(1995), "Heat", Some(1996)), 1.05);
+        assert_eq!(score("Heat", Some(1995), "Heat", None), 1.0);
+        assert!((score("Heat", Some(1995), "Heat", Some(1986)) - 0.6).abs() < 1e-9);
+        // A typo in one word of two.
+        assert!(score("Termintor Genisys", None, "Terminator Genisys", None) > 0.85);
+        // A title with its subtitle against the main title alone.
+        assert!(score("Mission Impossible", Some(2018), "Mission: Impossible – Fallout", Some(2018)) < 0.85);
+        assert!(score("Fallout", Some(2018), "Mission: Impossible – Fallout", Some(2018)) < 0.85);
+        assert!(score("Die Abbotts", None, "Die Abbotts: Wenn Hass die Liebe toetet", None) >= 0.93);
+        let c = |score: f64| Candidate { source: "tmdb".into(), id: "1".into(), title: "x".into(), year: None, summary: String::new(), thumb: None, score };
+        assert!(acceptable(&c(0.85)) && !acceptable(&c(0.849)));
+    }
+
+    #[test]
+    fn titles_are_compared_without_case_accents_apostrophes_or_a_leading_article() {
+        assert_eq!(normalize("Amélie"), "amelie");
+        assert_eq!(normalize("Schindler’s Liste"), "schindlers liste");
+        assert_eq!(normalize("Das Boot"), "boot");
+        assert_eq!(normalize("Der"), "der", "a title that is only an article keeps it");
+        assert_eq!(normalize("  Léon:   The Professional!  "), "leon the professional");
+        assert_eq!(normalize("Straße"), "strasse");
+        assert_eq!(normalize("Ça & là"), "ca and la");
+    }
+
+    #[test]
+    fn small_text_helpers() {
+        assert_eq!(year_of("+1999-03-31T00:00:00Z"), Some(1999));
+        assert_eq!(year_of("2021"), Some(2021));
+        assert_eq!((year_of("1700-01-01"), year_of(""), year_of("19x9")), (None, None, None));
+        assert_eq!(enc("Léon: The Professional/2"), "L%C3%A9on%3A%20The%20Professional%2F2");
+        assert_eq!(enc("a-b_c.d~e"), "a-b_c.d~e");
+        assert_eq!(strip_html("<p>Tom &amp; Jerry&nbsp;<b>&quot;go&quot;</b> it&#39;s</p>\n"), "Tom & Jerry \"go\" it's");
+        // Long text is cut after the last sentence in its second half, else with "…".
+        assert_eq!(shorten("First sentence here. Second one is longer.", 30), "First sentence here.");
+        assert_eq!(shorten("Short. A very long second sentence goes on", 30), "Short. A very long second sent…");
+        assert_eq!(shorten("One\n\nTwo", 100), "One\nTwo");
+        assert_eq!(shorten("äöüäöü", 3), "äöü…");
+        assert_eq!(commons("Heat (1995).jpg", 300), "https://commons.wikimedia.org/wiki/Special:FilePath/Heat%20%281995%29.jpg?width=300");
+        assert_eq!((region("de"), region("sv"), region("ja"), region("xx")), ("DE", "SE", "JP", "US"));
+        let mut s = Settings::default();
+        for (set, want) in [(" DE ", "de"), ("deu", "en"), ("", "en"), ("d1", "en"), ("fr", "fr")] {
+            s.metadata_language = set.into();
+            assert_eq!(lang_of(&s), want, "{set:?}");
+        }
+    }
+
+    #[test]
+    fn pictures_are_known_by_their_first_bytes_and_drawings_are_not_posters() {
+        assert_eq!(image_type(b"RIFF\0\0\0\0WEBPVP8 "), Some("image/webp"));
+        assert_eq!(image_type(b"RIFF\0\0\0\0WAVE"), None);
+        assert_eq!(image_type(b"GIF89a"), Some("image/gif"));
+        assert_eq!(image_type(b""), None);
+        let dir = std::env::temp_dir().join(format!("lichtspiel-imgtype-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        std::fs::write(dir.join("p.jpg"), b"\x89PNG\r\n\x1a\n....").unwrap();
+        std::fs::write(dir.join("h.jpg"), b"<html>").unwrap();
+        let got = (file_image_type(&dir.join("p.jpg")), file_image_type(&dir.join("h.jpg")), file_image_type(&dir.join("none.jpg")));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(got, (Some("image/png"), None, None));
+        for f in ["Heat_wordmark.png", "Lost Title Card.jpg", "lost-titlecard.png", "LOGO.png"] {
+            assert!(is_logo(f), "{f}");
+        }
+        assert!(!is_logo("Heat_poster.jpg"));
+        // A thumbnail already, or not on Wikimedia, or not a drawing: nothing to convert.
+        assert_eq!(raster_version("https://upload.wikimedia.org/wikipedia/commons/thumb/d/d0/A.svg/500px-A.svg.png"), None);
+        assert_eq!(raster_version("https://upload.wikimedia.org/wikipedia/commons/d/d0/A.jpg"), None);
+        assert_eq!(raster_version("https://commons.wikimedia.org/wiki/Special:FilePath/A.svg?width=300").as_deref(), Some("https://commons.wikimedia.org/wiki/Special:FilePath/A.svg?width=300"));
+        assert_eq!(raster_version("https://commons.wikimedia.org/wiki/Special:FilePath/A.svg?lang=de").as_deref(), Some("https://commons.wikimedia.org/wiki/Special:FilePath/A.svg?lang=de&width=600"));
+    }
+
+    #[test]
+    fn a_library_style_name_puts_its_article_back_in_front() {
+        assert_eq!(move_article_front("Matrix, The").as_deref(), Some("The Matrix"));
+        assert_eq!(move_article_front("  Boot, Das (1981) ").as_deref(), Some("Das Boot (1981)"));
+        assert_eq!(move_article_front("Fabuleux destin d'Amélie Poulain, Le").as_deref(), Some("Le Fabuleux destin d'Amélie Poulain"));
+        assert_eq!(move_article_front("Matrix, the").as_deref(), Some("the Matrix"));
+        for t in ["Hallo, Welt", ", Der", "Matrix", "Boot, Das (zwei)", "Me, Myself, and Irene"] {
+            assert_eq!(move_article_front(t), None, "{t}");
+        }
+        // The library-style name is still tried, right after the one with the article in front.
+        let v = title_variants("Matrix, The");
+        assert_eq!(v[..2], ["The Matrix".to_string(), "Matrix, The".to_string()]);
+        assert!(title_variants("Hello, World!").contains(&"Hello World".to_string()));
+        assert_eq!(title_variants("Up"), ["Up"]);
+    }
+
+    #[test]
+    fn more_ids_in_the_search_box() {
+        assert_eq!(typed_id("imdb=tt0113277"), Some(("imdb", "tt0113277".into())));
+        assert_eq!(typed_id("TMDB 949"), Some(("tmdb", "949".into())));
+        assert_eq!(typed_id("https://www.themoviedb.org/tv/1399-game-of-thrones"), Some(("tmdb", "1399".into())));
+        // Too short to be an IMDb id; a TMDB id that is no number; an IMDb page that is no title.
+        for s in ["tt123", "tmdb:abc", "imdb:603", "https://www.imdb.com/name/nm0000158/", "https://www.themoviedb.org/movie/the-matrix", "tmdb:"] {
+            assert_eq!(typed_id(s), None, "{s}");
+        }
+    }
+
+    #[test]
+    fn coming_episodes_need_an_id_tvmaze_knows() {
+        let s = Settings::default();
+        assert_eq!(coming_episodes(&s, &json!({}), "2026-01-01"), Err("no id TVmaze knows".into()));
+        // A TMDB id without a TMDB key, an id of 0 or empty: none of them is one.
+        let mut s2 = Settings::default();
+        s2.tmdb_api_key = " ".into();
+        assert_eq!(coming_episodes(&s2, &json!({"tmdb": 1399, "tvdb": "0", "imdb": ""}), "2026-01-01"), Err("no id TVmaze knows".into()));
+        // Episodes without a season or air date are left out; an empty list for no episodes.
+        let v = json!({"_embedded": {"episodes": [{"number": 1, "airdate": "2027-01-01"}, {"season": 1, "number": 2, "airdate": null}]}});
+        assert!(tvmaze_coming(&v, "2026-01-01").is_empty());
+        assert!(tvmaze_coming(&json!({}), "2026-01-01").is_empty());
+    }
+}
