@@ -117,4 +117,73 @@ describe('play on …', () => {
     await flushPromises();
     expect(w.text()).toContain('Fire TV is not reachable any more.');
   });
+
+  it('the remote: pause, a place and the volume held while the device catches up, the next episode, stop', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    let st = { title: 'Lost', position: 60_000, duration: 2_600_000, paused: false, volume: 80, next: 'Tabula Rasa' };
+    let fail = false;
+    const w = await mountIt(PlayOnDialog, { item: HEAT }, {
+      'GET /api/players': PLAYERS,
+      'GET /api/players/tv%2F1': () => ({ online: true, state: { ...st } }),
+      'POST /api/players/tv%2F1/command': () => fail ? json({ error: 'The device did not answer' }, 502) : {},
+    });
+    // Beside a device that plays something: its remote, without starting the title there.
+    await button(w, 'Remote control').trigger('click');
+    await flushPromises();
+    expect(calls.some(c => c.path.endsWith('/play'))).toBe(false);
+    expect(w.get('.remote h3').text()).toBe('Lost');
+    const sent = () => calls.filter(c => c.method === 'POST').map(c => c.body);
+    await w.get('button.primary.big').trigger('click');
+    await flushPromises();
+    expect(w.get('button.primary.big').attributes('title')).toBe('Play');
+    // Dragging the place shows it; letting go sends it.
+    const [pos, vol] = w.findAll('input[type=range]');
+    (pos.element as HTMLInputElement).value = '1200000';
+    await pos.trigger('input');
+    expect(w.get('.times').text()).toBe('20:00-23:20');
+    await pos.trigger('change');
+    (vol.element as HTMLInputElement).value = '30';
+    await vol.trigger('input');
+    expect(w.get('.po-vol-n').text()).toBe('30');
+    await vol.trigger('change');
+    await flushPromises();
+    expect(sent()).toEqual([{ action: 'toggle' }, { action: 'seek', value: 1200000 }, { action: 'volume', value: 30 }]);
+    // The device still says the old place and volume: what was sent stays (paused, so the place does not run on).
+    st = { ...st, paused: true };
+    await vi.advanceTimersByTimeAsync(1000);
+    await flushPromises();
+    expect(w.get('.times').text()).toBe('20:00-23:20');
+    expect(w.get('.po-vol-n').text()).toBe('30');
+    await button(w, '↺ 10').trigger('click');
+    await button(w, '⏭ Next: Tabula Rasa').trigger('click');
+    fail = true;
+    await button(w, '■ Stop').trigger('click');
+    await flushPromises();
+    expect(sent().slice(3)).toEqual([{ action: 'skip', value: -10000 }, { action: 'next' }, { action: 'stop' }]);
+    expect(toastState.text).toBe('The device did not answer');
+  });
+
+  it('the list not loaded, a show with nothing in it, a start that fails, the device not answering', async () => {
+    let w = await mountIt(PlayOnDialog, { item: HEAT }, { 'GET /api/players': json({ error: 'Server down' }, 500) });
+    expect(w.get('.err').text()).toBe('Server down');
+    w.unmount();
+    w = await mountIt(PlayOnDialog, { item: { id: 40, type: 'season', title: 'Season 9' } }, {
+      'GET /api/players': PLAYERS, 'GET /library/metadata/40/allLeaves': { MediaContainer: { Metadata: [] } },
+    });
+    await w.findAll('.po-device')[1].get('.menu-row').trigger('click');
+    await flushPromises();
+    expect(toastState.text).toBe('Nothing to play');
+    expect(w.find('.remote').exists()).toBe(false);
+    w.unmount();
+    w = await mountIt(PlayOnDialog, { item: HEAT }, {
+      'GET /api/players': PLAYERS, 'POST /api/players/pc/play': json({ error: 'Laptop is busy' }, 409),
+      'GET /api/players/tv%2F1': json({ error: 'No such device' }, 404),
+    });
+    await w.findAll('.po-device')[1].get('.menu-row').trigger('click');
+    await flushPromises();
+    expect(toastState.text).toBe('Laptop is busy');
+    await button(w, 'Remote control').trigger('click');
+    await flushPromises();
+    expect(w.get('.err').text()).toBe('No such device');
+  });
 });

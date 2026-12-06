@@ -1,7 +1,7 @@
 // The small modules: a list loaded a page at a time (paged.ts), watching together (together.ts), the left
 // menu's order (nav.ts), the poster size (cardSize.ts), the toast (toast.ts).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { defineComponent, h } from 'vue';
+import { defineComponent, h, withDirectives } from 'vue';
 import { mount } from '@vue/test-utils';
 import { session, type Item, type Me } from '../src/api';
 import { setLang } from '../src/i18n';
@@ -88,6 +88,43 @@ describe('a list loaded a page at a time', () => {
     p.removeAt(0);
     await p.loadPage(0);
     expect(calls).toHaveLength(3);
+  });
+
+  it('an empty place near the screen loads its page; one only passed (the scroll bar dragged) or gone does not', async () => {
+    vi.useFakeTimers();
+    let seen: (es: { target: Element, isIntersecting: boolean }[]) => void = () => {};
+    const watched = new Set<Element>();
+    const disconnect = vi.fn();
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(cb: typeof seen) { seen = cb; }
+      observe(el: Element) { watched.add(el); }
+      unobserve(el: Element) { watched.delete(el); }
+      disconnect = disconnect;
+    });
+    const calls = fakeServer({ 'GET /list': (c: Call) => { const start = Number(new URL(c.path, 'http://x').searchParams.get('start')); return page(start, 2, 8); } });
+    let p!: ReturnType<typeof usePaged>;
+    const places = [0, 2, 4, 6];
+    const w = mount(defineComponent({ setup() {
+      p = usePaged({ url: s => `/list?start=${s}&size=2`, size: 2, error: vi.fn() });
+      return () => h('div', places.map(i => withDirectives(h('i', { 'data-i': i }), [[p.vPending]])));
+    } }), { attachTo: document.body });
+    const el = (i: number) => w.find(`[data-i="${i}"]`).element;
+    expect(watched.size).toBe(4);
+    // Near: loaded once it stays near for a moment.
+    seen([{ target: el(2), isIntersecting: true }]);
+    await vi.advanceTimersByTimeAsync(200);
+    // Only passed: near, then away again before the moment is up.
+    seen([{ target: el(4), isIntersecting: true }]);
+    seen([{ target: el(4), isIntersecting: false }]);
+    await vi.advanceTimersByTimeAsync(200);
+    // Near, but no longer on the page by then.
+    seen([{ target: el(6), isIntersecting: true }]);
+    el(6).remove();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(calls.map(c => c.path)).toEqual(['/list?start=2&size=2']);
+    w.unmount();
+    expect(disconnect).toHaveBeenCalled();
+    expect(watched.size).toBe(0);
   });
 });
 

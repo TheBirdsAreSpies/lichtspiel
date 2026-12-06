@@ -144,6 +144,7 @@ async function split() {
 // ---- share: a link to this page, for someone with an account here
 const link = computed(() => `${location.origin}${location.pathname}#/item/${it.value.id}`);
 async function share() {
+  close();
   if (navigator.share && matchMedia('(pointer: coarse)').matches) {
     try { await navigator.share({ title: name.value, url: link.value }); return; } catch (e) { if ((e as Error).name === 'AbortError') return; }
   }

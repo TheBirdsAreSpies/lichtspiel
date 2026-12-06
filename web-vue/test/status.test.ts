@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { session, type Me } from '../src/api';
 import { setLang } from '../src/i18n';
 import { activity, cancelJob, poke } from '../src/activity';
-import { dl, dlEstimate, dlQualityName, loadDlCount, type DownloadList } from '../src/downloads';
+import { dl, dlEstimate, dlQualityName, loadDlCount, saveFile, type DownloadList } from '../src/downloads';
 import { loadPanels, panels, pluginMatches } from '../src/plugins';
 import { applyLook } from '../src/look';
 import { toastState } from '../src/toast';
@@ -138,6 +138,19 @@ describe('downloads', () => {
     fakeServer({});
     await loadDlCount();
     expect(dl.busy).toBe(5);
+  });
+
+  it('a ready file is saved with a hidden link and a ticket for that file only; the page stays', async () => {
+    const calls = fakeServer({ 'GET /api/ticket': { ticket: 'f t', expires: Date.now() / 1000 + 3600 } });
+    const clicked: { href: string, download: string, hidden: boolean, inPage: boolean }[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      clicked.push({ href: this.getAttribute('href') || '', download: this.getAttribute('download') ?? 'none', hidden: this.style.display === 'none', inPage: this.isConnected });
+    });
+    await saveFile('/api/downloads/5/file?part=2');
+    click.mockRestore();
+    expect(decodeURIComponent(calls[0].path)).toBe('/api/ticket?path=/api/downloads/5/file');
+    expect(clicked).toEqual([{ href: '/api/downloads/5/file?part=2&ticket=f%20t', download: '', hidden: true, inPage: true }]);
+    expect(document.querySelector('a[download]')).toBeNull();
   });
 });
 

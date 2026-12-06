@@ -132,6 +132,76 @@ describe('the menu', () => {
     await choose(w, 'Analyze');
     expect(toastState.text).toBe('The file is gone');
   });
+
+  it('every action the server refuses says why, and the page is not told it changed', async () => {
+    const no = json({ error: 'Refused' }, 500);
+    const SHOW = { ...MOVIE, type: 'show', title: 'Lost', Media: [{ file: 'a' }, { file: 'b' }], extra: { metadata_source: 'tmdb' } };
+    const routes = { 'PUT /api/items/7/watchlist': no, 'POST /:/scrobble': no, 'POST /api/continue/remove': no, 'POST /library/metadata/7/refresh': no,
+      'DELETE /library/metadata/7/match': no, 'POST /library/metadata/7/theme': no, 'POST /library/metadata/7/split': no,
+      'GET /library/metadata/7/history': no, 'POST /library/metadata/7/optimize': no, 'DELETE /library/metadata/7/optimize': no,
+      'PUT /library/metadata/7/match': no, 'GET /library/metadata/7/matches': { matches: [{ source: 'tmdb', id: '1', title: 'Lost', score: 1 }] },
+      'DELETE /library/metadata/7': no };
+    const w = await open(SHOW, routes, { cont: true });
+    const again = async (row: string) => {
+      toastState.text = '';
+      if (!w.find('.menu').exists()) await w.get('button[aria-label="More"]').trigger('click');
+      await choose(w, row);
+    };
+    for (const row of ['Add to watchlist', 'Mark as watched', 'Remove from Continue Watching', 'Refresh metadata', 'Cut theme music', 'Split the merged versions', 'View play history']) {
+      await again(row);
+      expect(toastState.text, row).toBe('Refused');
+    }
+    expect(w.find('.modal').exists()).toBe(false);
+    await again('Unmatch');
+    await button(w, 'Unmatch').trigger('click');
+    await flushPromises();
+    expect(toastState.text).toBe('Refused');
+    await again('Fix match…');
+    await w.get('.match-pick').trigger('click');
+    await flushPromises();
+    expect(toastState.text).toBe('Refused');
+    await again('Optimize…');
+    await button(w, 'Optimize').trigger('click');
+    await flushPromises();
+    expect(toastState.text).toBe('Refused');
+    await button(w, 'Delete optimized versions').trigger('click');
+    await button(w, 'Delete').trigger('click');
+    await flushPromises();
+    expect(toastState.text).toBe('Refused');
+    await button(w, 'Cancel').trigger('click');
+    await again('Delete…');
+    await w.get('.modal input').setValue('Lost');
+    await button(w, 'Delete').trigger('click');
+    await flushPromises();
+    expect(toastState.text).toBe('Refused');
+    expect(w.emitted('changed')).toBeUndefined();
+    expect(w.emitted('removed')).toBeUndefined();
+  });
+
+  it('each row opens its box; the queue takes the title; a phone that shares nothing gets the link box', async () => {
+    session.me = { id: 1, username: 'anna', admin: true, can_delete: true, can_download: true, prefs: {} } as never;
+    const w = await open(MOVIE);
+    for (const [row, box] of [['Watch together', 'together-dialog-stub'], ['Play on …', 'play-on-dialog-stub'], ['Add to …', 'add-to-dialog-stub'],
+      ['Download…', 'download-dialog-stub'], ['Grant access…', 'access-dialog-stub'], ['Report a problem', 'report-dialog-stub']]) {
+      if (!w.find('.menu').exists()) await w.get('button[aria-label="More"]').trigger('click');
+      await choose(w, row);
+      expect(w.find(box).exists(), row).toBe(true);
+    }
+    await w.get('button[aria-label="More"]').trigger('click');
+    await choose(w, 'Add to queue');
+    expect(toastState.text).toBe('Added to the queue');
+    // Sharing on a phone, put away again: nothing more; refused by the phone: the box with the link.
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    vi.stubGlobal('navigator', { ...navigator, share: vi.fn(async () => { throw Object.assign(new Error('no'), { name: 'AbortError' }); }) });
+    await w.get('button[aria-label="More"]').trigger('click');
+    await choose(w, 'Share');
+    expect(w.find('.modal').exists()).toBe(false);
+    expect(w.find('.menu').exists()).toBe(false);
+    vi.stubGlobal('navigator', { ...navigator, share: vi.fn(async () => { throw new Error('not allowed'); }) });
+    await w.get('button[aria-label="More"]').trigger('click');
+    await choose(w, 'Share');
+    expect(w.find('.modal input').exists()).toBe(true);
+  });
 });
 
 describe("the owner's tools", () => {
