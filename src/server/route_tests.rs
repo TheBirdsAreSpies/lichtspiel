@@ -1399,3 +1399,68 @@ fn a_librarys_rows_only_for_who_may_see_it() {
     }
     let _ = std::fs::remove_dir_all(&l.root);
 }
+
+#[test]
+fn a_persons_details_come_from_the_cache_with_what_of_their_work_one_may_watch_here() {
+    let l = library("people-details");
+    let people = l.app.data_dir.join("metadata").join("people");
+    std::fs::create_dir_all(&people).unwrap();
+    std::fs::write(people.join("tmdb-1158.json"), json!({"name": "Al Pacino", "credits": [
+        {"type": "movie", "tmdb_id": 949, "title": "Heat (Original)", "year": 1995},
+        {"type": "movie", "title": "Alien", "year": 1979},
+        {"type": "movie", "title": "Up", "year": 1990},
+        {"type": "show", "title": "Heat", "year": 1995},
+        {"type": "movie", "title": "Geheim", "year": 2000},
+    ]}).to_string()).unwrap();
+    {
+        let mut db = l.app.db.lock().unwrap();
+        db.settings.meta_person_details = true;
+        let heat = db.items.get_mut(&10).unwrap();
+        heat.extra.insert("metadata_source".into(), json!("tmdb"));
+        heat.extra.insert("metadata_id".into(), json!("949"));
+    }
+    let (s, v) = l.send(&l.kid, "GET", "/library/people/tmdb-1158/details", Value::Null);
+    assert_eq!((s, v["name"].as_str()), (200, Some("Al Pacino")), "{v}");
+    let hits: Vec<Value> = v["credits"].as_array().unwrap().iter().map(|c| c["item"]["ratingKey"].clone()).collect();
+    // By TMDB id; by title and year; not another year, not a movie as a show, not a library one may not see.
+    assert_eq!(hits, [json!("10"), json!("11"), Value::Null, Value::Null, Value::Null]);
+    assert_eq!(l.send(&l.admin, "GET", "/library/people/tmdb-1158/details", Value::Null).1["credits"][4]["item"]["ratingKey"], "20");
+    // Switched off, or a key that is no person's: nothing is looked up.
+    assert_eq!(l.send(&l.kid, "GET", "/library/people/x.y/details", Value::Null).0, 404);
+    assert_eq!(l.send(&l.kid, "GET", &format!("/library/people/{}/details", "a".repeat(41)), Value::Null).0, 404);
+    l.app.db.lock().unwrap().settings.meta_person_details = false;
+    assert_eq!(l.send(&l.kid, "GET", "/library/people/tmdb-1158/details", Value::Null).0, 403);
+    let _ = std::fs::remove_dir_all(&l.root);
+}
+
+#[test]
+fn a_persons_photo_only_when_it_is_a_picture() {
+    let l = library("people-photo");
+    let people = l.app.data_dir.join("metadata").join("people");
+    std::fs::create_dir_all(&people).unwrap();
+    std::fs::write(people.join("tmdb-1.jpg"), [0x89u8, b'P', b'N', b'G', 13, 10, 26, 10, b'0', b'0']).unwrap();
+    std::fs::write(people.join("tmdb-2.jpg"), b"<html>not found</html>").unwrap();
+    let got = raw_get(&l, &l.kid, "/library/people/tmdb-1/thumb");
+    assert!(got.starts_with("HTTP/1.1 200") && got.to_ascii_lowercase().contains("content-type: image/png"), "{}", got.lines().next().unwrap_or(""));
+    assert!(raw_get(&l, &l.kid, "/library/people/tmdb-2/thumb").starts_with("HTTP/1.1 404"), "a page saved as a photo");
+    assert!(raw_get(&l, &l.kid, "/library/people/tmdb-3/thumb").starts_with("HTTP/1.1 404"));
+    // The person's page says whether there is a photo.
+    let (_, p1) = l.send(&l.kid, "GET", "/library/people/tmdb-1", Value::Null);
+    let (_, p2) = l.send(&l.kid, "GET", "/library/people/tmdb-2", Value::Null);
+    assert_eq!((p1["thumb"].as_str(), p2["thumb"].clone()), (Some("/library/people/tmdb-1/thumb"), Value::Null));
+    let _ = std::fs::remove_dir_all(&l.root);
+}
+
+#[test]
+fn details_for_a_whole_library_are_fetched_again_only_by_an_admin() {
+    let l = library("refresh-metadata");
+    assert_eq!(l.send(&l.kid, "POST", "/library/sections/1/refreshMetadata", Value::Null).0, 403);
+    assert_eq!(l.send(&l.admin, "POST", "/library/sections/x/refreshMetadata", Value::Null).0, 404);
+    let (s, v) = l.send(&l.admin, "POST", "/library/sections/1/refreshMetadata", Value::Null);
+    let mut queued: Vec<(u64, bool)> = l.app.meta_queue.lock().unwrap().iter().copied().collect();
+    queued.sort();
+    // The movies and the show, not its seasons and episodes, each fetched anew.
+    assert_eq!((s, v["queued"].as_u64()), (200, Some(4)));
+    assert_eq!(queued, [(10, true), (11, true), (12, true), (30, true)]);
+    let _ = std::fs::remove_dir_all(&l.root);
+}
