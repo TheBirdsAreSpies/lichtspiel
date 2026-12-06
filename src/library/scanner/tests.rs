@@ -18,6 +18,8 @@ fn subtitle_kinds_are_told_apart() {
     assert_eq!(subtitle_flags(&j(r#"{"codec_type":"subtitle","tags":{"title":"English SDH"}}"#)), (false, true));
     assert_eq!(subtitle_flags(&j(r#"{"codec_type":"subtitle","tags":{"title":"Deutsch (Erzwungen)"}}"#)), (true, false));
     assert_eq!(subtitle_flags(&j(r#"{"codec_type":"subtitle","tags":{"title":"Descriptive"}}"#)), (false, false));
+    // MP4: the title is called "name".
+    assert_eq!(subtitle_flags(&j(r#"{"codec_type":"subtitle","tags":{"name":"English SDH"}}"#)), (false, true));
     assert_eq!(subtitle_flags(&j(r#"{"codec_type":"audio","disposition":{"forced":1}}"#)), (false, false));
 }
 
@@ -826,4 +828,52 @@ fn chapters_named_credits_come_before_the_picture() {
 #[test]
 fn too_few_seconds_are_no_credits() {
     assert_eq!(credits_start(&[FrameKind::Credits; 5], 20), None);
+}
+
+#[test]
+fn a_file_is_read_with_its_streams_languages_cover_chapters_and_tags() {
+    let dir = std::env::temp_dir().join(format!("lichtspiel-probe-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("s.srt"), "1\n00:00:00,500 --> 00:00:01,500\nHallo\n").unwrap();
+    std::fs::write(dir.join("m.txt"), ";FFMETADATA1\ntitle=Testfilm\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=2000\ntitle=Film\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=2000\nEND=3000\ntitle=End Credits\n").unwrap();
+    // A picture, a German stereo sound, a forced German subtitle, a cover picture and two chapters.
+    let f = dir.join("film.mp4");
+    let made = Command::new("ffmpeg").current_dir(&dir)
+        .args(["-nostdin", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=10:duration=3", "-f", "lavfi", "-i", "sine=frequency=440:duration=3",
+            "-i", "s.srt", "-f", "lavfi", "-i", "color=red:size=64x64:duration=0.1", "-i", "m.txt",
+            "-map", "0:v", "-map", "1:a", "-map", "2:s", "-map", "3:v", "-map_metadata", "4",
+            "-c:v:0", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:v:1", "png", "-disposition:v:1", "attached_pic",
+            "-c:a", "aac", "-ac", "2", "-metadata:s:a:0", "language=ger", "-c:s", "mov_text", "-metadata:s:s:0", "language=ger",
+            "-metadata:s:s:0", "title=Deutsch (Erzwungen)", "-disposition:s:0", "forced", "film.mp4"])
+        .status().is_ok_and(|s| s.success());
+    if !made { let _ = std::fs::remove_dir_all(&dir); return; } // no ffmpeg here
+    let mut file = MediaFile { path: f.to_string_lossy().to_string(), ..Default::default() };
+    let tags = probe_tags("ffprobe", &mut file).expect("the file was not read");
+    assert!(file.probed && file.probe_version == crate::data::db::PROBE_VERSION);
+    assert!(file.format_name.contains("mp4") && (2900..=3200).contains(&file.duration_ms) && file.bitrate > 0, "{} {} {}", file.format_name, file.duration_ms, file.bitrate);
+    // The cover is no video stream of its own.
+    let kinds: Vec<(&str, &str)> = file.streams.iter().map(|s| (s.kind.as_str(), s.codec.as_str())).collect();
+    assert_eq!(kinds, [("video", "h264"), ("audio", "aac"), ("subtitle", "mov_text")]);
+    let (v, a, s) = (&file.streams[0], &file.streams[1], &file.streams[2]);
+    assert_eq!((v.width, v.height, v.bit_depth, v.hdr10plus, v.dovi), (320, 180, 8, false, false));
+    assert_eq!((a.language.as_str(), a.channels, a.channel_layout.as_str(), a.bit_depth), ("ger", 2, "stereo", 0));
+    assert_eq!((s.language.as_str(), s.title.as_str(), s.forced, s.sdh), ("ger", "Deutsch (Erzwungen)", true, false));
+    assert_eq!(file.credits_ms, vec![2000], "the chapter named credits");
+    assert_eq!(tags["title"], "Testfilm", "{tags}");
+    assert!(probe("ffprobe", &mut file));
+    // HDR (PQ): its first frame is looked at for HDR10+ (none here).
+    let hdr = dir.join("hdr.mkv");
+    assert!(Command::new("ffmpeg").args(["-nostdin", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=10:duration=1", "-c:v", "libx264", "-preset", "ultrafast",
+        "-pix_fmt", "yuv420p", "-bsf:v", "h264_metadata=colour_primaries=9:transfer_characteristics=16:matrix_coefficients=9"]).arg(&hdr).status().is_ok_and(|s| s.success()));
+    let mut file = MediaFile { path: hdr.to_string_lossy().to_string(), ..Default::default() };
+    assert!(probe("ffprobe", &mut file));
+    assert_eq!((file.streams[0].color_transfer.as_str(), file.streams[0].hdr10plus), ("smpte2084", false));
+    // What is no video, and an ffprobe that is not there.
+    std::fs::write(dir.join("text.mkv"), "not a video").unwrap();
+    let mut bad = MediaFile { path: dir.join("text.mkv").to_string_lossy().to_string(), ..Default::default() };
+    assert!(!probe("ffprobe", &mut bad) && !bad.probed);
+    assert!(!probe("no-such-ffprobe-here", &mut file));
+    assert_eq!(read_chapters("ffprobe", &bad.path), None);
+    let _ = std::fs::remove_dir_all(&dir);
 }

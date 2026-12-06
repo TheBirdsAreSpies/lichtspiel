@@ -64,7 +64,7 @@ pub fn probe_tags(ffprobe: &str, file: &mut MediaFile) -> Option<Value> {
                 height: s["height"].as_u64().unwrap_or(0) as u32,
                 bit_depth,
                 default: s["disposition"]["default"].as_i64() == Some(1),
-                title: s["tags"]["title"].as_str().unwrap_or("").to_string(),
+                title: stream_title(s).to_string(),
                 forced: subtitle_flags(s).0,
                 sdh: subtitle_flags(s).1,
                 profile: s["profile"].as_str().unwrap_or("").to_string(),
@@ -111,10 +111,15 @@ pub fn read_chapters(ffprobe: &str, path: &str) -> Option<Vec<(u64, u64, String)
     Some(parse_chapters(&serde_json::from_slice::<Value>(&out.stdout).ok()?))
 }
 
+/// A stream's title: in MP4 files ffprobe calls it "name".
+fn stream_title(s: &Value) -> &str {
+    s["tags"]["title"].as_str().or(s["tags"]["name"].as_str()).unwrap_or("")
+}
+
 /// (forced, for the hard of hearing) of a subtitle stream, from its disposition or its title.
 pub fn subtitle_flags(s: &Value) -> (bool, bool) {
     if s["codec_type"].as_str() != Some("subtitle") { return (false, false); }
-    let title = s["tags"]["title"].as_str().unwrap_or("").to_lowercase();
+    let title = stream_title(s).to_lowercase();
     let word = |w: &str| title.split(|c: char| !c.is_alphanumeric()).any(|x| x == w);
     let forced = s["disposition"]["forced"].as_i64() == Some(1) || title.contains("forced") || title.contains("erzwungen") || title.contains("forcé");
     let sdh = s["disposition"]["hearing_impaired"].as_i64() == Some(1) || word("sdh") || word("cc") || title.contains("hearing") || title.contains("schwerhörig") || title.contains("hörgeschädigt");
