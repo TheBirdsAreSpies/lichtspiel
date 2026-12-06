@@ -638,7 +638,9 @@ impl App {
             if *i == id {
                 if can("title") {
                     it.title = title.clone();
-                    it.sort_title = db::sort_title(&title);
+                    if can("sort_title") {
+                        it.sort_title = db::sort_title(&title);
+                    }
                 }
                 if can("year") {
                     it.year = year;
@@ -785,7 +787,10 @@ pub fn apply_metadata(it: &mut Item, meta: &Value, by_hand: bool) {
     if let Some(v) = meta.get("title").and_then(|v| v.as_str()) {
         if can("title") && !v.trim().is_empty() {
             it.title = v.trim().into();
-            it.sort_title = db::sort_title(v);
+            // (A sort title set by hand stays when a lookup changes the title.)
+            if can("sort_title") {
+                it.sort_title = db::sort_title(v);
+            }
             lock("title", it);
         }
     }
@@ -1008,6 +1013,18 @@ mod apply_tests {
     }
 
     #[test]
+    fn a_sort_title_set_by_hand_stays_when_the_title_changes() {
+        let mut it = movie(json!({}));
+        apply_metadata(&mut it, &json!({"sort_title": "Pate 1"}), true);
+        // The details are fetched again: the title changes, the sort title chosen by hand does not.
+        apply_metadata(&mut it, &json!({"title": "The Godfather"}), false);
+        assert_eq!((it.title.as_str(), it.sort_title.as_str()), ("The Godfather", "pate 1"));
+        // A title changed by hand without a sort title derives it ("Leave empty to derive it from the title").
+        apply_metadata(&mut it, &json!({"title": "Der Pate"}), true);
+        assert_eq!(it.sort_title, db::sort_title("Der Pate"));
+    }
+
+    #[test]
     fn the_original_title_is_used_only_when_chosen_and_known() {
         let mut it = movie(json!({"original_title": " Il Padrino "}));
         use_original_title(&mut it);
@@ -1086,7 +1103,8 @@ mod unmatch_tests {
                 ("ratings", json!({"imdb": {"score": "8.3/10"}})), ("matched_at", json!(1)), ("collections", json!(["Mann", "Mine"])), ("auto_collections", json!(["Mine"]))] {
                 it.extra.insert(k.into(), v);
             }
-            it.locked = vec!["studio".into(), "ids".into()];
+            it.locked = vec!["studio".into(), "ids".into(), "sort_title".into()];
+            it.sort_title = "heat 1995".into();
         }
         let got = app.unmatch(10);
         let it = app.db.lock().unwrap().items[&10].clone();
@@ -1096,7 +1114,7 @@ mod unmatch_tests {
         let _ = std::fs::remove_dir_all(&lib.root);
         assert_eq!(got.as_deref(), Ok("Heat: match removed"));
         assert_eq!((it.title.as_str(), it.year), ("Heat", Some(1995)));
-        assert_eq!(it.sort_title, db::sort_title("Heat"));
+        assert_eq!(it.sort_title, "heat 1995", "a sort title set by hand was replaced");
         assert_eq!((it.summary.as_str(), it.tagline.as_str(), it.genres.len(), it.rating), ("", "", 0, None));
         assert_eq!(it.studio, "Warner", "a locked field was emptied");
         assert_eq!(it.extra["ids"], json!({"imdb": "tt0113277"}), "a locked extra was emptied");
