@@ -682,3 +682,147 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 }
+
+#[cfg(test)]
+mod work_tests {
+    use super::*;
+    use crate::server::tests::test_app;
+
+    fn item(id: u64, kind: &str, parent: Option<u64>, title: &str) -> Item {
+        serde_json::from_value(json!({"id": id, "section_id": 1, "kind": kind, "parent_id": parent, "title": title, "sort_title": title, "index": 1, "added_at": 0, "updated_at": 0})).unwrap()
+    }
+
+    /// A library with a movie (1) and a show (2) with a season (3) and two episodes (4, 5), each with a file.
+    fn library(app: &App, root: &std::path::Path) {
+        let media = root.join("media");
+        std::fs::create_dir_all(&media).unwrap();
+        let mut db = app.db.lock().unwrap();
+        db.sections.push(serde_json::from_value(json!({"id": 1, "name": "Alles", "kind": "movie", "paths": [media.to_string_lossy()], "created_at": 0})).unwrap());
+        for (id, kind, parent, title) in [(1, "movie", None, "Film"), (2, "show", None, "Serie"), (3, "season", Some(2), "Staffel 1"), (4, "episode", Some(3), "Pilot"), (5, "episode", Some(3), "Zwei")] {
+            let mut i = item(id, kind, parent, title);
+            if i.kind.playable() {
+                let path = media.join(format!("{id}.mkv"));
+                std::fs::write(&path, "x".repeat(id as usize * 10)).unwrap();
+                i.file = Some(db::MediaFile { path: path.to_string_lossy().to_string(), duration_ms: 1000, ..Default::default() });
+            }
+            db.items.insert(id, i);
+        }
+    }
+
+    fn wait_for_job(app: &App) {
+        let start = Instant::now();
+        while app.job.lock().unwrap().is_some() {
+            assert!(start.elapsed().as_secs() < 20, "the job did not end");
+            std::thread::sleep(std::time::Duration::from_millis(30));
+        }
+    }
+
+    #[test]
+    fn optimized_versions_are_listed_biggest_first_and_deleted_with_their_files() {
+        let (app, root) = test_app("optimized-list");
+        library(&app, &root);
+        std::fs::create_dir_all(root.join("optimized")).unwrap();
+        for (id, size) in [(1u64, 100u64), (4, 300), (5, 200)] {
+            std::fs::write(optimized_path(&app, id), "mp4").unwrap();
+            app.db.lock().unwrap().items.get_mut(&id).unwrap().extra.insert("optimized".into(), json!({"quality": "1080p", "size": size, "at": 0}));
+        }
+        let list = optimized_list(&app);
+        let rows: Vec<(u64, &str)> = list["items"].as_array().unwrap().iter().map(|r| (r["id"].as_u64().unwrap(), r["title"].as_str().unwrap())).collect();
+        assert_eq!(rows, [(4, "Serie – Pilot"), (5, "Serie – Zwei"), (1, "Film")]);
+        assert_eq!(list["items"][0]["quality"], "1080p");
+        // The file is offered only while it is there.
+        {
+            let db = app.db.lock().unwrap();
+            assert_eq!(optimized_file(&app, &db.items[&1]), Some(optimized_path(&app, 1)));
+            assert_eq!(optimized_file(&app, &db.items[&2]), None, "a show has no optimized version of its own");
+        }
+        std::fs::remove_file(optimized_path(&app, 1)).unwrap();
+        assert_eq!(optimized_file(&app, &app.db.lock().unwrap().items[&1]), None, "a version whose file is gone was offered");
+        // Deleting at the show takes both episodes' versions and files.
+        assert_eq!(remove_optimized(&app, 2), 2);
+        assert!(!optimized_path(&app, 4).exists() && !optimized_path(&app, 5).exists());
+        assert_eq!(optimized_list(&app)["items"].as_array().unwrap().len(), 1);
+        assert_eq!(remove_all_optimized(&app), 1);
+        assert_eq!(optimized_list(&app)["items"], json!([]));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn optimizing_refuses_an_unknown_quality_or_title_another_job_and_nothing_to_convert() {
+        let (app, root) = test_app("optimize-refused");
+        library(&app, &root);
+        assert_eq!(optimize(&app, 1, "nope"), Err("Unknown quality".into()));
+        let q = transcode::OPTIMIZE[0].0;
+        assert_eq!(optimize(&app, 99, q), Err("Not found".into()));
+        // A movie split over several files is left out.
+        app.db.lock().unwrap().items.get_mut(&1).unwrap().parts.push(db::MediaFile::default());
+        assert_eq!(optimize(&app, 1, q), Err("There is no video file to optimize".into()));
+        *app.job.lock().unwrap() = Some(("Scanning".into(), 0, 1));
+        assert!(optimize(&app, 2, q).unwrap_err().starts_with("Another job"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn analyzing_refuses_an_unknown_title_or_library_another_job_and_files_that_are_gone() {
+        let (app, root) = test_app("analyze-refused");
+        library(&app, &root);
+        assert_eq!(analyze(&app, 99), Err("Not found".into()));
+        assert_eq!(analyze_section(&app, 9), Err("No such library".into()));
+        assert_eq!(deep_analyze(&app, 99), Err("Not found".into()));
+        assert_eq!(deep_analyze_section(&app, 9), Err("No such library".into()));
+        {
+            let mut db = app.db.lock().unwrap();
+            // The movie in the trash, the first episode without a file.
+            db.items.get_mut(&1).unwrap().extra.insert(crate::library::scanner::MISSING.into(), json!(0));
+            db.items.get_mut(&4).unwrap().file = None;
+            db.items.get_mut(&5).unwrap().file = None;
+        }
+        for r in [analyze(&app, 1), analyze(&app, 2), deep_analyze(&app, 3)] {
+            assert_eq!(r, Err("There is no video file to analyze".into()));
+        }
+        *app.job.lock().unwrap() = Some(("Scanning".into(), 0, 1));
+        assert!(analyze_section(&app, 1).unwrap_err().starts_with("Another job"));
+        assert!(deep_analyze_section(&app, 1).unwrap_err().starts_with("Another job"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn analyzing_reads_every_video_of_a_show_again_and_says_which_could_not_be_read() {
+        let (app, root) = test_app("analyze-run");
+        library(&app, &root);
+        // No ffprobe at all: each file counts as not read, but its size is taken from the disk.
+        app.db.lock().unwrap().settings.ffprobe = root.join("no-ffprobe").to_string_lossy().to_string();
+        assert_eq!(analyze(&app, 2), Ok(2), "the show's two episodes");
+        wait_for_job(&app);
+        let last = app.meta_progress.lock().unwrap().last.clone();
+        assert_eq!(last["ok"], false);
+        assert_eq!(last["message"], "Analyzed 2 video(s); 2 file(s) could not be read");
+        let db = app.db.lock().unwrap();
+        assert_eq!(db.items[&4].file.as_ref().unwrap().size, 40);
+        assert_eq!(db.items[&5].file.as_ref().unwrap().size, 50);
+        assert_eq!(db.items[&4].duration_ms, 1000, "a file not read keeps its length");
+        drop(db);
+        // A whole library: every video in it.
+        assert_eq!(analyze_section(&app, 1), Ok(3));
+        wait_for_job(&app);
+        assert_eq!(app.meta_progress.lock().unwrap().last["message"], "Analyzed 3 video(s); 3 file(s) could not be read");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn deep_analysis_counts_a_file_it_could_not_read_against_that_file() {
+        let (app, root) = test_app("deep-run");
+        library(&app, &root);
+        app.db.lock().unwrap().settings.ffprobe = root.join("no-ffprobe").to_string_lossy().to_string();
+        assert_eq!(deep_analyze(&app, 1), Ok(1));
+        wait_for_job(&app);
+        let last = app.meta_progress.lock().unwrap().last.clone();
+        assert_eq!((last["title"].as_str(), last["ok"].as_bool()), (Some("Deep analysis"), Some(false)));
+        assert_eq!(last["message"], "Analyzed 1 video(s); 1 file(s) could not be read");
+        assert_eq!(app.db.lock().unwrap().items[&1].file.as_ref().unwrap().deep_errors, 1);
+        assert_eq!(deep_read(&app, 1), 1);
+        assert_eq!(app.db.lock().unwrap().items[&1].file.as_ref().unwrap().deep_errors, 2);
+        assert_eq!(deep_read(&app, 99), 0, "an unknown title has nothing to read");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

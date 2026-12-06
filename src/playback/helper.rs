@@ -550,3 +550,142 @@ mod tests {
         assert!(source_path(&token).is_none() && !serving(7, 8));
     }
 }
+
+/// The server's side against a real helper on this computer. Its "ffmpeg" is this test program, which
+/// with `--list` prints the names of its tests and ends: the same on every system.
+#[cfg(test)]
+mod round_trip_tests {
+    use super::*;
+
+    const SECRET: &str = "geheim-1234";
+
+    /// A helper listening on a free port, with `ffmpeg` as its converter: its address and work folder.
+    fn helper_with(name: &str, ffmpeg: &str) -> (String, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("lichtspiel-helper-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let http = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let addr = http.server_addr().to_ip().unwrap().to_string();
+        let o = HelperOptions { listen: addr.clone(), secret: SECRET.into(), ffmpeg: ffmpeg.into(), hw: "auto".into(), hw_device: String::new(), dir: dir.clone() };
+        let info = json!({"ffmpeg_found": true, "hw_in_use": "nvenc", "ffmpeg_version": "7.1", "tonemap": true, "hw_device": "", "version": crate::server::VERSION});
+        let state = Arc::new(State { o, info, jobs: Mutex::new(HashMap::new()) });
+        std::thread::spawn(move || for req in http.incoming_requests() {
+            let s = state.clone();
+            std::thread::spawn(move || answer(&s, req));
+        });
+        (addr, dir)
+    }
+
+    fn this_program() -> String { std::env::current_exe().unwrap().to_string_lossy().to_string() }
+
+    fn settings(addr: &str, secret: &str) -> Settings {
+        Settings { transcode_helper: format!("{addr}/"), transcode_helper_secret: secret.into(), ..Settings::default() }
+    }
+
+    fn list_args() -> Vec<String> { vec!["--list".into()] }
+
+    #[test]
+    fn the_helper_answers_only_with_its_secret_and_says_what_it_converts_with() {
+        let (addr, dir) = helper_with("status", &this_program());
+        assert!(status(&Settings::default(), true).is_none(), "no helper set is no helper");
+        assert_eq!(status(&settings(&addr, "kurz"), true).unwrap().err(), Some("the helper's secret is missing (at least 8 characters)".into()));
+        assert_eq!(status(&settings(&addr, "falsch-123"), true).unwrap().err(), Some("the helper did not accept the secret".into()));
+        let r = report(&settings(&addr, "falsch-123"));
+        assert_eq!((r["ok"].as_bool(), r["address"].as_str()), (Some(false), Some(format!("http://{addr}").as_str())));
+        let h = status(&settings(&addr, SECRET), true).unwrap().unwrap();
+        assert_eq!((h.base.as_str(), h.hw.as_str(), h.tonemap, h.you.as_str(), h.ffmpeg_version.as_str()), (format!("http://{addr}").as_str(), "nvenc", true, "127.0.0.1", "7.1"));
+        let r = report(&settings(&addr, SECRET));
+        assert_eq!((r["ok"].as_bool(), r["hw"].as_str(), r["same_version"].as_bool()), (Some(true), Some("nvenc"), Some(true)));
+        assert!(usable(&settings(&addr, SECRET)).is_some());
+        // A helper that is gone is not used.
+        assert!(usable(&settings("127.0.0.1:9", SECRET)).is_none());
+        // Its own calls need the secret too, and unknown addresses are refused.
+        let call = |method: &str, path: &str, secret: &str| -> u16 {
+            match ureq::request(method, &format!("http://{addr}{path}")).set(SECRET_HEADER, secret).call() {
+                Ok(r) => r.status(), Err(ureq::Error::Status(c, _)) => c, Err(e) => panic!("{e}"),
+            }
+        };
+        assert_eq!(call("GET", "/status", "falsch-123"), 401);
+        assert_eq!(call("GET", "/nothing", SECRET), 404);
+        assert_eq!(call("POST", "/hls", SECRET), 400, "a job without a command line");
+        assert_eq!(call("POST", "/pipe", SECRET), 400);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_hls_job_runs_on_the_helper_its_files_are_fetched_and_stopping_ends_it() {
+        let (addr, dir) = helper_with("hls", &this_program());
+        let st = settings(&addr, SECRET);
+        let h = status(&st, true).unwrap().unwrap();
+        let job = start_hls(&st, &h, 8484, "/m/x.mkv", &list_args(), (41, 42)).unwrap();
+        assert!(serving(41, 42), "the stream counts as served");
+        let id = job.id.clone().unwrap();
+        let jobdir = dir.join(&id);
+        assert!(jobdir.is_dir(), "the job has its own folder");
+        // ffmpeg ended without writing anything: said at once, not after the whole wait.
+        let start = Instant::now();
+        let (code, _, body) = job.fetch("index.m3u8", Duration::from_secs(5));
+        assert_eq!(code, 404, "{}", String::from_utf8_lossy(&body));
+        assert!(start.elapsed() < Duration::from_secs(5));
+        assert!(String::from_utf8_lossy(&body).contains("did not write this part"));
+        // Once there, the list and a part come back with their types, also through a handle.
+        std::fs::write(jobdir.join("index.m3u8"), "#EXTM3U\nseg00000.ts\n").unwrap();
+        std::fs::write(jobdir.join("seg00000.ts"), "TS-DATA").unwrap();
+        let (code, ctype, body) = job.fetch("index.m3u8", Duration::from_secs(5));
+        assert_eq!((code, ctype.as_str()), (200, "application/vnd.apple.mpegurl"));
+        assert!(String::from_utf8_lossy(&body).contains("seg00000.ts"));
+        let (code, ctype, body) = job.handle().fetch("seg00000.ts", Duration::from_secs(5));
+        assert_eq!((code, ctype.as_str(), body.as_slice()), (200, "video/mp2t", b"TS-DATA".as_slice()));
+        // Only its own files.
+        for f in ["ffmpeg.log", "seg1.mp4", "seg..ts"] {
+            assert_eq!(job.fetch(f, Duration::from_secs(5)).0, 404, "{f} was sent");
+        }
+        let mut job = job;
+        job.stop();
+        assert!(!serving(41, 42));
+        assert!(!jobdir.exists(), "the job's folder stayed after it was stopped");
+        assert_eq!(job.handle().fetch("index.m3u8", Duration::from_secs(5)).0, 404);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_mp4_stream_comes_from_the_helpers_ffmpeg_as_it_writes() {
+        let (addr, dir) = helper_with("pipe", &this_program());
+        let st = settings(&addr, SECRET);
+        let h = status(&st, true).unwrap().unwrap();
+        let (job, mut out) = start_pipe(&st, &h, 8484, "/m/x.mkv", &list_args(), (43, 44)).unwrap();
+        let mut got = String::new();
+        out.read_to_string(&mut got).unwrap();
+        assert!(got.contains("an_mp4_stream_comes_from_the_helpers_ffmpeg_as_it_writes"), "{got}");
+        assert!(job.id.is_none(), "an MP4 stream has no job on the helper");
+        drop(job);
+        assert!(!serving(43, 44));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_helper_whose_ffmpeg_cannot_start_says_so() {
+        let (addr, dir) = helper_with("no-ffmpeg", "/no/such/ffmpeg");
+        let st = settings(&addr, SECRET);
+        let h = status(&st, true).unwrap().unwrap();
+        let e = start_hls(&st, &h, 8484, "/m/x.mkv", &list_args(), (45, 46)).err().unwrap();
+        assert!(e.starts_with("the helper answered 500") && e.contains("ffmpeg could not be started"), "{e}");
+        assert!(!serving(45, 46), "a job that never started still counts");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0, "the failed job's folder stayed");
+        assert!(start_pipe(&st, &h, 8484, "/m/x.mkv", &list_args(), (45, 46)).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_runner_on_the_helper_is_waited_for_by_the_helper() {
+        let h = Helper { base: "http://127.0.0.1:9".into(), secret: SECRET.into(), hw: "none".into(), device: String::new(), tonemap: false, you: String::new(), version: String::new(), ffmpeg_version: String::new() };
+        let mut r = Runner::Helper(Job::new(&h, add_source("/m/y.mkv"), (47, 48)));
+        assert!(r.helper().is_some());
+        assert!(matches!(r.try_wait(), Ok(None)));
+        assert!(r.wait().is_ok());
+        r.kill().unwrap();
+        assert!(!serving(47, 48));
+        // A job without an id has no files.
+        assert_eq!(r.helper().unwrap().fetch("index.m3u8", Duration::from_secs(1)).0, 404);
+    }
+}
