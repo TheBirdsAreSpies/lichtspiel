@@ -29,19 +29,24 @@ const asList = ref((() => { try { return localStorage.getItem('vue-filmoView') =
 watch(asList, v => { try { localStorage.setItem('vue-filmoView', v ? 'list' : 'grid'); } catch { /* none */ } });
 
 const nameParam = () => (typeof route.query.name === 'string' ? route.query.name : '');
+// Gone on to another person meanwhile: the answers for the one before are dropped.
+let seq = 0;
 async function loadDetails(refresh: boolean) {
   detailsNote.value = '';
-  const p = person.value;
+  const p = person.value, mine = seq;
   try {
-    details.value = await get<Details>(`/library/people/${encodeURIComponent(props.id)}/details?name=${encodeURIComponent((p && p.name) || nameParam())}${refresh ? '&refresh=1' : ''}`);
-  } catch (e) { detailsNote.value = (e as Error).message; }
+    const d = await get<Details>(`/library/people/${encodeURIComponent(props.id)}/details?name=${encodeURIComponent((p && p.name) || nameParam())}${refresh ? '&refresh=1' : ''}`);
+    if (mine === seq) details.value = d;
+  } catch (e) { if (mine === seq) detailsNote.value = (e as Error).message; }
 }
 watch(() => props.id, async () => {
+  const mine = ++seq;
   person.value = null; details.value = null; error.value = ''; photoBroken.value = false;
   try {
     const r = await get<Person & { Metadata?: Item[] }>(`/library/people/${encodeURIComponent(props.id)}?name=${encodeURIComponent(nameParam())}`);
+    if (mine !== seq) return;
     person.value = r; items.value = list<Item>({ MediaContainer: r });
-  } catch (e) { error.value = (e as Error).message; return; }
+  } catch (e) { if (mine === seq) error.value = (e as Error).message; return; }
   loadDetails(false);
 }, { immediate: true });
 
