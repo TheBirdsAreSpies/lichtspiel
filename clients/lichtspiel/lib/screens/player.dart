@@ -1791,17 +1791,24 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
                         bindings: theme.keyboardShortcuts!,
                         child: Focus(
                           autofocus: !onTv,
-                          child: Stack(children: [
+                          child: Listener(
+                            // (Over the whole picture, as media_kit's controls are.)
+                            behavior: HitTestBehavior.translucent,
+                            onPointerHover:(e) { mouseMoved(); hoverPos.value = e.localPosition; },
+                            onPointerDown: (_) => mouseMoved(),
+                            child: Stack(children: [
                             Column(children: [
                               Row(children: top),
                               const Spacer(),
                               Row(children: [for (final b in theme.bottomButtonBar) if (b is MaterialDesktopCustomButton || b is StreamBuilder) b]),
                             ]),
+                            if (!touch) ...[chapterTicks(), seekTip()],
                             lyricsPanel(),
                             prerollButtons(),
                             overlay(),
                             scanBar(),
                           ]),
+                          ),
                         ),
                       )
                     : Video(
