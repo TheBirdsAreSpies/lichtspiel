@@ -32,7 +32,12 @@ class AppRelease {
 /// from the server and hands it to the system's installer (MainActivity.kt, channel "lichtspiel/update");
 /// Windows, macOS and iOS get the release page. A build without a version (one's own) is never asked at start.
 class AppUpdate {
-  static const version = String.fromEnvironment('LICHTSPIEL_VERSION');
+  static String get version => debugVersion ?? _built;
+  static const _built = String.fromEnvironment('LICHTSPIEL_VERSION');
+
+  /// A test's stand-in for the version the app was built with.
+  @visibleForTesting
+  static String? debugVersion;
   static const _ch = MethodChannel('lichtspiel/update');
 
   /// The newer release found by the last [check] (null: none, or not looked yet).
