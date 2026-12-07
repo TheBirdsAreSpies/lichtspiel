@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:lichtspiel/api.dart';
@@ -169,7 +170,8 @@ void main() {
 
     testWidgets('the grid lies in one list with the bar; a letter in focus stands in a circle and jumps there', (tester) async {
       final s = _server(size: 260);
-      await _open(tester, s, size: const Size(1920, 1080));
+      await _open(tester, s, size: const Size(960, 540));
+      expect(tester.takeException(), isNull, reason: 'the tabs fit, or scroll');
       expect(find.byType(CustomScrollView), findsWidgets);
       final m = find.ancestor(of: find.text('M').last, matching: find.byType(InkWell)).first;
       await s.run(() async {
@@ -179,6 +181,34 @@ void main() {
       expect(find.descendant(of: m, matching: find.byWidgetPredicate((w) => w is Container && w.decoration is BoxDecoration && (w.decoration as BoxDecoration).shape == BoxShape.circle)), findsOneWidget);
       await _tap(tester, s, m, 20);
       expect(s.asked.where((a) => a.contains('/all?') && a.contains('start=120')), isNotEmpty);
+    });
+
+    testWidgets('with large text the tabs are wider than the screen: they scroll, and the last one comes in sight', (tester) async {
+      final s = _server();
+      bigWindow(tester, size: const Size(960, 540));
+      await s.run(() async {
+        await tester.pumpWidget(MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(size: Size(960, 540), textScaler: TextScaler.linear(2)),
+            child: LibraryScreen(api: _api, section: _movies),
+          ),
+        ));
+        await settle(tester);
+      });
+      expect(tester.takeException(), isNull);
+      final last = find.widgetWithText(TextButton, 'Wiedergabelisten');
+      expect(tester.getRect(last).right, greaterThan(960), reason: 'off the screen at first');
+      // The remote on the first tab, then ▶ along the row.
+      await s.run(() async {
+        Focus.of(tester.element(find.text('Empfohlen'))).requestFocus();
+        await settle(tester, 4);
+        for (var i = 0; i < 4; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+          await settle(tester, 8);
+        }
+      });
+      expect(Focus.of(tester.element(find.text('Wiedergabelisten'))).hasFocus, isTrue);
+      expect(tester.getRect(last).right, lessThanOrEqualTo(960));
     });
   });
 

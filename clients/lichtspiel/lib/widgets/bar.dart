@@ -86,14 +86,18 @@ Widget tvTabs(BuildContext context, String current, {List<BarAction> before = co
     padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
     child: Align(
       alignment: Alignment.centerLeft,
-      child: Container(
-        padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(color: scheme.onSurface.withValues(alpha: .07), borderRadius: BorderRadius.circular(999)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          for (final a in before) tab(a.label, a.onPressed),
-          tab(current, null, on: true),
-          for (final a in after) tab(a.label, a.onPressed),
-        ]),
+      // (Wider than the screen, with large text on the TV: the row scrolls, and the remote brings the tab it goes to in sight.)
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(color: scheme.onSurface.withValues(alpha: .07), borderRadius: BorderRadius.circular(999)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            for (final a in before) tab(a.label, a.onPressed),
+            tab(current, null, on: true),
+            for (final a in after) tab(a.label, a.onPressed),
+          ]),
+        ),
       ),
     ),
   );
