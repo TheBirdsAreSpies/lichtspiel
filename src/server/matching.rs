@@ -484,6 +484,10 @@ impl App {
         // title has it at once; without the file the weekly job brings it.
         let imdb_now = d.meta["extra"]["ids"]["imdb"].as_str().and_then(|i| self.imdb_rating_now(i, &settings));
         let mut db = self.db.lock().unwrap();
+        // Pictures next to the files win over the online ones (Settings → Movie and show details).
+        let media: Vec<PathBuf> = db.sections.iter().flat_map(|s| s.paths.iter().map(PathBuf::from)).collect();
+        let keeps = |p: Option<String>| settings.local_pictures && settings.local_pictures_first
+            && p.is_some_and(|p| media.iter().any(|f| Path::new(&p).starts_with(f)) && Path::new(&p).exists());
         let Some(it) = db.items.get_mut(&id) else { return Err("The item went away".into()) };
         // People brought over from the old server stay when the online source has none.
         let kept: Vec<(&str, Value)> = if it.extra.contains_key("imported_from_old_server") {
@@ -505,6 +509,7 @@ impl App {
         // Forget what an earlier match said before applying this one.
         for k in ["cast", "directors", "writers", "producers", "countries", "creators", "ids", "art", "original_title", "runtime_minutes", "originally_available", "metadata_status", "metadata_checked_at", "ratings", "imdb_ratings_checked", "unmatched_by_hand", "trailers", "review_scores_tries", "review_scores_at"] {
             if it.locked.iter().any(|l| l == k) { continue; }
+            if k == "art" && keeps(scanner::picture_of(it, k)) { continue; }
             it.extra.remove(k);
         }
         if !it.extra.contains_key("file_title") {
@@ -521,7 +526,7 @@ impl App {
         for (k, v) in kept {
             meta["extra"][k] = v;
         }
-        if let Some(p) = &poster {
+        if let Some(p) = poster.as_ref().filter(|_| !keeps(it.poster.clone())) {
             meta["poster"] = json!(p);
         }
         if let Some((score, stamp)) = imdb_now {
@@ -540,9 +545,10 @@ impl App {
         let tries = it.extra.get("poster_tries").and_then(|v| v.as_u64()).unwrap_or(0);
         meta["extra"]["poster_tries"] = json!(if posters_failed > 0 { tries + 1 } else { 0 });
         // (A logo chosen by hand is locked and stays: apply_metadata leaves locked extras alone.)
-        if let Some(l) = &logo {
+        if let Some(l) = logo.as_ref().filter(|_| !keeps(scanner::picture_of(it, "logo"))) {
             meta["extra"]["logo"] = json!(l);
         }
+        let art = art.filter(|_| !keeps(scanner::picture_of(it, "art")));
         if let Some(a) = &art {
             meta["extra"]["art"] = json!(a);
         }
@@ -557,7 +563,7 @@ impl App {
         for (sid, n) in &season_items {
             if let (Some(s), Some(item)) = (d.seasons.iter().find(|s| s.index == *n), db.items.get_mut(sid)) {
                 let mut m = json!({"summary": s.summary});
-                if let Some(p) = season_pics.get(sid) {
+                if let Some(p) = season_pics.get(sid).filter(|_| !keeps(item.poster.clone())) {
                     m["poster"] = json!(p);
                 }
                 apply_metadata(item, &m, false);
@@ -576,7 +582,7 @@ impl App {
             if let Some(r) = e.rating {
                 m["rating"] = json!(r);
             }
-            if let Some(p) = episode_pics.get(eid) {
+            if let Some(p) = episode_pics.get(eid).filter(|_| !keeps(item.poster.clone())) {
                 m["poster"] = json!(p);
             }
             apply_metadata(item, &m, false);
@@ -621,26 +627,15 @@ impl App {
         let title = it.extra.get("file_title").and_then(|v| v.as_str()).map(String::from).filter(|t| !t.trim().is_empty())
             .or(Some(scan_title).filter(|t| !t.trim().is_empty()))
             .unwrap_or_else(|| it.title.clone());
-        let local_poster = |db: &Db, i: u64| -> Option<String> {
-            let f = PathBuf::from(&db.items.get(&i)?.file.as_ref()?.path);
-            scanner::find_poster(f.parent()?, &f.file_stem()?.to_string_lossy())
-        };
-        let own_poster = if kind == ItemKind::Movie {
-            local_poster(&db, id)
-        } else {
-            // A show's picture lies in the show's own folder.
-            file.as_ref().zip(root.as_ref()).and_then(|(f, r)| {
-                let first = f.strip_prefix(r).ok()?.components().next()?;
-                scanner::find_poster(&r.join(first.as_os_str()), "__none__")
-            })
-        };
         let mut ids = vec![id];
         for s in db.children(id).iter().map(|c| c.id).collect::<Vec<_>>() {
             ids.push(s);
             ids.extend(db.children(s).iter().map(|e| e.id));
         }
-        let posters: HashMap<u64, Option<String>> =
-            ids.iter().map(|i| (*i, if *i == id { own_poster.clone() } else { local_poster(&db, *i) })).collect();
+        // The pictures next to the files, which come back in place of the online ones.
+        let local = if db.settings.local_pictures { scanner::local_pictures(&db, &ids) } else { HashMap::new() };
+        let media: Vec<PathBuf> = db.sections.iter().flat_map(|s| s.paths.iter().map(PathBuf::from)).collect();
+        let from_folder = |p: &str| media.iter().any(|f| Path::new(p).starts_with(f));
         for i in &ids {
             let dir = self.metadata_dir(*i);
             let Some(it) = db.items.get_mut(i) else { continue };
@@ -664,6 +659,7 @@ impl App {
                     "originally_available", "ratings", "imdb_ratings_checked", "trailers", "metadata_source", "metadata_id", "metadata_language", "matched_at",
                     "pictures_version", "poster_tries", "metadata_checked_at", "match_version"] {
                     if it.locked.iter().any(|l| l == k) { continue; }
+                    if k == "art" && it.extra.get(k).and_then(|v| v.as_str()).is_some_and(&from_folder) { continue; }
                     it.extra.remove(k);
                 }
                 it.extra.insert("metadata_status".into(), json!("unmatched"));
@@ -682,9 +678,19 @@ impl App {
             if can("rating") { it.rating = None; }
             it.updated_at = now();
             // Pictures that came with the match go; ones next to the files come back.
-            if it.poster.as_deref().is_none_or(|p| Path::new(p).starts_with(&dir)) {
-                it.poster = posters.get(i).cloned().flatten();
+            for (slot, p) in local.get(i).map(Vec::as_slice).unwrap_or_default() {
+                if !can(slot) { continue; }
+                let now = scanner::picture_of(it, slot);
+                if now.as_deref().is_none_or(|n| Path::new(n).starts_with(&dir) || from_folder(n)) {
+                    match (*slot, p) {
+                        ("poster", p) => it.poster = p.clone(),
+                        (_, Some(p)) => { it.extra.insert(slot.to_string(), json!(p)); }
+                        (_, None) => { it.extra.remove(*slot); }
+                    }
+                }
             }
+            if it.poster.as_deref().is_some_and(|p| Path::new(p).starts_with(&dir)) { it.poster = None; }
+            if it.extra.get("logo").and_then(|v| v.as_str()).is_some_and(|p| Path::new(p).starts_with(&dir)) && can("logo") { it.extra.remove("logo"); }
             let _ = std::fs::remove_dir_all(&dir);
             let _ = std::fs::remove_file(self.data_dir.join("cache").join("thumbs").join(format!("{i}.jpg")));
             let _ = std::fs::remove_file(self.data_dir.join("cache").join("art").join(format!("{i}.jpg")));
@@ -1423,6 +1429,40 @@ mod online_tests {
         assert_eq!(db.items[&3].title, "Episode 1");
         drop(db);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn pictures_next_to_the_files_win_over_online_ones_unless_set_otherwise() {
+        for first in [true, false] {
+            let (app, root) = show_library(&format!("online-local-pics-{first}"), "Breaking Bad");
+            let folder = root.join("serien").join("Breaking Bad");
+            let (poster, art, thumb) = (folder.join("poster.jpg"), folder.join("fanart.jpg"), folder.join("Season 1").join("S01E01-thumb.jpg"));
+            for p in [&poster, &art, &thumb] { std::fs::write(p, jpeg().unwrap().2).unwrap(); }
+            {
+                let mut db = app.db.lock().unwrap();
+                db.settings.local_pictures_first = first;
+                let s = |p: &PathBuf| p.to_string_lossy().to_string();
+                let show = db.items.get_mut(&1).unwrap();
+                show.poster = Some(s(&poster));
+                show.extra.insert("art".into(), json!(s(&art)));
+                db.items.get_mut(&3).unwrap().poster = Some(s(&thumb));
+            }
+            let _net = fake_internet::serve(tvmaze);
+            assert!(app.match_online(1, None, false).is_ok());
+            let db = app.db.lock().unwrap();
+            let (show, e1) = (&db.items[&1], &db.items[&3]);
+            let in_folder = |p: Option<&str>| p.is_some_and(|p| Path::new(p).starts_with(&folder));
+            assert_eq!(in_folder(show.poster.as_deref()), first, "poster, folder first {first}");
+            assert_eq!(in_folder(show.extra["art"].as_str()), first, "background, folder first {first}");
+            assert_eq!(in_folder(e1.poster.as_deref()), first, "episode picture, folder first {first}");
+            drop(db);
+            // Unmatched: the folder's pictures come back in place of the online ones.
+            assert!(app.unmatch(1).is_ok());
+            let db = app.db.lock().unwrap();
+            assert!(in_folder(db.items[&1].poster.as_deref()) && in_folder(db.items[&1].extra["art"].as_str()) && in_folder(db.items[&3].poster.as_deref()));
+            drop(db);
+            let _ = std::fs::remove_dir_all(&root);
+        }
     }
 
     #[test]

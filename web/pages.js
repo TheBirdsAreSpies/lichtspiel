@@ -1376,6 +1376,8 @@ async function settingsPage(tab, qs) {
       sel('cast_photos_limit', t('Actor photos per movie or show'), [[0, t('None')], [10, '10'], [20, '20'], [40, '40'], [100, '100']], t('The cast list itself is kept; only this many photos are saved on the server.')),
       chk('meta_person_details', t('Details about people'), t('Biography, birth, more photos and the filmography on an actor’s page. Needs a TMDB key; loaded when the page is opened.')),
       chk('meta_artwork', t('Posters and backgrounds'), t('Pictures of movies, shows and seasons. Off: only pictures from your folders are used.')),
+      chk('local_pictures', t('Pictures from your folders'), t('Posters, backgrounds (fanart.jpg), logos (clearlogo.png), season posters (season01-poster.jpg) and episode pictures (…-thumb.jpg) next to the videos, as tinyMediaManager or Kodi leave them. Read at every scan.')),
+      chk('local_pictures_first', t('Pictures from your folders before online ones'), t('Off: a picture downloaded online replaces the one from the folder. Pictures chosen by hand always stay.')),
       chk('meta_episodes', t('Seasons and episodes'), t('Episode names, plots, air dates and stills.')),
       chk('meta_ratings', t('Ratings'), t('Scores from the online source (IMDb ratings from the ratings file are set below).')),
       sel('metadata_language', t('Language of titles, plots and episode names'), r.languages.map(l => [l.code, l.name]), t('Used by every library that is set to "Same as server" on the Libraries page (each library can have its own). Changing it downloads the details again in the background — watch the progress at the top of the page. Show episode names are only translated with a TMDB key.')),

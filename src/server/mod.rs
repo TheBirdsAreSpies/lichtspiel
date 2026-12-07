@@ -649,6 +649,7 @@ impl App {
                 let mut db = self.db.lock().unwrap();
                 f(&mut db);
             });
+            self.drop_picture_copies(&report.pictures);
             self.lookup_metadata(&report.added);
             self.queue_online_details(&report.added, false);
             self.save();
@@ -669,6 +670,20 @@ impl App {
         });
         self.scanning.lock().unwrap().remove(&section_id);
         report
+    }
+
+    /// Takes away the small copies of these titles' posters and their backgrounds made from the video,
+    /// after their pictures changed (they are made again when next asked for).
+    pub fn drop_picture_copies(&self, ids: &[u64]) {
+        if ids.is_empty() { return; }
+        let ids: HashSet<String> = ids.iter().map(|i| i.to_string()).collect();
+        let cache = self.data_dir.join("cache");
+        for e in std::fs::read_dir(cache.join("thumbs")).into_iter().flatten().flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            let id = name.split(['.', '_']).next().unwrap_or("");
+            if ids.contains(id) { let _ = std::fs::remove_file(e.path()); }
+        }
+        for id in &ids { let _ = std::fs::remove_file(cache.join("art").join(format!("{id}.jpg"))); }
     }
 
     pub fn scan_in_background(self: &Arc<Self>, section_id: u64) {

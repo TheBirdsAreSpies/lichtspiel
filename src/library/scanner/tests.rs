@@ -1026,3 +1026,108 @@ fn a_video_read_by_an_older_ffprobe_is_read_again() {
     assert_eq!((f.streams.len(), f.probe_version), (streams, crate::data::db::PROBE_VERSION));
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// A title's picture of `slot` by its file name (`poster` or an `extra` key), for the picture tests.
+fn picture_name(db: &Db, id: u64, slot: &str) -> Option<String> {
+    picture_of(&db.items[&id], slot).map(|p| Path::new(&p).file_name().unwrap().to_string_lossy().to_string())
+}
+
+fn item_titled(db: &Db, kind: ItemKind, title: &str) -> u64 {
+    db.items.values().find(|i| i.kind == kind && i.title == title).map(|i| i.id).unwrap_or_else(|| panic!("no {kind:?} {title}"))
+}
+
+#[test]
+fn pictures_next_to_movies_are_read_backgrounds_and_logos_too() {
+    let (root, mut db) = library_with("moviepics", "movie", &[
+        "Heat (1995)/Heat (1995).mkv", "Heat (1995)/folder.jpg", "Heat (1995)/Fanart.jpg", "Heat (1995)/clearlogo.png",
+        "Alien (1979).mkv", "Alien (1979)-fanart.jpg", "Alien (1979)-poster.png",
+        // In the library folder many movies share, the folder's own names belong to none of them.
+        "poster.jpg", "fanart.jpg", "Up (2009).mkv",
+    ], false);
+    let section = db.sections[0].clone();
+    let r = scan_section(&section, "no-such-ffprobe", |f| f(&mut db));
+    let heat = item_titled(&db, ItemKind::Movie, "Heat");
+    let alien = item_titled(&db, ItemKind::Movie, "Alien");
+    let up = item_titled(&db, ItemKind::Movie, "Up");
+    assert_eq!([picture_name(&db, heat, "poster"), picture_name(&db, heat, "art"), picture_name(&db, heat, "logo")],
+        [Some("folder.jpg".into()), Some("Fanart.jpg".into()), Some("clearlogo.png".into())]);
+    assert_eq!([picture_name(&db, alien, "poster"), picture_name(&db, alien, "art"), picture_name(&db, alien, "logo")],
+        [Some("Alien (1979)-poster.png".into()), Some("Alien (1979)-fanart.jpg".into()), None]);
+    assert_eq!([picture_name(&db, up, "poster"), picture_name(&db, up, "art")], [None, None]);
+    assert!(r.pictures.contains(&heat) && r.pictures.contains(&alien) && !r.pictures.contains(&up), "{r:?}");
+    // Scanned again with nothing changed: nothing to report.
+    let r = scan_section(&section, "no-such-ffprobe", |f| f(&mut db));
+    assert!(r.pictures.is_empty() && r.updated.is_empty(), "{r:?}");
+    // A background put there later, for a movie whose file did not change.
+    std::fs::write(root.join("Up (2009)-backdrop.webp"), b"x").unwrap();
+    let r = scan_section(&section, "no-such-ffprobe", |f| f(&mut db));
+    assert_eq!(picture_name(&db, up, "art").as_deref(), Some("Up (2009)-backdrop.webp"));
+    assert_eq!(r.updated, vec![up]);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn pictures_next_to_shows_seasons_and_episodes_are_read() {
+    let (root, mut db) = library_with("showpics", "show", &[
+        "Lost/poster.jpg", "Lost/backdrop.jpg", "Lost/logo.png", "Lost/season01-poster.jpg", "Lost/season-specials-poster.jpg",
+        "Lost/Season 1/Lost S01E01.mkv", "Lost/Season 1/Lost S01E01-thumb.jpg", "Lost/Season 1/Lost S01E02.mkv",
+        "Lost/Season 2/Lost S02E01.mkv", "Lost/Season 2/poster.jpg", "Lost/Specials/Lost S00E01.mkv",
+    ], false);
+    let section = db.sections[0].clone();
+    scan_section(&section, "no-such-ffprobe", |f| f(&mut db));
+    let show = item_titled(&db, ItemKind::Show, "Lost");
+    assert_eq!([picture_name(&db, show, "poster"), picture_name(&db, show, "art"), picture_name(&db, show, "logo")],
+        [Some("poster.jpg".into()), Some("backdrop.jpg".into()), Some("logo.png".into())]);
+    let season = |n: u32| db.items.values().find(|i| i.kind == ItemKind::Season && i.index == Some(n)).unwrap().id;
+    let poster_path = |id: u64| db.items[&id].poster.clone().unwrap_or_default().replace('\\', "/");
+    assert!(poster_path(season(1)).ends_with("Lost/season01-poster.jpg"));
+    assert!(poster_path(season(2)).ends_with("Lost/Season 2/poster.jpg"));
+    assert!(poster_path(season(0)).ends_with("Lost/season-specials-poster.jpg"));
+    let episode = |s: u32, e: u32| db.items.values().find(|i| i.kind == ItemKind::Episode && i.index == Some(e)
+        && db.items.get(&i.parent_id.unwrap()).is_some_and(|p| p.index == Some(s))).unwrap().id;
+    assert_eq!(picture_name(&db, episode(1, 1), "poster").as_deref(), Some("Lost S01E01-thumb.jpg"));
+    assert_eq!(picture_name(&db, episode(1, 2), "poster"), None);
+    // The season's poster is not taken for its episodes.
+    assert_eq!(picture_name(&db, episode(2, 1), "poster"), None);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn pictures_from_the_folders_and_online_ones_and_ones_chosen_by_hand() {
+    let (root, mut db) = library_with("picsfirst", "movie", &["Heat (1995)/Heat (1995).mkv", "Heat (1995)/fanart.jpg"], false);
+    let section = db.sections[0].clone();
+    let scan = |db: &mut Db| scan_section(&section, "no-such-ffprobe", |f| f(db));
+    scan(&mut db);
+    let id = item_titled(&db, ItemKind::Movie, "Heat");
+    let online = std::env::temp_dir().join("lichtspiel-data/metadata/1/art.jpg").to_string_lossy().to_string();
+    let set = |db: &mut Db, p: &str| { db.items.get_mut(&id).unwrap().extra.insert("art".into(), Value::from(p)); };
+    // The online one first: it stays as long as the folder's comes second.
+    set(&mut db, &online);
+    db.settings.local_pictures_first = false;
+    scan(&mut db);
+    assert_eq!(picture_of(&db.items[&id], "art").as_deref(), Some(online.as_str()));
+    // Pictures from the folders first (the default): the folder's wins.
+    db.settings.local_pictures_first = true;
+    scan(&mut db);
+    assert_eq!(picture_name(&db, id, "art").as_deref(), Some("fanart.jpg"));
+    // One chosen by hand is locked and stays.
+    set(&mut db, &online);
+    db.items.get_mut(&id).unwrap().locked.push("art".into());
+    scan(&mut db);
+    assert_eq!(picture_of(&db.items[&id], "art").as_deref(), Some(online.as_str()));
+    db.items.get_mut(&id).unwrap().locked.clear();
+    scan(&mut db);
+    assert_eq!(picture_name(&db, id, "art").as_deref(), Some("fanart.jpg"));
+    // Reading the folders switched off: the picture from the folder goes, an online one would stay.
+    db.settings.local_pictures = false;
+    let r = scan(&mut db);
+    assert_eq!(picture_of(&db.items[&id], "art"), None);
+    assert_eq!(r.pictures, vec![id]);
+    db.settings.local_pictures = true;
+    scan(&mut db);
+    // The picture deleted from the folder goes too.
+    std::fs::remove_file(root.join("Heat (1995)/fanart.jpg")).unwrap();
+    scan(&mut db);
+    assert_eq!(picture_of(&db.items[&id], "art"), None);
+    let _ = std::fs::remove_dir_all(&root);
+}

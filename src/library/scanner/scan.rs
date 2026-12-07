@@ -9,6 +9,8 @@ pub struct ScanReport {
     pub updated: Vec<u64>,
     pub removed: Vec<u64>,
     pub files_seen: usize,
+    /// Titles whose pictures from the folders changed (their small copies are made again).
+    pub pictures: Vec<u64>,
 }
 
 /// One file to look at, gathered before the lock on the library is taken.
@@ -311,7 +313,8 @@ where
             let dir = f.path.parent().unwrap_or(Path::new("."));
             let stem = f.path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
             media.external_subtitles = find_subtitles(dir, &stem);
-            let poster = if as_extra.is_some() { None } else { find_poster(dir, &stem) };
+            // (The pictures of movies, shows, seasons and episodes are read at the end, see `pictures`.)
+            let poster = if as_extra.is_some() || matches!(section.kind, SectionKind::Movie | SectionKind::Show) { None } else { find_poster(dir, &stem) };
             let parsed = match &as_extra {
                 Some((_, _, title)) => Parsed { kind: ItemKind::Video, title: title.clone(), year: None, show: None, season: None, episode: None, last_episode: None, music: None },
                 None if section.kind == SectionKind::Music => {
@@ -326,14 +329,6 @@ where
                 let artist_dir = rel.filter(|r| r.components().count() >= 3).and_then(|r| r.components().next()).map(|c| f.root.join(c.as_os_str()));
                 (find_poster(dir, "__none__"), artist_dir.and_then(|d| find_poster(&d, "__none__")))
             } else { (None, None) };
-            let show_poster = if section.kind == SectionKind::Show {
-                let rel = f.path.strip_prefix(&f.root).ok();
-                rel.and_then(|r| r.components().next())
-                    .map(|c| f.root.join(c.as_os_str()))
-                    .and_then(|d| find_poster(&d, "__none__"))
-            } else {
-                None
-            };
 
             with_db(&mut |db: &mut Db| {
                 let t = now();
@@ -345,7 +340,7 @@ where
                     Some(find_or_make(db, cache, section.id, ItemKind::Album, Some(artist), &m.album, m.year, None, album_cover.clone()))
                 } else if let Some((show_title, show_year)) = &parsed.show {
                     let cache = containers.get_or_insert_with(|| container_index(db, section.id));
-                    let show_id = find_or_make(db, cache, section.id, ItemKind::Show, None, show_title, *show_year, None, show_poster.clone());
+                    let show_id = find_or_make(db, cache, section.id, ItemKind::Show, None, show_title, *show_year, None, None);
                     let season_no = parsed.season.unwrap_or(1);
                     let season_title = if season_no == 0 { "Specials".to_string() } else { format!("Season {season_no}") };
                     Some(find_or_make(db, cache, section.id, ItemKind::Season, Some(show_id), &season_title, None, Some(season_no), None))
@@ -521,5 +516,17 @@ where
             s.scanned_at = now();
         }
     });
+    // Pictures next to the videos: where to look is worked out under the lock, the folders are read without it.
+    let mut spots = vec![];
+    let (mut on, mut first) = (true, true);
+    with_db(&mut |db: &mut Db| {
+        (on, first) = (db.settings.local_pictures, db.settings.local_pictures_first);
+        spots = pictures::spots(db, section, only);
+    });
+    let found = if on { pictures::look(&spots) } else { spots.iter().map(|s| (s.id(), LOCAL_SLOTS.iter().map(|s| (*s, None)).collect())).collect() };
+    with_db(&mut |db: &mut Db| report.pictures = pictures::apply(db, &found, on, first));
+    for id in &report.pictures {
+        if !report.updated.contains(id) && !report.added.contains(id) { report.updated.push(*id); }
+    }
     report
 }

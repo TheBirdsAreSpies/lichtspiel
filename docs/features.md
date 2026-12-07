@@ -27,7 +27,10 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   downloaded (cast, actor photos, person details, pictures, episodes, ratings) under **Settings →
   Metadata agents**. **Fix match…** searches by title and year (also with other spellings of
   umlauts and accents) or by IMDb / TMDB id, **Unmatch** takes a match away, and `{imdb-…}`,
-  `{tmdb-…}`, `{tvdb-…}` in a name match exactly. Details: [metadata.md](metadata.md).
+  `{tmdb-…}`, `{tvdb-…}` in a name match exactly. Pictures next to the videos (posters,
+  `fanart.jpg`, `clearlogo.png`, `season01-poster.jpg`, `…-thumb.jpg`, as tinyMediaManager and Kodi
+  leave them) are read at every scan and come before the online ones; both can be switched off.
+  Details: [metadata.md](metadata.md).
 - **Edit details** (owner; the pencil on a poster, or for several picked titles at once) — tabs
   for title, sort title, original title, dates, summary, credits and countries; tags (genres,
   labels, collections); pictures (poster, background, logo, square poster: upload or an

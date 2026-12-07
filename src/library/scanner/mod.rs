@@ -16,6 +16,7 @@ mod sidecars;
 mod classify;
 mod scan;
 mod housekeeping;
+mod pictures;
 
 pub use files::*;
 pub use names::*;
@@ -25,6 +26,7 @@ pub use sidecars::*;
 pub use classify::*;
 pub use scan::*;
 pub use housekeeping::*;
+pub use pictures::{local_pictures, picture_of, LOCAL_SLOTS};
 
 #[cfg(test)]
 mod tests;

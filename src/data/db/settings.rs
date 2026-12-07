@@ -217,6 +217,13 @@ pub struct Settings {
     pub meta_cast: bool,
     #[serde(default = "yes")]
     pub meta_artwork: bool,
+    /// Pictures next to the videos are read at every scan: posters, backgrounds (`fanart.jpg`), logos
+    /// (`clearlogo.png`), season posters (`season01-poster.jpg`) and episode pictures (`<episode>-thumb.jpg`).
+    #[serde(default = "yes")]
+    pub local_pictures: bool,
+    /// A picture from the folders wins over the one downloaded online (one chosen by hand wins over both).
+    #[serde(default = "yes")]
+    pub local_pictures_first: bool,
     #[serde(default = "yes")]
     pub meta_episodes: bool,
     #[serde(default = "yes")]
@@ -495,6 +502,8 @@ impl Default for Settings {
             trailers_online: true,
             meta_cast: true,
             meta_artwork: true,
+            local_pictures: true,
+            local_pictures_first: true,
             meta_episodes: true,
             meta_ratings: true,
             meta_person_details: true,

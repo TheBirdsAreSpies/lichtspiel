@@ -43,6 +43,22 @@ Wikipedia.
 - All pictures (posters, backgrounds, actor photos, episode pictures) are saved in the data
   folder under `metadata`, so pages load them from your own server. When no background is
   found online, a still from the video is used.
+- **Pictures next to the videos** (as tinyMediaManager, Kodi or Jellyfin leave them) are read at
+  every scan, also when the video itself did not change. They win over the online ones; a picture
+  chosen by hand with **Edit details** wins over both. Both can be switched under **Settings → Movie
+  and show details**: *Pictures from your folders* (off: only online pictures, and the ones read
+  before are taken away) and *Pictures from your folders before online ones* (off: a picture
+  downloaded online replaces the folder's). **Unmatch** brings the folder's pictures back. Names
+  (upper or lower case, `.jpg`, `.jpeg`, `.png` or `.webp`):
+
+  | Picture | Movie | Show | Season | Episode |
+  |---|---|---|---|---|
+  | Poster | `Avatar (2009).jpg`, `Avatar (2009)-poster.jpg`, `poster`, `folder`, `cover`, `movie` | `poster`, `folder`, `cover`, `show` in the show's folder | `season01-poster.jpg` (`season-specials-poster.jpg`) in the show's folder, or `poster` / `folder` / `cover` in the season's folder | `<episode file>-thumb.jpg`, `<episode file>.jpg` |
+  | Background | `Avatar (2009)-fanart.jpg` (`-backdrop`, `-background`), `fanart`, `backdrop`, `background`, `art` | `fanart`, `backdrop`, `background`, `art` | `season01-fanart.jpg`, or `fanart` / `backdrop` in the season's folder | |
+  | Logo | `Avatar (2009)-clearlogo.png` (`-logo`), `clearlogo`, `logo` | `clearlogo`, `logo` | | |
+
+  The names without the movie's name count only in a folder of the movie's own, not in a library
+  folder many movies share.
 - **Seasons here, one long season online** (Dragon Ball and other anime at TMDB): the episodes are counted
   through, so `S03E17` gets the details of episode 70. Only when the seasons have no gap and their last
   numbers add up to exactly the number of episodes online; otherwise the server log says what did not fit.

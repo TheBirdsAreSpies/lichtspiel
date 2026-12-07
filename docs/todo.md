@@ -60,13 +60,8 @@ Collected on 2026-11-22.
 
 ### Metadata: what Jellyfin does better
 
-Collected on 2026-12-06.
+Collected on 2026-12-06. Each comes with a switch for the owner in the server settings.
 
-- **More pictures next to the videos:** today only the poster is read (`find_poster` in
-  `src/library/scanner/sidecars.rs`). Also read backgrounds (`fanart.jpg`, `backdrop.jpg`), logos
-  (`logo.png`, `clearlogo.png`), season posters (`season01-poster.jpg`, `Season 1/poster.jpg`) and
-  episode pictures (`<episode>-thumb.jpg`), as tinyMediaManager and Kodi leave them. Pictures
-  chosen by hand stay.
 - **NFO files built in, read and written:** the `nfo-reader` plugin only reads title, plot, year,
   genres, rating, age rating and studio. Read the rest too (cast, ids for matching, episode
   details), and write `.nfo` files on request, so the details move with the files to Kodi or a

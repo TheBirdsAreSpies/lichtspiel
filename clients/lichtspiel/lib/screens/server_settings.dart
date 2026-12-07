@@ -134,6 +134,8 @@ class _ServerSettingsScreenState extends State<ServerSettingsScreen> {
         _F('cast_photos_limit', tr('Actor photos per movie or show'), _T.pick, options: _nums([10, 20, 40, 100], (n) => '$n', zeroLabel: tr('None')), help: tr('The cast list stays; only this many photos are kept.')),
         _F('meta_person_details', tr('Details about people'), _T.flag, help: tr('Biography, dates of birth, more photos and filmography. Needs a TMDB key; loaded when the page is opened.')),
         _F('meta_artwork', tr('Posters and backgrounds'), _T.flag, help: tr('Off: only pictures from your folders.')),
+        _F('local_pictures', tr('Pictures from your folders'), _T.flag, help: tr('Posters, backgrounds, logos, season and episode pictures next to the videos.')),
+        _F('local_pictures_first', tr('Pictures from your folders before online ones'), _T.flag, help: tr('Off: online pictures replace them.')),
         _F('meta_episodes', tr('Seasons and episodes'), _T.flag, help: tr('Episode names, plots, air dates and stills.')),
         _F('meta_ratings', tr('Ratings'), _T.flag, help: tr('Ratings from the online source.')),
         _F('metadata_language', tr('Language of titles, plots and episode names'), _T.pick, options: langs, help: tr('A change reloads the details in the background.')),
