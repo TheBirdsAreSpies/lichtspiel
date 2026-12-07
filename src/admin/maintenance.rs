@@ -326,7 +326,13 @@ pub const THEME_DIR: &str = "themes";
 /// The episode whose intro becomes a show's theme music: the first one (specials last) with an
 /// intro of 10 s to 3 min. → (episode id, its file, intro start ms, intro end ms)
 pub fn intro_theme_source(db: &crate::data::db::Db, show: u64) -> Option<(u64, String, u64, u64)> {
-    let mut eps: Vec<&crate::data::db::Item> = db.leaves(show).iter().filter_map(|id| db.items.get(id)).collect();
+    theme_source_in(db, &crate::server::Index::build(db), show)
+}
+
+/// `intro_theme_source` with an index of the library built once (`db.leaves` searches the whole
+/// library for every show and season: for all shows at once that held the library for seconds).
+fn theme_source_in(db: &crate::data::db::Db, ix: &crate::server::Index, show: u64) -> Option<(u64, String, u64, u64)> {
+    let mut eps: Vec<&crate::data::db::Item> = ix.leaves(db, show).iter().filter_map(|id| db.items.get(id)).collect();
     let season = |e: &crate::data::db::Item| e.parent_id.and_then(|p| db.items.get(&p)).and_then(|s| s.index).unwrap_or(0);
     eps.sort_by_key(|e| (season(e) == 0, season(e), e.index.unwrap_or(0)));
     eps.into_iter().find_map(|e| {
@@ -351,10 +357,11 @@ type ThemeTodo = (u64, String, (u64, String, u64, u64));
 /// The shows whose theme music is still to be cut, or was cut from an intro that has changed since
 /// (extra.intro_theme = "episode:start:end"): (show, that key, its source).
 fn intro_themes_todo(db: &crate::data::db::Db, max: usize) -> Vec<ThemeTodo> {
+    let ix = crate::server::Index::build(db);
     db.items.values()
         .filter(|i| i.kind == crate::data::db::ItemKind::Show && !i.extra.contains_key(crate::library::scanner::MISSING))
         .filter_map(|i| {
-            let src = intro_theme_source(db, i.id)?;
+            let src = theme_source_in(db, &ix, i.id)?;
             let key = format!("{}:{}:{}", src.0, src.2, src.3);
             (i.extra.get("intro_theme").and_then(|v| v.as_str()) != Some(key.as_str()) && Path::new(&src.1).is_file()).then_some((i.id, key, src))
         })
@@ -843,6 +850,42 @@ mod intro_theme_tests {
         assert!(remade, "cutting one show on demand did not make its file again");
         assert!(size > 1000, "no theme file was made ({size} bytes)");
         assert_eq!(key, json!("15:2000:14000"));
+    }
+
+    /// Asked once a minute in the maintenance window, under the library lock: with many shows it must
+    /// go through the library once, not once per show and season (that held every request up for seconds).
+    #[test]
+    fn looking_for_shows_without_theme_music_is_quick_in_a_big_library() {
+        let (a, root) = app("intro-theme-big", "none.mkv");
+        let mut db = a.db.lock().unwrap();
+        let mut id = 1000;
+        for _ in 0..400 {
+            let show = id;
+            db.items.insert(show, serde_json::from_value(json!({"id": show, "section_id": 1, "kind": "show", "title": "s", "sort_title": "s", "added_at": 0, "updated_at": 0})).unwrap());
+            id += 1;
+            for s in 1..=4u32 {
+                let season = id;
+                db.items.insert(season, serde_json::from_value(json!({"id": season, "section_id": 1, "kind": "season", "title": "s", "sort_title": "s", "added_at": 0, "updated_at": 0, "parent_id": show, "index": s})).unwrap());
+                id += 1;
+                for e in 1..=10u32 {
+                    let mut ep: crate::data::db::Item = serde_json::from_value(json!({"id": id, "section_id": 1, "kind": "episode", "title": "e", "sort_title": "e", "added_at": 0, "updated_at": 0, "parent_id": season, "index": e})).unwrap();
+                    ep.file = Some(crate::data::db::MediaFile { path: "none.mkv".into(), ..Default::default() });
+                    ep.extra.insert("intro_ms".into(), json!([1000, 31_000]));
+                    db.items.insert(id, ep);
+                    id += 1;
+                }
+            }
+        }
+        let start = std::time::Instant::now();
+        let todo = super::intro_themes_todo(&db, usize::MAX);
+        let took = start.elapsed();
+        // The source of the first big show is still found the same way.
+        let src = super::intro_theme_source(&db, 1000);
+        drop(db);
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(todo.is_empty(), "no episode file is there, so nothing can be cut");
+        assert_eq!(src, Some((1002, "none.mkv".to_string(), 1000, 31_000)));
+        assert!(took < std::time::Duration::from_millis(500), "looking took {took:?}");
     }
 
     #[test]

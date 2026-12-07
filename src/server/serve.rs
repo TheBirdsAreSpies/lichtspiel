@@ -257,7 +257,8 @@ pub fn outside<T>(f: impl FnOnce() -> T) -> T {
 /// None when the server's own part was quick.
 pub(super) fn slow_line(method: &str, path: &str, took: u128, outside: u128) -> Option<String> {
     let own = took.saturating_sub(outside);
-    if own < 400 || ["/parts/", "/transcode", "/video/", "/hls", "/stream"].iter().any(|p| path.contains(p)) { return None; }
+    // Playing and converting take long by design, and so does an app waiting for an order (up to 25 s).
+    if own < 400 || ["/parts/", "/transcode", "/video/", "/hls", "/stream"].iter().any(|p| path.contains(p)) || path == "/api/players/wait" { return None; }
     Some(if outside > 0 { format!("Slow answer: {method} {path} took {took} ms ({outside} ms of it in ffmpeg/ffprobe or online)") }
         else { format!("Slow answer: {method} {path} took {took} ms") })
 }

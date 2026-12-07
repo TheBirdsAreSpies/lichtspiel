@@ -15,6 +15,8 @@ fn slow_answers_count_only_the_servers_own_time() {
         Some("Slow answer: PUT /library/metadata/1/match took 4000 ms (3000 ms of it in ffmpeg/ffprobe or online)"));
     // Playing and converting take long by design.
     assert_eq!(slow_line("GET", "/video/transcode/1/stream.mp4", 9000, 0), None);
+    // So does an app waiting for something to play.
+    assert_eq!(slow_line("GET", "/api/players/wait", 25_000, 0), None);
     // Counted per thread, from where outside() was called.
     assert!(std::thread::spawn(|| { outside(|| std::thread::sleep(Duration::from_millis(20))); OUTSIDE_MS.with(|c| c.get()) }).join().unwrap() >= 20);
 }
