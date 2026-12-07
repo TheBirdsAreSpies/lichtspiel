@@ -52,7 +52,7 @@ jobs:
         run: cargo run --release --locked --no-default-features -- --self-test selftest/results.json
       - name: Results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: self-test
           path: selftest/
