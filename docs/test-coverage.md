@@ -10,7 +10,7 @@ real hardware can do are in [todo.md](todo.md#checks-on-real-hardware).
 | --- | --- | --- | --- |
 | Server (Rust, `src/`) | 488 passed, 5 ignored (timings); `--self-test` in CI | **88.0 %** (25 540 / 29 009) | `cargo llvm-cov` |
 | Vue web app (`web-vue/`) | 611 in 57 files | **94.1 %** (5 962 / 6 335), branches 83.0 % | Vitest, v8 |
-| App (Flutter, `clients/lichtspiel`) | 584 in 77 files | **95.4 %** (9 486 / 9 948) | `flutter test --coverage` |
+| App (Flutter, `clients/lichtspiel`) | 605 in 80 files | **96.6 %** (9 616 / 9 953) | `flutter test --coverage` |
 | Plugins (Python, `plugins/`) | 247 in 15 plugins | 79–98 % per plugin | stdlib `trace` (see below) |
 | Classic web app (`web/`) | none (lint and type check only) | – | – |
 
@@ -69,20 +69,27 @@ the lowest; `StatsView.vue` and `DashboardView.vue` are at 88 % since `stats-mor
 
 ## App (Flutter)
 
-95.4 % of lines (measured 2026-12-07). Every file in `lib/` is loaded by some test. The most lines not run:
+96.6 % of lines (measured 2026-12-07). Every file in `lib/` is loaded by some test. The most lines not run:
 
 | File | Lines | Not run | Coverage |
 | --- | ---: | ---: | ---: |
-| `screens/player.dart` | 1 206 | 149 | 88 % |
-| `pip.dart` | 53 | 43 | 19 % |
+| `screens/player.dart` | 1 210 | 77 | 94 % |
+| `pip.dart` | 53 | 41 | 23 % |
 | `widgets/online_video.dart` | 34 | 34 | 0 % |
-| `widgets/page_tint.dart` | 59 | 32 | 46 % |
 | `cast.dart` | 219 | 22 | 90 % |
 | `screens/detail.dart` | 725 | 16 | 98 % |
 | `screens/edit.dart` | 354 | 13 | 96 % |
 | `screens/dashboard.dart` | 389 | 13 | 97 % |
-| `widgets/tv_field.dart` | 93 | 11 | 88 % |
 | `screens/smart.dart` | 193 | 11 | 94 % |
+| `screens/login.dart` | 121 | 11 | 91 % |
+| `widgets/tv_field.dart` | 93 | 11 | 88 % |
+
+`widgets/page_tint.dart`, `discovery.dart` and `screens/home.dart` are at 100 % (`page_tint_test.dart`,
+`discovery_search_test.dart`, `home_test.dart`). The tint reads real pictures from a small HTTP server on the
+loopback (`NetworkImage` goes through `dart:io`, which flutter_test answers with a 400: the test sets
+`HttpOverrides.global` to null and lets the pictures load in `tester.runAsync`). The search for servers is
+sent to a UDP socket of the test's own (`searchAt`); that socket sends its answers again when `send` gives 0
+(sent quickly one after another, a packet can be refused).
 
 `update.dart`, `screens/person.dart`, `screens/playlists.dart` and `screens/shell.dart` are at 100 %, `main.dart`
 at 89 % (`update_more_test.dart`, `person_more_test.dart`, `playlists_extra_test.dart`, `main_more_test.dart`).
@@ -113,19 +120,23 @@ app's first frame as after signing in (else the route's focus moves after the re
 `pick_more_test.dart`). `i18n_complete_test.dart` checks that every text written out in a `tr()` call
 has its German text (a short list of texts that read the same in German is in the test).
 
-Not run at all, or hardly: `widgets/online_video.dart` (0 %), `pip.dart` (19 %),
-`widgets/page_tint.dart` (46 %): platform channels and the picture around mpv.
+Not run at all, or hardly: `widgets/online_video.dart` (0 %) and `pip.dart` (23 %): platform channels and the
+picture around mpv.
 
 The player screen is tested over a stand-in for mpv (`test/support/mpv.dart`): the test sets
 `PlayerScreen.makePlayer` to a media_kit `Player` over a fake `PlatformPlayer`, and
 `PlayerScreen.debugNoVideo` leaves out the `Video` widget (it needs a real texture) and media_kit's
-own controls, keeping the app's buttons and keys. `player_screen_test.dart` covers playing and going
-on; `player_more_test.dart` the settings menu (quality, speed, sound, subtitles and their timing,
+own controls, keeping the app's buttons and keys, the mouse over the picture, the chapter marks and the
+seek bar's tip. `player_screen_test.dart` covers playing and going on; `player_more_test.dart` the settings menu (quality, speed, sound, subtitles and their timing,
 chapters, night mode, sleep timer), the keys and a TV remote's scanning, pre-rolls, "Previously on",
 watching together, a song's words and casting to the pretend Chromecast in `test/support/tv.dart`
-(over a real local connection, driven with `tester.runAsync`). What stays untested is the picture
-itself: the controls' layout over a video, the seek bar's still and chapter marks, PiP and the
-subtitle styling.
+(over a real local connection, driven with `tester.runAsync`; `FakeTv.refuse` makes it refuse a video);
+`player_desktop_test.dart` the mouse on a computer (the seek bar's time, chapter and still, the chapter marks,
+the sleep timer switched off). flutter_test pretends to be Android, so that file runs as Windows
+(`TargetPlatformVariant.only(TargetPlatform.windows)`). What stays untested is the picture itself: media_kit's
+controls over a real video (with the time under the bar on phones), PiP and its small window's buttons, and
+the subtitle styling. Watching together waits three seconds of real time after joining before it tells the
+room anything, which the tests leave out.
 
 Two traps in these tests: cancelling a media_kit stream finishes in the root zone, which the test's
 clock does not run (`tester.runAsync` lets it); and what the pretend TV says arrives in the zone it was
