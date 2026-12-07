@@ -8,7 +8,7 @@ real hardware can do are in [todo.md](todo.md#checks-on-real-hardware).
 
 | Part | Tests | Line coverage | Measured with |
 | --- | --- | --- | --- |
-| Server (Rust, `src/`) | 495 passed, 5 ignored (timings); `--self-test` in CI | **88.6 %** (25 902 / 29 227) | `cargo llvm-cov` |
+| Server (Rust, `src/`) | 501 passed, 5 ignored (timings); `--self-test` in CI | **88.8 %** (25 956 / 29 227) | `cargo llvm-cov` |
 | Vue web app (`web-vue/`) | 611 in 57 files | **94.1 %** (5 962 / 6 335), branches 83.0 % | Vitest, v8 |
 | App (Flutter, `clients/lichtspiel`) | 605 in 80 files | **96.6 %** (9 616 / 9 953) | `flutter test --coverage` |
 | Plugins (Python, `plugins/`) | 247 in 15 plugins | 79–98 % per plugin | stdlib `trace` (see below) |
@@ -16,7 +16,7 @@ real hardware can do are in [todo.md](todo.md#checks-on-real-hardware).
 
 ## Server (Rust)
 
-88.6 % of lines (measured again 2026-12-07). The files with the most lines not run:
+88.8 % of lines (measured again 2026-12-07). The files with the most lines not run:
 
 | File | Lines | Not run | Coverage | What is missing |
 | --- | ---: | ---: | ---: | --- |
@@ -28,14 +28,16 @@ real hardware can do are in [todo.md](todo.md#checks-on-real-hardware).
 | `server/mod.rs` | 526 | 98 | 81 % | start-up of the server |
 | `playback/transcode.rs` | 644 | 92 | 86 % | hardware encoders (VAAPI/QSV/NVENC) |
 | `server/jobs.rs` | 1 022 | 88 | 91 % | |
-| `library/scanner/scan.rs` | 454 | 83 | 82 % | streams read again by a newer ffprobe, an extra moving to another movie while both stay |
+| `library/scanner/scan.rs` | 454 | 70 | 85 % | an extra moving to another movie while both stay, a gone file in a folder that cannot be reached |
 | `api/actions.rs` | 656 | 73 | 89 % | |
 | `connect/trakt.rs` | 728 | 67 | 91 % | |
 | `playback/helper.rs` | 492 | 60 | 88 % | the transcode helper |
 | `library/query.rs` | 1 221 | 59 | 95 % | the leaf index for shows |
 
-Lowest by share (files over 50 lines): `server/mod.rs` 81 %, `library/scanner/scan.rs` 82 %,
-`data/db/library.rs` 83 %, `library/metadata/scores.rs` 83 %. `connect/app_release.rs` is at 94 % (handing
+Lowest by share (files over 50 lines): `server/mod.rs` 81 % (start-up), `library/scanner/scan.rs` 85 %,
+`api/routes/public.rs` 85 %, `server/background.rs` 85 %. `data/db/library.rs` is at 100 %,
+`library/metadata/scores.rs` at 93 % (the IMDb ratings file goes through the fake internet like every other
+download). `connect/app_release.rs` is at 94 % (handing
 out the app; a look in the background is left out, as it runs in a thread of its own, past the fake GitHub).
 
 Ignored on purpose (timings, run with `--ignored`): `admin/plugins.rs` `stand_in_plugin`,
