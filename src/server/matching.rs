@@ -3,6 +3,17 @@
 
 use super::*;
 
+/// What one turn of the details worker did.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Step {
+    /// The queue was empty.
+    Idle,
+    /// A title left out (details switched off).
+    Skipped,
+    /// A title looked up, or put back as another worker is on it.
+    Worked,
+}
+
 impl App {
     /// Where a person's shared photo is kept.
     pub fn person_photo(&self, key: &str) -> PathBuf {
@@ -686,58 +697,64 @@ impl App {
     /// Works through the queue, one item at a time, gently.
     pub fn metadata_worker(self: &Arc<Self>) {
         loop {
-            let next = self.meta_queue.lock().unwrap().pop_front();
-            let Some((id, force)) = next else {
-                std::thread::sleep(Duration::from_secs(2));
-                continue;
-            };
-            if !self.settings().metadata_enabled && !force {
-                continue;
+            match self.metadata_step() {
+                Step::Idle => std::thread::sleep(Duration::from_secs(2)),
+                Step::Skipped => {}
+                Step::Worked => std::thread::sleep(Duration::from_millis(400)),
             }
-            // Another worker is on this title right now (both would write the same poster): it waits its turn.
-            {
-                let mut busy = self.meta_busy.lock().unwrap();
-                if busy.contains(&id) {
-                    drop(busy);
-                    self.meta_queue.lock().unwrap().push_back((id, force));
-                    std::thread::sleep(Duration::from_millis(400));
-                    continue;
-                }
-                busy.push(id);
-            }
-            let r = self.match_online(id, None, force);
-            self.meta_busy.lock().unwrap().retain(|&b| b != id);
-            {
-                // What the web app shows while details are being updated.
-                let title = self.db.lock().unwrap().items.get(&id).map(|i| i.title.clone()).unwrap_or_default();
-                let mut p = self.meta_progress.lock().unwrap();
-                p.done += 1;
-                if r.is_err() {
-                    p.failed += 1;
-                }
-                p.last = json!({"id": id, "title": title, "ok": r.is_ok(), "message": match &r { Ok(m) | Err(m) => m.clone() }, "at": now()});
-            }
-            if let Err(e) = &r {
-                elog!("details for item {id}: {e}");
-            }
-            // Local information from plugins (e.g. .nfo files) wins over online details.
-            let leaves = {
-                let db = self.db.lock().unwrap();
-                let mut v = vec![id];
-                v.extend(db.children(id).iter().map(|c| c.id));
-                v.extend(db.leaves(id));
-                v
-            };
-            if r.is_ok() {
-                self.lookup_metadata(&leaves);
-                self.fire("library.item.updated", json!({"id": id}));
-            } else {
-                // Found nowhere online: a plugin may still know the title (e.g. an anime on AniList).
-                self.lookup_metadata(&[id]);
-            }
-            self.save();
-            std::thread::sleep(Duration::from_millis(400));
         }
+    }
+
+    /// One turn of the worker: the next title in the queue looked up (or skipped, or put back when
+    /// another worker is on it).
+    pub(crate) fn metadata_step(self: &Arc<Self>) -> Step {
+        let next = self.meta_queue.lock().unwrap().pop_front();
+        let Some((id, force)) = next else { return Step::Idle };
+        if !self.settings().metadata_enabled && !force {
+            return Step::Skipped;
+        }
+        // Another worker is on this title right now (both would write the same poster): it waits its turn.
+        {
+            let mut busy = self.meta_busy.lock().unwrap();
+            if busy.contains(&id) {
+                drop(busy);
+                self.meta_queue.lock().unwrap().push_back((id, force));
+                return Step::Worked;
+            }
+            busy.push(id);
+        }
+        let r = self.match_online(id, None, force);
+        self.meta_busy.lock().unwrap().retain(|&b| b != id);
+        {
+            // What the web app shows while details are being updated.
+            let title = self.db.lock().unwrap().items.get(&id).map(|i| i.title.clone()).unwrap_or_default();
+            let mut p = self.meta_progress.lock().unwrap();
+            p.done += 1;
+            if r.is_err() {
+                p.failed += 1;
+            }
+            p.last = json!({"id": id, "title": title, "ok": r.is_ok(), "message": match &r { Ok(m) | Err(m) => m.clone() }, "at": now()});
+        }
+        if let Err(e) = &r {
+            elog!("details for item {id}: {e}");
+        }
+        // Local information from plugins (e.g. .nfo files) wins over online details.
+        let leaves = {
+            let db = self.db.lock().unwrap();
+            let mut v = vec![id];
+            v.extend(db.children(id).iter().map(|c| c.id));
+            v.extend(db.leaves(id));
+            v
+        };
+        if r.is_ok() {
+            self.lookup_metadata(&leaves);
+            self.fire("library.item.updated", json!({"id": id}));
+        } else {
+            // Found nowhere online: a plugin may still know the title (e.g. an anime on AniList).
+            self.lookup_metadata(&[id]);
+        }
+        self.save();
+        Step::Worked
     }
 
 }
@@ -1093,6 +1110,15 @@ mod apply_tests {
     }
 
     #[test]
+    fn a_lookup_leaves_a_locked_year_rating_and_genres() {
+        let mut it = movie(json!({}));
+        (it.year, it.rating, it.genres) = (Some(1972), Some(9.0), vec!["Drama".into()]);
+        it.locked = vec!["year".into(), "rating".into(), "genres".into()];
+        apply_metadata(&mut it, &json!({"year": 1999, "rating": 1.0, "genres": ["Comedy"]}), false);
+        assert_eq!((it.year, it.rating, it.genres.clone()), (Some(1972), Some(9.0), vec!["Drama".to_string()]));
+    }
+
+    #[test]
     fn a_sort_title_set_by_hand_stays_when_the_title_changes() {
         let mut it = movie(json!({}));
         apply_metadata(&mut it, &json!({"sort_title": "Pate 1"}), true);
@@ -1407,6 +1433,135 @@ mod online_tests {
         assert_eq!(app.match_online(1, None, false), Err("The match was removed by hand; use Match… to pick one".into()));
         assert!(app.match_online(1, None, true).is_ok());
         assert!(!app.db.lock().unwrap().items[&1].extra.contains_key("unmatched_by_hand"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_worker_looks_up_one_title_a_turn_and_says_how_it_went() {
+        let (app, root) = show_library("online-worker", "Breaking Bad");
+        let _net = fake_internet::serve(tvmaze);
+        assert_eq!(app.metadata_step(), Step::Idle);
+        // Details switched off: only a title asked for by hand is looked up.
+        app.db.lock().unwrap().settings.metadata_enabled = false;
+        app.meta_queue.lock().unwrap().push_back((1, false));
+        assert_eq!(app.metadata_step(), Step::Skipped);
+        assert!(app.meta_queue.lock().unwrap().is_empty() && app.meta_progress.lock().unwrap().done == 0);
+        app.meta_queue.lock().unwrap().push_back((1, true));
+        assert_eq!(app.metadata_step(), Step::Worked);
+        {
+            let p = app.meta_progress.lock().unwrap();
+            assert_eq!((p.done, p.failed), (1, 0));
+            assert_eq!((p.last["id"].as_u64(), p.last["title"].as_str(), p.last["ok"].as_bool()), (Some(1), Some("Breaking Bad"), Some(true)));
+            assert_eq!(p.last["message"], "Breaking Bad: details from tvmaze, 2 episodes");
+        }
+        assert!(app.meta_busy.lock().unwrap().is_empty(), "the title stayed marked as being worked on");
+        // An episode is no title of its own: counted as failed.
+        app.meta_queue.lock().unwrap().push_back((3, true));
+        assert_eq!(app.metadata_step(), Step::Worked);
+        let p = app.meta_progress.lock().unwrap();
+        assert_eq!((p.done, p.failed, p.last["ok"].as_bool()), (2, 1, Some(false)));
+        assert_eq!(p.last["message"], "Details are looked up for movies and shows");
+        drop(p);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_show_taken_apart_gets_back_its_own_poster_and_its_episodes_names() {
+        let (app, root) = show_library("online-unmatch-show", "Breaking Bad");
+        let _net = fake_internet::serve(tvmaze);
+        assert!(app.match_online(1, None, false).is_ok());
+        let folder = root.join("serien").join("Breaking Bad");
+        std::fs::write(folder.join("poster.jpg"), jpeg().unwrap().2).unwrap();
+        assert_eq!(app.unmatch(1), Ok("Breaking Bad: match removed".into()));
+        let db = app.db.lock().unwrap();
+        let show = &db.items[&1];
+        assert_eq!(show.poster.as_deref(), Some(folder.join("poster.jpg").to_string_lossy().as_ref()), "the show's own poster");
+        assert_eq!((show.summary.as_str(), show.rating, show.extra["metadata_status"].as_str()), ("", None, Some("unmatched")));
+        let (season, e1) = (&db.items[&2], &db.items[&3]);
+        assert_eq!((season.summary.as_str(), season.poster.as_deref()), ("", None), "the season kept what the match brought");
+        assert_eq!((e1.title.as_str(), e1.sort_title.as_str(), e1.summary.as_str(), e1.rating, e1.poster.as_deref()), ("Episode 1", "episode 1", "", None, None));
+        assert!(!e1.extra.contains_key("originally_available"));
+        assert!(!app.metadata_dir(3).exists() && !app.metadata_dir(1).exists(), "the match's pictures stayed");
+        drop(db);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn review_scores_wikidata_cannot_give_keep_the_ones_from_before_and_people_from_the_old_server_stay() {
+        let (app, root) = show_library("online-scores-busy", "Breaking Bad");
+        {
+            let mut db = app.db.lock().unwrap();
+            let x = &mut db.items.get_mut(&1).unwrap().extra;
+            x.insert("ids".into(), json!({"imdb": "tt0903747"}));
+            x.insert("ratings".into(), json!({"metacritic": {"score": "85/100"}}));
+            x.insert("imported_from_old_server".into(), json!(true));
+            x.insert("directors".into(), json!(["From Plex"]));
+            x.insert("cast".into(), json!([{"name": "Old Actor"}]));
+        }
+        let _net = fake_internet::serve(|p| if p.starts_with("query.wikidata.org/sparql") && p.contains("P444") { Some((500, "text/plain", b"busy".to_vec())) } else { tvmaze(p) });
+        assert!(app.match_online(1, None, false).is_ok());
+        let x = app.db.lock().unwrap().items[&1].extra.clone();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(x["ratings"]["metacritic"]["score"], "85/100", "the scores from before went: {x:?}");
+        assert_eq!(x["review_scores_tries"], 1);
+        assert!(x["review_scores_at"].as_u64().is_some_and(|t| t > 0));
+        assert_eq!(x["directors"], json!(["From Plex"]), "TVmaze names no director: the old server's stays");
+        assert_eq!(x["cast"][0]["name"], "Bryan Cranston", "TVmaze's cast replaces the old one");
+    }
+
+    #[test]
+    fn an_id_in_the_folder_name_not_found_online_falls_back_to_a_search() {
+        let (app, root) = show_library("online-tag-gone", "Breaking Bad {tvdb-1}");
+        let net = fake_internet::serve(tvmaze);
+        assert!(app.match_online(1, None, false).is_ok());
+        assert_eq!(asked(&net, "api.tvmaze.com/lookup/shows?thetvdb=1"), 1);
+        assert_eq!(app.db.lock().unwrap().items[&1].extra["metadata_id"], "169", "found by its name");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn cast_photos_past_the_limit_are_not_fetched_and_a_still_already_there_is_kept() {
+        let (app, root) = show_library("online-photos", "Breaking Bad");
+        app.db.lock().unwrap().settings.cast_photos_limit = 0;
+        let net = fake_internet::serve(tvmaze);
+        assert!(app.match_online(1, None, false).is_ok());
+        let cast = app.db.lock().unwrap().items[&1].extra["cast"][0].clone();
+        assert_eq!(cast["key"], "tvmaze-14245");
+        assert!(cast.get("thumb").is_none(), "{cast}");
+        assert_eq!(asked(&net, "static.tvmaze.com/bryan.jpg"), 0);
+        // Looked up again: the episode's still is on disk already.
+        assert!(app.match_online(1, None, true).is_ok());
+        assert_eq!(asked(&net, "static.tvmaze.com/e1.jpg"), 1, "the still was downloaded again");
+        assert!(app.db.lock().unwrap().items[&3].poster.as_deref().is_some_and(|p| p.ends_with("still.jpg")));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_id_plex_matched_is_used_when_no_name_carries_one() {
+        let (app, root) = show_library("online-plex-id", "Breaking Bad");
+        let mut db = app.db.lock().unwrap();
+        let show = db.items.get_mut(&1).unwrap();
+        show.extra.insert("plex_id".into(), json!({"source": "tvdb", "id": "81189"}));
+        let show = show.clone();
+        assert_eq!(App::id_tag_of(&db, &show), Some(("tvdb", "81189".to_string())));
+        let mut other = show.clone();
+        other.extra.insert("plex_id".into(), json!({"source": "agent", "id": "1"}));
+        assert_eq!(App::id_tag_of(&db, &other), None, "a source Lichtspiel does not ask");
+        assert_eq!(App::id_tag_of(&db, &db.items[&3].clone()), None, "an episode has no tag of its own");
+        // An episode lying right in the library folder: the show has no folder of its own to read.
+        let loose = root.join("serien").join("S01E01 {tvdb-5}.mkv");
+        db.items.get_mut(&3).unwrap().file.as_mut().unwrap().path = loose.to_string_lossy().to_string();
+        db.items.get_mut(&4).unwrap().file = None;
+        let mut plain = show.clone();
+        plain.extra.remove("plex_id");
+        assert_eq!(App::id_tag_of(&db, &plain), None);
+        drop(db);
+        // Details switched off: nothing is queued unless asked for by hand.
+        app.db.lock().unwrap().settings.metadata_enabled = false;
+        app.queue_online_details(&[3], false);
+        assert!(app.meta_queue.lock().unwrap().is_empty());
+        app.queue_online_details(&[3], true);
+        assert!(app.meta_queue.lock().unwrap().iter().any(|q| *q == (1, true)), "the episode's show was not queued");
         let _ = std::fs::remove_dir_all(&root);
     }
 

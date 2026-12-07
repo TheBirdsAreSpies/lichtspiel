@@ -874,11 +874,10 @@ mod tests {
         app.db.lock().unwrap().items.insert(7, item(7, "movie", json!({})));
         app.meta_busy.lock().unwrap().push(7);
         app.meta_queue.lock().unwrap().push_back((7, true));
-        let a = app.clone();
-        std::thread::spawn(move || a.metadata_worker());
-        std::thread::sleep(Duration::from_millis(1500));
+        let step = app.metadata_step();
         let (queued, done) = (app.meta_queue.lock().unwrap().iter().any(|q| q.0 == 7), app.meta_progress.lock().unwrap().done);
         let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(step, crate::server::matching::Step::Worked);
         assert_eq!(done, 0, "a second worker looked the title up while another one was on it");
         assert!(queued, "the title was dropped instead of waiting");
     }
