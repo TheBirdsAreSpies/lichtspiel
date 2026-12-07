@@ -305,6 +305,40 @@ mod helper_tests {
     }
 
     #[test]
+    fn the_imdb_ratings_file_is_downloaded_only_when_it_is_gzip() {
+        use std::io::Write;
+        let mut gz = flate2::write::GzEncoder::new(vec![], flate2::Compression::none());
+        gz.write_all(&b"tconst\taverageRating\tnumVotes\ntt1\t7.0\t10\n".repeat(60)).unwrap();
+        let packed = gz.finish().unwrap();
+        let file = packed.clone();
+        let _n = fake_internet::serve(move |p| match p {
+            "datasets.imdbws.com/title.ratings.tsv.gz" => Some((200, "application/gzip", file.clone())),
+            _ => None,
+        });
+        let dir = std::env::temp_dir().join(format!("lichtspiel-imdb-download-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let dest = dir.join("imdb").join("ratings.tsv.gz");
+        let got = download_imdb_ratings(&dest);
+        let kept = std::fs::read(&dest).ok();
+        let left = dest.with_extension("part").exists();
+        drop(_n);
+        // Something that is not the file (a web page, a short answer) is not kept.
+        let _n = fake_internet::serve(|p| (p == "datasets.imdbws.com/title.ratings.tsv.gz").then(|| (200, "text/html", b"<html>busy</html>".repeat(100))));
+        let wrong = download_imdb_ratings(&dir.join("other.gz"));
+        drop(_n);
+        let _n = fake_internet::serve(|_| None);
+        let gone = download_imdb_ratings(&dir.join("other.gz"));
+        let other = dir.join("other.gz").exists();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(got, Ok(()));
+        assert_eq!(kept, Some(packed));
+        assert!(!left, "the part file stayed");
+        assert_eq!(wrong.unwrap_err(), "the IMDb ratings file looks wrong (not gzip)");
+        assert!(gone.unwrap_err().starts_with("could not download the IMDb ratings file"));
+        assert!(!other);
+    }
+
+    #[test]
     fn the_imdb_ratings_file_is_read_for_the_wanted_ids_only_and_bad_lines_are_skipped() {
         use std::io::Write;
         let dir = std::env::temp_dir().join(format!("lichtspiel-imdb-read-{}", std::process::id()));

@@ -39,3 +39,40 @@ mod normalize_tests {
         set_articles(true, DEFAULT_ARTICLES);
     }
 }
+
+#[test]
+fn kinds_of_libraries_and_titles_by_their_names_and_numbers() {
+    for (name, kind, top) in [("Movies", SectionKind::Movie, ItemKind::Movie), ("tv", SectionKind::Show, ItemKind::Show),
+        ("homevideo", SectionKind::Other, ItemKind::Video), ("8", SectionKind::Music, ItemKind::Artist)] {
+        let k = SectionKind::parse(name).unwrap();
+        assert_eq!((k, k.top_kind()), (kind, top));
+        assert_eq!(SectionKind::parse(k.as_str()), Some(k), "{name}");
+    }
+    assert_eq!(SectionKind::parse("photos"), None);
+    // Plex's numbers and names: a clip is a video, a song a track; a video counts as a movie.
+    for (name, kind, code) in [("1", ItemKind::Movie, 1), ("Show", ItemKind::Show, 2), ("3", ItemKind::Season, 3), ("episode", ItemKind::Episode, 4),
+        ("clip", ItemKind::Video, 1), ("8", ItemKind::Artist, 8), ("album", ItemKind::Album, 9), ("song", ItemKind::Track, 10)] {
+        let k = ItemKind::parse(name).unwrap();
+        assert_eq!((k, k.code()), (kind, code), "{name}");
+        assert_eq!(ItemKind::parse(k.as_str()), Some(k));
+    }
+    assert_eq!(ItemKind::parse("photo"), None);
+}
+
+#[test]
+fn the_last_part_of_a_movie_in_several_files_holds_the_credits() {
+    let file = |path: &str, ms: u64| MediaFile { path: path.into(), duration_ms: ms, ..Default::default() };
+    let mut it: Item = serde_json::from_value(serde_json::json!({"id": 1, "section_id": 1, "kind": "movie", "title": "x", "sort_title": "x",
+        "added_at": 0, "updated_at": 0})).unwrap();
+    assert!(it.last_file_mut().is_none());
+    it.file = Some(file("/m/a.mkv", 1000));
+    assert_eq!(it.last_file_start_ms(), 0);
+    it.last_file_mut().unwrap().duration_ms = 1500;
+    assert_eq!(it.file.as_ref().unwrap().duration_ms, 1500, "one file: that one");
+    it.parts = vec![file("/m/b.mkv", 2000), file("/m/c.mkv", 3000)];
+    assert_eq!(it.last_file_start_ms(), 3500);
+    it.last_file_mut().unwrap().duration_ms = 3100;
+    assert_eq!((it.last_file().unwrap().path.as_str(), it.parts[1].duration_ms), ("/m/c.mkv", 3100));
+    assert_eq!(it.part(1).map(|f| f.path.as_str()), Some("/m/b.mkv"));
+    assert!(it.part(3).is_none());
+}

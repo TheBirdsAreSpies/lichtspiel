@@ -167,7 +167,7 @@ pub const IMDB_RATINGS_URL: &str = "https://datasets.imdbws.com/title.ratings.ts
 /// Downloads the IMDb ratings file (about 9 MB) to `dest`.
 pub fn download_imdb_ratings(dest: &Path) -> Result<(), String> {
     let resp = ureq::AgentBuilder::new().timeout(Duration::from_secs(300)).user_agent(UA).build()
-        .get(IMDB_RATINGS_URL).call().map_err(|e| format!("could not download the IMDb ratings file: {e}"))?;
+        .get(&address(IMDB_RATINGS_URL)).call().map_err(|e| format!("could not download the IMDb ratings file: {e}"))?;
     let mut bytes = vec![];
     resp.into_reader().take(200_000_000).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
     if bytes.len() < 1000 || bytes[0] != 0x1f || bytes[1] != 0x8b {
