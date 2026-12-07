@@ -977,7 +977,12 @@ fn find_browser() -> Option<PathBuf> {
 /// Uses its own throw-away profile so it never touches the person's browser.
 fn browser_screenshot(browser: &Path, profile: &Path, url: &str, png: &Path) -> bool {
     use std::process::{Command, Stdio};
-    let child = Command::new(browser)
+    let mut cmd = Command::new(browser);
+    // Linux: Chrome's sandbox needs user namespaces, which Ubuntu 24.04 (GitHub's runners) and a
+    // container's root do not give it, and then it does not start at all. This browser only opens the
+    // self-test's own pages, in a throw-away profile.
+    if cfg!(target_os = "linux") { cmd.arg("--no-sandbox"); }
+    let child = cmd
         .args(["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check", "--mute-audio", "--window-size=1280,800", "--virtual-time-budget=6000"])
         .arg(format!("--user-data-dir={}", profile.display()))
         .arg(format!("--screenshot={}", png.display()))
