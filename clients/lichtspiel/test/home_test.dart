@@ -23,9 +23,16 @@ void main() {
   final api = Api('http://nas:8484', 't');
 
   /// Shows the start page on a computer (the rows' titles all in sight) with the server answering /hubs
-  /// with [hubs], /api/upcoming with [coming] and /api/me with [me]; [asked] gets each path asked.
+  /// with [hubs], /api/upcoming with [coming], /api/me with [me] and /library/sections with [sections]; any
+  /// other path goes to [other] if given. [asked] gets each path asked.
   Future<void> show(WidgetTester tester, List<Map<String, Object?>> Function() hubs,
-      {List<Map<String, Object?>> coming = const [], Map<String, Object?> me = const {}, List<String>? asked, bool hubsFail = false, Future<void> Function()? then}) async {
+      {List<Map<String, Object?>> coming = const [],
+      Map<String, Object?> me = const {},
+      List<Map<String, Object?>> sections = const [],
+      http.Response? Function(http.Request r)? other,
+      List<String>? asked,
+      bool hubsFail = false,
+      Future<void> Function()? then}) async {
     tester.view.physicalSize = const Size(1600, 3000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -39,9 +46,9 @@ void main() {
         case '/api/me':
           return _json(me);
         case '/library/sections':
-          return _json({'MediaContainer': {'Directory': []}});
+          return _json({'MediaContainer': {'Directory': sections}});
       }
-      return _json({});
+      return other?.call(r) ?? _json({});
     });
     await http.runWithClient(() async {
       await tester.pumpWidget(MaterialApp(home: HomeScreen(api: api)));
@@ -108,6 +115,81 @@ void main() {
         expect(find.byType(Spotlight), banner ? findsOneWidget : findsNothing, reason: '$me');
       });
     }
+  });
+
+  testWidgets('a banner "at random" takes titles not seen yet from each movie and TV library in turn', (tester) async {
+    final lists = <String>[];
+    await show(
+      tester,
+      () => allHubs,
+      me: {'prefs': {'homeLayout': '{"bannerFrom":"random"}'}},
+      sections: [
+        {'key': '1', 'type': 'movie', 'title': 'Filme'},
+        {'key': '2', 'type': 'show', 'title': 'Serien'},
+        {'key': '3', 'type': 'artist', 'title': 'Musik'},
+        {'key': '4', 'type': 'movie', 'title': 'Kaputt'},
+      ],
+      other: (r) {
+        final m = RegExp(r'^/library/sections/(\d)/all$').firstMatch(r.url.path);
+        if (m == null) return null;
+        lists.add('${m[1]} ${r.url.query}');
+        return switch (m[1]) {
+          '1' => _json({'MediaContainer': {'Metadata': [_it('11', 'Alien'), _it('12', 'Brazil'), _it('13', 'Cobra')]}}),
+          '2' => _json({'MediaContainer': {'Metadata': [for (final (id, t) in [('21', 'Dark'), ('22', 'Ozark')]) {..._it(id, t), 'type': 'show'}]}}),
+          _ => _json({'error': 'kaputt'}, 500),
+        };
+      },
+      then: () async {
+        final spots = tester.widget<Spotlight>(find.byType(Spotlight)).spots;
+        expect([for (final s in spots) '${s.it['title']} (${s.label})'], ['Alien (Filme)', 'Dark (Serien)', 'Brazil (Filme)', 'Ozark (Serien)', 'Cobra (Filme)']);
+      },
+    );
+    // Not the music; the movies by "unwatched", the shows by episodes not seen; four each, shuffled.
+    expect(lists..sort(), [
+      '1 sort=random%3Aasc&unwatched=1&start=0&size=4',
+      '2 sort=random%3Aasc&unwatched_leaves=1&start=0&size=4',
+      '4 sort=random%3Aasc&unwatched=1&start=0&size=4',
+    ]);
+  });
+
+  testWidgets('a title taken off "Continue watching" goes from the row, and a poster opens its page', (tester) async {
+    var hubs = [
+      _hub('continueWatching', 'Weiterschauen', [_it('1', 'Heat'), _it('5', 'Thief')]),
+      _hub('recentlyAddedMovies', 'Neu hinzugefügt', [_it('3', 'Ronin'), _it('6', 'Collateral')]),
+    ];
+    final asked = <String>[];
+    final removed = <String>[];
+    await show(tester, () => hubs, me: {'prefs': {'homeLayout': '{"banner":false}'}}, asked: asked, other: (r) {
+      if (r.url.path != '/api/continue/remove') return null;
+      removed.add(r.body);
+      hubs = [_hub('continueWatching', 'Weiterschauen', [_it('5', 'Thief')]), hubs[1]];
+      return _json({});
+    }, then: () async {
+      // Only the row "Continue watching" offers it.
+      await tester.longPress(find.text('Ronin').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Aus „Weiterschauen“ entfernen'), findsNothing);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+
+      await tester.longPress(find.text('Heat').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Aus „Weiterschauen“ entfernen'));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(removed, ['{"ids":["1"]}']);
+      expect(find.text('Aus „Weiterschauen“ entfernt'), findsOneWidget);
+      expect(asked.where((p) => p == '/hubs'), hasLength(2));
+      expect(find.text('Heat'), findsNothing);
+      expect(find.text('Thief'), findsWidgets);
+
+      await tester.tap(find.text('Collateral').first);
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(asked, contains('/library/metadata/6'));
+    });
   });
 
   testWidgets('no rows yet says the libraries may still be scanned', (tester) async {
