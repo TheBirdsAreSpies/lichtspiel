@@ -965,3 +965,64 @@ fn in_a_movies_own_folder_a_file_of_any_name_stands_in_for_the_gone_one() {
     assert_eq!(listed(&db, ItemKind::Movie), vec![(id, "final-cut-remux.mkv".into(), false)]);
     assert_eq!(db.views.get(&format!("1:{id}")).map(|v| v.view_count), Some(1));
 }
+
+#[test]
+fn a_movie_file_that_turns_out_to_be_a_later_part_joins_the_first() {
+    let (root, mut db) = library_with("later-part", "movie", &["Heat (1995)/Heat (1995) - pt2.mkv", "Alien (1979)/Alien (1979) - pt1.mkv"], false);
+    let section = db.sections[0].clone();
+    let scan = |db: &mut Db| scan_section(&section, "no-such-ffprobe", |f| f(db));
+    scan(&mut db);
+    // A part alone is a movie of its own.
+    assert_eq!(listed(&db, ItemKind::Movie).len(), 2);
+    let pt2 = listed(&db, ItemKind::Movie).into_iter().find(|t| t.1.contains("Heat")).unwrap().0;
+    // The first part comes: the second one is its later part, no movie of its own any more.
+    std::fs::write(root.join("Heat (1995)/Heat (1995) - pt1.mkv"), b"x").unwrap();
+    let r = scan(&mut db);
+    let heat: Vec<&Item> = db.items.values().filter(|i| i.kind == ItemKind::Movie && i.title == "Heat").collect();
+    assert_eq!(heat.len(), 1, "{r:?}");
+    let parts: Vec<String> = heat[0].all_files().iter().map(|f| Path::new(&f.path).file_name().unwrap().to_string_lossy().to_string()).collect();
+    assert_eq!(parts, ["Heat (1995) - pt1.mkv", "Heat (1995) - pt2.mkv"]);
+    assert!(r.removed.contains(&pt2) || !db.items.contains_key(&pt2), "{r:?}");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn an_extra_s_kind_is_put_right_on_the_next_scan() {
+    let (root, mut db) = library_with("extra-kind", "movie", &["Heat (1995)/Heat (1995).mkv", "Heat (1995)/Trailers/Teaser.mkv"], false);
+    let section = db.sections[0].clone();
+    let scan = |db: &mut Db| scan_section(&section, "no-such-ffprobe", |f| f(db));
+    scan(&mut db);
+    let movie = db.items.values().find(|i| i.kind == ItemKind::Movie && !i.is_extra()).unwrap().id;
+    let extra = db.items.values().find(|i| i.is_extra()).unwrap().id;
+    let kind = db.items[&extra].extra["extra_type"].clone();
+    assert_eq!(db.items[&extra].parent_id, Some(movie));
+    // Changed in the data (an older version told it apart otherwise): the folder decides again.
+    let it = db.items.get_mut(&extra).unwrap();
+    it.extra.insert("extra_type".into(), serde_json::json!("featurette"));
+    it.parent_id = Some(999);
+    scan(&mut db);
+    assert_eq!((&db.items[&extra].extra["extra_type"], db.items[&extra].parent_id), (&kind, Some(movie)));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_video_read_by_an_older_ffprobe_is_read_again() {
+    let (root, mut db) = library_with("reprobe", "movie", &[], false);
+    let video = root.join("Heat (1995)/Heat (1995).mp4");
+    std::fs::create_dir_all(video.parent().unwrap()).unwrap();
+    if credits_video(&video, 2, 0, None).is_none() { let _ = std::fs::remove_dir_all(&root); return; } // no ffmpeg here
+    let section = db.sections[0].clone();
+    let scan = |db: &mut Db| scan_section(&section, "ffprobe", |f| f(db));
+    scan(&mut db);
+    let id = db.items.values().find(|i| i.kind == ItemKind::Movie).unwrap().id;
+    let streams = db.items[&id].file.as_ref().unwrap().streams.len();
+    assert!(streams > 0);
+    // As if an older version had read it: no streams known, an older reading.
+    let f = db.items.get_mut(&id).unwrap().file.as_mut().unwrap();
+    f.streams.clear();
+    f.probe_version = 0;
+    scan(&mut db);
+    let f = db.items[&id].file.as_ref().unwrap();
+    assert_eq!((f.streams.len(), f.probe_version), (streams, crate::data::db::PROBE_VERSION));
+    let _ = std::fs::remove_dir_all(&root);
+}
