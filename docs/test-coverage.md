@@ -10,7 +10,7 @@ real hardware can do are in [todo.md](todo.md#checks-on-real-hardware).
 | --- | --- | --- | --- |
 | Server (Rust, `src/`) | 488 passed, 5 ignored (timings); `--self-test` in CI | **88.0 %** (25 540 / 29 009) | `cargo llvm-cov` |
 | Vue web app (`web-vue/`) | 611 in 57 files | **94.1 %** (5 962 / 6 335), branches 83.0 % | Vitest, v8 |
-| App (Flutter, `clients/lichtspiel`) | 501 in 63 files | **90.6 %** (9 009 / 9 943) | `flutter test --coverage` |
+| App (Flutter, `clients/lichtspiel`) | 541 in 68 files | **93.1 %** (9 259 / 9 945) | `flutter test --coverage` |
 | Plugins (Python, `plugins/`) | 247 in 15 plugins | 79–98 % per plugin | stdlib `trace` (see below) |
 | Classic web app (`web/`) | none (lint and type check only) | – | – |
 
@@ -69,19 +69,27 @@ the lowest; `StatsView.vue` and `DashboardView.vue` are at 88 % since `stats-mor
 
 ## App (Flutter)
 
-90.6 % of lines (measured 2026-12-07). Every file in `lib/` is loaded by some test. The most lines not run:
+93.1 % of lines (measured 2026-12-07). Every file in `lib/` is loaded by some test. The most lines not run:
 
 | File | Lines | Not run | Coverage |
 | --- | ---: | ---: | ---: |
 | `screens/player.dart` | 1 206 | 149 | 88 % |
-| `screens/detail.dart` | 723 | 112 | 85 % |
-| `screens/playlists.dart` | 459 | 74 | 84 % |
 | `screens/library.dart` | 723 | 68 | 91 % |
-| `widgets/spotlight.dart` | 235 | 40 | 83 % |
 | `cast.dart` | 219 | 38 | 83 % |
-| `remote.dart` | 209 | 34 | 84 % |
-| `screens/downloads.dart` | 182 | 34 | 81 % |
 | `screens/settings.dart` | 435 | 31 | 93 % |
+| `screens/stats.dart` | 328 | 31 | 91 % |
+| `screens/playlists.dart` | 459 | 24 | 95 % |
+| `main.dart` | 72 | 18 | 75 % |
+| `update.dart` | 138 | 17 | 88 % |
+| `screens/libraries.dart` | 170 | 16 | 91 % |
+| `screens/detail.dart` | 723 | 16 | 98 % |
+
+`screens/downloads.dart` is at 100 %, `widgets/spotlight.dart`, `remote.dart` and `screens/detail.dart` at
+98–99 % (`downloads_more_test.dart`, `spotlight_widget_test.dart`, `remote_more_test.dart`,
+`playlists_more_test.dart`, `detail_play_test.dart`). Saving a file into the Downloads folder is tested
+against a folder of the test's own (`downloadDir`); `getDownloadsDirectory` refuses on anything but a Mac.
+A title's page needs the theme music off in its tests (`themeMusic: false`), else it opens a real media_kit
+player.
 
 `screens/plugins.dart` and `screens/calendar.dart` are at 100 %, `screens/shell.dart` at 99 % and
 `theme_music.dart` at 97 % (`plugins_more_test.dart`, `calendar_screen_test.dart`, `shell_more_test.dart`,
@@ -148,8 +156,8 @@ tested.
 
 ## What is open, most useful first
 
-1. **App screens** `downloads.dart` (81 %), `spotlight.dart` (83 %), `playlists.dart` (84 %),
-   `remote.dart` (84 %) and `detail.dart` (85 %), as widget tests against the fake server in
+1. **App screens** `cast.dart` (83 %), `library.dart` (91 %), `stats.dart` (91 %),
+   `libraries.dart` (91 %) and `settings.dart` (93 %), as widget tests against the fake server in
    `test/support/server.dart`.
 2. **App player**, the rest (88 %): the controls over a video and PiP need a device.
 3. **Server** start-up (`main.rs`, `server/mod.rs`) and `connect/app_release.rs`.

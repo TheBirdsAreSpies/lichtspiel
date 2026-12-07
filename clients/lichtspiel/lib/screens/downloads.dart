@@ -56,6 +56,12 @@ String? fileNameFrom(String? disposition) {
   return RegExp(r'filename="([^"]+)"', caseSensitive: false).firstMatch(disposition)?[1];
 }
 
+/// Where [downloadToFile] saves: the app's folder on iOS, the Downloads folder on a Mac (the tests put a
+/// folder of their own here).
+@visibleForTesting
+Future<Directory> Function() downloadDir = () async =>
+    Platform.isIOS ? await getApplicationDocumentsDirectory() : (await getDownloadsDirectory() ?? await getApplicationDocumentsDirectory());
+
 /// Downloads into the Downloads folder (Documents on iOS) with a progress dialog.
 @visibleForTesting
 Future<void> downloadToFile(BuildContext context, Api api, String url) async {
@@ -97,7 +103,7 @@ Future<void> downloadToFile(BuildContext context, Api api, String url) async {
   });
   File? out;
   try {
-    final dir = Platform.isIOS ? await getApplicationDocumentsDirectory() : (await getDownloadsDirectory() ?? await getApplicationDocumentsDirectory());
+    final dir = await downloadDir();
     final r = await client.send(http.Request('GET', Uri.parse(api.abs(url)))..headers.addAll(api.auth ?? {}));
     if (r.statusCode >= 400) throw tr('Error {statusCode}', {'statusCode': r.statusCode});
     final name = (fileNameFrom(r.headers['content-disposition']) ?? 'lichtspiel-download').replaceAll(RegExp(r'[/\\:]'), '_');
