@@ -927,7 +927,10 @@ pub fn run(out: &Path) -> bool {
                 let _ = std::fs::remove_file(&png);
                 // (The classic web app: a link with ?token= signs it in; the Vue app has no such link.)
                 let url = format!("http://127.0.0.1:{port}/classic/?token={token}#/{route}");
-                if browser_screenshot(&browser, &profile, &url, &png) {
+                // Once more when it failed: the first start sets up the browser's fresh profile and can
+                // run out of time (on GitHub's runners the first page alone failed).
+                if browser_screenshot(&browser, &profile, &url, &png)
+                    || (started.elapsed() + Duration::from_secs(16) <= BUDGET && browser_screenshot(&browser, &profile, &url, &png)) {
                     made.push(*name);
                 } else {
                     failed.push(*name);
