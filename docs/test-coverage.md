@@ -84,8 +84,8 @@ the lowest; `StatsView.vue` and `DashboardView.vue` are at 88 % since `stats-mor
 | `screens/login.dart` | 121 | 11 | 91 % |
 | `widgets/tv_field.dart` | 93 | 11 | 88 % |
 
-`widgets/page_tint.dart`, `discovery.dart` and `screens/home.dart` are at 100 % (`page_tint_test.dart`,
-`discovery_search_test.dart`, `home_test.dart`). The tint reads real pictures from a small HTTP server on the
+`widgets/page_tint.dart` and `screens/home.dart` are at 100 %, `discovery.dart` at 97 % (only the socket's
+error handler is left) (`page_tint_test.dart`, `home_test.dart`, `discovery_search_test.dart`). The tint reads real pictures from a small HTTP server on the
 loopback (`NetworkImage` goes through `dart:io`, which flutter_test answers with a 400: the test sets
 `HttpOverrides.global` to null and lets the pictures load in `tester.runAsync`). The search for servers is
 sent to a UDP socket of the test's own (`searchAt`); that socket sends its answers again when `send` gives 0
