@@ -80,7 +80,8 @@ describe('saving', () => {
     await save(w);
     const b = put()[0];
     expect(b).toMatchObject({ server_name: 'Heimkino', port: 8484, invite_default_days: 14, home_profiles: false, max_transcodes: 3, h264_preset: 'veryfast' });
-    expect(b.utc_offset_minutes).toBe(-new Date().getTimezoneOffset());
+    // (In UTC, as on GitHub's runners, that is -0, which the JSON sends as 0.)
+    expect(b.utc_offset_minutes).toBe(-new Date().getTimezoneOffset() || 0);
     expect(toastState.text).toBe('Saved');
   });
   it('music details online: shown with the details, on as the server says, sent when switched off', async () => {
