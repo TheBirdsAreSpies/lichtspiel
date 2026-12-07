@@ -136,6 +136,8 @@ class _ServerSettingsScreenState extends State<ServerSettingsScreen> {
         _F('meta_artwork', tr('Posters and backgrounds'), _T.flag, help: tr('Off: only pictures from your folders.')),
         _F('local_pictures', tr('Pictures from your folders'), _T.flag, help: tr('Posters, backgrounds, logos, season and episode pictures next to the videos.')),
         _F('local_pictures_first', tr('Pictures from your folders before online ones'), _T.flag, help: tr('Off: online pictures replace them.')),
+        _F('nfo_read', tr('Read .nfo files'), _T.flag, help: tr('Their details come before the online ones; their id decides the match.')),
+        _F('nfo_write', tr('Write .nfo files'), _T.flag, help: tr('After every lookup and edit, next to the videos.')),
         _F('meta_episodes', tr('Seasons and episodes'), _T.flag, help: tr('Episode names, plots, air dates and stills.')),
         _F('meta_ratings', tr('Ratings'), _T.flag, help: tr('Ratings from the online source.')),
         _F('metadata_language', tr('Language of titles, plots and episode names'), _T.pick, options: langs, help: tr('A change reloads the details in the background.')),

@@ -24,7 +24,7 @@ export type Row =
   | { kind: 'head', label: string }
   | { kind: 'note', label: string }
   | { kind: 'info', what: 'lan' | 'you' | 'transcoder' | 'helper' }
-  | { kind: 'button', what: 'mail' | 'imdb', label: string, help?: string };
+  | { kind: 'button', what: 'mail' | 'imdb' | 'nfo', label: string, help?: string };
 
 const n = (list: number[], none: string, label?: string): Opt[] => [[0, none], ...list.map(x => [x, label || String(x), label ? { n: x } : undefined] as Opt)];
 const hours: Opt[] = Array.from({ length: 24 }, (_, i) => [i, String(i).padStart(2, '0') + ':00']);
@@ -102,6 +102,9 @@ export const ROWS: Record<string, Row[]> = {
     { k: 'meta_artwork', label: 'Posters and backgrounds', kind: 'check', help: 'Pictures of movies, shows and seasons. Off: only pictures from your folders are used.' },
     { k: 'local_pictures', label: 'Pictures from your folders', kind: 'check', help: 'Posters, backgrounds (fanart.jpg), logos (clearlogo.png), season posters (season01-poster.jpg) and episode pictures (…-thumb.jpg) next to the videos, as tinyMediaManager or Kodi leave them. Read at every scan.' },
     { k: 'local_pictures_first', label: 'Pictures from your folders before online ones', kind: 'check', help: 'Off: a picture downloaded online replaces the one from the folder. Pictures chosen by hand always stay.' },
+    { k: 'nfo_read', label: 'Read .nfo files', kind: 'check', help: 'Details in .nfo files next to the videos (movie.nfo, tvshow.nfo or one named like the video, as Kodi, Jellyfin or tinyMediaManager write them) come before the online ones, and their IMDb, TMDB or TheTVDB id decides the match.' },
+    { k: 'nfo_write', label: 'Write .nfo files', kind: 'check', help: 'After every lookup and every edit the details are written next to the videos, so Kodi or a new installation finds them. Needs write access to the media folders; .nfo files of other programs are never written over.' },
+    { kind: 'button', what: 'nfo', label: 'Write .nfo files now', help: 'Writes them for every movie and show with their episodes, also while writing is off.' },
     { k: 'meta_episodes', label: 'Seasons and episodes', kind: 'check', help: 'Episode names, plots, air dates and stills.' },
     { k: 'meta_ratings', label: 'Ratings', kind: 'check', help: 'Scores from the online source (IMDb ratings from the ratings file are set below).' },
     { k: 'metadata_language', label: 'Language of titles, plots and episode names', kind: 'select', opts: r => r.languages.map(l => [l.code, l.name] as Opt), help: 'Used by every library that is set to "Same as server" on the Libraries page (each library can have its own). Changing it downloads the details again in the background — watch the progress at the top of the page. Show episode names are only translated with a TMDB key.' },

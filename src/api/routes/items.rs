@@ -63,6 +63,7 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             if body["extra"].get("use_original_title").is_some() && it.title == old_title { use_original_title(it); }
             drop(db);
             app.save();
+            app.nfo_after_change(iid, false);
             with_item(app, &user, &iid.to_string(), |db, it| ok(item_json(db, &user, it, true)))
         }
         ("GET", ["library", "metadata", iid, "children"]) => with_item(app, &user, iid, |db, it| {

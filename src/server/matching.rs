@@ -128,8 +128,15 @@ impl App {
             ItemKind::Show => vec![],
             _ => names.iter().rev().collect(),
         };
-        // Without a tag in the names, the match Plex made (kept by the import) decides.
-        names.into_iter().find_map(|n| scanner::id_tag(n)).or_else(|| {
+        // Without a tag in the names, an id in an NFO file next to the video, then the match Plex made
+        // (kept by the import) decides.
+        // (A TMDB id first with a TMDB key; without one IMDb's, which Wikidata and TVmaze know best.)
+        let order = if db.settings.tmdb_api_key.trim().is_empty() { ["imdb", "tvdb", "tmdb"] } else { ["tmdb", "imdb", "tvdb"] };
+        let nfo = it.extra.get("nfo_ids").and_then(|ids| order.into_iter().find_map(|k| {
+            let v = match &ids[k] { Value::String(s) => s.trim().to_string(), Value::Number(n) => n.to_string(), _ => return None };
+            Some((k, v)).filter(|(_, v)| !v.is_empty())
+        }));
+        names.into_iter().find_map(|n| scanner::id_tag(n)).or(nfo).or_else(|| {
             let p = it.extra.get("plex_id")?;
             let src = match p["source"].as_str()? { "imdb" => "imdb", "tmdb" => "tmdb", "tvdb" => "tvdb", _ => return None };
             Some((src, p["id"].as_str()?.to_string()))
@@ -589,6 +596,9 @@ impl App {
             n_eps += 1;
         }
         drop(db);
+        // What NFO files next to the videos say comes before the online details.
+        self.reapply_nfo(id);
+        self.nfo_after_change(id, true);
         Ok(if kind == ItemKind::Show {
             format!("{new_title}: details from {source}, {n_eps} episodes")
         } else {
@@ -696,6 +706,8 @@ impl App {
             let _ = std::fs::remove_file(self.data_dir.join("cache").join("art").join(format!("{i}.jpg")));
         }
         drop(db);
+        self.reapply_nfo(id);
+        self.nfo_after_change(id, true);
         Ok(format!("{title}: match removed"))
     }
 
@@ -1463,6 +1475,57 @@ mod online_tests {
             drop(db);
             let _ = std::fs::remove_dir_all(&root);
         }
+    }
+
+    #[test]
+    fn an_nfo_file_decides_the_match_comes_before_the_online_details_and_is_written_on_request() {
+        let (app, root) = show_library("online-nfo", "Breaking Bad");
+        let folder = root.join("serien").join("Breaking Bad");
+        let (show_nfo, e1_nfo, e2_nfo) = (folder.join("tvshow.nfo"), folder.join("Season 1").join("S01E01.nfo"), folder.join("Season 1").join("S01E02.nfo"));
+        std::fs::write(&show_nfo, "<tvshow><title>Breaking Bad</title><plot>From the NFO.</plot><uniqueid type=\"tvdb\">81189</uniqueid></tvshow>").unwrap();
+        std::fs::write(&e1_nfo, "<episodedetails><title>Pilot (NFO)</title><episode>1</episode></episodedetails>").unwrap();
+        {
+            // As a scan leaves them.
+            let mut db = app.db.lock().unwrap();
+            let m = crate::library::nfo::read_file(&show_nfo, ItemKind::Show, None, &db.machine_id.clone()).unwrap();
+            let show = db.items.get_mut(&1).unwrap();
+            crate::library::nfo::apply(show, &m);
+            show.extra.insert("nfo".into(), json!({"path": show_nfo.to_string_lossy(), "mtime": 1}));
+            db.items.get_mut(&3).unwrap().extra.insert("nfo".into(), json!({"path": e1_nfo.to_string_lossy(), "mtime": 1}));
+        }
+        let net = fake_internet::serve(tvmaze);
+        assert!(app.match_online(1, None, false).is_ok());
+        assert_eq!(asked(&net, "api.tvmaze.com/lookup/shows?thetvdb=81189"), 1, "the NFO's id decides the match");
+        assert_eq!(asked(&net, "api.tvmaze.com/search/shows"), 0);
+        {
+            let db = app.db.lock().unwrap();
+            let show = &db.items[&1];
+            assert_eq!((show.summary.as_str(), show.extra["metadata_id"].as_str(), show.studio.as_str()), ("From the NFO.", Some("169"), "AMC"), "the NFO first, the rest online");
+            assert_eq!((db.items[&3].title.as_str(), db.items[&4].title.as_str()), ("Pilot (NFO)", "Cat's in the Bag..."));
+        }
+        assert!(!e2_nfo.exists(), "written while writing is off");
+        // Written on request: the files other programs wrote stay as they are.
+        assert_eq!(app.write_nfo(&[1], true), (1, 2, 0));
+        let text = std::fs::read_to_string(&e2_nfo).unwrap();
+        assert!(text.contains("<title>Cat's in the Bag...</title>") && text.contains("<season>1</season>") && text.contains("<episode>2</episode>"), "{text}");
+        assert!(std::fs::read_to_string(&show_nfo).unwrap().contains("From the NFO.") && !std::fs::read_to_string(&show_nfo).unwrap().contains("Lichtspiel"));
+        // Its own file is written over, and not read back by this server.
+        app.db.lock().unwrap().items.get_mut(&4).unwrap().summary = "New plot.".into();
+        assert_eq!(app.write_all_nfo(), Ok("1 .nfo files written, 2 from other programs left as they are".into()));
+        assert!(std::fs::read_to_string(&e2_nfo).unwrap().contains("<plot>New plot.</plot>"));
+        let machine = app.db.lock().unwrap().machine_id.clone();
+        assert!(crate::library::nfo::read_file(&e2_nfo, ItemKind::Episode, Some(2), &machine).is_none());
+        assert!(crate::library::nfo::read_file(&e2_nfo, ItemKind::Episode, Some(2), "another").is_some());
+        // With writing on, a change by hand is written at once.
+        app.db.lock().unwrap().settings.nfo_write = true;
+        app.db.lock().unwrap().items.get_mut(&4).unwrap().summary = "By hand.".into();
+        app.nfo_after_change(4, false);
+        assert!(std::fs::read_to_string(&e2_nfo).unwrap().contains("<plot>By hand.</plot>"));
+        // Reading switched off: a lookup keeps the online details.
+        app.db.lock().unwrap().settings.nfo_read = false;
+        assert!(app.match_online(1, None, true).is_ok());
+        assert_eq!(app.db.lock().unwrap().items[&1].summary, "A chemistry teacher.");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

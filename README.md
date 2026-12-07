@@ -11,13 +11,13 @@ ARM), or as a single program on Windows or Linux.
 - **Movies and TV shows kept apart**, with shows grouped show → season → episode from the file names.
 - **Plays every video container**: what a browser can play is sent as it is, everything else is converted on the fly by ffmpeg (also with Intel Quick Sync / VAAPI or NVIDIA NVENC).
 - **A player of its own**: one seek bar with picture preview, subtitles, audio tracks, quality, speed, **Skip intro**, **Skip credits** and the next episode after a countdown.
-- **Details from the internet**: plot, cast, posters, ratings (IMDb, Rotten Tomatoes, Metacritic, TMDB) and trailers; works without any key, better with a TMDB key.
+- **Details from the internet**: plot, cast, posters, ratings (IMDb, Rotten Tomatoes, Metacritic, TMDB) and trailers; works without any key, better with a TMDB key. `.nfo` files and pictures next to the videos (Kodi, Jellyfin, tinyMediaManager) are read, and `.nfo` files written on request.
 - **Playlists**, smart playlists and default playlists; library filters for every detail; a **watchlist**; collections; rows for the time of year.
 - **Downloads** in the original quality or converted for any device.
 - **Users and invites**, each with their own watched state, ratings and playlists; per-person rights to download, convert and delete.
 - **Dashboard** for admins: what is playing, bandwidth, processor and memory, free disk space, play history.
 - **Trakt** built in, **sync with a running Plex server**, and an **import** of everything from your old server.
-- **Plugins** in any language; an `.nfo` reader, a webhook / Discord notifier, a wish list (TMDB alone, or with Radarr / Sonarr), a subtitle downloader, a library check and anime details from AniList are included.
+- **Plugins** in any language; a webhook / Discord notifier, a wish list (TMDB alone, or with Radarr / Sonarr), a subtitle downloader, a library check and anime details from AniList are included.
 - **English and German**, a **full API**, and an **MCP server** for AI assistants such as Claude.
 
 Every feature in detail: [docs/features.md](docs/features.md).

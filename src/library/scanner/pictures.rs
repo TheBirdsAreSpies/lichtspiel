@@ -17,6 +17,9 @@ const LOGO: &[&str] = &["png", "webp", "jpg", "jpeg"];
 #[derive(Debug, Clone)]
 pub(crate) struct Spot {
     id: u64,
+    pub(crate) kind: ItemKind,
+    /// An episode's number (to find its block in an NFO file with several).
+    pub(crate) episode: Option<u32>,
     /// For each slot the folders and names (without extension, lower case) to try, in order.
     wanted: Vec<(&'static str, Vec<(PathBuf, Vec<String>)>)>,
 }
@@ -59,7 +62,7 @@ fn names(list: &[&str]) -> Vec<String> { list.iter().map(|s| s.to_string()).coll
 
 /// Where the pictures of the movies, shows, seasons and episodes of a library are looked for
 /// (`only`: just those in or above that folder).
-pub(crate) fn spots(db: &Db, section: &Section, only: Option<&Path>) -> Vec<Spot> {
+pub(crate) fn spots(db: &Db, section: &Section, only: Option<&Path>, nfo: bool) -> Vec<Spot> {
     if !matches!(section.kind, SectionKind::Movie | SectionKind::Show) { return vec![]; }
     let roots: Vec<PathBuf> = section.paths.iter().map(PathBuf::from).collect();
     let touches = |p: &Path| only.is_none_or(|o| p.starts_with(o) || o.starts_with(p));
@@ -82,6 +85,7 @@ pub(crate) fn spots(db: &Db, section: &Section, only: Option<&Path>) -> Vec<Spot
                 let own = |s: &[&str]| -> Vec<String> { s.iter().map(|x| if x.is_empty() { stem.clone() } else { format!("{stem}-{x}") }).collect() };
                 if it.kind == ItemKind::Episode {
                     wanted.push(("poster", vec![(dir.to_path_buf(), own(&["thumb", ""]))]));
+                    if nfo { wanted.push(("nfo", vec![(dir.to_path_buf(), own(&[""]))])); }
                 } else {
                     // The folder's own names only in a folder of its own, not in one many movies share.
                     let alone = root_of(&roots, &f).is_some_and(|r| r.as_path() != dir);
@@ -93,6 +97,7 @@ pub(crate) fn spots(db: &Db, section: &Section, only: Option<&Path>) -> Vec<Spot
                     wanted.push(("poster", both(own(&["", "poster"]), &["poster", "folder", "cover", "movie"])));
                     wanted.push(("art", both(own(&["fanart", "backdrop", "background"]), &["fanart", "backdrop", "background", "art"])));
                     wanted.push(("logo", both(own(&["clearlogo", "logo"]), &["clearlogo", "logo"])));
+                    if nfo { wanted.push(("nfo", both(own(&[""]), &["movie"]))); }
                 }
             }
             ItemKind::Show => {
@@ -100,6 +105,7 @@ pub(crate) fn spots(db: &Db, section: &Section, only: Option<&Path>) -> Vec<Spot
                 if !touches(&dir) { continue; }
                 wanted.push(("poster", vec![(dir.clone(), names(&["poster", "folder", "cover", "show"]))]));
                 wanted.push(("art", vec![(dir.clone(), names(&["fanart", "backdrop", "background", "art"]))]));
+                if nfo { wanted.push(("nfo", vec![(dir.clone(), names(&["tvshow"]))])); }
                 wanted.push(("logo", vec![(dir, names(&["clearlogo", "logo"]))]));
             }
             ItemKind::Season => {
@@ -123,7 +129,7 @@ pub(crate) fn spots(db: &Db, section: &Section, only: Option<&Path>) -> Vec<Spot
             }
             _ => continue,
         }
-        out.push(Spot { id: it.id, wanted });
+        out.push(Spot { id: it.id, kind: it.kind, episode: it.index.filter(|_| it.kind == ItemKind::Episode), wanted });
     }
     out
 }
@@ -133,7 +139,7 @@ pub(crate) fn look(spots: &[Spot]) -> Vec<(u64, Vec<(&'static str, Option<String
     let mut folders = Folders::default();
     spots.iter().map(|s| {
         let found = s.wanted.iter().map(|(slot, places)| {
-            let exts = if *slot == "logo" { LOGO } else { PHOTO };
+            let exts = match *slot { "logo" => LOGO, "nfo" => &["nfo"], _ => PHOTO };
             (*slot, places.iter().find_map(|(dir, n)| folders.find(dir, n, exts)))
         }).collect();
         (s.id, found)
@@ -164,7 +170,7 @@ pub(crate) fn apply(db: &mut Db, found: &[(u64, Vec<(&'static str, Option<String
     for (id, slots) in found {
         let Some(it) = db.items.get_mut(id) else { continue };
         let mut any = false;
-        for (slot, local) in slots {
+        for (slot, local) in slots.iter().filter(|s| LOCAL_SLOTS.contains(&s.0)) {
             if it.locked.iter().any(|l| l == slot) { continue; }
             let now = picture_of(it, slot);
             let from_folder = now.as_deref().is_some_and(&ours);
@@ -191,6 +197,6 @@ pub(crate) fn apply(db: &mut Db, found: &[(u64, Vec<(&'static str, Option<String
 pub fn local_pictures(db: &Db, ids: &[u64]) -> HashMap<u64, Vec<(&'static str, Option<String>)>> {
     let Some(it) = ids.first().and_then(|i| db.items.get(i)) else { return HashMap::new() };
     let Some(section) = db.sections.iter().find(|s| s.id == it.section_id) else { return HashMap::new() };
-    let spots: Vec<Spot> = spots(db, section, None).into_iter().filter(|s| ids.contains(&s.id)).collect();
+    let spots: Vec<Spot> = spots(db, section, None, false).into_iter().filter(|s| ids.contains(&s.id)).collect();
     look(&spots).into_iter().collect()
 }

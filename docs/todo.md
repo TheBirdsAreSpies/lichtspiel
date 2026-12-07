@@ -62,10 +62,6 @@ Collected on 2026-11-22.
 
 Collected on 2026-12-06. Each comes with a switch for the owner in the server settings.
 
-- **NFO files built in, read and written:** the `nfo-reader` plugin only reads title, plot, year,
-  genres, rating, age rating and studio. Read the rest too (cast, ids for matching, episode
-  details), and write `.nfo` files on request, so the details move with the files to Kodi or a
-  new install.
 - **Sources per library:** switch each details source (Wikidata / Wikipedia, TMDB, TVmaze, OMDb,
   plugins) on or off and set their order, per library.
 - **Music details online:** today only the files' tags are read. Artist pictures and biographies,

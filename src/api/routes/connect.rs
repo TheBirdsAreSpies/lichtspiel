@@ -14,6 +14,15 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             });
             js(202, json!({"ok": true, "started": true}))
         }
+        ("POST", ["api", "nfo", "write"]) => {
+            if !admin { return need_admin(); }
+            if app.job.lock().unwrap().is_some() { return fail(409, "Another job is running; try again when it has finished"); }
+            let a = app.clone();
+            std::thread::spawn(move || {
+                match a.write_all_nfo() { Ok(m) => elog!("{m}"), Err(e) => elog!(".nfo files: {e}") }
+            });
+            js(202, json!({"ok": true, "started": true}))
+        }
         ("GET", ["api", "import", "old-server"]) => {
             if !admin { return need_admin(); }
             let last = std::fs::read_to_string(app.data_dir.join("cache").join("old-server").join("last-import.json")).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok());

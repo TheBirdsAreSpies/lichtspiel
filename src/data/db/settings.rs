@@ -224,6 +224,14 @@ pub struct Settings {
     /// A picture from the folders wins over the one downloaded online (one chosen by hand wins over both).
     #[serde(default = "yes")]
     pub local_pictures_first: bool,
+    /// `.nfo` files next to the videos (Kodi, Jellyfin, tinyMediaManager) are read at every scan: their
+    /// details come before the online ones and their id decides the match.
+    #[serde(default = "yes")]
+    pub nfo_read: bool,
+    /// The details are written into `.nfo` files next to the videos after every lookup and edit (files
+    /// another program wrote are never written over).
+    #[serde(default)]
+    pub nfo_write: bool,
     #[serde(default = "yes")]
     pub meta_episodes: bool,
     #[serde(default = "yes")]
@@ -504,6 +512,8 @@ impl Default for Settings {
             meta_artwork: true,
             local_pictures: true,
             local_pictures_first: true,
+            nfo_read: true,
+            nfo_write: false,
             meta_episodes: true,
             meta_ratings: true,
             meta_person_details: true,

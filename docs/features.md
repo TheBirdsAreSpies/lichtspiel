@@ -30,6 +30,9 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   `{tmdb-…}`, `{tvdb-…}` in a name match exactly. Pictures next to the videos (posters,
   `fanart.jpg`, `clearlogo.png`, `season01-poster.jpg`, `…-thumb.jpg`, as tinyMediaManager and Kodi
   leave them) are read at every scan and come before the online ones; both can be switched off.
+  **.nfo files** (Kodi, Jellyfin, tinyMediaManager) are read as well: their details, cast and
+  episodes come before the online ones and their id decides the match; with *Write .nfo files* (or
+  **Write .nfo files now**) the server writes its details into them, so they move with the files.
   Details: [metadata.md](metadata.md).
 - **Edit details** (owner; the pencil on a poster, or for several picked titles at once) — tabs
   for title, sort title, original title, dates, summary, credits and countries; tags (genres,
@@ -452,7 +455,7 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   a panel shows it under **Settings → Account** or as a page of its own in the left menu
   (`"placement"`: `"settings"`, `"sidebar"` or `"both"` in plugin.json; admins choose otherwise
   under **Settings → Manage → Plugins**, and everyone can unpin it from their own menu). Fifteen
-  are included: an `.nfo` file reader, a webhook / Discord notifier, the **Wish list**,
+  are included: an `.nfo` file reader (no longer needed: the server reads them itself), a webhook / Discord notifier, the **Wish list**,
   **Subtitles**, the **Library doctor**, **Clean-up suggestions**, **Smart collections**, **Letterboxd import**, **Letterboxd sync**, **Anime details**, **Smart home**,
   **New on Lichtspiel**, **Telegram / Pushover**, **SIMKL / MyAnimeList** and **Lichtspiel Wrapped**.
   **Lichtspiel Wrapped** shows each person their year on its page in the left menu: hours watched,

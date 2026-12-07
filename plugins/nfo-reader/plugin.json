@@ -1,9 +1,9 @@
 {
   "id": "nfo-reader",
   "name": "NFO reader",
-  "version": "1.0",
+  "version": "1.1",
   "author": "example",
-  "description": "Fills in title, plot, year, genres, rating, age rating and studio from .nfo files that sit next to your videos (movie.nfo, <file>.nfo, tvshow.nfo).",
+  "description": "Fills in title, plot, year, genres, rating, age rating and studio from .nfo files that sit next to your videos (movie.nfo, <file>.nfo, tvshow.nfo). Not needed any more: the server reads .nfo files itself (Settings → Movie and show details → Read .nfo files), with cast, ids and episodes too.",
   "command": ["python3", "main.py"],
   "hooks": ["metadata.lookup"],
   "settings": {"overwrite_title": false},

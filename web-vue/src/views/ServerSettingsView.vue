@@ -92,6 +92,9 @@ async function testMail(to: string | null) {
     toast(t('Test mail sent to {to}', { to: x.to }), 5000);
   } catch (e) { toast((e as Error).message, 9000); }
 }
+async function nfo() {
+  try { await api('POST', '/api/nfo/write'); toast(t('Writing .nfo files — progress is shown at the top'), 5000); } catch (e) { toast((e as Error).message, 6000); }
+}
 async function imdb() {
   try { await api('POST', '/api/imdb-ratings/refresh'); toast(t('Downloading IMDb ratings — progress is shown at the top'), 5000); } catch (e) { toast((e as Error).message, 6000); }
 }
@@ -149,7 +152,7 @@ const where = computed(() => {
             <template v-else-if="x.kind === 'button'">
               <span></span>
               <div class="val">
-                <button class="small" @click="x.what === 'mail' ? (mailAsk = true) : imdb()">{{ t(x.label) }}</button>
+                <button class="small" @click="x.what === 'mail' ? (mailAsk = true) : x.what === 'nfo' ? nfo() : imdb()">{{ t(x.label) }}</button>
                 <p v-if="x.help" class="dim hint">{{ t(x.help) }}</p>
               </div>
             </template>

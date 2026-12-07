@@ -1131,3 +1131,39 @@ fn pictures_from_the_folders_and_online_ones_and_ones_chosen_by_hand() {
     assert_eq!(picture_of(&db.items[&id], "art"), None);
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn nfo_files_next_to_the_videos_are_read_again_only_when_they_change() {
+    let (root, mut db) = library_with("nfoscan", "show", &["Lost/Season 1/Lost S01E01.mkv", "Lost/Season 1/Lost S01E02.mkv"], false);
+    std::fs::write(root.join("Lost/tvshow.nfo"), "<tvshow><title>Lost (NFO)</title><plot>Island.</plot><uniqueid type=\"tvdb\">73739</uniqueid></tvshow>").unwrap();
+    let ep = root.join("Lost/Season 1/Lost S01E01.nfo");
+    std::fs::write(&ep, "<episodedetails><title>Pilot</title><plot>Crash.</plot></episodedetails>").unwrap();
+    let section = db.sections[0].clone();
+    let scan = |db: &mut Db| scan_section(&section, "no-such-ffprobe", |f| f(db));
+    scan(&mut db);
+    let show = db.items.values().find(|i| i.kind == ItemKind::Show).unwrap().id;
+    let e1 = db.items.values().find(|i| i.kind == ItemKind::Episode && i.index == Some(1)).unwrap().id;
+    assert_eq!((db.items[&show].title.as_str(), db.items[&show].summary.as_str()), ("Lost (NFO)", "Island."));
+    assert_eq!(db.items[&show].extra["nfo_ids"], serde_json::json!({"tvdb": "73739"}));
+    assert_eq!((db.items[&e1].title.as_str(), db.items[&e1].summary.as_str()), ("Pilot", "Crash."));
+    // Unchanged: not read again, so a change made since stays.
+    db.items.get_mut(&e1).unwrap().summary = "Edited.".into();
+    let r = scan(&mut db);
+    assert!(r.updated.is_empty(), "{r:?}");
+    assert_eq!(db.items[&e1].summary, "Edited.");
+    // Changed: read again.
+    std::fs::write(&ep, "<episodedetails><title>Pilot</title><plot>Crash, part 1.</plot></episodedetails>").unwrap();
+    std::fs::File::options().write(true).open(&ep).unwrap().set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(10)).unwrap();
+    let r = scan(&mut db);
+    assert_eq!((r.updated.clone(), db.items[&e1].summary.as_str()), (vec![e1], "Crash, part 1."));
+    // Gone: what it said stays, the file is no longer kept.
+    std::fs::remove_file(&ep).unwrap();
+    scan(&mut db);
+    assert!(!db.items[&e1].extra.contains_key("nfo") && db.items[&e1].summary == "Crash, part 1.");
+    // Reading switched off: a new file is not read.
+    db.settings.nfo_read = false;
+    std::fs::write(root.join("Lost/Season 1/Lost S01E02.nfo"), "<episodedetails><title>Tabula Rasa</title></episodedetails>").unwrap();
+    scan(&mut db);
+    assert!(db.items.values().any(|i| i.kind == ItemKind::Episode && i.index == Some(2) && i.title != "Tabula Rasa"));
+    let _ = std::fs::remove_dir_all(&root);
+}

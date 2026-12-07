@@ -4577,6 +4577,8 @@
     "meta_ratings": true,
     "metadata_enabled": false,
     "metadata_language": "en",
+    "nfo_read": true,
+    "nfo_write": false,
     "no_auth_networks": "",
     "omdb_api_key": "",
     "optimize_weekly": true,
@@ -4712,6 +4714,8 @@
     "meta_ratings": true,
     "metadata_enabled": false,
     "metadata_language": "en",
+    "nfo_read": true,
+    "nfo_write": false,
     "no_auth_networks": "",
     "omdb_api_key": "",
     "optimize_weekly": true,
@@ -4818,6 +4822,14 @@
   },
   "example": "/api/browse?path=/media",
   "try": true
+ },
+ "POST /api/nfo/write": {
+  "auth": "admin",
+  "returns": {
+   "ok": true,
+   "started": true
+  },
+  "example": "/api/nfo/write"
  },
  "POST /api/imdb-ratings/refresh": {
   "auth": "admin",

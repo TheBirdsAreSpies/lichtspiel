@@ -15,6 +15,7 @@ mod http;
 mod jobs;
 mod matching;
 mod net;
+mod nfo_files;
 mod serve;
 mod views;
 

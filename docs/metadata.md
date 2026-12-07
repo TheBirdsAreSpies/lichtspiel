@@ -76,6 +76,35 @@ Wikipedia.
 - For best results name files like `Movies/The Matrix (1999)/The Matrix (1999).mkv` and
   `TV Shows/Twin Peaks/Season 1/Twin Peaks - S01E02.mkv`.
 
+## .nfo files
+
+`.nfo` files next to the videos, as Kodi, Jellyfin, Emby or tinyMediaManager write them, are read at
+every scan (**Settings → Movie and show details → Read .nfo files**, on by default). A file is read
+again only when it changed.
+
+| What | File |
+|---|---|
+| Movie | `Avatar (2009).nfo` next to the video, or `movie.nfo` in the movie's own folder |
+| Show | `tvshow.nfo` in the show's folder |
+| Episode | `Lost S01E01.nfo` next to the video (a file with several episodes holds one `<episodedetails>` each) |
+
+- **Read:** title, sort title, original title, plot, tagline, year and release date, genres,
+  rating (the default of `<ratings>`, or `<rating>`), age rating (`Rated R`, `Germany:FSK 16`),
+  studio, countries, collection (`<set>`), labels (`<tag>`), directors, writers (`<credits>`),
+  runtime and the cast with roles (and photos when they are web addresses). Episodes: title, plot,
+  air date, rating, directors, writers.
+- **The ids** (`<uniqueid type="imdb|tmdb|tvdb">`, or the older `<imdbid>`, `<tmdbid>`, `<id>`)
+  decide the match like `{imdb-…}` in a name (an id in the name comes first).
+- **What a file says comes before the online details**; a field edited by hand comes before both.
+  The online details fill in what the file leaves out (posters, actor photos, ratings of the sites).
+  A file taken away keeps what it said until the next online refresh.
+- **Writing** (**Write .nfo files**, off by default): after every lookup and every edit by hand the
+  details are written next to the videos in Kodi's form, so Kodi or a new installation finds them.
+  **Write .nfo files now** writes them for every movie and show at once (also while the switch is
+  off; progress at the top of the page). API: `POST /api/nfo/write`. The media folders must be
+  writable. A file another program wrote is never written over. The server's own files carry
+  `<!-- written by Lichtspiel <id> -->`: this server does not read them back, another one does.
+
 ## Naming files (the Plex way)
 
 Movies are read the way Plex's naming guide describes:

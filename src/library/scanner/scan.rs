@@ -516,15 +516,54 @@ where
             s.scanned_at = now();
         }
     });
-    // Pictures next to the videos: where to look is worked out under the lock, the folders are read without it.
+    // Pictures and .nfo files next to the videos: where to look is worked out under the lock, the folders
+    // and files are read without it.
     let mut spots = vec![];
-    let (mut on, mut first) = (true, true);
+    let (mut on, mut first, mut nfo_on, mut machine) = (true, true, true, String::new());
+    let mut stored: HashMap<u64, (String, u64)> = HashMap::new();
     with_db(&mut |db: &mut Db| {
-        (on, first) = (db.settings.local_pictures, db.settings.local_pictures_first);
-        spots = pictures::spots(db, section, only);
+        (on, first, nfo_on) = (db.settings.local_pictures, db.settings.local_pictures_first, db.settings.nfo_read);
+        machine = db.machine_id.clone();
+        spots = pictures::spots(db, section, only, nfo_on);
+        for s in &spots {
+            let Some(n) = db.items.get(&s.id()).and_then(|i| i.extra.get("nfo")) else { continue };
+            stored.insert(s.id(), (n["path"].as_str().unwrap_or("").to_string(), n["mtime"].as_u64().unwrap_or(0)));
+        }
     });
-    let found = if on { pictures::look(&spots) } else { spots.iter().map(|s| (s.id(), LOCAL_SLOTS.iter().map(|s| (*s, None)).collect())).collect() };
-    with_db(&mut |db: &mut Db| report.pictures = pictures::apply(db, &found, on, first));
+    let mut found = if on || nfo_on { pictures::look(&spots) } else { spots.iter().map(|s| (s.id(), LOCAL_SLOTS.iter().map(|s| (*s, None)).collect())).collect() };
+    if !on {
+        for f in found.iter_mut() { for s in f.1.iter_mut().filter(|s| s.0 != "nfo") { s.1 = None; } }
+    }
+    // An NFO file is read again only when it changed (its path and time are kept in `extra.nfo`).
+    let mut nfos: Vec<(u64, Option<(String, u64, Option<Value>)>)> = vec![];
+    for (s, (id, slots)) in spots.iter().zip(&found) {
+        match slots.iter().find(|x| x.0 == "nfo").and_then(|x| x.1.clone()) {
+            Some(p) => {
+                let mtime = std::fs::metadata(&p).and_then(|m| m.modified()).ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
+                if stored.get(id).is_some_and(|o| o.0 == p && o.1 == mtime) { continue; }
+                let meta = crate::library::nfo::read_file(Path::new(&p), s.kind, s.episode, &machine);
+                nfos.push((*id, Some((p, mtime, meta))));
+            }
+            None if stored.contains_key(id) => nfos.push((*id, None)),
+            None => {}
+        }
+    }
+    with_db(&mut |db: &mut Db| {
+        report.pictures = pictures::apply(db, &found, on, first);
+        for (id, nfo) in &nfos {
+            let Some(it) = db.items.get_mut(id) else { continue };
+            match nfo {
+                Some((p, mtime, meta)) => {
+                    it.extra.insert("nfo".into(), serde_json::json!({"path": p, "mtime": mtime}));
+                    if let Some(m) = meta { crate::library::nfo::apply(it, m); }
+                }
+                // (What it said stays, like details edited by hand, until the next online refresh.)
+                None => { it.extra.remove("nfo"); }
+            }
+            if !report.updated.contains(id) && !report.added.contains(id) { report.updated.push(*id); }
+        }
+    });
     for id in &report.pictures {
         if !report.updated.contains(id) && !report.added.contains(id) { report.updated.push(*id); }
     }
