@@ -7,6 +7,8 @@ import 'package:lichtspiel/cast.dart';
 /// A pretend Chromecast: answers the launch with the Default Media Receiver, a load with "playing",
 /// and keeps what the app sent.
 class FakeTv {
+  /// When set, a video to load is refused (LOAD_FAILED).
+  bool refuse = false;
   late final ServerSocket server;
   Socket? conn;
   final got = <CastMessage>[];
@@ -51,6 +53,8 @@ class FakeTv {
             'volume': {'level': .4, 'muted': false},
           },
         });
+      case 'LOAD' when refuse:
+        send('web-1', 'urn:x-cast:com.google.cast.media', {'type': 'LOAD_FAILED', 'requestId': j['requestId']});
       case 'LOAD':
         mediaStatus('PLAYING', time: (j['currentTime'] as num).toDouble(), rid: j['requestId'] as int);
       case 'PAUSE':

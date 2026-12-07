@@ -949,5 +949,86 @@ void main() {
       await close(tester, s);
       await tester.runAsync(mute.close);
     });
+
+    testWidgets("the TV's screen: space pauses, the arrows jump, a tap on the bar goes there, Esc closes", (tester) async {
+      final s = server();
+      await connect(tester, s);
+      await open(tester, s);
+      await talk(tester, s);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await talk(tester, s);
+      expect(count('PAUSE'), 1);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await talk(tester, s, 2);
+      expect(last('SEEK')['currentTime'], 2);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await talk(tester, s, 2);
+      expect(last('SEEK')['currentTime'], 32);
+      // The middle of the bar: half of the 50 minutes.
+      await tester.tap(find.byType(Slider).first);
+      await talk(tester, s, 2);
+      expect((last('SEEK')['currentTime'] as num).toDouble(), closeTo(1500, 60));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await talk(tester, s, 20);
+      await s.run(() => settle(tester, 20));
+      expect(find.byType(PlayerScreen), findsNothing);
+      expect(count('STOP'), 1);
+      await tester.runAsync(fake.close);
+    });
+
+    testWidgets("the sleep timer pauses the TV; the TV gets the show's poster", (tester) async {
+      final s = server(extra: {'grandparentThumb': '/library/metadata/100/thumb/5'});
+      await connect(tester, s);
+      await open(tester, s);
+      await talk(tester, s);
+      expect(last('LOAD')['media']['metadata']['images'], [
+        {'url': 'http://nas:8484/library/metadata/100/thumb/5?ticket=tk'},
+      ]);
+      PlayerScreen.sleepAt = DateTime.now().subtract(const Duration(seconds: 1));
+      await s.run(() => tester.pump(const Duration(seconds: 1)));
+      await talk(tester, s);
+      expect(count('PAUSE'), 1);
+      expect(PlayerScreen.sleepAt, isNull);
+      expect(find.text('Sleep-Timer: angehalten. Gute Nacht!'), findsOneWidget);
+      await close(tester, s);
+      await tester.runAsync(fake.close);
+    });
+
+    testWidgets('a video the TV refuses is said', (tester) async {
+      final s = server();
+      await connect(tester, s);
+      fake.refuse = true;
+      await open(tester, s);
+      await talk(tester, s);
+      expect(count('LOAD'), 1);
+      expect(find.text('Der Fernseher konnte dieses Video nicht abspielen.'), findsOneWidget);
+      await close(tester, s);
+      await tester.runAsync(fake.close);
+    });
+
+    testWidgets("a server reached as localhost is given to the TV by its address on the home network", (tester) async {
+      // Asking a TV that does not answer is enough for the player to learn the server's address at home.
+      final mute = (await tester.runAsync(() => ServerSocket.bind(InternetAddress.loopbackIPv4, 0)))!;
+      mute.listen((c) => c.destroy());
+      CastFinder.devices.value = [CastDevice(id: 'tv9', name: 'Küche', host: '127.0.0.1', port: mute.port)];
+      final s = server(more: {'/api/status': (_) => {'lan_url': 'http://192.168.1.5:8484/'}});
+      await open(tester, s);
+      await tap(tester, s, find.byIcon(Icons.cast));
+      await tap(tester, s, find.text('Küche'));
+      await talk(tester, s, 20);
+      await close(tester, s);
+      await tester.runAsync(mute.close);
+
+      await connect(tester, s);
+      await s.run(() async {
+        await tester.pumpWidget(MaterialApp(home: launcher((c) => Navigator.push(c, MaterialPageRoute(builder: (_) => PlayerScreen(api: Api('http://localhost:8484', 't'), item: const {'ratingKey': '1'}))))));
+        await tester.tap(find.text('los'));
+        await settle(tester, 6);
+      });
+      await talk(tester, s);
+      expect(last('LOAD')['media']['contentId'], startsWith('http://192.168.1.5:8484/library/parts/1/file?ticket=tk'));
+      await close(tester, s);
+      await tester.runAsync(fake.close);
+    });
   });
 }
