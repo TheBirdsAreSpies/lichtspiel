@@ -1,5 +1,5 @@
 import 'dart:io';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 /// Whether the app runs on a TV (Fire TV, Android TV), found out once by [detectTv] before the app starts.

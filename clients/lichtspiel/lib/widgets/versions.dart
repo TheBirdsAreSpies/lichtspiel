@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../i18n.dart';
 
 /// Several files of one movie or episode (4K and 1080p, ...) are versions of one title: its `Media`, the

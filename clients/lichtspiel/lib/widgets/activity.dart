@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 
 /// Polls what the server is updating right now (admins), so the poster of that title can show a spinner.

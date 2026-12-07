@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:ui' as ui;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// A title's page with its picture switched off takes on the picture's colours, as in Plex (and the web apps):
 /// one in each corner, made dark (light in the light theme) so the page reads over them. The first of [urls] that

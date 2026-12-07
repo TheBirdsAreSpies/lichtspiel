@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../i18n.dart';
 
 /// One button of a screen's top bar.

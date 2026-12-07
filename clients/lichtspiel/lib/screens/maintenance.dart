@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import 'detail.dart' show fmtSize;
 import 'downloads.dart' show saveFile;
