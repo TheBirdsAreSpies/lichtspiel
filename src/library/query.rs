@@ -1206,6 +1206,132 @@ mod tests {
     }
 
     #[test]
+    fn an_address_s_filters_become_rules() {
+        let p = |pairs: &[(&str, &str)]| -> Vec<(String, String, Value)> {
+            let params: Vec<(String, String)> = pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+            rules_from_params(&params).into_iter().map(|r| (r.field, r.op, r.value)).collect()
+        };
+        let r = |f: &str, op: &str, v: &str| (f.to_string(), op.to_string(), json!(v));
+        assert_eq!(p(&[("year>", "2000"), ("year<", "2010"), ("type!", "episode"), ("Title~", "matrix"), ("rating.gt", "7"), ("rating.near", "7")]),
+            vec![r("year", "gte", "2000"), r("year", "lte", "2010"), r("kind", "is_not", "episode"), r("title", "contains", "matrix"), r("rating", "gt", "7"), r("rating", "is", "7")]);
+        // year>>= as an encoded "year>=" can come; a list is "in"; the words of the paging and sorting are no filters.
+        assert_eq!(p(&[("year>>", "1990"), ("genre", "Drama,Crime"), ("sort", "title"), ("X-Plex-Token", "t")]),
+            vec![r("year", "gte", "1990"), r("genre", "in", "Drama,Crime"), r("x-plex-token", "is", "t")]);
+        // Resolution by name (4k, sd) or as a picture height.
+        assert_eq!(p(&[("resolution", "4k,1080")]), vec![r("video_resolution", "in", "4k,1080")]);
+        assert_eq!(p(&[("resolution", "720")]), vec![r("resolution", "is", "720")]);
+        assert_eq!(p(&[("videoResolution", "sd"), ("audioChannelLayout", "5.1")]), vec![r("video_resolution", "is", "sd"), r("audio_layout", "is", "5.1")]);
+        assert!(matches!(filter_part(Some("genre"), None), FilterPart::One("genre")));
+        assert!(matches!(filter_part(Some(""), Some("0")), FilterPart::Kinds));
+        assert!(matches!(filter_part(None, Some("false")), FilterPart::Kinds));
+        assert!(matches!(filter_part(None, Some("1")), FilterPart::All));
+    }
+
+    #[test]
+    fn picture_sizes_sound_layouts_and_the_filters_of_each_kind() {
+        assert_eq!(resolution_name(0, 1080), "");
+        assert_eq!(resolution_name(1080, 1920), "1080", "an upright video by its longer side");
+        assert_eq!(resolution_name(320, 240), "sd");
+        let layout = |channels: u32, l: &str| layout_name(&Stream { channels, channel_layout: l.into(), ..Default::default() });
+        assert_eq!([layout(6, "5.1(side)"), layout(0, ""), layout(1, ""), layout(2, ""), layout(6, ""), layout(8, ""), layout(3, "")],
+            ["5.1", "", "mono", "stereo", "5.1", "7.1", "3 channels"]);
+        assert_eq!(filters_for(ItemKind::Artist), ["label"]);
+        assert_eq!(filters_for(ItemKind::Album), ALBUM_FILTERS);
+        assert_eq!(filters_for(ItemKind::Track), TRACK_FILTERS);
+        assert_eq!(str_list(Some(&json!("Noir"))), ["Noir"]);
+        assert_eq!(str_list(Some(&json!(""))), Vec::<String>::new());
+        assert_eq!(str_list(Some(&json!([{"name": "Ann"}, "Bo", 3]))), ["Ann", "Bo"]);
+        assert_eq!((as_num(&json!(" 7.5 ")), as_num(&json!(true)), as_num(&json!([1]))), (Some(7.5), Some(1.0), None));
+        assert_eq!((as_text(&json!("AbC")), as_text(&Value::Null), as_text(&json!(12))), ("abc".to_string(), String::new(), "12".to_string()));
+    }
+
+    #[test]
+    fn music_fields_and_sorting_with_values_missing() {
+        let mut db = Db::default();
+        for (id, kind, title, parent, index, extra) in [
+            (1u64, "artist", "Air", None, None, json!({})),
+            (2, "album", "Moon Safari", Some(1u64), None, json!({"release": "ep"})),
+            (3, "track", "La Femme d'Argent", Some(2), Some(1u32), json!({})),
+            (4, "track", "Sexy Boy", Some(2), Some(2), json!({})),
+            (5, "album", "Talkie Walkie", Some(1), None, json!({})),
+            (6, "movie", "Heat", None, None, json!({})),
+        ] {
+            db.items.insert(id, serde_json::from_value(json!({"id": id, "section_id": 1, "kind": kind, "title": title, "sort_title": title.to_lowercase(),
+                "parent_id": parent, "index": index, "added_at": 0, "updated_at": 0, "extra": extra})).unwrap());
+        }
+        let text = |id: u64, f: &str| match field(&db, 1, &db.items[&id], f) { FieldValue::Text(t) => t.join("|"), other => panic!("{other:?}") };
+        assert_eq!([text(1, "artist"), text(2, "artist"), text(3, "artist"), text(6, "artist")], ["Air", "Air", "Air", ""]);
+        assert_eq!([text(2, "release"), text(3, "release"), text(5, "release"), text(6, "release")], ["ep", "ep", "album", ""]);
+        assert_eq!([text(2, "album"), text(4, "album"), text(6, "album")], ["Moon Safari", "Moon Safari", ""]);
+        assert!(matches!(field(&db, 1, &db.items[&4], "track"), FieldValue::Num(Some(n)) if n == 2.0));
+        assert!(matches!(field(&db, 1, &db.items[&2], "track"), FieldValue::Num(None)));
+        // The tracks by number, the highest first; the ones without a number (not tracks) come last either way.
+        for sort in ["track:desc", "-track"] {
+            let mut ids = vec![6, 3, 4, 2];
+            sort_items(&db, 1, &mut ids, sort);
+            assert_eq!(&ids[..2], [4, 3], "{sort}");
+        }
+        let mut ids = vec![3, 6, 4];
+        sort_items(&db, 1, &mut ids, "track");
+        assert_eq!(ids, [3, 4, 6]);
+        // No sorting asked: left as it is.
+        let mut ids = vec![6, 1, 3];
+        sort_items(&db, 1, &mut ids, "");
+        assert_eq!(ids, [6, 1, 3]);
+        // Ones that are no field compare as equal (the order stays).
+        assert_eq!(cmp_field(&FieldValue::Bool(true), &FieldValue::Text(vec![])), Ordering::Equal);
+        assert_eq!(cmp_field(&FieldValue::Bool(false), &FieldValue::Bool(true)), Ordering::Less);
+        assert_eq!(cmp_field(&FieldValue::Num(None), &FieldValue::Num(None)), Ordering::Equal);
+        assert_eq!(cmp_field(&FieldValue::Num(Some(1.0)), &FieldValue::Num(None)), Ordering::Less);
+    }
+
+    #[test]
+    fn the_list_of_playlists_filtered_and_sorted() {
+        let me: User = serde_json::from_value(json!({"id": 1, "username": "a", "admin": true, "password_hash": "", "salt": "", "created_at": 0})).unwrap();
+        let list: Vec<Playlist> = [
+            json!({"id": 1, "owner_id": 1, "title": "Mine", "kind": "manual", "shared": true, "created_at": 3, "updated_at": 9}),
+            json!({"id": 2, "owner_id": 2, "title": "Annas", "kind": "smart", "pinned": true, "created_at": 2, "updated_at": 8}),
+            json!({"id": 3, "owner_id": 0, "title": "Neu", "kind": "smart", "default_key": "recent", "created_at": 1, "updated_at": 7}),
+        ].into_iter().map(|v| serde_json::from_value(v).unwrap()).collect();
+        let hits = |pairs: &[(&str, &str)], count: usize| -> Vec<u64> {
+            let params: Vec<(String, String)> = pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+            list.iter().filter(|p| playlist_matches(p, &me, &params, count)).map(|p| p.id).collect()
+        };
+        assert_eq!(hits(&[("smart", "1")], 0), [2, 3]);
+        assert_eq!(hits(&[("kind", "default")], 0), [3]);
+        assert_eq!(hits(&[("kind", "smart")], 0), [2]);
+        assert_eq!(hits(&[("kind", "regular")], 0), [1]);
+        assert_eq!(hits(&[("kind", "other")], 0), [1, 2, 3]);
+        assert_eq!(hits(&[("default", "0")], 0), [1, 2]);
+        assert_eq!(hits(&[("q", "NE")], 0), [1, 3]);
+        assert_eq!(hits(&[("owner", "me")], 0), [1]);
+        assert_eq!(hits(&[("owner", "others")], 0), [2]);
+        assert_eq!(hits(&[("owner", "server")], 0), [3]);
+        assert_eq!(hits(&[("owner", "2")], 0), [2]);
+        assert_eq!(hits(&[("owner", "whoever")], 0), [1, 2, 3]);
+        assert_eq!(hits(&[("shared", "true")], 0), [1]);
+        assert_eq!(hits(&[("pinned", "1")], 0), [2]);
+        assert_eq!(hits(&[("min_items", "5")], 4), Vec::<u64>::new());
+        assert_eq!(hits(&[("item_count<", "5"), ("max_items", "x")], 4), [1, 2, 3]);
+        assert_eq!(hits(&[("playlistType", "audio")], 0), Vec::<u64>::new());
+        assert_eq!(hits(&[("playlistType", "video"), ("section", "1"), ("whatever", "x")], 0), [1, 2, 3]);
+
+        let order = |sort: &str| -> Vec<u64> {
+            let mut l: Vec<(Playlist, usize, u64)> = list.iter().cloned().zip([(5usize, 10u64), (1, 30), (9, 20)]).map(|(p, (c, d))| (p, c, d)).collect();
+            sort_playlists(&mut l, sort);
+            l.into_iter().map(|(p, ..)| p.id).collect()
+        };
+        assert_eq!(order(""), [2, 1, 3], "pinned first, then by title");
+        assert_eq!(order("created_at"), [3, 2, 1]);
+        assert_eq!(order("updated_at:desc"), [1, 2, 3]);
+        assert_eq!(order("item_count"), [2, 1, 3]);
+        assert_eq!(order("duration:desc"), [2, 3, 1]);
+        assert_eq!(order("kind,title"), [1, 2, 3]);
+        assert_eq!(order("owner"), [3, 1, 2]);
+        assert_eq!(order("nonsense"), [1, 2, 3]);
+    }
+
+    #[test]
     fn original_library_filters() {
         let mut db: Db = serde_json::from_value(json!({"version": 1, "machine_id": "x", "next_id": 9, "settings": crate::data::db::Settings::default(),
             "sections": [], "items": {}, "users": [], "invites": [], "tokens": [], "playlists": [], "views": {}, "plugins": {}})).unwrap();
