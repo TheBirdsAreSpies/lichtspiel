@@ -967,6 +967,86 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    #[test]
+    fn broken_backgrounds_and_cast_photos_are_removed_with_their_titles_picture() {
+        let root = std::env::temp_dir().join(format!("lichtspiel-broken-art-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let app = App::open(&root.join("data"));
+        let meta = app.data_dir.join("metadata");
+        std::fs::create_dir_all(meta.join("7/cast")).unwrap();
+        std::fs::create_dir_all(meta.join("people")).unwrap();
+        let art = meta.join("7/art.jpg");
+        std::fs::write(&art, b"<html>not a picture</html>").unwrap();
+        // A cast photo that is no picture, one that is, and a folder of cast photos that is no item.
+        std::fs::write(meta.join("7/cast/a.jpg"), b"nope").unwrap();
+        let good = meta.join("7/cast/b.jpg");
+        std::fs::write(&good, [0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10, b'J', b'F', b'I', b'F', 0]).unwrap();
+        std::fs::create_dir_all(meta.join("people/cast")).unwrap();
+        std::fs::write(meta.join("people/cast/x.jpg"), b"nope").unwrap();
+        // The pictures of a title shown in lists, made again when it changes.
+        let thumbs = app.data_dir.join("cache/thumbs");
+        std::fs::create_dir_all(&thumbs).unwrap();
+        std::fs::write(thumbs.join("7.jpg"), b"old").unwrap();
+        {
+            let mut db = app.db.lock().unwrap();
+            for (id, kind, parent) in [(7u64, "show", None), (8, "season", Some(7u64))] {
+                let i: Item = serde_json::from_value(json!({"id": id, "section_id": 1, "kind": kind, "title": "x", "sort_title": "x", "added_at": 0, "updated_at": 0,
+                    "parent_id": parent, "extra": if id == 8 { json!({"art": art.to_string_lossy()}) } else { json!({}) }})).unwrap();
+                db.items.insert(id, i);
+            }
+        }
+        // The season's background belongs to its show.
+        assert_eq!(app.remove_broken_pictures(), vec![7]);
+        assert!(!art.exists() && !meta.join("7/cast/a.jpg").exists() && !meta.join("people/cast/x.jpg").exists());
+        assert!(good.exists(), "a real photo was deleted");
+        assert!(app.db.lock().unwrap().items[&8].extra.get("art").is_none());
+        assert!(!thumbs.join("7.jpg").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn plugins_asked_about_a_title_fill_in_its_details_and_are_noted() {
+        let root = std::env::temp_dir().join(format!("lichtspiel-lookup-plugins-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let app = App::open(&root.join("data"));
+        // Without a plugin for it nothing is asked.
+        app.lookup_metadata(&[1]);
+        {
+            let mut db = app.db.lock().unwrap();
+            db.sections.push(serde_json::from_value(json!({"id": 1, "name": "Anime", "kind": "show", "paths": ["/a"], "created_at": 0})).unwrap());
+            for (id, kind, title, parent) in [(1u64, "show", "Dark", None), (2, "season", "Staffel 1", Some(1u64)), (3, "episode", "Geheimnisse", Some(2))] {
+                db.items.insert(id, serde_json::from_value(json!({"id": id, "section_id": 1, "kind": kind, "title": title, "sort_title": title,
+                    "added_at": 0, "updated_at": 0, "parent_id": parent})).unwrap());
+            }
+            for p in ["teller", "broken", "off"] {
+                db.plugins.entry(p.into()).or_default().enabled = p != "off";
+            }
+        }
+        {
+            let mut p = app.plugins.lock().unwrap();
+            for (id, command) in [("teller", crate::admin::plugins::tests::stand_in_command()), ("broken", vec!["no-such-program-here".into()]),
+                ("off", crate::admin::plugins::tests::stand_in_command())] {
+                let dir = p.dir.join(id);
+                std::fs::create_dir_all(&dir).unwrap();
+                std::fs::write(dir.join("plugin.json"), json!({"id": id, "name": id, "hooks": ["metadata.lookup"], "command": command,
+                    "settings": {"tagline_prefix": "Gefunden"}}).to_string()).unwrap();
+            }
+            p.reload();
+        }
+        // An item that has gone is passed over.
+        app.lookup_metadata(&[3, 99]);
+        let db = app.db.lock().unwrap();
+        assert_eq!(db.items[&3].tagline, "Gefunden: Geheimnisse");
+        assert_eq!(db.items[&3].extra["example_plugin"], true);
+        drop(db);
+        let log: Vec<(String, bool, String)> = app.plugins.lock().unwrap().log.iter()
+            .map(|l| (l["plugin"].as_str().unwrap_or("").to_string(), l["ok"] == true, l["detail"].as_str().unwrap_or("").to_string())).collect();
+        assert!(log.contains(&("teller".into(), true, "item 3".into())), "{log:?}");
+        assert!(log.iter().any(|(p, ok, d)| p == "broken" && !ok && d.starts_with("could not start")), "{log:?}");
+        assert!(!log.iter().any(|(p, ..)| p == "off"), "a plugin switched off was asked");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
 }
 
 #[cfg(test)]
