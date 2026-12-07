@@ -864,7 +864,11 @@ fn a_file_is_read_with_its_streams_languages_cover_chapters_and_tags() {
     let (v, a, s) = (&file.streams[0], &file.streams[1], &file.streams[2]);
     assert_eq!((v.width, v.height, v.bit_depth, v.hdr10plus, v.dovi), (320, 180, 8, false, false));
     assert_eq!((a.language.as_str(), a.channels, a.channel_layout.as_str(), a.bit_depth), ("ger", 2, "stereo", 0));
-    assert_eq!((s.language.as_str(), s.title.as_str(), s.forced, s.sdh), ("ger", "Deutsch (Erzwungen)", true, false));
+    // An older ffmpeg (Debian's 5.1, in the Docker build) does not keep a subtitle's title in MP4:
+    // then there is none to read.
+    let written = Command::new("ffprobe").args(["-v", "error", "-select_streams", "s:0", "-show_entries", "stream_tags", "-of", "json"]).arg(&f)
+        .output().is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains("Deutsch (Erzwungen)"));
+    assert_eq!((s.language.as_str(), s.title.as_str(), s.forced, s.sdh), ("ger", if written { "Deutsch (Erzwungen)" } else { "" }, true, false));
     assert_eq!(file.credits_ms, vec![2000], "the chapter named credits");
     assert_eq!(tags["title"], "Testfilm", "{tags}");
     assert!(probe("ffprobe", &mut file));
