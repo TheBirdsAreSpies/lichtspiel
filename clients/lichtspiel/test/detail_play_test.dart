@@ -140,7 +140,13 @@ void main() {
     await page(tester, s, '1');
     final slider = find.byType(Slider);
     expect(tester.widget<Slider>(slider).value, 1.6, reason: 'kept, within its bounds');
+    // From the largest straight to the smallest: the cards shrink with their row at once (no overflow), then the middle.
     await s.run(() async {
+      await tester.tapAt(tester.getRect(slider).centerLeft);
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      await settle(tester, 2);
+      expect(tester.widget<Slider>(slider).value, .7);
       await tester.tapAt(tester.getCenter(slider));
       await settle(tester, 2);
     });

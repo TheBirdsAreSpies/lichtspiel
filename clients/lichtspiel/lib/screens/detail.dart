@@ -1101,12 +1101,17 @@ class _DetailScreenState extends State<DetailScreen> {
       width: 100 * castSize,
       margin: const EdgeInsets.only(right: 12),
       child: Column(children: [
-        CircleAvatar(
-          radius: 38 * castSize,
-          backgroundColor: context.hair,
-          foregroundImage: src.isEmpty ? null : ResizeImage(NetworkImage(src, headers: api.headersFor(src)), width: 200, policy: ResizeImagePolicy.fit),
-          onForegroundImageError: src.isEmpty ? null : (_, _) {},
-          child: Text(initials),
+        // (Its size fixed here: a CircleAvatar grows and shrinks over 200 ms, while the row's height follows the
+        // slider at once, so a quick pull to small let the card run over the row's bottom.)
+        SizedBox.square(
+          dimension: 76 * castSize,
+          child: CircleAvatar(
+            radius: 38 * castSize,
+            backgroundColor: context.hair,
+            foregroundImage: src.isEmpty ? null : ResizeImage(NetworkImage(src, headers: api.headersFor(src)), width: 200, policy: ResizeImagePolicy.fit),
+            onForegroundImageError: src.isEmpty ? null : (_, _) {},
+            child: Text(initials),
+          ),
         ),
         const SizedBox(height: 6),
         Text(name, maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
