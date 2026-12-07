@@ -284,6 +284,35 @@ void main() {
     await close(tester, s);
   });
 
+  testWidgets("a subtitle file's timing the server cannot move is said", (tester) async {
+    Poster.admin = true;
+    final s = server(extra: {
+      'Media': [
+        {
+          'Part': [{'key': '/p/1'}],
+          'subtitles': [{'key': '/library/streams/9', 'language': 'en'}],
+        },
+      ],
+    }, more: {
+      'PUT /library/streams/9/timing': (_) => FakeServer.json({'error': 'Datei schreibgeschützt'}, 500),
+      'POST /library/streams/9/sync': (_) => FakeServer.json({'error': 'Kein Ton'}, 500),
+    });
+    await open(tester, s);
+    await tap(tester, s, find.byIcon(Icons.closed_caption_outlined));
+    await tap(tester, s, find.text('Englisch'));
+    final loaded = mpv.calls.where((c) => c.startsWith('subtitle http')).length;
+
+    await tap(tester, s, find.byIcon(Icons.closed_caption_outlined));
+    await tap(tester, s, find.text('0,5 s später'));
+    expect(find.textContaining('Datei schreibgeschützt'), findsOneWidget);
+    await tap(tester, s, find.byIcon(Icons.closed_caption_outlined));
+    await tap(tester, s, find.text('Mit dem Ton abgleichen'));
+    await nextSnack(tester);
+    expect(find.textContaining('Kein Ton'), findsOneWidget);
+    expect(mpv.calls.where((c) => c.startsWith('subtitle http')), hasLength(loaded), reason: 'not loaded again');
+    await close(tester, s);
+  });
+
   testWidgets('the sound: a track of the file, remembered for the show', (tester) async {
     final s = server();
     await open(tester, s);
@@ -416,6 +445,33 @@ void main() {
     expect(s.sent, containsAll(['POST /:/scrobble?key=1', 'POST /:/timeline?ratingKey=1&time=0&state=stopped&client=app']));
     expect(next.calls.first, 'open http://nas:8484/library/parts/2/file.mkv at 0 s');
     mpv = next;
+    await close(tester, s);
+  });
+
+  testWidgets('"Previous" passes over the episodes in the same file; before the first it goes back to the start', (tester) async {
+    final shared = {'sharedFile': {'id': 'f1'}};
+    final s = server(more: {
+      '/library/metadata/3': (_) => _mc([_episode(3, extra: shared)]),
+      '/library/metadata/100/allLeaves': (_) => _mc([_episode(1), _episode(2, extra: shared), _episode(3, extra: shared)]),
+    });
+    await open(tester, s, item: {'ratingKey': '3'});
+    final before = nextPlayer();
+    await s.run(() async {
+      (tester.state(find.byType(PlayerScreen)) as RemoteTarget).remoteCommand('previous', null);
+      await settle(tester, 20);
+    });
+    expect(before.calls.first, 'open http://nas:8484/library/parts/1/file.mkv at 0 s', reason: '2 is in the file of 3');
+    mpv = before;
+
+    // The first episode has none before it.
+    final again = nextPlayer();
+    await s.run(() async {
+      mpv.emit(position: const Duration(seconds: 5));
+      (tester.state(find.byType(PlayerScreen)) as RemoteTarget).remoteCommand('previous', null);
+      await settle(tester, 4);
+    });
+    expect(again.calls, isEmpty);
+    expect(mpv.calls.last, 'seek 0 s');
     await close(tester, s);
   });
 
@@ -678,6 +734,16 @@ void main() {
       mpv = next;
       await close(tester, s);
       expect(s.sent, contains('DELETE /api/together/ABC'));
+    });
+
+    testWidgets('a room that cannot be joined says so', (tester) async {
+      final s = server(more: {
+        '/api/me': (_) => {'id': 1},
+        'GET /api/together/ABC': (_) => FakeServer.json({'error': 'Raum nicht gefunden'}, 404),
+      });
+      await open(tester, s, together: 'ABC');
+      expect(find.textContaining('Raum nicht gefunden'), findsOneWidget);
+      await close(tester, s);
     });
 
     testWidgets('the room not answering three times in a row ends it', (tester) async {

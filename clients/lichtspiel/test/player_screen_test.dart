@@ -157,6 +157,18 @@ void main() {
     await close(tester, s);
   });
 
+  testWidgets("a language chosen for the show's subtitles comes before the one in the settings", (tester) async {
+    SharedPreferences.setMockInitialValues({'subLang': 'en'});
+    final s = server(extra: {'trackPick': {'subtitle': 'de:forced'}});
+    await open(tester, s);
+    await s.run(() async {
+      mpv.emit(tracks: Tracks(subtitle: [SubtitleTrack.auto(), SubtitleTrack.no(), SubtitleTrack('4', 'English', 'en'), SubtitleTrack('5', 'Deutsch', 'de')]));
+      await settle(tester, 2);
+    });
+    expect(mpv.calls.where((c) => c.startsWith('subtitle')), ['subtitle 5']);
+    await close(tester, s);
+  });
+
   testWidgets('"None" chosen for the show switches subtitles off from the start', (tester) async {
     SharedPreferences.setMockInitialValues({'subLang': 'en'});
     final s = server(extra: {'trackPick': {'subtitle': 'off'}});
