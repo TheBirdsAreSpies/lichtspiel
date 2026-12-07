@@ -112,6 +112,20 @@ void main() {
     expect(s.sent.last, contains('"sources":null'));
   });
 
+  testWidgets('a music library shows MusicBrainz by its name and switches it off', (tester) async {
+    final s = FakeServer({
+      '/api/settings': (_) => {'settings': {'metadata_language': 'de-DE'}, 'languages': []},
+      'GET /library/sections': (_) => {'MediaContainer': {'Directory': [{..._sec('3', 'artist', 'Musik'), 'sourcesOwn': false,
+        'sources': [{'id': 'musicbrainz', 'on': true}, {'id': 'plugins', 'on': true}]}]}},
+      'PUT /library/sections/3': (_) => {'ok': true},
+    });
+    await open(tester, s);
+    expect(find.text('MusicBrainz / Cover Art Archive'), findsOneWidget);
+    expect(find.text('musicbrainz'), findsNothing);
+    await tap(tester, s, find.descendant(of: find.widgetWithText(Row, 'MusicBrainz / Cover Art Archive'), matching: find.byType(Checkbox)));
+    expect(s.sent.last, contains('"sources":["plugins"]'));
+  });
+
   testWidgets('a list that does not load says why', (tester) async {
     final s = server(more: {'GET /library/sections': (_) => FakeServer.json({'error': 'Datenbank gesperrt'}, 500)});
     await open(tester, s);

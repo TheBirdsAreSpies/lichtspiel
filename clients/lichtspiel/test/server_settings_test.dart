@@ -16,7 +16,7 @@ http.Response _json(Object body, [int status = 200]) => http.Response.bytes(utf8
 Map<String, Object?> _settings() => {
       'settings': {
         'server_name': 'Kino', 'port': 8484, 'max_remote_plays': 0, 'paused_stop_minutes': 7, 'sort_ignore_articles': true,
-        'relay_secret': 'geheim123', 'scan_interval_minutes': 60, 'http_redirect_port': 0,
+        'relay_secret': 'geheim123', 'scan_interval_minutes': 60, 'http_redirect_port': 0, 'music_details': true,
       },
       'port_in_use': 8484,
       'data_dir': '/data',
@@ -121,6 +121,22 @@ void main() {
       await save(tester);
     });
     expect(sent.single..remove('utc_offset_minutes'), {'max_remote_plays': 3, 'sort_ignore_articles': false, 'scan_interval_minutes': 1440});
+  });
+
+  testWidgets('music details online: a tick under the details, sent when switched off', (tester) async {
+    final sent = <Map<String, dynamic>>[];
+    await show(tester, sent, () async {
+      await tab(tester, 'Film- und Seriendetails');
+      final row = find.widgetWithText(CheckboxListTile, 'Musik-Details online');
+      await tester.ensureVisible(row);
+      await tester.pumpAndSettle();
+      expect(tester.widget<CheckboxListTile>(row).value, isTrue);
+      expect(find.text('Bilder und Biografien der Künstler, Album-Cover und Erscheinungsdaten von MusicBrainz.'), findsOneWidget);
+      await tester.tap(row);
+      await tester.pump();
+      await save(tester);
+    });
+    expect(sent.single..remove('utc_offset_minutes'), {'music_details': false});
   });
 
   testWidgets('the secret is hidden', (tester) async {

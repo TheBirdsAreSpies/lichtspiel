@@ -263,6 +263,43 @@ mod tests {
     }
 
     #[test]
+    fn an_artist_gone_from_musicbrainz_is_looked_for_again_and_one_picked_by_hand_is_not() {
+        let (app, root) = music_library("music-details-gone", false);
+        let net = fake_internet::serve(musicbrainz);
+        // Matched before with an artist since merged into another (MusicBrainz answers 404 for it).
+        if let Some(a) = app.db.lock().unwrap().items.get_mut(&1) {
+            a.extra.insert("metadata_source".into(), json!("musicbrainz"));
+            a.extra.insert("metadata_id".into(), json!("merged"));
+        }
+        assert_eq!(app.match_music(1, None, false), Ok("Nirvana: details from musicbrainz, 2 of 3 albums".into()));
+        assert_eq!(app.db.lock().unwrap().items[&1].extra["metadata_id"], "us");
+        let asked = net.asked.lock().unwrap().clone();
+        let at = |s: &str| asked.iter().position(|a| a.starts_with(s)).unwrap_or_else(|| panic!("{s} not asked: {asked:?}"));
+        assert!(at("musicbrainz.org/ws/2/artist/merged") < at("musicbrainz.org/ws/2/artist?"));
+        // One picked by hand that is not there is said so, and the match from before stays.
+        assert_eq!(app.match_music(1, Some(("musicbrainz".into(), "nobody".into())), false), Err("musicbrainz.org answered HTTP 404".into()));
+        assert_eq!(app.db.lock().unwrap().items[&1].extra["metadata_id"], "us");
+        assert_eq!(app.match_music(1, Some(("tmdb".into(), "1".into())), false), Err("unknown source tmdb".into()));
+        drop(net);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_music_librarys_sources_are_musicbrainz_and_plugins_and_a_change_reloads_its_artists() {
+        let (app, root) = music_library("music-details-sources", false);
+        let sec = app.db.lock().unwrap().sections[0].clone();
+        assert_eq!(sec.sources_view(), vec![("musicbrainz", true), ("plugins", true)]);
+        assert!(sec.check_sources(&["tmdb".into()]).is_err());
+        assert_eq!(sec.check_sources(&["MusicBrainz".into()]), Ok(vec!["musicbrainz".to_string()]));
+        // Only artists matched before are downloaded again (albums come with their artist).
+        assert_eq!(app.refetch_details(|_| true), 0);
+        if let Some(a) = app.db.lock().unwrap().items.get_mut(&1) { a.extra.insert("metadata_status".into(), json!("matched")); }
+        assert_eq!(app.refetch_details(|_| true), 1);
+        assert_eq!(app.meta_queue.lock().unwrap().pop_front(), Some((1, true)));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn music_details_are_left_out_when_switched_off_and_a_miss_waits_a_week() {
         let (app, root) = music_library("music-details-off", false);
         let _net = fake_internet::serve(musicbrainz);

@@ -83,6 +83,19 @@ describe('saving', () => {
     expect(b.utc_offset_minutes).toBe(-new Date().getTimezoneOffset());
     expect(toastState.text).toBe('Saved');
   });
+  it('music details online: shown with the details, on as the server says, sent when switched off', async () => {
+    const w = await open('metadata', { 'GET /api/settings': { ...SETTINGS, settings: { ...SETTINGS.settings, music_details: true } } });
+    const row = w.findAll('label.check').find(l => l.text() === 'Music details online')!;
+    expect(row.get('input').element.checked).toBe(true);
+    expect(row.element.parentElement!.textContent).toContain('MusicBrainz, the Cover Art Archive and Wikipedia');
+    await row.get('input').setValue(false);
+    await save(w);
+    expect(put()[0].music_details).toBe(false);
+    setLang('de');
+    const de = await open('metadata');
+    expect(de.findAll('label.check').some(l => l.text() === 'Musik-Details online')).toBe(true);
+    expect(de.text()).toContain('Cover in den Album-Ordnern bleiben.');
+  });
   it("what the server says: details downloaded again, a restart needed", async () => {
     const w = await open('general', { 'PUT /api/settings': { refetching: 12, restart_needed: 'The server keeps using port 8484 until it is restarted.' } });
     await save(w);

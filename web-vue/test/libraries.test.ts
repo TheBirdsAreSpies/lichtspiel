@@ -82,6 +82,19 @@ describe('each library', () => {
     await flushPromises();
     expect(sent('PUT', '/library/sections/1')).toEqual([{ sources: ['tmdb', 'wikidata'] }, { sources: ['wikidata', 'tmdb'] }, { sources: null }]);
   });
+  it('a music library: MusicBrainz by its name, switched off on its own', async () => {
+    const music = { id: 3, key: '3', title: 'Musik', type: 'artist', paths: ['/media/Musik'], videoCount: 0, scanIntervalMinutes: null, language: '',
+      sourcesOwn: false, sources: [{ id: 'musicbrainz', on: true }, { id: 'plugins', on: true }] };
+    const w = await open({ 'GET /library/sections': sections([music]), 'PUT /library/sections/3': {} });
+    const box = lib(w, 0).get('ol.sources');
+    expect(box.findAll('li label').map(l => l.text())).toEqual(['MusicBrainz / Cover Art Archive', 'Plugins']);
+    await box.findAll('input')[0].setValue(false);
+    await flushPromises();
+    expect(sent('PUT', '/library/sections/3')).toEqual([{ sources: ['plugins'] }]);
+    setLang('de');
+    await flushPromises();
+    expect(lib(w, 0).get('ol.sources li label').text()).toBe('MusicBrainz / Cover Art Archive');
+  });
   it('a setting the server refuses goes back to what it is there', async () => {
     const w = await open({ 'PUT /library/sections/1': json({ error: 'Not allowed' }, 403) });
     await lib(w, 0).get('#cr1').setValue(false);
