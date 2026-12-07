@@ -93,7 +93,7 @@ pub fn chapters(app: &Arc<App>, user: &User, iid: &str) -> Resp {
     let ffprobe = app.settings().ffprobe;
     let (mut list, mut offset) = (vec![], 0u64);
     for f in it.all_files() {
-        for (s, e, title) in scanner::read_chapters(&ffprobe, &f.path).unwrap_or_default() {
+        for (s, e, title) in scanner::read_chapters_cached(&ffprobe, &f.path).unwrap_or_default() {
             list.push((offset + s, offset + e, title));
         }
         offset += f.duration_ms;

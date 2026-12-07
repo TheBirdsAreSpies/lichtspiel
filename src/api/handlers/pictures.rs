@@ -153,7 +153,7 @@ pub(super) type Slots = (std::sync::Mutex<usize>, std::sync::Condvar);
 /// Runs ffmpeg with `args(tmp)` to make the picture `out`. It is written under a name of its own and
 /// renamed when done, so nobody reads a half-written file. False when ffmpeg failed or no turn came within 20 s.
 pub fn make_picture(ffmpeg: &str, out: &Path, args: impl FnOnce(&str) -> Vec<String>) -> bool {
-    make_picture_in(&PICTURES, ffmpeg, out, args)
+    crate::server::outside(|| make_picture_in(&PICTURES, ffmpeg, out, args))
 }
 
 /// make_picture() with turns from `slots` (a test has its own, so other tests making pictures at the same time do not take its turns).

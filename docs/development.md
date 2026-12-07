@@ -70,6 +70,7 @@ the charts are `web-vue/src/components/LineChart.vue` and `BarChart.vue`), the p
 - Don't run `cargo fmt` over the tree. The code is not rustfmt-formatted; match the style around you.
 - Lock order: take `store` before `db` (only `save` takes both). Call `app.save()` after a change.
 - Keep `db` locked only briefly: every request waits for it. Held over a second, the server log says "the library was locked for … by file:line" (`src/server/held.rs`).
+- A request whose own part takes 400 ms or more gets a "Slow answer" line in the server log (and every answer a `Server-Timing` header). Time spent running ffmpeg/ffprobe or waiting for another website does not count: wrap such calls in `crate::server::outside(|| …)`.
 - Items and watch states live in `Tracked` maps. Change them through that API; going around it does not compile.
 - A new API route needs its match arm in the fitting group in `src/api/routes/` (`public.rs` for addresses open to everyone, otherwise `account.rs`, `libraries.rs`, `items.rs` …; the groups are tried in the order listed in `route()`) and a line in `ROUTES` (`src/api/routes/docs.rs`); `ROUTES` is the API documentation. Its details go
   into `src/api/routes/docs_details.json` under `"METHOD /path"`: `auth` (`none`, `user` or `admin`, matching an

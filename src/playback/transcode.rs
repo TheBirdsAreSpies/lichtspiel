@@ -511,7 +511,7 @@ pub fn progressive_args(settings: &Settings, file: &MediaFile, d: &Decision, req
 pub fn stream_start(settings: &Settings, file: &MediaFile, d: &Decision, req: &Request, offset_s: f64) -> f64 {
     let copied = burn_settings(settings, file, req).is_none() && matches!(d.method, Method::Direct | Method::Remux);
     if offset_s <= 0.0 || !copied { return offset_s.max(0.0); }
-    keyframe_before(&settings.ffprobe, &file.path, offset_s).unwrap_or(offset_s)
+    crate::server::outside(|| keyframe_before(&settings.ffprobe, &file.path, offset_s)).unwrap_or(offset_s)
 }
 
 /// The last key frame of the first video stream at or before `at_s` (seconds from the file's start), looking back 30 s.

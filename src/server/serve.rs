@@ -239,6 +239,29 @@ fn gzipped(resp: Resp) -> Resp {
 }
 
 
+thread_local! {
+    /// Milliseconds this request's thread spent in other programs (ffmpeg, ffprobe) or waiting for other websites.
+    pub(super) static OUTSIDE_MS: std::cell::Cell<u128> = const { std::cell::Cell::new(0) };
+}
+
+/// Runs `f` and counts its time as spent outside the server (an ffmpeg or ffprobe run, an online lookup):
+/// the "Slow answer" line in the log is about the server's own time only. (Each request has a thread of its own.)
+pub fn outside<T>(f: impl FnOnce() -> T) -> T {
+    let t = Instant::now();
+    let r = f();
+    OUTSIDE_MS.with(|c| c.set(c.get() + t.elapsed().as_millis()));
+    r
+}
+
+/// "Slow answer" line for a request that took `took` ms, `outside` of them in other programs or websites;
+/// None when the server's own part was quick.
+pub(super) fn slow_line(method: &str, path: &str, took: u128, outside: u128) -> Option<String> {
+    let own = took.saturating_sub(outside);
+    if own < 400 || ["/parts/", "/transcode", "/video/", "/hls", "/stream"].iter().any(|p| path.contains(p)) { return None; }
+    Some(if outside > 0 { format!("Slow answer: {method} {path} took {took} ms ({outside} ms of it in ffmpeg/ffprobe or online)") }
+        else { format!("Slow answer: {method} {path} took {took} ms") })
+}
+
 pub(super) fn handle(app: Arc<App>, mut req: tiny_http::Request) {
     let method = req.method().as_str().to_uppercase();
     let url = req.url().to_string();
@@ -343,15 +366,17 @@ pub(super) fn handle(app: Arc<App>, mut req: tiny_http::Request) {
     let ctx = Ctx { method: method.clone(), path, params, body, user, host, range, token, remote, remote_trusted, lan_extra, device };
     let is_local = ctx.is_local();
     let started = Instant::now();
+    OUTSIDE_MS.with(|c| c.set(0));
     let mut resp = if method == "OPTIONS" { bytes(204, "text/plain", vec![]) }
         else if other_site && (!matches!(method.as_str(), "GET" | "HEAD") || ctx.path.starts_with("/api/home")) { fail(403, "Requests from other websites are not allowed") }
         else { crate::api::routes::route(&app, &ctx) };
     // How long the server needed to answer (not to send): in the browser's network tab as Server-Timing,
-    // and in the server log when it was slow (playing and converting go on for long by design).
+    // and in the server log when its own part was slow (playing and converting go on for long by design;
+    // ffmpeg, ffprobe and online lookups are not the server's own time).
     let took = started.elapsed().as_millis();
     resp.add_header(header("Server-Timing", &format!("app;dur={took}")));
-    if took >= 400 && !["/parts/", "/transcode", "/video/", "/hls", "/stream"].iter().any(|p| ctx.path.contains(p)) {
-        crate::admin::log::add(format!("Slow answer: {} {} took {} ms", method, ctx.path, took));
+    if let Some(line) = slow_line(&method, &ctx.path, took, OUTSIDE_MS.with(|c| c.get())) {
+        crate::admin::log::add(line);
     }
     if gzip_ok { resp = gzipped(resp); }
     // Count what is sent (bandwidth on the dashboard).

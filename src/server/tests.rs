@@ -5,6 +5,21 @@ use super::*;
 use crate::data::db::MediaFile;
 
 #[test]
+fn slow_answers_count_only_the_servers_own_time() {
+    assert_eq!(slow_line("GET", "/library/metadata/1/thumb", 399, 0), None);
+    assert_eq!(slow_line("GET", "/library/metadata/1/thumb", 450, 0).as_deref(), Some("Slow answer: GET /library/metadata/1/thumb took 450 ms"));
+    // ffmpeg, ffprobe or an online lookup took most of it: not the server's fault.
+    assert_eq!(slow_line("GET", "/library/metadata/1/chapters", 450, 430), None);
+    assert_eq!(slow_line("PUT", "/library/metadata/1/match", 4000, 3900), None);
+    assert_eq!(slow_line("PUT", "/library/metadata/1/match", 4000, 3000).as_deref(),
+        Some("Slow answer: PUT /library/metadata/1/match took 4000 ms (3000 ms of it in ffmpeg/ffprobe or online)"));
+    // Playing and converting take long by design.
+    assert_eq!(slow_line("GET", "/video/transcode/1/stream.mp4", 9000, 0), None);
+    // Counted per thread, from where outside() was called.
+    assert!(std::thread::spawn(|| { outside(|| std::thread::sleep(Duration::from_millis(20))); OUTSIDE_MS.with(|c| c.get()) }).join().unwrap() >= 20);
+}
+
+#[test]
 fn a_relayed_caller_claiming_a_home_address_is_not_local() {
     use std::io::Write;
     let root = std::env::temp_dir().join(format!("lichtspiel-relayed-test-{}", std::process::id()));

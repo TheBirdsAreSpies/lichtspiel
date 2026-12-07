@@ -164,6 +164,10 @@ pub mod fake_internet {
 }
 
 pub(super) fn get_json(url: &str, bearer: Option<&str>) -> Result<Value, String> {
+    crate::server::outside(|| get_json_now(url, bearer))
+}
+
+fn get_json_now(url: &str, bearer: Option<&str>) -> Result<Value, String> {
     let mut r = agent().get(&address(url)).set("Accept", "application/json");
     if let Some(b) = bearer {
         r = r.set("Authorization", &format!("Bearer {b}"));
@@ -250,6 +254,10 @@ pub fn download_why(url: &str, dest: &Path) -> Result<(), String> {
 }
 
 fn download_try(url: &str, dest: &Path, may_convert: bool) -> Result<(), String> {
+    crate::server::outside(|| download_try_now(url, dest, may_convert))
+}
+
+fn download_try_now(url: &str, dest: &Path, may_convert: bool) -> Result<(), String> {
     let host = host_of(url);
     // Picture servers (Wikimedia, TMDB) answer 429 when asked too quickly: wait and retry.
     let mut tries = 0;

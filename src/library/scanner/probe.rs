@@ -105,6 +105,33 @@ pub fn probe_tags(ffprobe: &str, file: &mut MediaFile) -> Option<Value> {
 }
 
 /// Every chapter of a file: (start ms, end ms, title). Untitled ones are named "Chapter N".
+/// Chapters read before, by file (with its size and time of change, so a replaced file is read again).
+type ChapterCache = std::collections::HashMap<String, (u64, Option<std::time::SystemTime>, Vec<(u64, u64, String)>)>;
+static CHAPTERS: std::sync::Mutex<Option<ChapterCache>> = std::sync::Mutex::new(None);
+/// How many files the chapter cache keeps before it starts over.
+const CHAPTERS_KEPT: usize = 2000;
+
+/// [`read_chapters`], remembered: ffprobe costs about half a second on a NAS, and players ask for the
+/// chapters of a video several times (opening it, starting it, the seek bar). A file ffprobe could not read
+/// is not remembered, so it is tried again next time.
+pub fn read_chapters_cached(ffprobe: &str, path: &str) -> Option<Vec<(u64, u64, String)>> {
+    let stamp = std::fs::metadata(path).ok().map(|m| (m.len(), m.modified().ok()));
+    if let Some((len, modified)) = stamp {
+        let cache = CHAPTERS.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((l, m, list)) = cache.as_ref().and_then(|c| c.get(path)) {
+            if *l == len && *m == modified { return Some(list.clone()); }
+        }
+    }
+    let list = crate::server::outside(|| read_chapters(ffprobe, path))?;
+    if let Some((len, modified)) = stamp {
+        let mut cache = CHAPTERS.lock().unwrap_or_else(|e| e.into_inner());
+        let c = cache.get_or_insert_with(Default::default);
+        if c.len() >= CHAPTERS_KEPT { c.clear(); }
+        c.insert(path.to_string(), (len, modified, list.clone()));
+    }
+    Some(list)
+}
+
 pub fn read_chapters(ffprobe: &str, path: &str) -> Option<Vec<(u64, u64, String)>> {
     let out = Command::new(ffprobe).args(["-v", "quiet", "-print_format", "json", "-show_chapters"]).arg(path).output().ok()?;
     if !out.status.success() { return None; }

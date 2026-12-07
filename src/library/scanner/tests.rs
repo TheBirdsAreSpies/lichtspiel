@@ -52,6 +52,12 @@ title=Two
     if !ok { return; } // no ffmpeg here
     let ch = read_chapters("ffprobe", &f.to_string_lossy()).unwrap();
     assert_eq!(ch.iter().map(|c| (c.0, c.2.as_str())).collect::<Vec<_>>(), vec![(0, "One"), (3000, "Two")]);
+    // Remembered: the second time needs no ffprobe; a changed file is read again.
+    let path = f.to_string_lossy().to_string();
+    assert_eq!(read_chapters_cached("ffprobe", &path), Some(ch.clone()));
+    assert_eq!(read_chapters_cached("no-such-ffprobe", &path), Some(ch));
+    std::fs::OpenOptions::new().append(true).open(&f).and_then(|mut x| std::io::Write::write_all(&mut x, b"more")).unwrap();
+    assert_eq!(read_chapters_cached("no-such-ffprobe", &path), None);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
