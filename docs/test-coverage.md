@@ -10,7 +10,7 @@ real hardware can do are in [todo.md](todo.md#checks-on-real-hardware).
 | --- | --- | --- | --- |
 | Server (Rust, `src/`) | 488 passed, 5 ignored (timings); `--self-test` in CI | **88.0 %** (25 540 / 29 009) | `cargo llvm-cov` |
 | Vue web app (`web-vue/`) | 611 in 57 files | **94.1 %** (5 962 / 6 335), branches 83.0 % | Vitest, v8 |
-| App (Flutter, `clients/lichtspiel`) | 541 in 68 files | **93.1 %** (9 259 / 9 945) | `flutter test --coverage` |
+| App (Flutter, `clients/lichtspiel`) | 569 in 73 files | **94.7 %** (9 417 / 9 945) | `flutter test --coverage` |
 | Plugins (Python, `plugins/`) | 247 in 15 plugins | 79–98 % per plugin | stdlib `trace` (see below) |
 | Classic web app (`web/`) | none (lint and type check only) | – | – |
 
@@ -69,20 +69,25 @@ the lowest; `StatsView.vue` and `DashboardView.vue` are at 88 % since `stats-mor
 
 ## App (Flutter)
 
-93.1 % of lines (measured 2026-12-07). Every file in `lib/` is loaded by some test. The most lines not run:
+94.7 % of lines (measured 2026-12-07). Every file in `lib/` is loaded by some test. The most lines not run:
 
 | File | Lines | Not run | Coverage |
 | --- | ---: | ---: | ---: |
 | `screens/player.dart` | 1 206 | 149 | 88 % |
-| `screens/library.dart` | 723 | 68 | 91 % |
-| `cast.dart` | 219 | 38 | 83 % |
-| `screens/settings.dart` | 435 | 31 | 93 % |
-| `screens/stats.dart` | 328 | 31 | 91 % |
+| `pip.dart` | 53 | 43 | 19 % |
+| `widgets/online_video.dart` | 34 | 34 | 0 % |
+| `widgets/page_tint.dart` | 59 | 32 | 46 % |
 | `screens/playlists.dart` | 459 | 24 | 95 % |
+| `cast.dart` | 219 | 22 | 90 % |
 | `main.dart` | 72 | 18 | 75 % |
 | `update.dart` | 138 | 17 | 88 % |
-| `screens/libraries.dart` | 170 | 16 | 91 % |
 | `screens/detail.dart` | 723 | 16 | 98 % |
+| `screens/edit.dart` | 354 | 13 | 96 % |
+
+`screens/libraries.dart`, `screens/settings.dart` and `screens/stats.dart` are at 100 %, `screens/library.dart`
+at 99 % and `cast.dart` at 90 % (`libraries_more_test.dart`, `settings_more_test.dart`,
+`stats_screen_test.dart`, `library_extra_test.dart`, `cast_more_test.dart`). What `cast.dart` leaves is the
+search for Chromecasts (`CastFinder`): its mDNS platform channel never answers in a test, so it waits forever.
 
 `screens/downloads.dart` is at 100 %, `widgets/spotlight.dart`, `remote.dart` and `screens/detail.dart` at
 98–99 % (`downloads_more_test.dart`, `spotlight_widget_test.dart`, `remote_more_test.dart`,
@@ -156,8 +161,8 @@ tested.
 
 ## What is open, most useful first
 
-1. **App screens** `cast.dart` (83 %), `library.dart` (91 %), `stats.dart` (91 %),
-   `libraries.dart` (91 %) and `settings.dart` (93 %), as widget tests against the fake server in
+1. **App** `main.dart` (75 %), `update.dart` (88 %), `screens/person.dart` (90 %) and
+   `screens/playlists.dart` (95 %), as widget tests against the fake server in
    `test/support/server.dart`.
 2. **App player**, the rest (88 %): the controls over a video and PiP need a device.
 3. **Server** start-up (`main.rs`, `server/mod.rs`) and `connect/app_release.rs`.
