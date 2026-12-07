@@ -8,7 +8,7 @@ real hardware can do are in [todo.md](todo.md#checks-on-real-hardware).
 
 | Part | Tests | Line coverage | Measured with |
 | --- | --- | --- | --- |
-| Server (Rust, `src/`) | 507 passed, 5 ignored (timings); `--self-test` in CI | **89.4 %** (26 342 / 29 449) | `cargo llvm-cov` |
+| Server (Rust, `src/`) | 514 passed, 5 ignored (timings); `--self-test` in CI | **89.8 %** (26 546 / 29 571) | `cargo llvm-cov` |
 | Vue web app (`web-vue/`) | 611 in 57 files | **94.1 %** (5 962 / 6 335), branches 83.0 % | Vitest, v8 |
 | App (Flutter, `clients/lichtspiel`) | 605 in 80 files | **96.6 %** (9 616 / 9 953) | `flutter test --coverage` |
 | Plugins (Python, `plugins/`) | 247 in 15 plugins | 79–98 % per plugin | stdlib `trace` (see below) |
@@ -16,14 +16,13 @@ real hardware can do are in [todo.md](todo.md#checks-on-real-hardware).
 
 ## Server (Rust)
 
-89.4 % of lines (measured again 2026-12-07). The files with the most lines not run:
+89.8 % of lines (measured again 2026-12-07). The files with the most lines not run:
 
 | File | Lines | Not run | Coverage | What is missing |
 | --- | ---: | ---: | ---: | --- |
 | `admin/selftest.rs` | 921 | 914 | 1 % | run by `--self-test` (a job of its own in GitHub's CI), not by `cargo test` |
 | `main.rs` | 181 | 166 | 8 % | start-up and command line (only reachable by starting the binary) |
-| `server/background.rs` | 966 | 137 | 86 % | the endless loops around the rounds (the rounds themselves are tested) |
-| `server/matching.rs` | 1 356 | 117 | 91 % | the worker that looks titles up one after another, rare turns of a match online |
+| `server/background.rs` | 964 | 137 | 86 % | the endless loops around the rounds (the rounds themselves are tested) |
 | `api/handlers/streaming.rs` | 730 | 103 | 86 % | starting ffmpeg and the transcode helper for real |
 | `server/mod.rs` | 526 | 98 | 81 % | start-up of the server |
 | `playback/transcode.rs` | 644 | 92 | 86 % | hardware encoders (VAAPI/QSV/NVENC) |
@@ -37,7 +36,8 @@ Lowest by share (files over 50 lines): `server/mod.rs` 81 % (start-up), `library
 `api/routes/public.rs` 85 %, `server/background.rs` 86 %. `data/db/library.rs` is at 100 %,
 `library/metadata/scores.rs` at 93 % (the IMDb ratings file goes through the fake internet like every other
 download). `api/actions.rs` is at 98 % (optimizing runs with the real ffmpeg; the tests with a stand-in
-ffmpeg only run on Unix), `api/related.rs` at 98 % and `admin/maintenance.rs` at 96 %. `connect/app_release.rs` is at 94 % (handing
+ffmpeg only run on Unix), `api/related.rs` at 98 %, `server/matching.rs` at 97 % (a turn of the details worker is
+`metadata_step`, tested without its endless loop) and `admin/maintenance.rs` at 96 %. `connect/app_release.rs` is at 94 % (handing
 out the app; a look in the background is left out, as it runs in a thread of its own, past the fake GitHub).
 
 Ignored on purpose (timings, run with `--ignored`): `admin/plugins.rs` `stand_in_plugin`,
