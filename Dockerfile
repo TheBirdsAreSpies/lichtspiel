@@ -14,7 +14,17 @@ RUN npm run build
 FROM rust:1-slim-bookworm AS build
 # What the tests need (ffmpeg, python3). Installed first, before any file is copied, so this layer
 # stays cached: after a code change only the program itself is compiled again, not downloaded again.
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg python3 ca-certificates && rm -rf /var/lib/apt/lists/*
+# The same ffmpeg as in the finished image (Jellyfin's, see below), so the tests check the one the
+# server really runs, not Debian's older 5.1.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3 ca-certificates \
+ && python3 -c 'import urllib.request; urllib.request.urlretrieve("https://repo.jellyfin.org/jellyfin_team.gpg.key", "/usr/share/keyrings/jellyfin.asc")' \
+ && echo "deb [signed-by=/usr/share/keyrings/jellyfin.asc] https://repo.jellyfin.org/debian bookworm main" > /etc/apt/sources.list.d/jellyfin.list \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends jellyfin-ffmpeg7 \
+ && ln -s /usr/lib/jellyfin-ffmpeg/ffmpeg /usr/local/bin/ffmpeg \
+ && ln -s /usr/lib/jellyfin-ffmpeg/ffprobe /usr/local/bin/ffprobe \
+ && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY Cargo.toml Cargo.lock build.rs ./
 # Our copy of tiny_http (the web server library, with limits on request headers): Cargo.toml
