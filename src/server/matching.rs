@@ -205,7 +205,7 @@ impl App {
             let mut t: Vec<u64> = ids.iter().filter_map(|i| Self::top_level(&db, *i)).collect();
             t.sort();
             t.dedup();
-            t.retain(|i| db.items.get(i).is_some_and(|it| matches!(it.kind, ItemKind::Movie | ItemKind::Show)));
+            t.retain(|i| db.items.get(i).is_some_and(|it| matches!(it.kind, ItemKind::Movie | ItemKind::Show) || music_lookup_on(&db, it)));
             t
         };
         let mut q = self.meta_queue.lock().unwrap();
@@ -245,7 +245,7 @@ impl App {
             let secs: Vec<u64> = db.sections.iter().filter(|s| which(s)).map(|s| s.id).collect();
             db.items
                 .values()
-                .filter(|i| secs.contains(&i.section_id) && matches!(i.kind, ItemKind::Movie | ItemKind::Show))
+                .filter(|i| secs.contains(&i.section_id) && matches!(i.kind, ItemKind::Movie | ItemKind::Show | ItemKind::Artist))
                 .filter(|i| i.extra.get("metadata_status").and_then(|v| v.as_str()) == Some("matched"))
                 .map(|i| i.id)
                 .collect()
@@ -265,6 +265,10 @@ impl App {
     /// match is refreshed, or the best confident search result is taken.
     pub fn match_online(self: &Arc<Self>, id: u64, choice: Option<(String, String)>, force: bool) -> Result<String, String> {
         use crate::library::metadata;
+        // Music has a lookup of its own (music_details.rs).
+        if self.db.lock().unwrap().items.get(&id).is_some_and(|it| it.kind == ItemKind::Artist) {
+            return self.match_music(id, choice, force);
+        }
         let mut settings: crate::data::db::Settings;
         let (kind, title, year, stored, seasons, status_recent, folder, tag, unmatched_by_hand) = {
             let db = self.db.lock().unwrap();
@@ -784,6 +788,11 @@ impl App {
         Step::Worked
     }
 
+}
+
+/// An artist whose details are looked up online: music details switched on, MusicBrainz for its library.
+pub fn music_lookup_on(db: &Db, it: &Item) -> bool {
+    it.kind == ItemKind::Artist && db.settings.music_details && db.source_on(it.section_id, "musicbrainz")
 }
 
 /// Copies fields from a plugin answer or an API edit into an item.

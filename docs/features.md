@@ -11,6 +11,8 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   albums by their artist, and an artist or album plays or shuffles as a whole. **Lyrics** follow
   the song in the player (the **Y** key), from an `.lrc` file next to it or the song's tags.
   Playlists take songs, and smart playlists have rules for artist, album and track number.
+  Artists get a picture, a biography and genres, albums their cover and first release date online
+  (MusicBrainz, Cover Art Archive, Wikipedia; switchable, see [metadata.md](metadata.md)).
 - **Finding files** — new, changed and removed files are noticed by themselves (checked every
   60 seconds, a file only once it has been copied completely), or scanned on a timer (each
   library can have its own interval), or with **Scan library files**, also for one folder only.

@@ -14,6 +14,7 @@ mod bundled;
 mod http;
 mod jobs;
 mod matching;
+mod music_details;
 mod net;
 mod nfo_files;
 mod serve;

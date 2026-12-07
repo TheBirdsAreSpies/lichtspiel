@@ -37,13 +37,6 @@ and conventions are in [development.md](development.md).
 
 ## Ideas
 
-### Metadata: what Jellyfin does better
-
-Collected on 2026-12-06. Each comes with a switch for the owner in the server settings.
-
-- **Music details online:** today only the files' tags are read. Artist pictures and biographies,
-  album covers and release dates from MusicBrainz / Cover Art Archive (or TheAudioDB).
-
 ### App: what the Vue web app has and the app not yet
 
 Collected on 2026-11-26; less important, most of it is set up once in the browser.

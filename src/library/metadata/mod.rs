@@ -8,6 +8,8 @@
 //! - Without a key: movies from Wikidata + Wikipedia (plot section of the
 //!   article, cast, crew, genres, poster), shows from TVmaze (plot, cast,
 //!   posters, backgrounds, every episode).
+//! - Music from MusicBrainz (artists and their albums), the Cover Art Archive
+//!   (album covers) and Wikidata / Wikipedia (artist pictures and biographies).
 
 use crate::data::db::{ItemKind, Settings};
 use serde::Serialize;
@@ -24,8 +26,10 @@ mod tvmaze;
 mod wiki;
 mod scores;
 mod coming;
+mod musicbrainz;
 
 pub use common::*;
+pub use musicbrainz::*;
 pub use search::*;
 pub use tmdb::*;
 use tvmaze::*;

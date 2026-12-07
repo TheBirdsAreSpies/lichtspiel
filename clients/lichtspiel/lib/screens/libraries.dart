@@ -193,6 +193,7 @@ class _LibrariesScreenState extends State<LibrariesScreen> {
       'wikidata': tr('Wikidata / Wikipedia'),
       'tvmaze': tr('TVmaze'),
       'omdb': tr('OMDb: plots from IMDb (needs an OMDb key)'),
+      'musicbrainz': tr('MusicBrainz / Cover Art Archive'),
       'plugins': tr('Plugins'),
     };
     void change(List<Map<String, dynamic>> l) {

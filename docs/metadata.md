@@ -29,8 +29,21 @@ Wikipedia.
   to move it. The online sources are asked in that order: the first that knows a title gives its
   details (TMDB first by default). OMDb and plugins add to them. A match from a source switched off is
   looked for again with the others; with no online source left nothing is looked up. A change
-  downloads the library's details again; **Usual sources** goes back to all of them, TMDB first. Other
-  libraries only have **Plugins**. API: `sources` in `PUT /library/sections/{id}` (`null` = the usual).
+  downloads the library's details again; **Usual sources** goes back to all of them, TMDB first. Music
+  libraries have **MusicBrainz / Cover Art Archive** and **Plugins**, other libraries only **Plugins**.
+  API: `sources` in `PUT /library/sections/{id}` (`null` = the usual).
+- **Music:** artists are looked up on **MusicBrainz** (no account or key) when they are added, and
+  get a picture and the opening of their Wikipedia article (in the details' language, else English,
+  both through the artist's Wikidata entry) and their genres. Their albums get their cover from the
+  **Cover Art Archive**, the year and date of their first release (a remastered edition gets the
+  original year) and their kind (album, EP, single, live, compilation, soundtrack). Albums are found
+  among the artist's by their title, with "(Remastered)" or "[Deluxe Edition]" left out. Of several
+  artists with the same name the one with most of your albums is taken. A cover in the album's folder
+  stays (with **Pictures from your folders before online ones**), as does anything edited by hand.
+  "Unknown Artist" and "Various Artists" are not looked up; an artist not found is not asked for again
+  for a week, unless with **Refresh metadata**. MusicBrainz is asked at most once a second, so a large library
+  takes a while the first time. Switch it off under **Settings → Movie and show details → Music
+  details online** (`music_details`), or for one library by unticking MusicBrainz on the Libraries page.
 - **Progress:** while details are being downloaded (or credits detected, or ratings
   updated) the top bar shows what is happening and how much is left, and open pages update
   themselves when new details arrive.

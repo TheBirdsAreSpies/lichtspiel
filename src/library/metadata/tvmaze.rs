@@ -35,7 +35,7 @@ fn localize_show(lang: &str, tvmaze_id: &str, imdb: Option<&str>) -> Option<(Str
 }
 
 /// The opening paragraphs of a Wikipedia article.
-fn wiki_intro(lang: &str, article: &str) -> Option<String> {
+pub(super) fn wiki_intro(lang: &str, article: &str) -> Option<String> {
     let v = wiki_api(lang, &format!("action=query&prop=extracts&exintro=1&explaintext=1&redirects=1&titles={}", enc(article))).ok()?;
     let t = v["query"]["pages"][0]["extract"].as_str()?.trim().to_string();
     (t.len() > 40).then(|| shorten(&t, 1200))

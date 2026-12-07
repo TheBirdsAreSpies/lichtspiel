@@ -20,7 +20,7 @@ pub fn split_known<E: Clone>(eps: Vec<E>, known: impl Fn(&E) -> bool) -> (Vec<E>
 /// missed recently is skipped by match_online until a week has passed (or the matcher learned more, MATCH_VERSION).
 pub fn details_retry_list(db: &Db) -> Vec<u64> {
     db.items.values()
-        .filter(|i| matches!(i.kind, ItemKind::Movie | ItemKind::Show) && !i.extra.contains_key("metadata_source"))
+        .filter(|i| (matches!(i.kind, ItemKind::Movie | ItemKind::Show) || music_lookup_on(db, i)) && !i.extra.contains_key("metadata_source"))
         .filter(|i| i.extra.get("unmatched_by_hand").and_then(|v| v.as_bool()) != Some(true))
         // (The same test as `recent` in match_online: those would only be turned away.)
         .filter(|i| !(i.extra.get("metadata_status").and_then(|v| v.as_str()) == Some("unmatched")

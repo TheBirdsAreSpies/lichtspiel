@@ -247,6 +247,10 @@ pub struct Settings {
     pub meta_episodes: bool,
     #[serde(default = "yes")]
     pub meta_ratings: bool,
+    /// Music libraries: artist pictures and biographies, album covers, release dates and kinds from
+    /// MusicBrainz, the Cover Art Archive and Wikipedia (covers in the album folders stay).
+    #[serde(default = "yes")]
+    pub music_details: bool,
     #[serde(default = "yes")]
     pub meta_person_details: bool,
     /// Also look for English trailers when the library's language has none.
@@ -530,6 +534,7 @@ impl Default for Settings {
             detail_sources: None,
             meta_episodes: true,
             meta_ratings: true,
+            music_details: true,
             meta_person_details: true,
             trailers_english: true,
             theme_from_intros: true,

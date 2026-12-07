@@ -142,6 +142,7 @@ class _ServerSettingsScreenState extends State<ServerSettingsScreen> {
         _F('nfo_write', tr('Write .nfo files'), _T.flag, help: tr('After every lookup and edit, next to the videos.')),
         _F('meta_episodes', tr('Seasons and episodes'), _T.flag, help: tr('Episode names, plots, air dates and stills.')),
         _F('meta_ratings', tr('Ratings'), _T.flag, help: tr('Ratings from the online source.')),
+        _F('music_details', tr('Music details online'), _T.flag, help: tr('Artist pictures, biographies, album covers and release dates from MusicBrainz.')),
         _F('metadata_language', tr('Language of titles, plots and episode names'), _T.pick, options: langs, help: tr('A change reloads the details in the background.')),
         _F('imdb_ratings_file', tr("IMDb ratings from IMDb's ratings file"), _T.flag, help: tr('Downloads about 9 MB once a week.')),
         _F('tmdb_api_key', tr('TMDB API key (optional)'), _T.text, help: tr('Without a key: Wikipedia/Wikidata and TVmaze. With a key better matches, actor photos, translated plots.')),

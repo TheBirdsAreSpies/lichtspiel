@@ -66,7 +66,8 @@ pub struct Section {
     #[serde(default)]
     pub scan_interval_minutes: Option<u64>,
     /// Where this library's details come from: the sources switched on, the online ones in the order
-    /// they are asked (`tmdb`, `wikidata` for movies, `tvmaze` for shows; then `omdb`, `plugins`).
+    /// they are asked (`tmdb`, `wikidata` for movies, `tvmaze` for shows; then `omdb`, `plugins`;
+    /// `musicbrainz` and `plugins` for music).
     /// None = all, TMDB first (see `metadata::online_sources`).
     #[serde(default)]
     pub sources: Option<Vec<String>>,
@@ -100,6 +101,7 @@ pub fn detail_sources(kind: SectionKind) -> &'static [&'static str] {
     match kind {
         SectionKind::Movie => &["tmdb", "wikidata", "omdb", "plugins"],
         SectionKind::Show => &["tmdb", "tvmaze", "omdb", "plugins"],
+        SectionKind::Music => &["musicbrainz", "plugins"],
         _ => &["plugins"],
     }
 }

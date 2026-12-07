@@ -23,7 +23,7 @@ interface Lib extends Section {
 interface Src { id: string, on: boolean }
 const SOURCE_NAMES: Record<string, string> = {
   tmdb: 'TMDB (needs a TMDB key)', wikidata: 'Wikidata / Wikipedia', tvmaze: 'TVmaze',
-  omdb: 'OMDb: plots from IMDb (needs an OMDb key)', plugins: 'Plugins',
+  omdb: 'OMDb: plots from IMDb (needs an OMDb key)', musicbrainz: 'MusicBrainz / Cover Art Archive', plugins: 'Plugins',
 };
 interface Settings { settings: { metadata_language: string }, languages: { code: string, name: string }[] }
 
