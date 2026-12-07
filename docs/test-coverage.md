@@ -8,7 +8,7 @@ real hardware can do are in [todo.md](todo.md#checks-on-real-hardware).
 
 | Part | Tests | Line coverage | Measured with |
 | --- | --- | --- | --- |
-| Server (Rust, `src/`) | 488 passed, 5 ignored (timings); `--self-test` in CI | **88.0 %** (25 540 / 29 009) | `cargo llvm-cov` |
+| Server (Rust, `src/`) | 495 passed, 5 ignored (timings); `--self-test` in CI | **88.6 %** (25 902 / 29 227) | `cargo llvm-cov` |
 | Vue web app (`web-vue/`) | 611 in 57 files | **94.1 %** (5 962 / 6 335), branches 83.0 % | Vitest, v8 |
 | App (Flutter, `clients/lichtspiel`) | 605 in 80 files | **96.6 %** (9 616 / 9 953) | `flutter test --coverage` |
 | Plugins (Python, `plugins/`) | 247 in 15 plugins | 79–98 % per plugin | stdlib `trace` (see below) |
@@ -16,27 +16,27 @@ real hardware can do are in [todo.md](todo.md#checks-on-real-hardware).
 
 ## Server (Rust)
 
-88.0 % of lines, 85.3 % of functions, 86.4 % of regions. The files with the most lines not run:
+88.6 % of lines (measured again 2026-12-07). The files with the most lines not run:
 
 | File | Lines | Not run | Coverage | What is missing |
 | --- | ---: | ---: | ---: | --- |
 | `admin/selftest.rs` | 921 | 914 | 1 % | run by `--self-test` (a job of its own in GitHub's CI), not by `cargo test` |
 | `main.rs` | 181 | 166 | 8 % | start-up and command line (only reachable by starting the binary) |
-| `server/matching.rs` | 1 289 | 159 | 88 % | |
 | `server/background.rs` | 927 | 137 | 85 % | the endless loops around the rounds (the rounds themselves are tested) |
-| `library/query.rs` | 1 099 | 121 | 89 % | the music fields, the leaf index for shows |
+| `server/matching.rs` | 1 356 | 117 | 91 % | the worker that looks titles up one after another, rare turns of a match online |
 | `api/handlers/streaming.rs` | 730 | 103 | 86 % | starting ffmpeg and the transcode helper for real |
 | `server/mod.rs` | 526 | 98 | 81 % | start-up of the server |
 | `playback/transcode.rs` | 644 | 92 | 86 % | hardware encoders (VAAPI/QSV/NVENC) |
-| `server/jobs.rs` | 1 022 | 89 | 91 % | |
+| `server/jobs.rs` | 1 022 | 88 | 91 % | |
 | `library/scanner/scan.rs` | 454 | 83 | 82 % | streams read again by a newer ffprobe, an extra moving to another movie while both stay |
 | `api/actions.rs` | 656 | 73 | 89 % | |
 | `connect/trakt.rs` | 728 | 67 | 91 % | |
 | `playback/helper.rs` | 492 | 60 | 88 % | the transcode helper |
-| `connect/app_release.rs` | 292 | 60 | 79 % | |
+| `library/query.rs` | 1 221 | 59 | 95 % | the leaf index for shows |
 
-Lowest by share (files over 50 lines): `connect/app_release.rs` 79 %, `server/mod.rs` 81 %,
-`library/scanner/scan.rs` 82 %, `data/db/library.rs` 83 %, `library/metadata/scores.rs` 83 %.
+Lowest by share (files over 50 lines): `server/mod.rs` 81 %, `library/scanner/scan.rs` 82 %,
+`data/db/library.rs` 83 %, `library/metadata/scores.rs` 83 %. `connect/app_release.rs` is at 94 % (handing
+out the app; a look in the background is left out, as it runs in a thread of its own, past the fake GitHub).
 
 Ignored on purpose (timings, run with `--ignored`): `admin/plugins.rs` `stand_in_plugin`,
 `data/store.rs` `save_cost`, `library/query.rs` `unwatched_filter_cost`, `library/scanner/tests.rs`
