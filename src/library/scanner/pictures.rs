@@ -13,6 +13,28 @@ pub const LOCAL_SLOTS: [&str; 3] = ["poster", "art", "logo"];
 const PHOTO: &[&str] = &["jpg", "jpeg", "png", "webp"];
 const LOGO: &[&str] = &["png", "webp", "jpg", "jpeg"];
 
+fn folder_setting(s: &str) -> Option<PathBuf> { Some(s.trim()).filter(|d| !d.is_empty()).map(PathBuf::from) }
+
+/// The folder of its own for `.nfo` files (Settings → Movie and show details), when one is set.
+pub fn nfo_root(db: &Db) -> Option<PathBuf> { folder_setting(&db.settings.nfo_dir) }
+
+/// The folder of its own for pictures, when one is set.
+pub fn pictures_root(db: &Db) -> Option<PathBuf> { folder_setting(&db.settings.pictures_dir) }
+
+/// A file's place in the folder of its own: the video's folder mirrored below it.
+pub fn in_sidecar(root: &Path, file: &Path) -> PathBuf {
+    let dir = file.parent().unwrap_or(Path::new(""));
+    store_dir(root, dir).join(file.file_name().unwrap_or_default())
+}
+
+/// The folders pictures read from the disk may lie in: the libraries' and the pictures' own folder.
+/// A picture elsewhere (the server's data folder) was downloaded or uploaded.
+pub fn local_roots(db: &Db) -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = db.sections.iter().flat_map(|s| s.paths.iter().map(PathBuf::from)).collect();
+    v.extend(pictures_root(db));
+    v
+}
+
 /// Where to look for one item's pictures, worked out from the library without touching the disk.
 #[derive(Debug, Clone)]
 pub(crate) struct Spot {
@@ -65,6 +87,7 @@ fn names(list: &[&str]) -> Vec<String> { list.iter().map(|s| s.to_string()).coll
 pub(crate) fn spots(db: &Db, section: &Section, only: Option<&Path>, nfo: bool) -> Vec<Spot> {
     if !matches!(section.kind, SectionKind::Movie | SectionKind::Show) { return vec![]; }
     let roots: Vec<PathBuf> = section.paths.iter().map(PathBuf::from).collect();
+    let (nfo_side, pic_side) = (nfo_root(db), pictures_root(db));
     let touches = |p: &Path| only.is_none_or(|o| p.starts_with(o) || o.starts_with(p));
     let kids = db.children_of_all();
     // A container's first episode file (seasons and shows have none of their own).
@@ -129,6 +152,14 @@ pub(crate) fn spots(db: &Db, section: &Section, only: Option<&Path>, nfo: bool) 
             }
             _ => continue,
         }
+        // The folder of its own first, then next to the videos.
+        for (slot, places) in wanted.iter_mut() {
+            let side = if *slot == "nfo" { &nfo_side } else { &pic_side };
+            if let Some(side) = side {
+                let mirrored: Vec<(PathBuf, Vec<String>)> = places.iter().map(|(d, n)| (store_dir(side, d), n.clone())).collect();
+                places.splice(0..0, mirrored);
+            }
+        }
         out.push(Spot { id: it.id, kind: it.kind, episode: it.index.filter(|_| it.kind == ItemKind::Episode), wanted });
     }
     out
@@ -162,7 +193,7 @@ fn set_picture(it: &mut Item, slot: &str, p: Option<String>) {
 /// Puts the pictures found in place; the ids whose pictures changed. `on` off takes away the
 /// pictures read from the folders before; `first` lets them win over online ones.
 pub(crate) fn apply(db: &mut Db, found: &[(u64, Vec<(&'static str, Option<String>)>)], on: bool, first: bool) -> Vec<u64> {
-    let folders: Vec<PathBuf> = db.sections.iter().flat_map(|s| s.paths.iter().map(PathBuf::from)).collect();
+    let folders = local_roots(db);
     // A picture in a library folder was put there by hand or by another program; downloaded and
     // uploaded ones are in the server's data folder.
     let ours = |p: &str| folders.iter().any(|f| Path::new(p).starts_with(f));

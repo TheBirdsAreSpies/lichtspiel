@@ -59,6 +59,12 @@ Wikipedia.
 
   The names without the movie's name count only in a folder of the movie's own, not in a library
   folder many movies share.
+
+  **A folder of their own:** with *Folder for pictures* set, the pictures can also lie there instead
+  of next to the videos, in the videos' folders mirrored below it (`/media/Movies/Heat (1995)/fanart.jpg`
+  → `<folder>/media/Movies/Heat (1995)/fanart.jpg`, on Windows `C:\Movies\…` → `<folder>/C/Movies/…`),
+  with the same names. A picture there comes before one next to the video. In Docker, mount the
+  folder into the container.
 - **Seasons here, one long season online** (Dragon Ball and other anime at TMDB): the episodes are counted
   through, so `S03E17` gets the details of episode 70. Only when the seasons have no gap and their last
   numbers add up to exactly the number of episodes online; otherwise the server log says what did not fit.
@@ -104,6 +110,12 @@ again only when it changed.
   off; progress at the top of the page). API: `POST /api/nfo/write`. The media folders must be
   writable. A file another program wrote is never written over. The server's own files carry
   `<!-- written by Lichtspiel <id> -->`: this server does not read them back, another one does.
+- **A folder of their own** (*Folder for .nfo files*, empty = next to the videos): the files are
+  written there, in the videos' folders mirrored below it as for pictures, and looked for there
+  first, then next to the videos. Kodi and Jellyfin only find files next to the videos, so with a
+  folder of their own the details no longer move with the files by themselves.
+- A change in one of these folders is noticed by the next scheduled or manual scan (the folder
+  watcher only watches the libraries' folders).
 
 ## Naming files (the Plex way)
 

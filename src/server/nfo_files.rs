@@ -47,9 +47,12 @@ impl App {
             all.iter().filter_map(|i| db.items.get(i)).filter(|it| matches!(it.kind, ItemKind::Movie | ItemKind::Show | ItemKind::Episode) && !it.is_extra() && !db.is_version(it))
                 .filter_map(|it| Some((nfo::path_for(&db, it)?, nfo::write(&db, it)))).collect()
         };
-        let machine = self.db.lock().unwrap().machine_id.clone();
+        let (machine, side) = { let db = self.db.lock().unwrap(); (db.machine_id.clone(), scanner::nfo_root(&db)) };
         let (mut written, mut kept, mut failed) = (0, 0, 0);
         for (path, text) in files {
+            // In the folder of its own, when one is set (its folders are made as needed).
+            let path = match &side { Some(s) => scanner::in_sidecar(s, &path), None => path };
+            if let (Some(_), Some(dir)) = (&side, path.parent()) { let _ = std::fs::create_dir_all(dir); }
             if !nfo::may_write(&path, &machine) { kept += 1; continue; }
             if std::fs::read_to_string(&path).is_ok_and(|old| old == text) { written += 1; continue; }
             match std::fs::write(&path, text) {

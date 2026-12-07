@@ -232,6 +232,14 @@ pub struct Settings {
     /// another program wrote are never written over).
     #[serde(default)]
     pub nfo_write: bool,
+    /// A folder of its own for `.nfo` files (empty: next to the videos). Below it the videos' folders
+    /// are mirrored ("/media/Movies/Heat" → "<folder>/media/Movies/Heat"); `.nfo` files are written
+    /// there, and looked for there first, then next to the videos.
+    #[serde(default)]
+    pub nfo_dir: String,
+    /// The same for the pictures read from the disk (posters, backgrounds, logos …); only read.
+    #[serde(default)]
+    pub pictures_dir: String,
     #[serde(default = "yes")]
     pub meta_episodes: bool,
     #[serde(default = "yes")]
@@ -514,6 +522,8 @@ impl Default for Settings {
             local_pictures_first: true,
             nfo_read: true,
             nfo_write: false,
+            nfo_dir: String::new(),
+            pictures_dir: String::new(),
             meta_episodes: true,
             meta_ratings: true,
             meta_person_details: true,

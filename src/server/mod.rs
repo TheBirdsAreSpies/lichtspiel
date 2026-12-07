@@ -389,7 +389,8 @@ impl App {
     /// A file from the library may be sent: it really lies in a library folder (or, with `data`, in
     /// the data folder, where downloaded pictures are). Takes the library lock for a moment.
     pub fn may_send(&self, p: &Path, data: bool) -> bool {
-        let mut folders: Vec<PathBuf> = self.db.lock().unwrap().sections.iter().flat_map(|s| s.paths.iter().map(PathBuf::from)).collect();
+        // (Also the folder of its own for .nfo files and pictures, when one is set.)
+        let mut folders: Vec<PathBuf> = scanner::local_roots(&self.db.lock().unwrap());
         // Subtitles that plugins saved for read-only media folders.
         folders.push(self.data_dir.join("subtitles"));
         if data { folders.push(self.data_dir.clone()); }

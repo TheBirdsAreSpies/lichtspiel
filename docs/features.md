@@ -33,6 +33,7 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   **.nfo files** (Kodi, Jellyfin, tinyMediaManager) are read as well: their details, cast and
   episodes come before the online ones and their id decides the match; with *Write .nfo files* (or
   **Write .nfo files now**) the server writes its details into them, so they move with the files.
+  Pictures and .nfo files can each also lie in a folder of their own instead of next to the videos.
   Details: [metadata.md](metadata.md).
 - **Edit details** (owner; the pencil on a poster, or for several picked titles at once) — tabs
   for title, sort title, original title, dates, summary, credits and countries; tags (genres,

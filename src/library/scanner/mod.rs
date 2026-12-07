@@ -26,7 +26,7 @@ pub use sidecars::*;
 pub use classify::*;
 pub use scan::*;
 pub use housekeeping::*;
-pub use pictures::{local_pictures, picture_of, LOCAL_SLOTS};
+pub use pictures::{in_sidecar, local_roots, nfo_root, local_pictures, picture_of, LOCAL_SLOTS};
 
 #[cfg(test)]
 mod tests;

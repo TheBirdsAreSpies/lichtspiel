@@ -492,7 +492,7 @@ impl App {
         let imdb_now = d.meta["extra"]["ids"]["imdb"].as_str().and_then(|i| self.imdb_rating_now(i, &settings));
         let mut db = self.db.lock().unwrap();
         // Pictures next to the files win over the online ones (Settings → Movie and show details).
-        let media: Vec<PathBuf> = db.sections.iter().flat_map(|s| s.paths.iter().map(PathBuf::from)).collect();
+        let media = scanner::local_roots(&db);
         let keeps = |p: Option<String>| settings.local_pictures && settings.local_pictures_first
             && p.is_some_and(|p| media.iter().any(|f| Path::new(&p).starts_with(f)) && Path::new(&p).exists());
         let Some(it) = db.items.get_mut(&id) else { return Err("The item went away".into()) };
@@ -644,7 +644,7 @@ impl App {
         }
         // The pictures next to the files, which come back in place of the online ones.
         let local = if db.settings.local_pictures { scanner::local_pictures(&db, &ids) } else { HashMap::new() };
-        let media: Vec<PathBuf> = db.sections.iter().flat_map(|s| s.paths.iter().map(PathBuf::from)).collect();
+        let media = scanner::local_roots(&db);
         let from_folder = |p: &str| media.iter().any(|f| Path::new(p).starts_with(f));
         for i in &ids {
             let dir = self.metadata_dir(*i);
@@ -1521,6 +1521,12 @@ mod online_tests {
         app.db.lock().unwrap().items.get_mut(&4).unwrap().summary = "By hand.".into();
         app.nfo_after_change(4, false);
         assert!(std::fs::read_to_string(&e2_nfo).unwrap().contains("<plot>By hand.</plot>"));
+        // In a folder of its own: written there, the folders made as needed; nothing next to the videos.
+        let own = root.join("nfo-files");
+        app.db.lock().unwrap().settings.nfo_dir = own.to_string_lossy().into();
+        assert_eq!(app.write_nfo(&[1], true), (3, 0, 0), "files of other programs next to the videos do not count there");
+        assert!(scanner::in_sidecar(&own, &show_nfo).is_file() && scanner::in_sidecar(&own, &e2_nfo).is_file());
+        app.db.lock().unwrap().settings.nfo_dir.clear();
         // Reading switched off: a lookup keeps the online details.
         app.db.lock().unwrap().settings.nfo_read = false;
         assert!(app.match_online(1, None, true).is_ok());

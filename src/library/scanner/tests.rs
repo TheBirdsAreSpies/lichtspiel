@@ -1167,3 +1167,30 @@ fn nfo_files_next_to_the_videos_are_read_again_only_when_they_change() {
     assert!(db.items.values().any(|i| i.kind == ItemKind::Episode && i.index == Some(2) && i.title != "Tabula Rasa"));
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn pictures_and_nfo_files_in_folders_of_their_own_come_first() {
+    let (root, mut db) = library_with("ownfolders", "movie", &["Heat (1995)/Heat (1995).mkv", "Heat (1995)/fanart.jpg", "Heat (1995)/poster.jpg", "Alien (1979)/Alien (1979).mkv"], false);
+    let (pics, nfos) = (root.with_extension("pics"), root.with_extension("nfos"));
+    let mirror = |base: &Path, rel: &str| -> PathBuf { let p = in_sidecar(base, &root.join(rel)); std::fs::create_dir_all(p.parent().unwrap()).unwrap(); p };
+    std::fs::write(mirror(&pics, "Heat (1995)/fanart.jpg"), b"x").unwrap();
+    std::fs::write(mirror(&nfos, "Heat (1995)/movie.nfo"), "<movie><plot>From the NFO folder.</plot></movie>").unwrap();
+    std::fs::write(mirror(&nfos, "Alien (1979)/Alien (1979).nfo"), "<movie><plot>In space.</plot></movie>").unwrap();
+    db.settings.pictures_dir = pics.to_string_lossy().into();
+    db.settings.nfo_dir = nfos.to_string_lossy().into();
+    let section = db.sections[0].clone();
+    scan_section(&section, "no-such-ffprobe", |f| f(&mut db));
+    let heat = item_titled(&db, ItemKind::Movie, "Heat");
+    let alien = item_titled(&db, ItemKind::Movie, "Alien");
+    let art = picture_of(&db.items[&heat], "art").unwrap();
+    assert!(Path::new(&art).starts_with(&pics), "the pictures' own folder first: {art}");
+    let poster = db.items[&heat].poster.clone().unwrap();
+    assert!(Path::new(&poster).starts_with(&root), "then next to the video: {poster}");
+    assert_eq!((db.items[&heat].summary.as_str(), db.items[&alien].summary.as_str()), ("From the NFO folder.", "In space."));
+    // Taken out of its own folder: the one next to the video, which counts as a picture from the folders too.
+    std::fs::remove_file(&art).unwrap();
+    db.settings.pictures_dir.clear();
+    scan_section(&section, "no-such-ffprobe", |f| f(&mut db));
+    assert!(picture_of(&db.items[&heat], "art").is_some_and(|a| Path::new(&a).starts_with(&root)));
+    for d in [&root, &pics, &nfos] { let _ = std::fs::remove_dir_all(d); }
+}
