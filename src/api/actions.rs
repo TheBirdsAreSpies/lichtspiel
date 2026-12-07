@@ -762,6 +762,52 @@ mod work_tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// Writes a short real video (with sound) to `path`; false when there is no ffmpeg here.
+    fn real_video(path: &std::path::Path) -> bool {
+        Command::new("ffmpeg").args(["-nostdin", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=160x90:rate=10:duration=1",
+            "-f", "lavfi", "-i", "sine=frequency=440:duration=1", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-f", "matroska"])
+            .arg(path).status().is_ok_and(|s| s.success())
+    }
+
+    #[test]
+    fn optimizing_a_show_keeps_the_versions_ffmpeg_made_and_says_which_failed() {
+        let (app, root) = test_app("optimize-run");
+        library(&app, &root);
+        let path = |id: u64| std::path::PathBuf::from(app.db.lock().unwrap().items[&id].file.as_ref().unwrap().path.clone());
+        if !real_video(&path(4)) || !real_video(&path(1)) { return; } // no ffmpeg here
+        app.db.lock().unwrap().settings.ffmpeg = "ffmpeg".into();
+        // Episode 5 stays a file of text: ffmpeg fails on it.
+        assert_eq!(optimize(&app, 2, "mobile"), Ok(2));
+        wait_for_job(&app);
+        let last = app.meta_progress.lock().unwrap().last.clone();
+        assert_eq!((last["title"].as_str(), last["ok"].as_bool()), (Some("Optimize"), Some(false)));
+        assert_eq!(last["message"], "Optimized 1 of 2 video(s); the others failed (see the server log)");
+        assert!(optimized_path(&app, 4).is_file());
+        assert!(!optimized_path(&app, 5).exists() && !optimized_path(&app, 5).with_extension("part.mp4").exists(), "a failed version or its part was left");
+        {
+            let db = app.db.lock().unwrap();
+            let o = &db.items[&4].extra["optimized"];
+            assert_eq!(o["quality"], "mobile");
+            assert_eq!(o["size"].as_u64(), std::fs::metadata(optimized_path(&app, 4)).ok().map(|m| m.len()));
+            assert!(!db.items[&5].extra.contains_key("optimized"));
+            assert_eq!(optimized_file(&app, &db.items[&4]), Some(optimized_path(&app, 4)));
+        }
+        // A movie, all well.
+        assert_eq!(optimize(&app, 1, "original"), Ok(1));
+        wait_for_job(&app);
+        let last = app.meta_progress.lock().unwrap().last.clone();
+        assert_eq!((last["ok"].as_bool(), last["message"].as_str()), (Some(true), Some("Optimized 1 video(s)")));
+        // An ffmpeg that is not there: nothing is made.
+        std::fs::remove_file(optimized_path(&app, 1)).unwrap();
+        app.db.lock().unwrap().items.get_mut(&1).unwrap().extra.remove("optimized");
+        app.db.lock().unwrap().settings.ffmpeg = root.join("no-ffmpeg").to_string_lossy().to_string();
+        assert_eq!(optimize(&app, 1, "tv"), Ok(1));
+        wait_for_job(&app);
+        assert_eq!(app.meta_progress.lock().unwrap().last["message"], "Optimized 0 of 1 video(s); the others failed (see the server log)");
+        assert!(!app.db.lock().unwrap().items[&1].extra.contains_key("optimized"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn analyzing_refuses_an_unknown_title_or_library_another_job_and_files_that_are_gone() {
         let (app, root) = test_app("analyze-refused");

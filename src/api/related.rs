@@ -768,6 +768,74 @@ mod tests {
     }
 
     #[test]
+    fn recommended_rows_of_shows_music_and_other_videos() {
+        let mut db: Db = serde_json::from_value(json!({"version": 1, "machine_id": "x", "next_id": 99, "settings": crate::data::db::Settings::default(),
+            "sections": [], "items": {}, "users": [], "invites": [], "tokens": [], "playlists": [], "views": {}, "plugins": {}})).unwrap();
+        for (id, kind) in [(1, SectionKind::Movie), (2, SectionKind::Show), (3, SectionKind::Music), (4, SectionKind::Other)] {
+            db.sections.push(Section { id, name: "L".into(), kind, paths: vec![], created_at: 0, scanned_at: 0, credits_detection: true, intro_detection: true, language: String::new(), scan_interval_minutes: None });
+        }
+        let mk = |id: u64, sid: u64, kind: &str, parent: Option<u64>, title: &str, studio: &str, rating: f32| -> Item {
+            serde_json::from_value(json!({"id": id, "section_id": sid, "kind": kind, "parent_id": parent, "title": title, "sort_title": title.to_lowercase(),
+                "genres": if kind == "show" { vec!["Crime"] } else { vec![] }, "studio": studio, "rating": rating, "added_at": id, "updated_at": 0})).unwrap()
+        };
+        for it in [
+            mk(1, 1, "movie", None, "Christmas Film", "", 6.0),
+            // Three shows on one network, each with a season and an episode; the third's is about Christmas.
+            mk(10, 2, "show", None, "Alpha", "HBO", 7.0),
+            mk(11, 2, "season", Some(10), "Season 1", "", 0.0),
+            mk(12, 2, "episode", Some(11), "Pilot", "", 0.0),
+            mk(20, 2, "show", None, "Beta", "HBO", 9.0),
+            mk(21, 2, "season", Some(20), "Season 1", "", 0.0),
+            mk(22, 2, "episode", Some(21), "Start", "", 0.0),
+            mk(30, 2, "show", None, "Gamma", "hbo", 8.0),
+            mk(31, 2, "season", Some(30), "Season 1", "", 0.0),
+            mk(32, 2, "episode", Some(31), "The Christmas Party", "", 9.5),
+            mk(40, 3, "artist", None, "Band", "", 0.0),
+            mk(41, 3, "album", Some(40), "Album", "", 0.0),
+            mk(42, 3, "track", Some(41), "Song", "", 0.0),
+            mk(50, 4, "video", None, "Holiday", "", 0.0),
+            mk(51, 4, "video", None, "Birthday", "", 0.0),
+        ] {
+            db.items.insert(it.id, it);
+        }
+        let user: User = serde_json::from_value(json!({"id": 1, "username": "o", "admin": true, "password_hash": "", "salt": "", "created_at": 0})).unwrap();
+        let now = crate::data::db::now();
+        let seen = |at: u64| crate::data::db::ViewState { view_count: 1, last_viewed_at: at, ..Default::default() };
+        for (k, at) in [("1:12", now), ("1:1", now - 10), ("1:42", now - 20), ("1:51", now - 30)] {
+            db.views.insert(k.into(), seen(at));
+        }
+        let by = |rows: &[Hub], id: &str| rows.iter().find(|h| h.identifier == id).map(|h| (h.title.clone(), h.ids.clone()));
+
+        db.settings.group_recent_episodes = true;
+        let rows = section_rows(&db, &user, 2, (12, 24), 0, 20);
+        assert_eq!(by(&rows, "tv.recentlyadded"), Some(("Recently Added TV".into(), vec![30, 20, 10])), "the episodes' shows");
+        assert_eq!(by(&rows, "tv.startwatching").map(|r| r.1), Some(vec![30, 20]), "Alpha was begun");
+        assert_eq!(by(&rows, "tv.network"), Some(("More from HBO".into(), vec![20, 30, 10])));
+        assert_eq!(by(&rows, "tv.genre"), Some(("More in Crime".into(), vec![20, 30, 10])));
+        assert_eq!(by(&rows, "tv.recentlyviewed").map(|r| r.1), Some(vec![12]), "the movie watched is in another library");
+        // Christmas: only this library's episode, not the film elsewhere.
+        let xmas = rows.iter().find(|h| h.identifier.starts_with("occasion")).expect("a Christmas row");
+        assert_eq!(xmas.ids, vec![32]);
+        db.settings.group_recent_episodes = false;
+        let rows = section_rows(&db, &user, 2, (6, 1), 0, 2);
+        assert_eq!(by(&rows, "tv.recentlyadded"), Some(("Recently Added Episodes".into(), vec![32, 22])));
+        assert!(rows.iter().find(|h| h.identifier == "tv.recentlyadded").unwrap().more);
+
+        let rows = section_rows(&db, &user, 3, (6, 1), 0, 20);
+        assert_eq!(rows.iter().map(|h| h.identifier.as_str()).collect::<Vec<_>>(), ["music.recentlyadded", "music.recentlyviewed"]);
+        assert_eq!((by(&rows, "music.recentlyadded").unwrap().1, by(&rows, "music.recentlyviewed").unwrap().1), (vec![41], vec![42]));
+        let rows = section_rows(&db, &user, 4, (6, 1), 0, 20);
+        assert_eq!(by(&rows, "video.recentlyadded").map(|r| r.1), Some(vec![51, 50]));
+        assert_eq!(by(&rows, "video.recentlyviewed").map(|r| r.1), Some(vec![51]));
+        assert!(section_rows(&db, &user, 9, (6, 1), 0, 20).is_empty(), "no such library");
+        // Related rows only for a movie or show.
+        assert!(related(&db, &user, &db.items[&12].clone(), HUB_COUNT).is_empty());
+        assert!(related(&db, &user, &db.items[&41].clone(), HUB_COUNT).is_empty());
+        let show = related(&db, &user, &db.items[&10].clone(), HUB_COUNT);
+        assert!(show.iter().all(|h| h.identifier.starts_with("tv.") && !h.ids.contains(&10)), "{:?}", show.iter().map(|h| &h.identifier).collect::<Vec<_>>());
+    }
+
+    #[test]
     fn because_you_watched_and_forgotten_gems() {
         let mut db: Db = serde_json::from_value(json!({"version": 1, "machine_id": "x", "next_id": 99, "settings": crate::data::db::Settings::default(),
             "sections": [], "items": {}, "users": [], "invites": [], "tokens": [], "playlists": [], "views": {}, "plugins": {}})).unwrap();

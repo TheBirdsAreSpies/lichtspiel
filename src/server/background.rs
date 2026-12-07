@@ -1058,4 +1058,48 @@ mod imdb_update_tests {
         assert!(!extra.contains_key("review_scores_tries") && !extra.contains_key("review_scores_at"), "{extra:?}");
         assert_eq!(extra["ratings"], json!({"metacritic": {"score": "49/100"}}), "the known scores stay");
     }
+
+    #[test]
+    fn review_scores_asked_again_stop_at_wikidata_failing_and_take_what_it_says() {
+        use crate::library::metadata::fake_internet;
+        let (app, root) = test_app("review-retry");
+        {
+            let mut db = app.db.lock().unwrap();
+            db.settings.meta_ratings = true;
+            let due = |n: &str| json!({"ids": {"imdb": n}, "review_scores_tries": 1, "review_scores_at": 0, "ratings": {"metacritic": {"score": "49/100"}, "imdb": {"score": 7.1}}});
+            db.items.insert(1, item(1, "movie", due("tt0000001")));
+            db.items.insert(2, item(2, "show", due("tt0000002")));
+            let mut locked = item(3, "movie", due("tt0000003"));
+            locked.locked.push("ratings".into());
+            db.items.insert(3, locked);
+            // Not due yet (asked a minute ago after one failure).
+            db.items.insert(4, item(4, "movie", json!({"ids": {"imdb": "tt0000004"}, "review_scores_tries": 1, "review_scores_at": now() - 60})));
+        }
+        assert_eq!(app.review_scores_due(now(), 10), [1, 2, 3]);
+        assert_eq!(app.review_scores_due(now(), 2), [1, 2]);
+        // Wikidata is down: the first title counts one more failure, the others are not asked.
+        let down = fake_internet::serve(|_| Some((500, "text/plain", b"down".to_vec())));
+        app.retry_review_scores();
+        let asked = down.asked.lock().unwrap().len();
+        drop(down);
+        let first = app.db.lock().unwrap().items[&1].extra.clone();
+        assert_eq!(asked, 1, "Wikidata asked again after it failed");
+        assert_eq!(first["review_scores_tries"], 2);
+        assert!(first["review_scores_at"].as_u64().unwrap() > 0);
+        assert_eq!(first["ratings"]["metacritic"]["score"], "49/100", "the known scores stay while Wikidata fails");
+        // Wikidata answers (no scores any more): taken, except where the ratings are locked.
+        app.db.lock().unwrap().items.get_mut(&1).unwrap().extra.insert("review_scores_at".into(), json!(0));
+        let _up = fake_internet::serve(|p| p.starts_with("query.wikidata.org/sparql").then(|| (200, "application/json", br#"{"results": {"bindings": []}}"#.to_vec())));
+        app.retry_review_scores();
+        let db = app.db.lock().unwrap();
+        for id in [1, 2, 3] {
+            assert!(!db.items[&id].extra.contains_key("review_scores_tries") && !db.items[&id].extra.contains_key("review_scores_at"), "item {id}");
+        }
+        assert_eq!(db.items[&1].extra["ratings"], json!({"imdb": {"score": 7.1}}), "Wikidata's answer replaces its scores, IMDb's stays");
+        assert_eq!(db.items[&2].extra["ratings"], json!({"imdb": {"score": 7.1}}));
+        assert_eq!(db.items[&3].extra["ratings"]["metacritic"]["score"], "49/100", "locked ratings were changed");
+        assert_eq!(db.items[&4].extra["review_scores_tries"], 1, "a title not due was asked");
+        drop(db);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

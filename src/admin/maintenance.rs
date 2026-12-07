@@ -860,6 +860,35 @@ mod intro_theme_tests {
         assert!(no_intro.unwrap_err().contains("found intro"));
         assert!(off.unwrap_err().contains("Switch on"));
     }
+
+    /// "Cut theme music now" on an episode that is no video: tried once in the background, the failure
+    /// noted (not tried again), nothing kept.
+    #[test]
+    fn theme_music_cut_in_the_background_says_how_many_failed() {
+        let dir = std::env::temp_dir().join(format!("lichtspiel-intro-theme-bad-clip-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let clip = dir.join("ep.mkv");
+        std::fs::write(&clip, "not a video").unwrap();
+        let (a, root) = app("intro-theme-bad", &clip.to_string_lossy());
+        a.db.lock().unwrap().settings.theme_from_intros = true;
+        let waiting = super::start_intro_themes(&a);
+        let start = std::time::Instant::now();
+        let last = loop {
+            let p = a.meta_progress.lock().unwrap().last.clone();
+            if p["title"] == "Theme music" || start.elapsed().as_secs() > 20 { break p; }
+            std::thread::sleep(std::time::Duration::from_millis(30));
+        };
+        let key = a.db.lock().unwrap().items[&10].extra.get("intro_theme").cloned();
+        let left = std::fs::read_dir(a.data_dir.join(super::THEME_DIR)).map(|d| d.count()).unwrap_or(0);
+        let again = super::start_intro_themes(&a);
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(waiting, Ok(1));
+        assert_eq!((last["ok"].as_bool(), last["message"].as_str()), (Some(false), Some("Theme music cut for 0 of 1 shows")));
+        assert_eq!(key, Some(json!("15:1000:13000")), "a failed cut was not noted");
+        assert_eq!(left, 0, "a part of a failed cut was left");
+        assert_eq!(again, Ok(0), "a failed show waits for its intro to change");
+    }
 }
 
 #[cfg(test)]

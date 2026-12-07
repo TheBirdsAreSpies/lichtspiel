@@ -947,4 +947,57 @@ mod api_tests {
         assert_eq!(sync_user(&app, 1), Err("Trakt answered HTTP 404".into()));
         let _ = std::fs::remove_dir_all(&root);
     }
+
+    #[test]
+    fn a_sync_sends_the_ratings_of_shows_and_episodes_and_a_show_on_the_watchlist() {
+        let (app, root) = trakt_app("trakt-sync-shows");
+        {
+            let mut db = app.db.lock().unwrap();
+            // Rated before ratings had a time: the time it was last watched is sent.
+            let v = db.view_mut(1, 12); v.rating = Some(7.6); v.last_viewed_at = 1714594500;
+            let v = db.view_mut(1, 10); v.rating = Some(6.0); v.rated_at = 1714594500;
+            // A title without ids is neither rated nor put on the watchlist on Trakt.
+            db.view_mut(1, 3).rating = Some(9.0);
+            db.view_mut(1, 3).watchlist_at = 99;
+            db.view_mut(1, 10).watchlist_at = 99;
+        }
+        let net = fake_internet::serve_calls(|c| match c.method.as_str() {
+            "GET" => json_answer(json!([])),
+            "POST" => json_answer(json!({})),
+            _ => None,
+        });
+        let r = sync_user(&app, 1).unwrap();
+        for (k, n) in [("pushed_ratings", 2), ("pushed_watchlist", 1), ("pulled_ratings", 0), ("pulled_watchlist", 0)] {
+            assert_eq!(r[k], n, "{k} in {r}");
+        }
+        let calls = net.calls.lock().unwrap().clone();
+        assert_eq!(sent(&calls, "POST", "/sync/ratings"), [
+            json!({"shows": [{"ids": {"tvdb": 334824}, "rating": 6.0, "rated_at": T}]}),
+            json!({"shows": [{"ids": {"tvdb": 334824}, "seasons": [{"number": 1, "episodes": [{"number": 1, "rating": 8.0, "rated_at": T}]}]}]}),
+        ]);
+        assert_eq!(sent(&calls, "POST", "/sync/watchlist"), [json!({"shows": [{"ids": {"tvdb": 334824}}]})]);
+        drop(net);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_sync_in_the_background_keeps_its_report_and_runs_once_per_person() {
+        let (app, root) = trakt_app("trakt-sync-now");
+        // Connected, but the person is gone: the sync ends with that, without asking Trakt.
+        edit(&app, |c| { c.accounts.insert("7".into(), Account { access_token: "tok".into(), expires_at: now() + 86400, ..Default::default() }); }).unwrap();
+        assert!(sync_now(&app, 7));
+        let start = std::time::Instant::now();
+        let account = loop {
+            let a = load(&app).accounts["7"].clone();
+            if a.last_sync > 0 || start.elapsed().as_secs() > 10 { break a; }
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        assert_eq!(account.report["error"], "No such user");
+        assert!(account.last_sync > 0);
+        // One already running for this person: no second one.
+        SYNCING.lock().unwrap().get_or_insert_with(Default::default).insert(8);
+        assert!(!sync_now(&app, 8));
+        SYNCING.lock().unwrap().get_or_insert_with(Default::default).remove(&8);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }
