@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
 
 /// A server that answered on the home network.
@@ -10,8 +11,10 @@ class FoundServer {
   const FoundServer(this.name, this.address, this.id);
 }
 
-const _searchPort = 32414;
-final _group = InternetAddress('239.0.0.250');
+/// Where the search is sent: the GDM multicast group and the broadcast address, port 32414 (the tests ask a
+/// socket of their own on the loopback).
+@visibleForTesting
+List<(InternetAddress, int)> searchAt = [(InternetAddress('239.0.0.250'), 32414), (InternetAddress('255.255.255.255'), 32414)];
 
 /// Reads a "G'Day Mate" answer ("HTTP/1.0 200 OK" plus "Name: …" lines).
 /// Returns null when the packet is not a media server's answer.
@@ -40,9 +43,9 @@ Future<List<FoundServer>> discoverServers({Duration wait = const Duration(second
     sock = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
     sock.broadcastEnabled = true;
     final msg = utf8.encode('M-SEARCH * HTTP/1.1\r\n\r\n');
-    for (final to in [_group, InternetAddress('255.255.255.255')]) {
+    for (final (to, port) in searchAt) {
       try {
-        sock.send(msg, to, _searchPort);
+        sock.send(msg, to, port);
       } catch (_) {}
     }
     sock.listen((ev) {
