@@ -23,7 +23,8 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   leaves files out. Details: [libraries.md](libraries.md), [metadata.md](metadata.md#naming-files-the-plex-way).
 - **Details from the internet** — plot, cast, pictures, ratings (IMDb, Rotten Tomatoes,
   Metacritic, TMDB) and trailers, from TMDB with a key, else from Wikidata / Wikipedia and
-  TVmaze; plots from IMDb with an OMDb key; the language per server or per library; what is
+  TVmaze; plots from IMDb with an OMDb key; the language per server or per library, and per
+  library which sources are asked and in what order; what is
   downloaded (cast, actor photos, person details, pictures, episodes, ratings) under **Settings →
   Metadata agents**. **Fix match…** searches by title and year (also with other spellings of
   umlauts and accents) or by IMDb / TMDB id, **Unmatch** takes a match away, and `{imdb-…}`,

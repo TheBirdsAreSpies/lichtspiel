@@ -90,6 +90,28 @@ void main() {
     expect(s.sent.last, contains('"language":"en-US"'));
   });
 
+  testWidgets('a library\'s details sources are switched off, moved up and put back as usual', (tester) async {
+    var own = false;
+    final s = FakeServer({
+      '/api/settings': (_) => {'settings': {'metadata_language': 'de-DE'}, 'languages': []},
+      'GET /library/sections': (_) => {'MediaContainer': {'Directory': [{..._sec('2', 'show', 'Serien'), 'sourcesOwn': own,
+        'sources': [{'id': 'tmdb', 'on': true}, {'id': 'tvmaze', 'on': true}, {'id': 'omdb', 'on': true}, {'id': 'plugins', 'on': true}]}]}},
+      'PUT /library/sections/2': (_) { own = true; return {'ok': true, 'refetching': 3}; },
+    });
+    await open(tester, s);
+    expect(find.text('Quellen für Details'), findsOneWidget);
+    expect(find.text('Übliche Quellen'), findsNothing);
+    // Plugins off: the others are sent in their order.
+    await tap(tester, s, find.byType(Checkbox).last);
+    expect(s.sent.last, contains('"sources":["tmdb","tvmaze","omdb"]'));
+    expect(find.text('Details für 3 Titel werden neu geladen'), findsOneWidget);
+    // TVmaze before TMDB (the list from the server again: all on).
+    await tap(tester, s, find.byTooltip('Nach oben').at(1));
+    expect(s.sent.last, contains('"sources":["tvmaze","tmdb","omdb","plugins"]'));
+    await tap(tester, s, find.text('Übliche Quellen'));
+    expect(s.sent.last, contains('"sources":null'));
+  });
+
   testWidgets('a list that does not load says why', (tester) async {
     final s = server(more: {'GET /library/sections': (_) => FakeServer.json({'error': 'Datenbank gesperrt'}, 500)});
     await open(tester, s);

@@ -28,7 +28,7 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             let name = if name.trim().is_empty() {
                 match kind { SectionKind::Movie => "Movies", SectionKind::Show => "TV Shows", SectionKind::Other => "Videos", SectionKind::Music => "Music" }.to_string()
             } else { name };
-            let s = Section { id: sid, name, kind, paths, created_at: now(), scanned_at: 0, credits_detection: true, intro_detection: true, language: ctx.body_or_param("language").unwrap_or_default(), scan_interval_minutes: None };
+            let s = Section { id: sid, name, kind, paths, created_at: now(), scanned_at: 0, credits_detection: true, intro_detection: true, language: ctx.body_or_param("language").unwrap_or_default(), scan_interval_minutes: None, sources: None };
             let v = section_json(&db, &s);
             db.sections.push(s);
             drop(db);
@@ -63,6 +63,16 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
                 None => None,
                 Some(v) => Some(match v.as_u64() { Some(m) if m == 0 || (5..=10080).contains(&m) => Some(m), Some(_) => return fail(400, "scan_interval_minutes must be 0 or 5-10080"), None if v.is_null() => None, None => return fail(400, "scan_interval_minutes must be a number or null") }),
             };
+            // The details sources: a list of those switched on, in their order; null = all, the usual order.
+            let sources: Option<Option<Vec<String>>> = match ctx.body.get("sources") {
+                None => None,
+                Some(Value::Null) => Some(None),
+                Some(Value::Array(a)) => match s.check_sources(&a.iter().filter_map(|x| x.as_str().map(String::from)).collect::<Vec<_>>()) {
+                    Ok(l) => Some(Some(l)),
+                    Err(e) => return fail(400, &e),
+                },
+                Some(_) => return fail(400, "sources must be a list of source names or null"),
+            };
             let language = ctx.body.get("language").and_then(|v| v.as_str()).map(|l| l.trim().to_lowercase());
             if language.as_ref().is_some_and(|l| !l.is_empty() && !db::LANGUAGES.iter().any(|x| x.0 == l)) { return fail(400, "Unknown language"); }
             if let Some(n) = ctx.body_or_param("name").filter(|n| !n.trim().is_empty()) { s.name = n; }
@@ -77,8 +87,12 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
                 language_changed = l != s.language;
                 s.language = l;
             }
+            if let Some(src) = sources {
+                language_changed |= src != s.sources;
+                s.sources = src;
+            }
             if language_changed {
-                // New language: download this library's details again in it.
+                // New language or sources: download this library's details again with them.
                 let sid = s.id;
                 drop(db);
                 app.save();

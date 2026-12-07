@@ -254,6 +254,25 @@ fn a_librarys_settings_change_and_a_refused_change_changes_nothing() {
 }
 
 #[test]
+fn a_librarys_details_sources_are_switched_and_ordered() {
+    let l = library("lib-sources");
+    let get = || l.admin("GET", "/library/sections/1", Value::Null).1;
+    let shown = |v: &Value| v["sources"].as_array().unwrap().iter().map(|s| format!("{}{}", s["id"].as_str().unwrap(), if s["on"] == true { "" } else { " off" })).collect::<Vec<_>>();
+    assert_eq!((shown(&get()), get()["sourcesOwn"].as_bool()), (vec!["tmdb".to_string(), "wikidata".into(), "omdb".into(), "plugins".into()], Some(false)));
+    let (s, v) = l.admin("PUT", "/library/sections/1", json!({"sources": ["wikidata", "TMDB", "wikidata"]}));
+    assert_eq!(s, 200, "{v}");
+    assert_eq!(shown(&get()), vec!["wikidata", "tmdb", "omdb off", "plugins off"]);
+    // TVmaze is for shows; something else than a list is refused, and changes nothing.
+    assert_eq!(l.admin("PUT", "/library/sections/1", json!({"sources": ["tvmaze"]})).0, 400);
+    assert_eq!(l.admin("PUT", "/library/sections/1", json!({"sources": "tmdb"})).0, 400);
+    assert_eq!(shown(&get()), vec!["wikidata", "tmdb", "omdb off", "plugins off"]);
+    // null: all again, in the usual order.
+    l.admin("PUT", "/library/sections/1", json!({"sources": null}));
+    assert_eq!((get()["sourcesOwn"].as_bool(), get()["sources"][0]["id"].as_str()), (Some(false), Some("tmdb")));
+    assert_eq!(l.kid("PUT", "/library/sections/1", json!({"sources": []})).0, 403);
+}
+
+#[test]
 fn removing_a_library_takes_its_titles_with_it() {
     let l = library("lib-del");
     assert_eq!(l.kid("DELETE", "/library/sections/2", Value::Null).0, 403);

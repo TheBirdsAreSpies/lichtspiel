@@ -23,6 +23,14 @@ Wikipedia.
   server" by default). Changing it downloads the details again in the background. Show
   plots come from Wikipedia in your language; episode names are only translated with a TMDB
   key. Episodes TMDB has no name or plot for in your language get the English ones.
+- **Sources per library:** on the **Libraries** page each movie or TV library lists its details
+  sources — **TMDB** (needs the key), **Wikidata / Wikipedia** (movies) or **TVmaze** (shows),
+  **OMDb** (IMDb plots, needs its key) and **Plugins** — each with a tick to switch it off and ▲ / ▼
+  to move it. The online sources are asked in that order: the first that knows a title gives its
+  details (TMDB first by default). OMDb and plugins add to them. A match from a source switched off is
+  looked for again with the others; with no online source left nothing is looked up. A change
+  downloads the library's details again; **Usual sources** goes back to all of them, TMDB first. Other
+  libraries only have **Plugins**. API: `sources` in `PUT /library/sections/{id}` (`null` = the usual).
 - **Progress:** while details are being downloaded (or credits detected, or ratings
   updated) the top bar shows what is happening and how much is left, and open pages update
   themselves when new details arrive.

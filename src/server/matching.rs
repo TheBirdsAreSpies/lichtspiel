@@ -79,6 +79,8 @@ impl App {
             let data = {
                 let db = self.db.lock().unwrap();
                 let Some(it) = db.items.get(id) else { continue };
+                // Plugins switched off for the library (its details sources).
+                if !db.source_on(it.section_id, "plugins") { continue; }
                 let mut v = serde_json::to_value(it).unwrap_or(Value::Null);
                 // The library's name, so a plugin can be meant for some libraries only (e.g. "Anime").
                 if let Some(s) = db.sections.iter().find(|s| s.id == it.section_id) {
@@ -263,12 +265,12 @@ impl App {
     /// match is refreshed, or the best confident search result is taken.
     pub fn match_online(self: &Arc<Self>, id: u64, choice: Option<(String, String)>, force: bool) -> Result<String, String> {
         use crate::library::metadata;
-        let mut settings = self.settings();
+        let mut settings: crate::data::db::Settings;
         let (kind, title, year, stored, seasons, status_recent, folder, tag, unmatched_by_hand) = {
             let db = self.db.lock().unwrap();
             let it = db.items.get(&id).ok_or("No such item")?;
-            // The library's own language, else the server's.
-            settings.metadata_language = db.language_for_section(it.section_id);
+            // The library's own language and sources, else the server's.
+            settings = db.settings_for_section(it.section_id);
             // A language chosen for this title wins.
             if let Some(l) = it.extra.get("language_override").and_then(|v| v.as_str()).filter(|l| db::LANGUAGES.iter().any(|x| x.0 == *l)) {
                 settings.metadata_language = l.to_string();
@@ -310,12 +312,19 @@ impl App {
         if choice.is_none() && tagged.is_none() && stored.is_none() && status_recent && !force {
             return Err("No match was found recently; use Fix match".into());
         }
-        // A match made before a TMDB key was entered (Wikidata, TVmaze) is moved to TMDB when it finds the
-        // title for sure: those matches often have no poster, and a refresh would keep them for ever.
+        let sources = metadata::online_sources(&settings, kind);
+        if choice.is_none() && sources.is_empty() {
+            return Err("No online source is switched on for this library".into());
+        }
+        // A match from a source switched off for the library since is looked for again.
+        let stored = stored.filter(|(src, _)| choice.is_some() || sources.contains(&src.as_str()));
+        // A match made before a TMDB key was entered (Wikidata, TVmaze), or from a source that now comes later
+        // in the library's order, is moved to the first source when it finds the title for sure: those matches
+        // often have no poster, and a refresh would keep them for ever.
         let stored = match stored {
-            Some((ref src, _)) if choice.is_none() && tagged.is_none() && src != "tmdb" && !settings.tmdb_api_key.trim().is_empty() => {
+            Some((ref src, _)) if choice.is_none() && tagged.is_none() && sources.first().is_some_and(|f| f != src) => {
                 let better = metadata::search(&settings, kind, &title, year).ok()
-                    .and_then(|c| c.into_iter().next()).filter(|c| c.source == "tmdb" && metadata::acceptable(c));
+                    .and_then(|c| c.into_iter().next()).filter(|c| Some(&c.source.as_str()) == sources.first() && metadata::acceptable(c));
                 better.map(|c| (c.source, c.id)).or(stored)
             }
             other => other,
@@ -1079,6 +1088,11 @@ mod tests {
         assert!(log.contains(&("teller".into(), true, "item 3".into())), "{log:?}");
         assert!(log.iter().any(|(p, ok, d)| p == "broken" && !ok && d.starts_with("could not start")), "{log:?}");
         assert!(!log.iter().any(|(p, ..)| p == "off"), "a plugin switched off was asked");
+        // Plugins switched off as a details source of the library: nobody is asked.
+        app.db.lock().unwrap().sections[0].sources = Some(vec!["tvmaze".into()]);
+        app.db.lock().unwrap().items.get_mut(&3).unwrap().tagline.clear();
+        app.lookup_metadata(&[3]);
+        assert_eq!(app.db.lock().unwrap().items[&3].tagline, "", "a plugin was asked although plugins are off for the library");
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -1531,6 +1545,32 @@ mod online_tests {
         app.db.lock().unwrap().settings.nfo_read = false;
         assert!(app.match_online(1, None, true).is_ok());
         assert_eq!(app.db.lock().unwrap().items[&1].summary, "A chemistry teacher.");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_librarys_sources_decide_which_sites_are_asked_and_in_what_order() {
+        let (app, root) = show_library("online-sources", "Breaking Bad");
+        {
+            let mut db = app.db.lock().unwrap();
+            db.settings.tmdb_api_key = "key".into();
+            db.settings.omdb_api_key = "key".into();
+            // TVmaze first, TMDB after it; OMDb and plugins off.
+            db.sections[0].sources = Some(vec!["tvmaze".into(), "tmdb".into()]);
+        }
+        let net = fake_internet::serve(tvmaze);
+        assert!(app.match_online(1, None, false).is_ok());
+        assert_eq!(app.db.lock().unwrap().items[&1].extra["metadata_source"], "tvmaze");
+        assert_eq!(asked(&net, "api.themoviedb.org/"), 0, "TMDB was asked although TVmaze found it");
+        assert_eq!(asked(&net, "www.omdbapi.com/"), 0, "OMDb is off for the library");
+        // Only TMDB: the TVmaze match is looked for again there (TMDB knows nothing here).
+        app.db.lock().unwrap().sections[0].sources = Some(vec!["tmdb".into()]);
+        assert!(app.match_online(1, None, false).is_err());
+        assert!(asked(&net, "api.themoviedb.org/") > 0);
+        assert_eq!(asked(&net, "api.tvmaze.com/shows/169?"), 1, "TVmaze was asked although it is off");
+        // No online source at all: nothing is looked up.
+        app.db.lock().unwrap().sections[0].sources = Some(vec!["plugins".into()]);
+        assert_eq!(app.match_online(1, None, true), Err("No online source is switched on for this library".into()));
         let _ = std::fs::remove_dir_all(&root);
     }
 

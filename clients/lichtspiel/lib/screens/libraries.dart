@@ -172,6 +172,54 @@ class _LibrariesScreenState extends State<LibrariesScreen> {
     if (ok == true) run(() => api.delete('/library/sections/${s['key']}'));
   }
 
+  /// Saves a library's details sources: those switched on, in the order shown (null: the usual ones).
+  Future<void> saveSources(String id, List<Map<String, dynamic>>? list) async {
+    try {
+      final r = await api.put('/library/sections/$id', {'sources': list?.where((x) => x['on'] == true).map((x) => x['id']).toList()});
+      say(r is Map && r['refetching'] != null && r['refetching'] != 0 ? tr('Details for {r} titles are being reloaded', {'r': r['refetching']}) : tr('Saved'));
+    } catch (e) {
+      say('$e');
+    }
+    load();
+  }
+
+  /// Where the library's details come from: each source on or off; the order is the order they are asked in.
+  Widget sources(Map<String, dynamic> s) {
+    final id = '${s['key']}';
+    final list = [for (final x in (s['sources'] as List? ?? const [])) Map<String, dynamic>.from(x as Map)];
+    if (list.isEmpty) return const SizedBox.shrink();
+    final names = {
+      'tmdb': tr('TMDB (needs a TMDB key)'),
+      'wikidata': tr('Wikidata / Wikipedia'),
+      'tvmaze': tr('TVmaze'),
+      'omdb': tr('OMDb: plots from IMDb (needs an OMDb key)'),
+      'plugins': tr('Plugins'),
+    };
+    void change(List<Map<String, dynamic>> l) {
+      setState(() => s['sources'] = l);
+      saveSources(id, l);
+    }
+
+    void move(int i, int by) {
+      final l = [...list];
+      l.insert(i + by, l.removeAt(i));
+      change(l);
+    }
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(tr('Details sources')),
+      for (var i = 0; i < list.length; i++)
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          Checkbox(value: list[i]['on'] == true, onChanged: (v) => change([for (var k = 0; k < list.length; k++) k == i ? {...list[k], 'on': v == true} : list[k]])),
+          Text(names[list[i]['id']] ?? '${list[i]['id']}'),
+          IconButton(tooltip: tr('Move up'), icon: const Icon(Icons.arrow_upward, size: 18), onPressed: i == 0 ? null : () => move(i, -1)),
+          IconButton(tooltip: tr('Move down'), icon: const Icon(Icons.arrow_downward, size: 18), onPressed: i == list.length - 1 ? null : () => move(i, 1)),
+        ]),
+      if (s['sourcesOwn'] == true) TextButton(onPressed: () => saveSources(id, null), child: Text(tr('Usual sources'))),
+      Text(tr('Off: not asked for this library. The online sources are asked in this order; OMDb and plugins add to them.'), style: TextStyle(fontSize: 12, color: context.dim)),
+    ]);
+  }
+
   Widget card(Map<String, dynamic> s) {
     final id = '${s['key']}';
     final type = '${s['type']}';
@@ -223,6 +271,7 @@ class _LibrariesScreenState extends State<LibrariesScreen> {
               ),
             ]),
           ]),
+          sources(s),
           Wrap(spacing: 8, runSpacing: 4, children: [
             OutlinedButton(onPressed: () => run(() => api.post('/library/sections/$id/refresh'), ok: tr('Scanning {s}', {'s': s['title']})), child: Text(tr('Scan now'))),
             OutlinedButton(

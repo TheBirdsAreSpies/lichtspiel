@@ -658,7 +658,7 @@ mod tests {
     fn related_rows_cover_every_kind() {
         let mut db: Db = serde_json::from_value(json!({"version": 1, "machine_id": "x", "next_id": 9, "settings": crate::data::db::Settings::default(),
             "sections": [], "items": {}, "users": [], "invites": [], "tokens": [], "playlists": [], "views": {}, "plugins": {}})).unwrap();
-        db.sections.push(Section { id: 1, name: "M".into(), kind: SectionKind::Movie, paths: vec![], created_at: 0, scanned_at: 0, credits_detection: true, intro_detection: true, language: String::new(), scan_interval_minutes: None });
+        db.sections.push(Section { id: 1, name: "M".into(), kind: SectionKind::Movie, paths: vec![], created_at: 0, scanned_at: 0, credits_detection: true, intro_detection: true, language: String::new(), scan_interval_minutes: None, sources: None });
         let mk = |id: u64, title: &str, year: u32, genres: &[&str], extra: Value| -> Item {
             serde_json::from_value(json!({"id": id, "section_id": 1, "kind": "movie", "title": title, "sort_title": title.to_lowercase(), "year": year,
                 "genres": genres, "added_at": id, "updated_at": 0, "extra": extra})).unwrap()
@@ -710,7 +710,7 @@ mod tests {
         let mut db: Db = serde_json::from_value(json!({"version": 1, "machine_id": "x", "next_id": 99, "settings": crate::data::db::Settings::default(),
             "sections": [], "items": {}, "users": [], "invites": [], "tokens": [], "playlists": [], "views": {}, "plugins": {}})).unwrap();
         for (id, kind) in [(1, SectionKind::Movie), (2, SectionKind::Show)] {
-            db.sections.push(Section { id, name: "L".into(), kind, paths: vec![], created_at: 0, scanned_at: 0, credits_detection: true, intro_detection: true, language: String::new(), scan_interval_minutes: None });
+            db.sections.push(Section { id, name: "L".into(), kind, paths: vec![], created_at: 0, scanned_at: 0, credits_detection: true, intro_detection: true, language: String::new(), scan_interval_minutes: None, sources: None });
         }
         let mk = |id: u64, sid: u64, kind: &str, parent: Option<u64>, genres: &[&str], rating: f32, extra: Value| -> Item {
             serde_json::from_value(json!({"id": id, "section_id": sid, "kind": kind, "parent_id": parent, "title": format!("T{id}"), "sort_title": format!("t{id:03}"),
@@ -772,7 +772,7 @@ mod tests {
         let mut db: Db = serde_json::from_value(json!({"version": 1, "machine_id": "x", "next_id": 99, "settings": crate::data::db::Settings::default(),
             "sections": [], "items": {}, "users": [], "invites": [], "tokens": [], "playlists": [], "views": {}, "plugins": {}})).unwrap();
         for (id, kind) in [(1, SectionKind::Movie), (2, SectionKind::Show), (3, SectionKind::Music), (4, SectionKind::Other)] {
-            db.sections.push(Section { id, name: "L".into(), kind, paths: vec![], created_at: 0, scanned_at: 0, credits_detection: true, intro_detection: true, language: String::new(), scan_interval_minutes: None });
+            db.sections.push(Section { id, name: "L".into(), kind, paths: vec![], created_at: 0, scanned_at: 0, credits_detection: true, intro_detection: true, language: String::new(), scan_interval_minutes: None, sources: None });
         }
         let mk = |id: u64, sid: u64, kind: &str, parent: Option<u64>, title: &str, studio: &str, rating: f32| -> Item {
             serde_json::from_value(json!({"id": id, "section_id": sid, "kind": kind, "parent_id": parent, "title": title, "sort_title": title.to_lowercase(),
@@ -839,7 +839,7 @@ mod tests {
     fn because_you_watched_and_forgotten_gems() {
         let mut db: Db = serde_json::from_value(json!({"version": 1, "machine_id": "x", "next_id": 99, "settings": crate::data::db::Settings::default(),
             "sections": [], "items": {}, "users": [], "invites": [], "tokens": [], "playlists": [], "views": {}, "plugins": {}})).unwrap();
-        db.sections.push(Section { id: 1, name: "M".into(), kind: SectionKind::Movie, paths: vec![], created_at: 0, scanned_at: 0, credits_detection: true, intro_detection: true, language: String::new(), scan_interval_minutes: None });
+        db.sections.push(Section { id: 1, name: "M".into(), kind: SectionKind::Movie, paths: vec![], created_at: 0, scanned_at: 0, credits_detection: true, intro_detection: true, language: String::new(), scan_interval_minutes: None, sources: None });
         let mk = |id: u64, genres: &[&str], rating: f32, director: &str| -> Item {
             serde_json::from_value(json!({"id": id, "section_id": 1, "kind": "movie", "title": format!("T{id}"), "sort_title": format!("t{id:03}"),
                 "genres": genres, "rating": rating, "added_at": id, "updated_at": 0, "extra": {"directors": [director]}})).unwrap()

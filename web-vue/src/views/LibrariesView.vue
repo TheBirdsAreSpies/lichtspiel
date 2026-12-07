@@ -17,7 +17,14 @@ import PlexSyncPanel from '../components/PlexSyncPanel.vue';
 interface Lib extends Section {
   paths: string[], scanning?: boolean, scannedAt?: number, videoCount?: number, trash?: number, language?: string,
   creditsDetection?: boolean, introDetection?: boolean, scanIntervalMinutes?: number | null,
+  sources?: Src[], sourcesOwn?: boolean,
 }
+/** A details source of a library (switched on or off; the order is the order they are asked in). */
+interface Src { id: string, on: boolean }
+const SOURCE_NAMES: Record<string, string> = {
+  tmdb: 'TMDB (needs a TMDB key)', wikidata: 'Wikidata / Wikipedia', tvmaze: 'TVmaze',
+  omdb: 'OMDb: plots from IMDb (needs an OMDb key)', plugins: 'Plugins',
+};
 interface Settings { settings: { metadata_language: string }, languages: { code: string, name: string }[] }
 
 const libs = ref<Lib[] | null>(null);
@@ -64,6 +71,19 @@ async function put(s: Lib, body: Record<string, unknown>) {
     return true;
   } catch (e) { toast((e as Error).message, 5000); refused.value++; load(); return false; }
 }
+// The sources switched on are sent in the order shown.
+function setSources(s: Lib, list: Src[]) {
+  s.sources = list; s.sourcesOwn = true;
+  put(s, { sources: list.filter(x => x.on).map(x => x.id) });
+}
+function toggleSource(s: Lib, i: number, on: boolean) { setSources(s, (s.sources || []).map((x, k) => k === i ? { ...x, on } : x)); }
+function moveSource(s: Lib, i: number, by: number) {
+  const l = [...(s.sources || [])]; const j = i + by;
+  if (j < 0 || j >= l.length) return;
+  [l[i], l[j]] = [l[j], l[i]];
+  setSources(s, l);
+}
+async function usualSources(s: Lib) { if (await put(s, { sources: null })) load(); }
 const value = (e: Event) => (e.target as HTMLSelectElement).value;
 const checked = (e: Event) => (e.target as HTMLInputElement).checked;
 
@@ -190,6 +210,20 @@ async function addLibrary() {
           </select>
           <p class="dim hint">{{ t('Language of titles, plots and episode names downloaded for this library') }}</p>
         </div>
+        <template v-if="s.sources?.length">
+          <span>{{ t('Details sources') }}</span>
+          <div>
+            <ol class="sources">
+              <li v-for="(x, i) in s.sources" :key="x.id">
+                <label><input type="checkbox" :checked="x.on" @change="toggleSource(s, i, checked($event))"> {{ t(SOURCE_NAMES[x.id] || x.id) }}</label>
+                <button class="small" :disabled="i === 0" :title="t('Move up')" :aria-label="t('Move up')" @click="moveSource(s, i, -1)">▲</button>
+                <button class="small" :disabled="i === s.sources.length - 1" :title="t('Move down')" :aria-label="t('Move down')" @click="moveSource(s, i, 1)">▼</button>
+              </li>
+            </ol>
+            <button v-if="s.sourcesOwn" class="small" @click="usualSources(s)">{{ t('Usual sources') }}</button>
+            <p class="dim hint">{{ t('Switched off, a source is not asked for this library. The online sources are asked in this order: the first that knows a title gives its details. OMDb and plugins add to them. A change downloads the details again.') }}</p>
+          </div>
+        </template>
       </div>
       <div class="actions">
         <button @click="scan(s)">{{ t('Scan now') }}</button>
@@ -281,6 +315,9 @@ async function addLibrary() {
 </template>
 
 <style scoped>
+.sources { margin: 0 0 6px; padding-left: 20px; }
+.sources li { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
+.sources li label { flex: 1; }
 .lib .head { display: flex; align-items: flex-start; gap: 10px; }
 .lib .head h2 { flex: 1; flex-wrap: wrap; margin-bottom: 6px; }
 .lib .head .tag { margin: 0; font-size: 13px; font-weight: 400; }

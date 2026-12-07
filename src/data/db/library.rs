@@ -65,6 +65,43 @@ pub struct Section {
     /// How often this library is scanned by itself, in minutes: None = the server's setting, 0 = never.
     #[serde(default)]
     pub scan_interval_minutes: Option<u64>,
+    /// Where this library's details come from: the sources switched on, the online ones in the order
+    /// they are asked (`tmdb`, `wikidata` for movies, `tvmaze` for shows; then `omdb`, `plugins`).
+    /// None = all, TMDB first (see `metadata::online_sources`).
+    #[serde(default)]
+    pub sources: Option<Vec<String>>,
+}
+
+impl Section {
+    /// The library's details sources as they are shown: those switched on in their order, then the others.
+    pub fn sources_view(&self) -> Vec<(&'static str, bool)> {
+        let all = detail_sources(self.kind);
+        let Some(list) = &self.sources else { return all.iter().map(|s| (*s, true)).collect() };
+        let mut v: Vec<(&'static str, bool)> = list.iter().filter_map(|s| all.iter().find(|a| **a == s.as_str()).map(|a| (*a, true))).collect();
+        v.extend(all.iter().filter(|a| !list.iter().any(|s| s == *a)).map(|a| (*a, false)));
+        v
+    }
+
+    /// Checks a list of sources sent for this library: known for its kind, each once.
+    pub fn check_sources(&self, list: &[String]) -> Result<Vec<String>, String> {
+        let all = detail_sources(self.kind);
+        let mut out: Vec<String> = vec![];
+        for s in list {
+            let s = s.trim().to_lowercase();
+            if !all.contains(&s.as_str()) { return Err(format!("Unknown source for this library: {s} (known: {})", all.join(", "))); }
+            if !out.contains(&s) { out.push(s); }
+        }
+        Ok(out)
+    }
+}
+
+/// The details sources a library of this kind can use, in their usual order.
+pub fn detail_sources(kind: SectionKind) -> &'static [&'static str] {
+    match kind {
+        SectionKind::Movie => &["tmdb", "wikidata", "omdb", "plugins"],
+        SectionKind::Show => &["tmdb", "tvmaze", "omdb", "plugins"],
+        _ => &["plugins"],
+    }
 }
 
 /// Languages offered for movie and show details.
@@ -83,6 +120,19 @@ impl Db {
             Some("off") => false,
             _ => self.sections.iter().find(|s| s.id == it.section_id).is_none_or(|s| s.credits_detection),
         }
+    }
+
+    /// The server's settings as a lookup for a title of this library uses them: its language and its sources.
+    pub fn settings_for_section(&self, section_id: u64) -> Settings {
+        let mut s = self.settings.clone();
+        s.metadata_language = self.language_for_section(section_id);
+        s.detail_sources = self.sections.iter().find(|x| x.id == section_id).and_then(|x| x.sources.clone());
+        s
+    }
+
+    /// Whether a details source is switched on for a library (all are unless it has a list of its own).
+    pub fn source_on(&self, section_id: u64, source: &str) -> bool {
+        self.sections.iter().find(|x| x.id == section_id).and_then(|x| x.sources.as_ref()).is_none_or(|l| l.iter().any(|s| s == source))
     }
 
     /// The language details are fetched in for a library.

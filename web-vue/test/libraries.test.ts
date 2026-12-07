@@ -69,6 +69,19 @@ describe('each library', () => {
     await flushPromises();
     expect(toastState.text).toBe('Downloading details for 40 movies and shows again — progress is shown at the top');
   });
+  it('the details sources: one switched off, one moved up, and the usual ones back', async () => {
+    const src = (own: boolean) => ({ sourcesOwn: own, sources: [{ id: 'tmdb', on: true }, { id: 'wikidata', on: true }, { id: 'omdb', on: false }, { id: 'plugins', on: true }] });
+    const w = await open({ 'GET /library/sections': sections([{ ...LIBS[0], ...src(true) }, LIBS[1]]) });
+    const box = lib(w, 0).get('ol.sources');
+    expect(box.findAll('li label').map(l => l.text())).toEqual(['TMDB (needs a TMDB key)', 'Wikidata / Wikipedia', 'OMDb: plots from IMDb (needs an OMDb key)', 'Plugins']);
+    expect(box.findAll('input').map(i => (i.element as HTMLInputElement).checked)).toEqual([true, true, false, true]);
+    expect(lib(w, 1).find('ol.sources').exists()).toBe(false);
+    await box.findAll('input')[3].setValue(false);
+    await button(box.findAll('li')[1], '▲').trigger('click');
+    await button(lib(w, 0), 'Usual sources').trigger('click');
+    await flushPromises();
+    expect(sent('PUT', '/library/sections/1')).toEqual([{ sources: ['tmdb', 'wikidata'] }, { sources: ['wikidata', 'tmdb'] }, { sources: null }]);
+  });
   it('a setting the server refuses goes back to what it is there', async () => {
     const w = await open({ 'PUT /library/sections/1': json({ error: 'Not allowed' }, 403) });
     await lib(w, 0).get('#cr1').setValue(false);

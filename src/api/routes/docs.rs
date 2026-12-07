@@ -32,7 +32,7 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
     ("GET", "/library/sections", "Libraries you may see (movies and TV shows are separate libraries)"),
     ("POST", "/library/sections", "Admin: add a library {name, type: movie|show|other, paths: [..], language}"),
     ("GET", "/library/sections/{id}", "One library"),
-    ("PUT", "/library/sections/{id}", "Admin: change {name, paths, credits_detection, intro_detection, scan_interval_minutes (null = the server's, 0 = never), language} (language: details language for this library, empty = the server's; changing it downloads the details again)"),
+    ("PUT", "/library/sections/{id}", "Admin: change {name, paths, credits_detection, intro_detection, scan_interval_minutes (null = the server's, 0 = never), language, sources} (language: details language for this library, empty = the server's; sources: the details sources switched on, the online ones in the order they are asked: tmdb, wikidata (movies), tvmaze (shows), omdb, plugins; null = all, TMDB first; changing either downloads the details again)"),
     ("DELETE", "/library/sections/{id}", "Admin: remove a library (files stay on disk)"),
     ("POST", "/library/sections/{id}/refresh", "Admin: scan the library now (?wait=1 to wait for the result, ?path= to scan only one folder of it)"),
     ("POST", "/library/sections/{id}/analyze", "Admin: read every file of the library again with ffprobe (in the background)"),

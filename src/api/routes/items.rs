@@ -90,11 +90,12 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
         ("GET", ["library", "metadata", iid, "matches"]) => {
             if !admin { return need_admin(); }
             let Some(iid) = id(iid) else { return fail(404, "Not found") };
-            let (kind, title, year) = {
+            let (kind, title, year, settings) = {
                 let db = app.db.lock().unwrap();
                 let Some(it) = db.items.get(&iid) else { return fail(404, "Not found") };
                 let file_title = it.extra.get("file_title").and_then(|v| v.as_str()).unwrap_or(&it.title).to_string();
-                (it.kind, file_title, it.year)
+                // The library's sources, in its order.
+                (it.kind, file_title, it.year, db.settings_for_section(it.section_id))
             };
             if !matches!(kind, ItemKind::Movie | ItemKind::Show) { return fail(400, "Details are looked up for movies and shows"); }
             // A title that is still a file name ("Apocalypse.Now.1979.Final.Cut.1080p… {edition-Final Cut}",
@@ -107,7 +108,7 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             };
             // An empty year means "no year" (but the year read from a file name is kept); no parameter means the item's own.
             let year = match ctx.param("year").map(str::trim) { Some("") => parsed_year, Some(y) => y.parse().ok(), None => parsed_year.or(year) };
-            match crate::library::metadata::search(&app.settings(), kind, &title, year) {
+            match crate::library::metadata::search(&settings, kind, &title, year) {
                 Ok(c) => ok(json!({"title": title, "year": year, "matches": c})),
                 Err(e) => fail(502, &e),
             }

@@ -293,6 +293,30 @@ async function librariesPage() {
       setTimeout(() => { polling = false; refreshList(Math.max(0, more - 1)); }, 2000);
     }
   };
+  // A library's details sources: each on or off; the order is the order they are asked in.
+  const SOURCE_NAMES = { tmdb: 'TMDB (needs a TMDB key)', wikidata: 'Wikidata / Wikipedia', tvmaze: 'TVmaze', omdb: 'OMDb: plots from IMDb (needs an OMDb key)', plugins: 'Plugins' };
+  const sourcesBox = s => {
+    if (!s.sources?.length) return null;
+    const box = h('div', { style: 'display:flex;flex-direction:column;gap:2px;max-width:520px' });
+    const said = r => toast(r.refetching ? t('Downloading details for {n} movies and shows again — progress is shown at the top', { n: r.refetching }) : t('Saved'), 6000);
+    const save = async list => {
+      s.sources = list; s.sourcesOwn = true; draw();
+      try { said(await api('PUT', '/library/sections/' + s.id, { sources: list.filter(x => x.on).map(x => x.id) })); } catch (er) { toast(er.message); refreshList(); }
+    };
+    const move = (i, by) => { const l = [...s.sources]; [l[i], l[i + by]] = [l[i + by], l[i]]; save(l); };
+    const draw = () => box.replaceChildren(h('span', {}, t('Details sources')),
+      ...s.sources.map((x, i) => h('div', { style: 'display:flex;gap:6px;align-items:center' },
+        h('label', { style: 'display:flex;gap:6px;align-items:center;margin:0;color:var(--text);flex:1' },
+          h('input', { type: 'checkbox', checked: x.on, onchange: e => save(s.sources.map((y, k) => k === i ? { ...y, on: e.target.checked } : y)) }), t(SOURCE_NAMES[x.id] || x.id)),
+        h('button', { class: 'small', disabled: i === 0, title: t('Move up'), 'aria-label': t('Move up'), onclick: () => move(i, -1) }, '▲'),
+        h('button', { class: 'small', disabled: i === s.sources.length - 1, title: t('Move down'), 'aria-label': t('Move down'), onclick: () => move(i, 1) }, '▼'))),
+      s.sourcesOwn ? h('button', { class: 'small', style: 'align-self:flex-start', onclick: async () => {
+        try { said(await api('PUT', '/library/sections/' + s.id, { sources: null })); refreshList(); } catch (er) { toast(er.message); }
+      } }, t('Usual sources')) : null,
+      h('div', { class: 'dim', style: 'font-size:13px' }, t('Switched off, a source is not asked for this library. The online sources are asked in this order: the first that knows a title gives its details. OMDb and plugins add to them. A change downloads the details again.')));
+    draw();
+    return box;
+  };
   const drawList = secs => listBox.replaceChildren(...(secs.length ? [h('div', { class: 'list' }, secs.map(s => h('div', { class: 'li libcard' },
       h('div', { class: 'grow' }, h('b', {}, s.title), ' ', h('span', { class: 'tag' }, sectionKind(s.type)), s.scanning ? h('span', { class: 'tag smart' }, t('scanning…')) : null,
         h('div', { class: 'dim' }, (s.type === 'show' ? t('{n} shows', { n: s.count }) + ', ' : '') + t('{n} videos · last scan {when}', { n: s.videoCount, when: s.scannedAt ? fmtDateTime(s.scannedAt) : t('never') })),
@@ -311,7 +335,8 @@ async function librariesPage() {
             langSel(s.language || '', langs, async e => {
               try { const r = await api('PUT', '/library/sections/' + s.id, { language: e.target.value }); toast(r.refetching ? t('Downloading details for {n} movies and shows again — progress is shown at the top', { n: r.refetching }) : t('Saved'), 6000); }
               catch (er) { toast(er.message); }
-            })))),
+            })),
+          sourcesBox(s))),
       h('button', { onclick: async () => { await api('POST', `/library/sections/${s.id}/refresh`); toast(t('Scanning {name}', { name: s.title })); refreshList(2); pollActivity(); } }, t('Scan now')),
       h('button', { title: t('Look for end credits now in the videos of this library not looked at yet (from the chapters in the files)'), onclick: async () => {
         try { const r = await api('POST', `/library/sections/${s.id}/credits`); toast(t('Checking {n} videos for credits — progress is shown at the top', { n: r.videos }), 5000); pollActivity(); } catch (er) { toast(er.message, 6000); }

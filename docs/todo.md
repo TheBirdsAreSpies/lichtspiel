@@ -62,8 +62,6 @@ Collected on 2026-11-22.
 
 Collected on 2026-12-06. Each comes with a switch for the owner in the server settings.
 
-- **Sources per library:** switch each details source (Wikidata / Wikipedia, TMDB, TVmaze, OMDb,
-  plugins) on or off and set their order, per library.
 - **Music details online:** today only the files' tags are read. Artist pictures and biographies,
   album covers and release dates from MusicBrainz / Cover Art Archive (or TheAudioDB).
 

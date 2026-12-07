@@ -240,6 +240,9 @@ pub struct Settings {
     /// The same for the pictures read from the disk (posters, backgrounds, logos …); only read.
     #[serde(default)]
     pub pictures_dir: String,
+    /// Not saved: the sources of the library a lookup is for (`Db::settings_for_section`); None = all.
+    #[serde(skip)]
+    pub detail_sources: Option<Vec<String>>,
     #[serde(default = "yes")]
     pub meta_episodes: bool,
     #[serde(default = "yes")]
@@ -524,6 +527,7 @@ impl Default for Settings {
             nfo_write: false,
             nfo_dir: String::new(),
             pictures_dir: String::new(),
+            detail_sources: None,
             meta_episodes: true,
             meta_ratings: true,
             meta_person_details: true,

@@ -3,19 +3,44 @@
 use super::*;
 
 /// One lookup with exactly this title.
+/// The online sources asked for a movie or show, in order: the library's list (`Settings::detail_sources`,
+/// see `Db::settings_for_section`), else TMDB first, then Wikidata (movies) or TVmaze (shows). TMDB only
+/// with a key.
+pub fn online_sources(settings: &Settings, kind: ItemKind) -> Vec<&'static str> {
+    let free = if kind == ItemKind::Show { "tvmaze" } else { "wikidata" };
+    let list: Vec<&'static str> = match &settings.detail_sources {
+        Some(l) => l.iter().filter_map(|s| match s.as_str() { "tmdb" => Some("tmdb"), x if x == free => Some(free), _ => None }).collect(),
+        None => vec!["tmdb", free],
+    };
+    let has_key = !settings.tmdb_api_key.trim().is_empty();
+    list.into_iter().filter(|s| *s != "tmdb" || has_key).collect()
+}
+
+/// Whether a source that is not asked for matches (`omdb`, `plugins`) is switched on.
+pub fn source_on(settings: &Settings, source: &str) -> bool {
+    settings.detail_sources.as_ref().is_none_or(|l| l.iter().any(|s| s == source))
+}
+
+/// The same settings, asking only `source`.
+fn only(settings: &Settings, source: &str) -> Settings {
+    let mut s = settings.clone();
+    s.detail_sources = Some(vec![source.to_string()]);
+    s
+}
+
 fn search_one(settings: &Settings, kind: ItemKind, title: &str, year: Option<u32>) -> Result<Vec<Candidate>, String> {
-    let free = |settings: &Settings| if kind == ItemKind::Show { tvmaze_search(title, year) } else { wiki_search(settings, title, year) };
-    if settings.tmdb_api_key.trim().is_empty() {
-        return free(settings);
+    // What the first source does not know (or cannot answer) is looked for at the next.
+    let mut first: Option<Result<Vec<Candidate>, String>> = None;
+    for src in online_sources(settings, kind) {
+        let r = match src {
+            "tmdb" => tmdb_search(settings, kind, title, year),
+            "tvmaze" => tvmaze_search(title, year),
+            _ => wiki_search(settings, title, year),
+        };
+        if r.as_ref().is_ok_and(|f| !f.is_empty()) { return r; }
+        first = Some(match first { Some(Err(e)) => Err(e), _ => r });
     }
-    // What TMDB does not know (or cannot answer) is looked for at TVmaze (shows) or Wikidata (films).
-    match tmdb_search(settings, kind, title, year) {
-        Ok(found) if !found.is_empty() => Ok(found),
-        tmdb => match free(settings) {
-            Ok(found) if !found.is_empty() => Ok(found),
-            other => tmdb.and(other),
-        },
-    }
+    first.unwrap_or(Ok(vec![]))
 }
 
 /// Spellings of a title that are worth trying besides the typed one: "ae/oe/ue" as umlauts (and back), "ss" as ß
@@ -125,12 +150,13 @@ pub fn search(settings: &Settings, kind: ItemKind, title: &str, year: Option<u32
             }
         }
     }
-    // TMDB has nothing (or is not reachable): TVmaze for shows and Wikidata for movies may still know it.
-    if list.is_empty() && !settings.tmdb_api_key.trim().is_empty() {
-        let mut free = settings.clone();
-        free.tmdb_api_key.clear();
-        if let Ok(found) = search(&free, kind, title, year) {
-            list = found;
+    // The first source has nothing (or is not reachable): the next ones may still know it, with every spelling.
+    let sources = online_sources(settings, kind);
+    if list.is_empty() && sources.len() > 1 {
+        for src in &sources[1..] {
+            if let Ok(found) = search(&only(settings, src), kind, title, year) {
+                if !found.is_empty() { list = found; break; }
+            }
         }
     }
     if list.is_empty() {
@@ -177,13 +203,8 @@ pub(super) fn typed_id(s: &str) -> Option<(&'static str, String)> {
 
 /// The one entry an id points to, shaped like a search hit.
 fn search_by_id(settings: &Settings, kind: ItemKind, src: &str, id: &str) -> Result<Vec<Candidate>, String> {
-    let free = || {
-        let mut f = settings.clone();
-        f.tmdb_api_key.clear();
-        f
-    };
-    // Not on TMDB: TVmaze (shows) or Wikidata (movies) may still have it.
-    let found = resolve_id(settings, kind, src, id).or_else(|e| if settings.tmdb_api_key.trim().is_empty() { Err(e) } else { resolve_id(&free(), kind, src, id).map_err(|_| e) });
+    // (Not on TMDB: TVmaze (shows) or Wikidata (movies) may still have it; resolve_id asks them in turn.)
+    let found = resolve_id(settings, kind, src, id);
     let (source, id) = match found {
         Ok(r) => r,
         Err(e) => {
@@ -216,38 +237,45 @@ fn search_by_id(settings: &Settings, kind: ItemKind, src: &str, id: &str) -> Res
 pub fn resolve_id(settings: &Settings, kind: ItemKind, tag_source: &str, tag_id: &str) -> Result<(String, String), String> {
     let show = kind == ItemKind::Show;
     let not_found = || format!("Nothing found online for {{{tag_source}-{tag_id}}}");
-    let has_key = !settings.tmdb_api_key.trim().is_empty();
-    if has_key {
-        if tag_source == "tmdb" {
-            return Ok(("tmdb".into(), tag_id.into()));
+    let sources = online_sources(settings, kind);
+    for src in &sources {
+        match *src {
+            "tmdb" => {
+                if tag_source == "tmdb" {
+                    return Ok(("tmdb".into(), tag_id.into()));
+                }
+                let ext = if tag_source == "imdb" { "imdb_id" } else { "tvdb_id" };
+                let v = tmdb_get(settings, &format!("/find/{}?external_source={ext}", enc(tag_id)))?;
+                let list = if show { &v["tv_results"] } else { &v["movie_results"] };
+                if let Some(i) = list[0]["id"].as_u64() {
+                    return Ok(("tmdb".to_string(), i.to_string()));
+                }
+                // TMDB does not know every id: TheTVDB keeps a show's revival as a show of its own
+                // ("Scrubs (2026) {tvdb-465690}"), TMDB as a new season of the old one. Then the
+                // next source is asked, which knows it as its own show.
+            }
+            "tvmaze" => {
+                // TVmaze looks shows up by IMDb and TheTVDB id; a TMDB id goes through Wikidata (P4983).
+                let tvmaze = match tag_source {
+                    "imdb" => get_json(&format!("{TVMAZE}/lookup/shows?imdb={}", enc(tag_id)), None).ok().and_then(|v| v["id"].as_u64()).map(|i| i.to_string()),
+                    "tvdb" => get_json(&format!("{TVMAZE}/lookup/shows?thetvdb={}", enc(tag_id)), None).ok().and_then(|v| v["id"].as_u64()).map(|i| i.to_string()),
+                    _ => wd_value_by(&format!("wdt:P4983 \"{tag_id}\""), "P8600"),
+                };
+                if let Some(i) = tvmaze { return Ok(("tvmaze".to_string(), i)); }
+            }
+            _ => {
+                // Movies: the Wikidata entry with that IMDb id (P345) or TMDB movie id (P4947).
+                let prop = match tag_source {
+                    "imdb" => "P345",
+                    "tmdb" => "P4947",
+                    _ if sources.contains(&"tmdb") => continue,
+                    _ => return Err("A TheTVDB id needs a TMDB key for movies".into()),
+                };
+                if let Some(q) = wd_item_by(prop, tag_id) { return Ok(("wikidata".to_string(), q)); }
+            }
         }
-        let ext = if tag_source == "imdb" { "imdb_id" } else { "tvdb_id" };
-        let v = tmdb_get(settings, &format!("/find/{}?external_source={ext}", enc(tag_id)))?;
-        let list = if show { &v["tv_results"] } else { &v["movie_results"] };
-        if let Some(i) = list[0]["id"].as_u64() {
-            return Ok(("tmdb".to_string(), i.to_string()));
-        }
-        // TMDB does not know every id: TheTVDB keeps a show's revival as a show of its own
-        // ("Scrubs (2026) {tvdb-465690}"), TMDB as a new season of the old one. Then the
-        // sources used without a key are asked, which know it as its own show.
     }
-    if show {
-        // TVmaze looks shows up by IMDb and TheTVDB id; a TMDB id goes through Wikidata (P4983).
-        let tvmaze = match tag_source {
-            "imdb" => get_json(&format!("{TVMAZE}/lookup/shows?imdb={}", enc(tag_id)), None).ok().and_then(|v| v["id"].as_u64()).map(|i| i.to_string()),
-            "tvdb" => get_json(&format!("{TVMAZE}/lookup/shows?thetvdb={}", enc(tag_id)), None).ok().and_then(|v| v["id"].as_u64()).map(|i| i.to_string()),
-            _ => wd_value_by(&format!("wdt:P4983 \"{tag_id}\""), "P8600"),
-        };
-        return tvmaze.map(|i| ("tvmaze".to_string(), i)).ok_or_else(not_found);
-    }
-    // Movies: the Wikidata entry with that IMDb id (P345) or TMDB movie id (P4947).
-    let prop = match tag_source {
-        "imdb" => "P345",
-        "tmdb" => "P4947",
-        _ if has_key => return Err(not_found()),
-        _ => return Err("A TheTVDB id needs a TMDB key for movies".into()),
-    };
-    wd_item_by(prop, tag_id).map(|q| ("wikidata".to_string(), q)).ok_or_else(not_found)
+    Err(not_found())
 }
 
 /// The Wikidata item (Q…) whose property `prop` has the value `value`.
@@ -273,7 +301,7 @@ pub fn fetch(settings: &Settings, kind: ItemKind, source: &str, id: &str, season
     }?;
     // With an OMDb key the plot is IMDb's (OMDb hands out IMDb's plot by IMDb id;
     // IMDb itself has no free service and doesn't allow reading its pages).
-    if matches!(kind, ItemKind::Movie | ItemKind::Show) {
+    if matches!(kind, ItemKind::Movie | ItemKind::Show) && source_on(settings, "omdb") {
         if let Some(plot) = d.meta["extra"]["ids"]["imdb"].as_str().and_then(|i| imdb_plot(settings, i)) {
             d.meta["summary"] = json!(plot);
             d.meta["extra"]["plot_source"] = json!("imdb");

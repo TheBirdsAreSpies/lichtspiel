@@ -280,6 +280,7 @@ pub fn section_json(db: &Db, s: &Section) -> Value {
         "key": s.id.to_string(), "id": s.id, "title": s.name, "type": s.kind.as_str(),
         "Location": s.paths.iter().map(|p| json!({"path": p})).collect::<Vec<_>>(),
         "paths": s.paths, "createdAt": s.created_at, "scannedAt": s.scanned_at, "creditsDetection": s.credits_detection, "introDetection": s.intro_detection, "language": s.language, "scanIntervalMinutes": s.scan_interval_minutes,
+        "sources": s.sources_view().into_iter().map(|(id, on)| json!({"id": id, "on": on})).collect::<Vec<_>>(), "sourcesOwn": s.sources.is_some(),
         "count": top, "videoCount": playable, "trash": trash,
     })
 }

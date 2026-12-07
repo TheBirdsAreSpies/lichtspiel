@@ -450,6 +450,25 @@
        "/media/Movies"
       ],
       "scanIntervalMinutes": null,
+      "sources": [
+       {
+        "id": "tmdb",
+        "on": true
+       },
+       {
+        "id": "wikidata",
+        "on": true
+       },
+       {
+        "id": "omdb",
+        "on": true
+       },
+       {
+        "id": "plugins",
+        "on": true
+       }
+      ],
+      "sourcesOwn": false,
       "scannedAt": 1795450655,
       "scanning": false,
       "title": "Movies",
@@ -491,6 +510,13 @@
     "/media/Movies"
    ],
    "scanIntervalMinutes": null,
+   "sources": [
+    {
+     "id": "plugins",
+     "on": true
+    }
+   ],
+   "sourcesOwn": false,
    "scannedAt": 0,
    "title": "Concerts",
    "trash": 0,
@@ -518,6 +544,25 @@
     "/media/Movies"
    ],
    "scanIntervalMinutes": null,
+   "sources": [
+    {
+     "id": "tmdb",
+     "on": true
+    },
+    {
+     "id": "wikidata",
+     "on": true
+    },
+    {
+     "id": "omdb",
+     "on": true
+    },
+    {
+     "id": "plugins",
+     "on": true
+    }
+   ],
+   "sourcesOwn": false,
    "scannedAt": 1795450655,
    "scanning": false,
    "title": "Movies",
@@ -534,7 +579,8 @@
    "name": "Concerts",
    "intro_detection": false,
    "scan_interval_minutes": null,
-   "language": ""
+   "language": "",
+   "sources": null
   },
   "returns": {
    "id": 19,
