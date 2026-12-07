@@ -328,9 +328,13 @@ mod tests {
         assert_eq!(names, ["lichtspiel-1.2.0-android.apk"]);
     }
 
+    /// The tests that change the state of the looks (STATE is one for the whole server) run one at a time.
+    static SERIAL: Mutex<()> = Mutex::new(());
+
     #[test]
     fn a_due_look_fetches_a_newer_apk_and_remembers_the_release() {
         if repo().as_deref() != Some(REPO) { return; } // another repository set for this computer
+        let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
         let _n = fake_internet::serve(github);
         let (app, root) = crate::server::tests::test_app("app-release");
         {
@@ -345,6 +349,38 @@ mod tests {
         assert!(!busy && error.is_none() && checked > 0, "{error:?}");
         assert_eq!(latest.map(|r| r.version), Some("1.2.0".into()));
         assert_eq!(kept.map(|k| k.1), Some("1.2.0".into()));
+    }
+
+    /// No look may start in the background here: it would run in a thread of its own, past the fake GitHub.
+    #[test]
+    fn the_app_is_handed_out_once_kept_and_why_it_is_not_there_is_said() {
+        if repo().as_deref() != Some(REPO) { return; } // another repository set for this computer
+        let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        let _n = fake_internet::serve(|p| (p == "api.github.com/repos/TheBirdsAreSpies/lichtspiel/releases/latest").then(|| (503, "text/plain", b"busy".to_vec())));
+        let (app, root) = crate::server::tests::test_app("app-hand-out");
+        *STATE.lock().unwrap() = State::default();
+
+        // None kept yet: GitHub is asked at once, and its failure is the answer.
+        assert_eq!(apk(&app).unwrap_err(), "GitHub answered HTTP 503");
+        let checked = STATE.lock().unwrap().checked_at;
+        assert!(checked > 0);
+        // Asked again right after: GitHub is left alone for a while, the failure still said.
+        assert_eq!(apk(&app).unwrap_err(), "GitHub answered HTTP 503");
+        let v = info(&app, true);
+        assert_eq!((&v["ready"], &v["version"], &v["fetching"], &v["error"], &v["repo"]), (&json!(false), &Value::Null, &json!(false), &json!("GitHub answered HTTP 503"), &json!(REPO)));
+        assert_eq!(STATE.lock().unwrap().checked_at, checked, "asked again");
+
+        // One kept (put there by hand): handed out, and said with its size and the newest one known.
+        std::fs::create_dir_all(dir(&app)).unwrap();
+        std::fs::write(dir(&app).join("lichtspiel-1.1.0-android.apk"), APK).unwrap();
+        *STATE.lock().unwrap() = State { checked_at: now(), latest: Some(Release { version: "1.2.0".into(), url: String::new(), size: 0 }), error: None, busy: false };
+        let (path, version) = apk(&app).unwrap();
+        assert_eq!((path.file_name().unwrap().to_string_lossy().as_ref(), version.as_str()), ("lichtspiel-1.1.0-android.apk", "1.1.0"));
+        let v = info(&app, false);
+        assert_eq!((&v["ready"], &v["version"], &v["size"], &v["latest"], &v["fetching"], &v["error"]),
+            (&json!(true), &json!("1.1.0"), &json!(APK.len()), &json!("1.2.0"), &json!(false), &Value::Null));
+        *STATE.lock().unwrap() = State::default();
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
