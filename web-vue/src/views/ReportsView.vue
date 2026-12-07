@@ -39,7 +39,7 @@ async function remove() {
     <p v-else-if="reports && !reports.length" class="empty">{{ t('No problems reported.') }}</p>
     <div v-else-if="reports" class="table-wrap panel">
       <table class="table">
-        <tr><th>{{ t('What') }}</th><th>{{ t('Problem') }}</th><th>{{ t('Who') }}</th><th>{{ t('When') }}</th><th></th></tr>
+        <tbody><tr><th>{{ t('What') }}</th><th>{{ t('Problem') }}</th><th>{{ t('Who') }}</th><th>{{ t('When') }}</th><th></th></tr>
         <tr v-for="p in reports" :key="p.id" :class="{ faded: p.resolved }">
           <td><RouterLink v-if="p.item.title" :to="'/item/' + p.item.id"><b>{{ what(p.item) }}</b></RouterLink><template v-else>{{ what(p.item) }}</template></td>
           <td>{{ kindName(p.kind) }}<div v-if="p.note" class="dim pre">{{ p.note }}</div></td>
@@ -49,7 +49,7 @@ async function remove() {
             <button class="small" @click="toggle(p)">{{ p.resolved ? t('Reopen') : t('Done') }}</button>
             <button class="small danger" @click="deleting = p">{{ t('Delete') }}</button>
           </td>
-        </tr>
+        </tr></tbody>
       </table>
     </div>
     <Modal v-if="deleting" :title="t('Delete this report?')" @close="deleting = null">

@@ -158,7 +158,7 @@ const checked = (e: Event) => (e.target as HTMLInputElement).checked;
     <div v-if="users === null" class="skel line"></div>
     <div v-else class="table-wrap">
       <table class="table">
-        <tr>
+        <tbody><tr>
           <th>{{ t('User') }}</th><th>{{ t('Libraries') }}</th><th>{{ t('Admin') }}</th><th>{{ t('May convert') }}</th><th>{{ t('May delete files') }}</th>
           <th>{{ t('May download') }}</th><th :title="t('Hides movies and shows rated above this age')">{{ t('Parental controls') }}</th>
           <th :title="t('Shown on the sign-in screen')">{{ t('Home profile') }}</th><th></th>
@@ -206,7 +206,7 @@ const checked = (e: Event) => (e.target as HTMLInputElement).checked;
               <button class="small danger" @click="removing = u; typed = ''">{{ t('Remove') }}</button>
             </template>
           </td>
-        </tr>
+        </tr></tbody>
       </table>
     </div>
 
@@ -214,14 +214,14 @@ const checked = (e: Event) => (e.target as HTMLInputElement).checked;
     <p v-if="!invites.length" class="dim">{{ t('No invites yet.') }}</p>
     <div v-else class="table-wrap">
       <table class="table">
-        <tr><th>{{ t('For') }}</th><th>{{ t('Status') }}</th><th>{{ t('Libraries') }}</th><th>{{ t('Link') }}</th><th></th></tr>
+        <tbody><tr><th>{{ t('For') }}</th><th>{{ t('Status') }}</th><th>{{ t('Libraries') }}</th><th>{{ t('Link') }}</th><th></th></tr>
         <tr v-for="i in invites" :key="i.code">
           <td>{{ i.email || '' }}<span v-if="!i.email" class="dim">{{ t('anyone with the link') }}</span><div v-if="i.note" class="dim">{{ i.note }}</div></td>
           <td>{{ i.status === 'used' ? t('used by {name}', { name: i.used_by || '' }) : i.status === 'open' ? t('open until {date}', { date: date(i.expires_at) }) : t('expired') }}</td>
           <td>{{ i.allowed_sections ? i.allowed_sections.map(secName).join(', ') : t('all') }}</td>
           <td><button v-if="i.status === 'open'" class="small" @click="copy(i.url)">{{ t('Copy link') }}</button></td>
           <td><button class="small danger" @click="dropping = i">{{ i.status === 'open' ? t('Cancel') : t('Delete') }}</button></td>
-        </tr>
+        </tr></tbody>
       </table>
     </div>
 

@@ -114,14 +114,14 @@ const rowsOf = (f: Field) => Math.max(2, Math.min(8, f.text.split('\n').length +
         <div v-else-if="f.kind === 'list'"><textarea :id="'ps-' + f.k" v-model="f.text" :rows="rowsOf(f)" spellcheck="false"></textarea><p class="dim hint">{{ t('One per line.') }}</p></div>
         <div v-else-if="f.kind === 'table'" class="table-wrap">
           <table class="table">
-            <tr><th v-for="c in f.cols" :key="c">{{ label(c) }}</th><th></th></tr>
+            <tbody><tr><th v-for="c in f.cols" :key="c">{{ label(c) }}</th><th></th></tr>
             <tr v-for="(r, i) in f.rows" :key="i">
               <td v-for="c in f.cols" :key="c">
                 <input v-if="f.types[c] === 'boolean'" v-model="r[c]" type="checkbox" :aria-label="label(c)">
                 <input v-else v-model="r[c]" :type="f.types[c] === 'number' ? 'number' : 'text'" step="any" spellcheck="false" :list="f.types[c + ':list']" :aria-label="label(c)">
               </td>
               <td><button class="small danger" :title="t('Remove')" @click="f.rows.splice(i, 1)">✕</button></td>
-            </tr>
+            </tr></tbody>
           </table>
           <button class="small" @click="f.rows.push({})">{{ t('+ Add entry') }}</button>
         </div>

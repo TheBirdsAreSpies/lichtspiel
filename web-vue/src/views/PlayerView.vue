@@ -915,10 +915,10 @@ const clock = computed(() => { void sleepTick.value; return fmtClock(new Date())
     <div v-if="showKeys" class="p-keys" @click.stop>
       <h2>{{ t('Keyboard shortcuts') }}</h2>
       <table>
-        <tr v-for="[k, what] in KEYS" :key="k">
+        <tbody><tr v-for="[k, what] in KEYS" :key="k">
           <td><template v-for="(p, n) in keyParts(k)" :key="n"><kbd v-if="p.kbd">{{ p.x }}</kbd><template v-else>{{ ' ' + p.x + ' ' }}</template></template></td>
           <td>{{ t(what) }}</td>
-        </tr>
+        </tr></tbody>
       </table>
       <div class="actions"><button @click="showKeys = false">{{ t('Close') }}</button></div>
     </div>

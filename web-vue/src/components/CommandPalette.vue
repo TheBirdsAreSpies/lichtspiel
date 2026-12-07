@@ -193,7 +193,7 @@ defineExpose({ show });
   </Teleport>
   <Modal v-if="keysOpen" :title="t('Keyboard shortcuts')" @close="keysOpen = false">
     <table class="cmdk-keys">
-      <tr v-for="[k, l] in SHORTCUTS" :key="k"><td><kbd>{{ k }}</kbd></td><td>{{ l }}</td></tr>
+      <tbody><tr v-for="[k, l] in SHORTCUTS" :key="k"><td><kbd>{{ k }}</kbd></td><td>{{ l }}</td></tr></tbody>
     </table>
     <p class="dim small">{{ t('In the player, “?” shows its own keys.') }}</p>
     <template #actions><button @click="keysOpen = false">{{ t('Close') }}</button></template>

@@ -73,7 +73,7 @@ const size = (b: number) => (b >= 1e6 ? fmtNum(b / 1e6, 1) + ' MB' : b >= 1000 ?
     <template v-if="hasParams">
       <h4>{{ t('Query parameters') }}</h4>
       <table class="table api-params">
-        <tr v-for="(d, k) in r.params" :key="k"><td><code>{{ k }}</code></td><td class="dim">{{ d }}</td></tr>
+        <tbody><tr v-for="(d, k) in r.params" :key="k"><td><code>{{ k }}</code></td><td class="dim">{{ d }}</td></tr></tbody>
       </table>
     </template>
     <template v-if="r.body !== undefined">

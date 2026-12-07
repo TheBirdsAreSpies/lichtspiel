@@ -369,13 +369,13 @@ async function remove() {
       <div v-if="history === null" class="skel line"></div>
       <div v-else-if="history.length" class="table-wrap">
         <table class="table">
-          <tr><th>{{ t('When') }}</th><th v-if="admin">{{ t('Who') }}</th><th v-if="!isPlayable(it)">{{ t('Episode') }}</th><th></th></tr>
+          <tbody><tr><th>{{ t('When') }}</th><th v-if="admin">{{ t('Who') }}</th><th v-if="!isPlayable(it)">{{ t('Episode') }}</th><th></th></tr>
           <tr v-for="(e, i) in history" :key="i">
             <td class="nowrap">{{ fmtDateTime(e.at) }}</td>
             <td v-if="admin">{{ e.user || '–' }}</td>
             <td v-if="!isPlayable(it)"><RouterLink :to="'/item/' + e.item.id" @click="box = ''">{{ epName(e.item) }}</RouterLink></td>
             <td class="dim">{{ e.manual ? t('marked as watched') : t('watched') }}</td>
-          </tr>
+          </tr></tbody>
         </table>
       </div>
       <p v-else class="dim">{{ t('Not watched yet.') }}</p>

@@ -101,12 +101,12 @@ const example = computed(() => `curl -H "X-Token: <token>" ${location.origin}/li
       <div v-if="tokens === null" class="skel line"></div>
       <div v-else class="table-wrap">
         <table class="table backups tokens">
-          <tr v-for="k in tokens" :key="k.id">
+          <tbody><tr v-for="k in tokens" :key="k.id">
             <td><code>{{ k.id }}</code></td>
             <td>{{ k.device || t('Web app') }}<span v-if="k.current" class="tag here">{{ t('this device') }}</span></td>
             <td class="dim nowrap">{{ fmtDateTime(k.created_at) }}</td>
             <td><button v-if="!k.current" class="small" @click="revoking = k">{{ t('Revoke') }}</button></td>
-          </tr>
+          </tr></tbody>
         </table>
       </div>
     </section>
@@ -127,7 +127,7 @@ const example = computed(() => `curl -H "X-Token: <token>" ${location.origin}/li
       <summary><b>{{ g.name }}</b><span class="dim"> · {{ g.total }}</span></summary>
       <div class="table-wrap">
         <table class="table">
-          <template v-for="r in g.routes" :key="rkey(r)">
+          <tbody><template v-for="r in g.routes" :key="rkey(r)">
             <tr class="api-row" :class="{ open: opened.has(rkey(r)) }" tabindex="0" :aria-expanded="opened.has(rkey(r))" @click="flip(r)" @keydown.enter="flip(r)">
               <td class="api-m"><code :class="'m-' + r.method.toLowerCase()">{{ r.method }}</code></td>
               <!-- (A long address goes on in a second line before a "/", not in the middle of a word.) -->
@@ -135,7 +135,7 @@ const example = computed(() => `curl -H "X-Token: <token>" ${location.origin}/li
               <td class="dim">{{ r.description }}</td>
             </tr>
             <tr v-if="opened.has(rkey(r))" class="api-open"><td colspan="3"><ApiRoute :r="r" /></td></tr>
-          </template>
+          </template></tbody>
         </table>
       </div>
     </details>

@@ -233,7 +233,7 @@ const what = (it: HistItem) => (it.type === 'episode' && it.grandparentTitle ? `
       <h2>{{ t('Users') }}</h2>
       <div class="table-wrap panel">
         <table class="table">
-          <tr><th v-for="x in ['User', 'Status', 'Last seen', 'Device', 'Address', 'Playing', 'Bandwidth', 'Last viewing']" :key="x">{{ t(x) }}</th></tr>
+          <tbody><tr><th v-for="x in ['User', 'Status', 'Last seen', 'Device', 'Address', 'Playing', 'Bandwidth', 'Last viewing']" :key="x">{{ t(x) }}</th></tr>
           <tr v-for="u in d.users" :key="u.id">
             <td><b :title="u.username">{{ shownName(u) }}</b><span v-if="u.admin" class="tag">{{ t('Admin') }}</span></td>
             <td><span class="status" :class="u.active ? 'on' : 'off'"><i></i>{{ u.active ? t('active') : t('away') }}</span></td>
@@ -241,7 +241,7 @@ const what = (it: HistItem) => (it.type === 'episode' && it.grandparentTitle ? `
             <td class="dim">{{ u.client || '–' }}</td><td class="dim">{{ u.ip || '–' }}</td>
             <td>{{ u.playing || '–' }}</td><td class="nowrap">{{ u.out_bps ? fmtBits(u.out_bps) : '–' }}</td>
             <td class="dim">{{ u.last_play ? fmtDateTime(u.last_play) : '–' }}</td>
-          </tr>
+          </tr></tbody>
         </table>
       </div>
     </template>
@@ -299,12 +299,12 @@ const what = (it: HistItem) => (it.type === 'episode' && it.grandparentTitle ? `
       <div class="panel table-wrap">
         <b>{{ t('Latest viewings') }}</b>
         <table v-if="hist.recent.length" class="table">
-          <tr><th>{{ t('When') }}</th><th>{{ t('User') }}</th><th>{{ t('Title') }}</th><th></th></tr>
+          <tbody><tr><th>{{ t('When') }}</th><th>{{ t('User') }}</th><th>{{ t('Title') }}</th><th></th></tr>
           <tr v-for="(e, i) in hist.recent" :key="i">
             <td class="dim nowrap">{{ fmtDateTime(e.at) }}</td><td>{{ e.user || '?' }}</td>
             <td><RouterLink v-if="e.item.title" :to="'/item/' + e.item.id">{{ what(e.item) }}</RouterLink><template v-else>{{ what(e.item) }}</template></td>
             <td class="dim nowrap">{{ e.manual ? t('marked by hand') : watchedFor(e.minutes) + (e.live ? ' · ' + t('playing now') : '') }}</td>
-          </tr>
+          </tr></tbody>
         </table>
         <p v-else class="dim">{{ t('No viewings in this time.') }}</p>
       </div>

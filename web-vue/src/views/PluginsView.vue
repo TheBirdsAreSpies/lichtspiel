@@ -151,10 +151,10 @@ const PLACES: [string, string][] = [['sidebar', 'The left menu (a page of its ow
     <p v-if="!log.length" class="dim">{{ t('Nothing yet.') }}</p>
     <div v-else class="table-wrap">
       <table class="table">
-        <tr v-for="(l, i) in log" :key="i">
+        <tbody><tr v-for="(l, i) in log" :key="i">
           <td class="dim nowrap">{{ time(l.at) }}</td><td>{{ l.plugin }}</td><td>{{ l.event }}</td>
           <td :class="l.ok ? 'ok' : 'err'">{{ l.ok ? t('ok') : t('failed') }}</td><td class="dim break">{{ l.detail }}</td>
-        </tr>
+        </tr></tbody>
       </table>
     </div>
     <h2>{{ t('Events a plugin can listen to') }}</h2>
