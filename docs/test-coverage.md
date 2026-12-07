@@ -10,7 +10,7 @@ real hardware can do are in [todo.md](todo.md#checks-on-real-hardware).
 | --- | --- | --- | --- |
 | Server (Rust, `src/`) | 488 passed, 5 ignored (timings); `--self-test` in CI | **88.0 %** (25 540 / 29 009) | `cargo llvm-cov` |
 | Vue web app (`web-vue/`) | 611 in 57 files | **94.1 %** (5 962 / 6 335), branches 83.0 % | Vitest, v8 |
-| App (Flutter, `clients/lichtspiel`) | 467 in 59 files | **88.1 %** (8 760 / 9 941) | `flutter test --coverage` |
+| App (Flutter, `clients/lichtspiel`) | 501 in 63 files | **90.6 %** (9 009 / 9 943) | `flutter test --coverage` |
 | Plugins (Python, `plugins/`) | 247 in 15 plugins | 79–98 % per plugin | stdlib `trace` (see below) |
 | Classic web app (`web/`) | none (lint and type check only) | – | – |
 
@@ -69,20 +69,26 @@ the lowest; `StatsView.vue` and `DashboardView.vue` are at 88 % since `stats-mor
 
 ## App (Flutter)
 
-88.1 % of lines. Every file in `lib/` is loaded by some test. The most lines not run:
+90.6 % of lines (measured 2026-12-07). Every file in `lib/` is loaded by some test. The most lines not run:
 
 | File | Lines | Not run | Coverage |
 | --- | ---: | ---: | ---: |
 | `screens/player.dart` | 1 206 | 149 | 88 % |
 | `screens/detail.dart` | 723 | 112 | 85 % |
-| `screens/plugins.dart` | 361 | 96 | 73 % |
-| `screens/library.dart` | 723 | 75 | 90 % |
 | `screens/playlists.dart` | 459 | 74 | 84 % |
-| `screens/shell.dart` | 307 | 65 | 79 % |
-| `screens/calendar.dart` | 112 | 42 | 62 % |
-| `theme_music.dart` | 71 | 41 | 42 % |
+| `screens/library.dart` | 723 | 68 | 91 % |
 | `widgets/spotlight.dart` | 235 | 40 | 83 % |
 | `cast.dart` | 219 | 38 | 83 % |
+| `remote.dart` | 209 | 34 | 84 % |
+| `screens/downloads.dart` | 182 | 34 | 81 % |
+| `screens/settings.dart` | 435 | 31 | 93 % |
+
+`screens/plugins.dart` and `screens/calendar.dart` are at 100 %, `screens/shell.dart` at 99 % and
+`theme_music.dart` at 97 % (`plugins_more_test.dart`, `calendar_screen_test.dart`, `shell_more_test.dart`,
+`theme_music_test.dart`). The shell's two lines left are the offer of a newer app, which needs the app's
+version set when it is built (`LICHTSPIEL_VERSION`). The theme music runs over the stand-in for mpv
+(`ThemeMusic.makePlayer`); a TV's menu at the side is tested with `onTv` set, the shell put in after the
+app's first frame as after signing in (else the route's focus moves after the remote was sent into the page).
 
 `edit.dart`, `users.dart`, `watchlist.dart`, `widgets/poster.dart` and `widgets/pick.dart` are at 95–100 %
 (`edit_more_test.dart`, `users_more_test.dart`, `watchlist_test.dart`, `poster_test.dart`,
@@ -142,8 +148,9 @@ tested.
 
 ## What is open, most useful first
 
-1. **App screens** `plugins.dart` (73 %), `calendar.dart` (62 %), `shell.dart` (79 %) and
-   `theme_music.dart` (42 %), as widget tests against the fake server in `test/support/server.dart`.
+1. **App screens** `downloads.dart` (81 %), `spotlight.dart` (83 %), `playlists.dart` (84 %),
+   `remote.dart` (84 %) and `detail.dart` (85 %), as widget tests against the fake server in
+   `test/support/server.dart`.
 2. **App player**, the rest (88 %): the controls over a video and PiP need a device.
 3. **Server** start-up (`main.rs`, `server/mod.rs`) and `connect/app_release.rs`.
 4. **Vue** branches: `PlexSyncPanel.vue` (72 %), `App.vue` (74 %), `LibrariesView.vue` (77 %).

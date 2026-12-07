@@ -59,6 +59,9 @@ class FakeMpv extends PlatformPlayer {
   }
 
   @override
+  Future<void> setPlaylistMode(PlaylistMode mode) async => calls.add('playlist ${mode.name}');
+
+  @override
   Future<void> setRate(double rate) async => calls.add('rate $rate');
 
   @override

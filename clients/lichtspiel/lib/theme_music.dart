@@ -18,6 +18,10 @@ class ThemeMusic extends NavigatorObserver with WidgetsBindingObserver {
   static const _volume = 50.0, _fade = Duration(seconds: 2);
   static const playKey = 'themeMusic', loopKey = 'themeLoop';
 
+  /// The player for a theme (the tests put a stand-in for mpv here).
+  @visibleForTesting
+  static Player Function() makePlayer = Player.new;
+
   /// The title pages: their route → the item whose theme they play ('' none, null not known yet).
   final _pages = <Route<dynamic>, String?>{};
   final _players = <Route<dynamic>>{};
@@ -105,7 +109,7 @@ class ThemeMusic extends NavigatorObserver with WidgetsBindingObserver {
     if (id.isEmpty || api == null) return;
     final prefs = await SharedPreferences.getInstance();
     if (prefs.getBool(playKey) == false || _id != id || _p != null) return;
-    final p = Player();
+    final p = makePlayer();
     _p = p;
     // No theme (404) or it cannot be played: quietly nothing.
     p.stream.error.listen((_) => _drop(p));
@@ -134,9 +138,10 @@ class ThemeMusic extends NavigatorObserver with WidgetsBindingObserver {
     final p = _p;
     _p = null;
     if (p == null) return;
-    final from = p.state.volume, start = DateTime.now();
-    Timer.periodic(const Duration(milliseconds: 100), (t) {
-      final v = from - from * DateTime.now().difference(start).inMilliseconds / _fade.inMilliseconds;
+    const step = Duration(milliseconds: 100);
+    final from = p.state.volume;
+    Timer.periodic(step, (t) {
+      final v = from - from * t.tick * step.inMilliseconds / _fade.inMilliseconds;
       if (v > 0) {
         p.setVolume(v).catchError((_) {});
       } else {
