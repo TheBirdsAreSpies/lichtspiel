@@ -57,7 +57,9 @@ jobs:
                 export LICHTSPIEL_KEYSTORE=/tmp/release.jks LICHTSPIEL_KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD"
               fi
               flutter --version
-              flutter --version | grep -q "^Flutter $FLUTTER_VERSION " || { echo "::error::The image runs another Flutter than $FLUTTER_VERSION (clients/lichtspiel/android.Dockerfile)"; exit 1; }
+              # (Against the Dockerfile itself, not the image, which can only agree with itself.)
+              want=$(sed -n "s/^ARG WANTED_FLUTTER=//p" android.Dockerfile | tr -d "\r")
+              [ -n "$want" ] && flutter --version | grep -q "^Flutter $want " || { echo "::error::The image runs another Flutter than $want (clients/lichtspiel/android.Dockerfile)"; exit 1; }
               flutter pub get
               flutter build apk --release --build-name="$NAME" --build-number="$NUMBER" --dart-define=LICHTSPIEL_VERSION="$NAME"'
           docker cp clients/lichtspiel/. "$BOX:/src"
