@@ -69,19 +69,36 @@ jobs:
 
       - name: Attach it to the Gitea release
         run: |
-          api="$GITHUB_SERVER_URL/api/v1/repos/$GITHUB_REPOSITORY"
-          auth="Authorization: token $TOKEN"
-          file="lichtspiel-$NAME-android.apk"
-          id=$(curl -fsS -H "$auth" "$api/releases/tags/$GITHUB_REF_NAME" 2>/dev/null | sed -n 's/^{"id":\([0-9]*\).*/\1/p' || true)
-          if [ -z "$id" ]; then
-            pre=false; case "$GITHUB_REF_NAME" in *-*) pre=true;; esac
-            id=$(curl -fsS -H "$auth" -H 'Content-Type: application/json' -X POST "$api/releases" \
-              -d "{\"tag_name\":\"$GITHUB_REF_NAME\",\"name\":\"$GITHUB_REF_NAME\",\"prerelease\":$pre,\"body\":\"The Android app is attached. Windows and macOS: the GitHub release of the same tag.\"}" \
-              | sed -n 's/^{"id":\([0-9]*\).*/\1/p')
-          fi
-          [ -n "$id" ] || { echo "Could not find or make the release (may the token make releases? See RELEASE_TOKEN at the top of this file)."; exit 1; }
-          # A second run replaces the file.
-          old=$(curl -fsS -H "$auth" "$api/releases/$id/assets" | tr '{' '\n' | grep "\"name\":\"$file\"" | sed -n 's/^"id":\([0-9]*\).*/\1/p' || true)
-          for a in $old; do curl -fsS -H "$auth" -X DELETE "$api/releases/$id/assets/$a"; done
-          curl -fsS -H "$auth" -F "attachment=@$file" "$api/releases/$id/assets?name=$file" >/dev/null
-          echo "Attached $file to $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME"
+          # In Node, which the runner has for actions/checkout: it has no curl.
+          node - <<'JS'
+          const { GITHUB_SERVER_URL: server, GITHUB_REPOSITORY: repo, GITHUB_REF_NAME: tag, NAME, TOKEN } = process.env;
+          const file = `lichtspiel-${NAME}-android.apk`;
+          async function call(method, path, body, missingOk) {
+            const headers = { Authorization: `token ${TOKEN}` };
+            if (typeof body === 'string') headers['Content-Type'] = 'application/json';
+            const r = await fetch(`${server}/api/v1/repos/${repo}/releases${path}`, { method, headers, body });
+            if (missingOk && r.status === 404) return null;
+            const text = await r.text();
+            if (!r.ok) throw new Error(`${method} releases${path}: ${r.status} ${text.slice(0, 300)}`);
+            return text ? JSON.parse(text) : null;
+          }
+          async function main() {
+            const release = await call('GET', `/tags/${encodeURIComponent(tag)}`, undefined, true)
+              || await call('POST', '', JSON.stringify({
+                tag_name: tag, name: tag, prerelease: tag.includes('-'),
+                body: 'The Android app is attached. Windows and macOS: the GitHub release of the same tag.',
+              }));
+            // A second run replaces the file.
+            for (const a of await call('GET', `/${release.id}/assets`)) {
+              if (a.name === file) await call('DELETE', `/${release.id}/assets/${a.id}`);
+            }
+            const form = new FormData();
+            form.append('attachment', new Blob([require('fs').readFileSync(file)]), file);
+            await call('POST', `/${release.id}/assets?name=${encodeURIComponent(file)}`, form);
+            console.log(`Attached ${file} to ${server}/${repo}/releases/tag/${tag}`);
+          }
+          main().catch((e) => {
+            console.log(`::error::Could not attach the APK (may the token make releases? See RELEASE_TOKEN in .gitea/workflows/app.yml): ${e.message}${e.cause ? ` (${e.cause.message})` : ''}`);
+            process.exit(1);
+          });
+          JS
