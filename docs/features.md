@@ -425,8 +425,12 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   remote works the player as in Plex: ◀ / ▶ jump back 10 s / on 30 s; held down (or ⏪ / ⏩) they
   scan at ×2, and each further press goes ×4, ×8, ×16 (the other arrow slower, then backwards),
   with a still of the place; OK or play goes on from there, Back returns to where the scan began.
+  OK, ▲ or ▼ bring up the player's controls, laid out as Plex's: the title's logo, the clock and when it ends at
+  the top, below it the seek bar (there OK pauses), ▲ from it the subtitles, the sound and the settings, ▼ the
+  chapters with their pictures and, under them, the episodes that follow. Back hides them, as do six seconds
+  without a key while the video plays. While "Skip intro" (or recap, credits) shows, OK presses it.
   On the home page ▲ / ▼ go row by row (to the nearest poster across, the banner's buttons at the top,
-  never into the menu at the side); OK on an entry of that menu takes the remote into its page (a
+  never into the menu at the side; ▲ shows a row with its title); OK on an entry of that menu takes the remote into its page (a
   library: its first poster). The menu shows only its icons there and opens with its names while the remote
   is in it, and a library has six big posters in a row under its places as tabs (Recommended · Library ·
   Collections · Categories · Playlists) instead of a title bar, as Plex on a Fire TV. The tabs and the

@@ -13,6 +13,7 @@ import '../theme_music.dart';
 import '../widgets/player_clock.dart';
 import '../widgets/poster.dart';
 import '../widgets/states.dart';
+import '../widgets/tv_controls.dart';
 import '../widgets/tv_field.dart' show onTv;
 import '../i18n.dart';
 import '../media_session.dart';
@@ -206,6 +207,10 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
   int scanMs = 0; // where the scan is
   bool scanPlaying = false; // the video played when the scan began
   bool keyHeld = false; // the arrow down now has repeated (a scan began, so letting go jumps not)
+  bool keyDown = false; // ◀ / ▶ was pressed here (not on a button), so letting go jumps
+  final tvFocus = FocusNode(skipTraversal: true), tvBar = FocusNode(); // the remote on the picture, on the controls' seek bar
+  final cardFocus = FocusNode(); // on the "Up next" card's first button
+  final tvOn = ValueNotifier<bool>(false); // the controls show (a TV)
   Timer? scanTimer, barTimer;
   final scanView = ValueNotifier<int>(0); // bumped when the bar below has something new to show
   bool barOn = false; // the bar shows after a jump, for a moment
@@ -215,7 +220,132 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
     return d > 0 ? d : ((it['duration'] ?? 0) as num).toInt();
   }
 
+  void showTv() {
+    if (tvOn.value) return;
+    barOn = false;
+    scanView.value++;
+    setState(() => tvOn.value = true); // (Back now hides them instead of leaving the player)
+  }
+
+  void hideTv() {
+    if (!tvOn.value) return;
+    tvFocus.requestFocus();
+    setState(() => tvOn.value = false);
+  }
+
+  /// The "Up next" card came up: the remote goes to its first button.
+  void tvCard() {
+    if (!onTv) return;
+    hideTv();
+    // (The card itself comes with the next position, or the next frame.)
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && nextCard && cardFocus.context != null) cardFocus.requestFocus();
+    });
+  }
+
+  /// What there is to skip now: the button's text and what it does.
+  (String, VoidCallback)? skipNow() {
+    final pos = player.state.position.inMilliseconds / 1000;
+    VoidCallback to(double s) => () => player.seek(Duration(milliseconds: (s * 1000).round()));
+    if (widget.catchUp != null) return (tr('Go on to the episode'), catchUpDone);
+    if (intro != null && pos >= intro![0] && pos < intro![1]) return (tr('Skip intro'), to(intro![1]));
+    if (recap != null && pos >= recap![0] && pos < recap![1]) return (tr('Skip recap'), to(recap![1]));
+    if (next != null && credits.isNotEmpty && pos >= credits.first && !nextCard) return (tr('Next episode: {nextName}', {'nextName': nextName(next!)}), () => playNext());
+    return null;
+  }
+
+  String chapterName(Map<String, dynamic> c) => '${c['title']}'.replaceFirstMapped(RegExp(r'^Chapter (\d+)$'), (m) => tr('Chapter {m}', {'m': m[1]}));
+
+  /// An episode chosen from the row below the seek bar: this one is left where it is (not marked as watched).
+  void playFrom(List<Map<String, dynamic>> list, int i) {
+    countdown?.cancel();
+    goingOn = true; // (the sleep timer stays)
+    final n = list[i];
+    PlayerScreen.userQueue.removeWhere((x) => '${x['ratingKey'] ?? x['id']}' == '${n['ratingKey'] ?? n['id']}');
+    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => PlayerScreen(api: widget.api, item: n, queue: list.sublist(i + 1))));
+  }
+
+  /// The controls on a TV (see [TvControls]), and the circle while the video loads.
+  Widget tvControls() => Stack(children: [
+        Center(
+          child: StreamBuilder<bool>(
+            stream: player.stream.buffering,
+            initialData: player.state.buffering,
+            builder: (_, snap) => snap.data == true ? const CircularProgressIndicator(color: Colors.white) : const SizedBox.shrink(),
+          ),
+        ),
+        Positioned.fill(
+          child: ValueListenableBuilder<bool>(
+            valueListenable: tvOn,
+            builder: (_, on, _) => !on
+                ? const SizedBox.shrink()
+                // (With the position: what can be skipped and the chapter change while it plays.)
+                : StreamBuilder<Duration>(stream: player.stream.position, builder: (_, _) => tvPanel()),
+          ),
+        ),
+      ]);
+
+  Widget tvPanel() {
+    final ep = it['type'] == 'episode';
+    final name = '${(ep ? it['grandparentTitle'] : it['title']) ?? it['title'] ?? widget.item['title'] ?? ''}';
+    final text = Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w600, color: Colors.white));
+    final min = ((it['duration'] ?? 0) as num) ~/ 60000;
+    final ms = player.state.position.inMilliseconds;
+    final follow = widget.together != null || widget.catchUp != null || suggested || next == null ? const <Map<String, dynamic>>[] : [next!, ...queue.where((x) => x != next)];
+    return TvControls(
+      player: player,
+      bar: tvBar,
+      title: logoUrl.isEmpty
+          ? text
+          : ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 64, maxWidth: 320),
+              child: Image.network(widget.api.img(logoUrl), headers: widget.api.auth, fit: BoxFit.contain, alignment: Alignment.centerLeft, semanticLabel: name, errorBuilder: (_, _, _) => text),
+            ),
+      info: [
+        if (widget.catchUp != null) tr('Previously on ·').replaceAll('·', '').trim(),
+        if (ep) 'S${it['parentIndex'] ?? 0}E${it['index'] ?? 0} · ${it['title']}' else if (it['year'] != null) '${it['year']}',
+        if (min > 0) min < 60 ? tr('{m} min', {'m': min}) : tr('{m} h {m2} min', {'m': min ~/ 60, 'm2': min % 60}),
+        if (method.isNotEmpty) {'direct': tr('Direct'), 'remux': tr('Remuxed'), 'transcode': tr('Converted')}[method] ?? method,
+        if (tgNames.isNotEmpty) tgNames,
+      ].join(' • '),
+      skip: skipNow(),
+      buttons: [
+        TvButton(Icons.closed_caption_outlined, tr('Subtitles'), () => openMenu('subs')),
+        TvButton(Icons.volume_up, tr('Audio track'), () => openMenu('audio')),
+        TvButton(Icons.settings, tr('Settings'), () => openMenu()),
+        if (lyrics.isNotEmpty) TvButton(lyricsOn ? Icons.lyrics : Icons.lyrics_outlined, tr('Lyrics'), () => setState(() => lyricsOn = !lyricsOn)),
+        if (next != null) TvButton(Icons.skip_next, tr('Next episode'), () => playNext()),
+      ],
+      marks: [for (final c in chapters.skip(1)) ((c['start'] ?? 0) as num).toInt()],
+      rows: [
+        if (chapters.length > 1)
+          TvCards(tr('Chapters'), now: chapters.lastIndexWhere((c) => ((c['start'] ?? 0) as num) <= ms), [
+            for (final c in chapters)
+              TvCard(
+                image: widget.api.img(c['thumb']),
+                title: chapterName(c),
+                sub: fmtClock((c['start'] ?? 0) as num),
+                onTap: () => player.seek(Duration(milliseconds: ((c['start'] ?? 0) as num).toInt())),
+              ),
+          ]),
+        if (follow.isNotEmpty)
+          TvCards(tr('Up next'), [
+            for (final (i, n) in follow.indexed)
+              TvCard(
+                image: widget.api.img(n['thumb']),
+                title: nextName(n),
+                sub: n['type'] == 'episode' ? '${n['grandparentTitle'] ?? ''}' : '${n['year'] ?? ''}',
+                onTap: () => playFrom(follow, i),
+              ),
+          ]),
+      ],
+      headers: widget.api.auth,
+      onHide: hideTv,
+    );
+  }
+
   void startScan(int speed) {
+    hideTv(); // (the scan shows its own bar, with a still)
     scanMs = posMs;
     scanPlaying = player.state.playing;
     player.pause();
@@ -250,6 +380,7 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
   }
 
   void showBar() {
+    if (tvOn.value) return; // (the controls have a bar of their own)
     barOn = true;
     scanView.value++;
     barTimer?.cancel();
@@ -265,7 +396,7 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
     final left = k == LogicalKeyboardKey.arrowLeft;
     final ff = k == LogicalKeyboardKey.mediaFastForward;
     final rew = k == LogicalKeyboardKey.mediaRewind;
-    final ok = k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter || k == LogicalKeyboardKey.gameButtonA;
+    final ok = isOkKey(k);
     final play = k == LogicalKeyboardKey.mediaPlayPause || k == LogicalKeyboardKey.mediaPlay;
     final pause = k == LogicalKeyboardKey.mediaPause;
     if (scan != 0) {
@@ -280,13 +411,37 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
       if (e is KeyDownEvent) startScan(ff ? 2 : -2);
       return KeyEventResult.handled;
     }
-    if (right || left) {
+    // On the picture itself or the controls' seek bar; a button or a card takes its keys as anywhere else.
+    final here = tvFocus.hasPrimaryFocus || tvBar.hasPrimaryFocus;
+    if (here && nextCard && (right || left || ok || k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowDown)) {
+      if (e is KeyDownEvent) cardFocus.requestFocus();
+      return KeyEventResult.handled;
+    }
+    if (here && !tvOn.value && (ok || k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowDown)) {
+      final pre = prerollEnd;
+      if (pre != null && !ok) return KeyEventResult.ignored; // (to its buttons)
+      if (e is KeyDownEvent) {
+        // OK is the skip button's while it shows.
+        final skip = ok && skipOn() && widget.catchUp == null ? skipNow() : null;
+        if (pre != null) {
+          if (!pre.isCompleted) pre.complete(true);
+        } else if (skip != null) {
+          skip.$2();
+        } else {
+          showTv();
+        }
+      }
+      return KeyEventResult.handled;
+    }
+    if (here && (right || left)) {
       if (e is KeyDownEvent) {
         keyHeld = false;
-      } else if (e is KeyRepeatEvent && !keyHeld) {
+        keyDown = true;
+      } else if (e is KeyRepeatEvent && keyDown && !keyHeld) {
         keyHeld = true;
         startScan(right ? 2 : -2);
-      } else if (e is KeyUpEvent && !keyHeld) {
+      } else if (e is KeyUpEvent && keyDown && !keyHeld) {
+        keyDown = false;
         player.seek(right ? player.state.position + const Duration(seconds: 30) : back10(player.state.position));
         showBar();
       }
@@ -1193,6 +1348,7 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
     }
     if (!autoNext || suggested) {
       setState(() => nextCard = true);
+      tvCard();
     } else if (widget.autoRun >= _stillWatchingAfter) {
       askStillWatching();
     } else {
@@ -1281,6 +1437,7 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
       nextCard = true;
       left = secs;
     });
+    tvCard();
     countdown = Timer.periodic(const Duration(seconds: 1), (t) {
       if (--left <= 0) {
         t.cancel();
@@ -1434,6 +1591,10 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
     scanTimer?.cancel();
     barTimer?.cancel();
     scanView.dispose();
+    tvOn.dispose();
+    tvFocus.dispose();
+    tvBar.dispose();
+    cardFocus.dispose();
     ticksTimer?.cancel();
     lyricScroll.dispose();
     ticksOn.dispose();
@@ -1563,7 +1724,14 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
   String? skipShown; // 'intro', 'recap', 'credits' or null
   DateTime skipSince = DateTime(0);
 
-  Widget overlay() {
+  bool skipOn() => ticksOn.value || !player.state.playing || DateTime.now().difference(skipSince) < const Duration(seconds: 10);
+
+  /// (On a TV its controls have the skip button while they show.)
+  Widget overlay() => ValueListenableBuilder<bool>(valueListenable: tvOn, builder: (_, hide, _) => hide ? const SizedBox.shrink() : skipOverlay());
+
+  Widget skipOverlay() {
+    // (Filled on a TV: OK presses it.)
+    final button = onTv ? FilledButton.new : FilledButton.tonal;
     return StreamBuilder<Duration>(
       stream: player.stream.position,
       builder: (context, snap) {
@@ -1576,20 +1744,20 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
           skipShown = kind;
           skipSince = DateTime.now();
         }
-        Widget skip(Widget button) => ValueListenableBuilder<bool>(
+        Widget skip(Widget what) => ValueListenableBuilder<bool>(
               valueListenable: ticksOn,
-              builder: (_, controls, child) {
-                final on = controls || !player.state.playing || DateTime.now().difference(skipSince) < const Duration(seconds: 10);
+              builder: (_, _, child) {
+                final on = skipOn();
                 return AnimatedOpacity(opacity: on ? 1 : 0, duration: const Duration(milliseconds: 250), child: IgnorePointer(ignoring: !on, child: child));
               },
-              child: button,
+              child: what,
             );
         return Stack(children: [
-          if (widget.catchUp != null) Positioned(right: 24, bottom: 110, child: FilledButton.tonal(onPressed: catchUpDone, child: Text(tr('Go on to the episode')))),
-          if (inIntro) Positioned(right: 24, bottom: 110, child: skip(FilledButton.tonal(onPressed: () => player.seek(Duration(milliseconds: (intro![1] * 1000).round())), child: Text(tr('Skip intro'))))),
-          if (inRecap) Positioned(right: 24, bottom: 110, child: skip(FilledButton.tonal(onPressed: () => player.seek(Duration(milliseconds: (recap![1] * 1000).round())), child: Text(tr('Skip recap'))))),
+          if (widget.catchUp != null) Positioned(right: 24, bottom: 110, child: button(onPressed: catchUpDone, child: Text(tr('Go on to the episode')))),
+          if (inIntro) Positioned(right: 24, bottom: 110, child: skip(button(onPressed: () => player.seek(Duration(milliseconds: (intro![1] * 1000).round())), child: Text(tr('Skip intro'))))),
+          if (inRecap) Positioned(right: 24, bottom: 110, child: skip(button(onPressed: () => player.seek(Duration(milliseconds: (recap![1] * 1000).round())), child: Text(tr('Skip recap'))))),
           if (inCredits && !inIntro)
-            Positioned(right: 24, bottom: 110, child: skip(FilledButton.tonal(onPressed: () => playNext(), child: Text(tr('Next episode: {nextName}', {'nextName': nextName(next!)}))))),
+            Positioned(right: 24, bottom: 110, child: skip(button(onPressed: () => playNext(), child: Text(tr('Next episode: {nextName}', {'nextName': nextName(next!)}))))),
           if (nextCard && next != null) Positioned(right: 24, bottom: 110, child: _nextCard()),
         ]);
       },
@@ -1618,7 +1786,7 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
                 const SizedBox(height: 8),
                 // (A Wrap: in German both buttons are about as wide as the card.)
                 Wrap(spacing: 8, runSpacing: 4, children: [
-                  FilledButton(onPressed: () => playNext(), child: Text(stillWatching ? tr('Yes, go on') : tr('Play now'))),
+                  FilledButton(focusNode: cardFocus, onPressed: () => playNext(), child: Text(stillWatching ? tr('Yes, go on') : tr('Play now'))),
                   TextButton(
                     onPressed: () {
                       countdown?.cancel();
@@ -1639,13 +1807,20 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
     );
   }
 
+  /// The movie's or show's logo, "" for none.
+  String get logoUrl {
+    final show = it['grandparentRatingKey'];
+    if (it['type'] == 'episode') return show != null && widget.catchUp == null ? '/library/metadata/$show/logo' : '';
+    return it['type'] == 'movie' ? '${it['clearLogo'] ?? ''}' : '';
+  }
+
   /// The top bar's title: the movie's or show's logo, when it has one, instead of its name (the episode after it);
   /// a show without one, or a logo that does not load: the name.
   Widget _titleBar(String title) {
     const style = TextStyle(fontSize: 16);
     final full = Text(tgNames.isEmpty ? title : '$title · $tgNames', maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
-    final ep = it['type'] == 'episode', show = it['grandparentRatingKey'];
-    final logo = ep ? (show != null && widget.catchUp == null ? '/library/metadata/$show/logo' : '') : it['type'] == 'movie' ? '${it['clearLogo'] ?? ''}' : '';
+    final ep = it['type'] == 'episode';
+    final logo = logoUrl;
     if (logo.isEmpty) return full;
     final rest = [if (ep) 'S${it['parentIndex'] ?? 0}E${it['index'] ?? 0} · ${it['title']}', if (tgNames.isNotEmpty) tgNames].join(' · ');
     return LayoutBuilder(builder: (_, box) => Row(children: [
@@ -1758,11 +1933,12 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
         const MaterialFullscreenButton(),
       ],
     );
-    // Back while scanning goes back to where the scan began, and the player stays.
+    // Back while scanning goes back to where the scan began, and the player stays; on a TV it hides the controls.
     return PopScope(
-      canPop: scan == 0,
+      canPop: scan == 0 && !tvOn.value,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped && scan != 0) endScan(false);
+        if (popped) return;
+        scan != 0 ? endScan(false) : hideTv();
       },
       child: Scaffold(
       backgroundColor: Colors.black,
@@ -1777,6 +1953,8 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
           : tv != null
           ? tvRemote()
           : Focus(
+              focusNode: tvFocus,
+              canRequestFocus: onTv,
               autofocus: onTv,
               onKeyEvent: onTv ? tvKey : null,
               child: MaterialVideoControlsTheme(
@@ -1788,7 +1966,7 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
                 child: PlayerScreen.debugNoVideo
                     // The app's own buttons and keys, without media_kit's (which need the picture).
                     ? CallbackShortcuts(
-                        bindings: theme.keyboardShortcuts!,
+                        bindings: onTv ? const {} : theme.keyboardShortcuts!,
                         child: Focus(
                           autofocus: !onTv,
                           child: Listener(
@@ -1797,7 +1975,7 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
                             onPointerHover:(e) { mouseMoved(); hoverPos.value = e.localPosition; },
                             onPointerDown: (_) => mouseMoved(),
                             child: Stack(children: [
-                            Column(children: [
+                            if (!onTv) Column(children: [
                               Row(children: top),
                               const Spacer(),
                               Row(children: [for (final b in theme.bottomButtonBar) if (b is MaterialDesktopCustomButton || b is StreamBuilder) b]),
@@ -1807,6 +1985,7 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
                             prerollButtons(),
                             overlay(),
                             scanBar(),
+                            if (onTv) tvControls(),
                           ]),
                           ),
                         ),
@@ -1827,11 +2006,12 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
                     child: SafeArea(
                       child: Stack(children: [
                         // The chapter marks and the still over the seek bar are placed for the desktop bar.
-                        if (touch) MaterialVideoControls(state) else ...[MaterialDesktopVideoControls(state), chapterTicks(), seekTip()],
+                        if (onTv) const SizedBox.expand() else if (touch) MaterialVideoControls(state) else ...[MaterialDesktopVideoControls(state), chapterTicks(), seekTip()],
                         lyricsPanel(),
                         prerollButtons(),
                         overlay(),
                         scanBar(),
+                        if (onTv) tvControls(),
                       ]),
                     ),
                   ),
@@ -1861,12 +2041,13 @@ class _SettingsMenuState extends State<_SettingsMenu> {
 
   Widget choice(String label, bool on, VoidCallback pick) => ListTile(
         dense: true,
+        autofocus: onTv && on,
         leading: SizedBox(width: 24, child: on ? const Icon(Icons.check, size: 18) : null),
         title: Text(label),
         onTap: pick,
       );
 
-  Widget entry(String label, String value, String go) => ListTile(dense: true, title: Text(label), trailing: Text('$value  ›', style: const TextStyle(color: Colors.white60)), onTap: () => setState(() => page = go));
+  Widget entry(String label, String value, String go) => ListTile(dense: true, autofocus: onTv && go == 'quality', title: Text(label), trailing: Text('$value  ›', style: const TextStyle(color: Colors.white60)), onTap: () => setState(() => page = go));
 
   Widget back(String title) => ListTile(dense: true, leading: const Icon(Icons.chevron_left), title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)), onTap: () => setState(() => page = 'main'));
 

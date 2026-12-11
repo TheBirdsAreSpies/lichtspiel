@@ -9,6 +9,7 @@ import 'package:lichtspiel/cast.dart';
 import 'package:lichtspiel/remote.dart';
 import 'package:lichtspiel/screens/player.dart';
 import 'package:lichtspiel/widgets/poster.dart';
+import 'package:lichtspiel/widgets/tv_controls.dart';
 import 'package:lichtspiel/widgets/tv_field.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -860,6 +861,130 @@ void main() {
       });
       expect(find.byType(PlayerScreen), findsOneWidget);
       expect(mpv.calls, ['pause', 'play'], reason: 'no jump: on from where it was');
+      await close(tester, s);
+    });
+
+    Map<String, Object? Function(http.Request)> chapters() => {
+          '/library/metadata/1/chapters': (_) => {
+                'MediaContainer': {
+                  'Chapter': [
+                    for (var i = 0; i < 12; i++) {'title': 'Chapter ${i + 1}', 'start': i * 200000, 'thumb': '/c/$i'},
+                  ],
+                },
+              },
+        };
+
+    Future<void> press(WidgetTester tester, FakeServer s, List<LogicalKeyboardKey> keys) => s.run(() async {
+          for (final k in keys) {
+            await tester.sendKeyEvent(k);
+            await settle(tester, 8);
+          }
+        });
+    const up = LogicalKeyboardKey.arrowUp, down = LogicalKeyboardKey.arrowDown, right = LogicalKeyboardKey.arrowRight, ok = LogicalKeyboardKey.select;
+
+    testWidgets('OK shows the controls; OK pauses, ▶ jumps, Back hides them and the player stays', (tester) async {
+      final s = server(more: chapters());
+      await open(tester, s);
+      expect(find.byType(TvControls), findsNothing);
+      mpv.calls.clear();
+      await press(tester, s, [ok]);
+      expect(find.byType(TvControls), findsOneWidget);
+      expect(find.text('Kapitel'), findsOneWidget);
+      expect(find.textContaining('S1E1 · Folge 1 • 50 Min.'), findsOneWidget);
+      await press(tester, s, [right, ok]);
+      expect(mpv.calls, ['seek 150 s', 'playOrPause']);
+      expect(find.byType(TvControls), findsOneWidget);
+      await tester.pump(const Duration(seconds: 8));
+      expect(find.byType(TvControls), findsOneWidget, reason: 'paused they stay');
+      await close(tester, s);
+      expect(find.byType(TvControls), findsNothing);
+      expect(find.byType(PlayerScreen), findsOneWidget);
+      await close(tester, s);
+      expect(find.byType(PlayerScreen), findsNothing);
+    });
+
+    testWidgets('they go by themselves while it plays, and ▶ jumps again', (tester) async {
+      final s = server(more: chapters());
+      await open(tester, s);
+      await press(tester, s, [up]);
+      expect(find.byType(TvControls), findsOneWidget);
+      await tester.pump(const Duration(seconds: 7));
+      await tester.pump();
+      expect(find.byType(TvControls), findsNothing);
+      mpv.calls.clear();
+      await press(tester, s, [right]);
+      expect(mpv.calls, ['seek 150 s']);
+      await close(tester, s);
+    });
+
+    testWidgets('▼ to the chapters, on from the one playing; OK goes there', (tester) async {
+      final s = server(more: chapters());
+      await open(tester, s);
+      mpv.emit(position: const Duration(seconds: 1450)); // chapter 8
+      await press(tester, s, [ok, down]);
+      mpv.calls.clear();
+      await press(tester, s, [right]);
+      expect(mpv.calls, isEmpty, reason: 'no jump: along the row');
+      await press(tester, s, [ok]);
+      expect(mpv.calls, ['seek 1600 s'], reason: 'chapter 9');
+      mpv.calls.clear();
+      await press(tester, s, [ok]);
+      expect(mpv.calls, ['playOrPause'], reason: 'back on the seek bar');
+      await close(tester, s);
+      await close(tester, s);
+    });
+
+    testWidgets('▲ to the buttons: the subtitles, the settings; the row after the chapters plays an episode', (tester) async {
+      final s = server(more: chapters());
+      await open(tester, s);
+      await press(tester, s, [ok, up, ok]);
+      expect(find.text('Untertitelgröße'), findsOneWidget);
+      await s.run(() async {
+        Navigator.of(tester.element(find.text('Untertitelgröße'))).pop();
+        await settle(tester, 8);
+      });
+      await press(tester, s, [right, right, ok]);
+      expect(find.text('Sleep-Timer'), findsOneWidget, reason: 'the settings');
+      await s.run(() async {
+        Navigator.of(tester.element(find.text('Sleep-Timer'))).pop();
+        await settle(tester, 8);
+      });
+      final next = nextPlayer();
+      await press(tester, s, [down, down, down, right, ok]);
+      await s.run(() => settle(tester, 20));
+      expect(s.asked, contains('GET /library/metadata/3'));
+      expect(s.sent.where((x) => x.contains('scrobble')), isEmpty, reason: 'left in the middle, not watched');
+      mpv = next;
+      await close(tester, s);
+    });
+
+    testWidgets('OK skips the intro while its button shows, and shows the controls otherwise', (tester) async {
+      final s = server(extra: {'intro': {'start': 100000, 'end': 180000}});
+      await open(tester, s);
+      mpv.calls.clear();
+      await press(tester, s, [ok]);
+      expect(mpv.calls, ['seek 180 s']);
+      expect(find.byType(TvControls), findsNothing);
+      await press(tester, s, [ok]);
+      expect(find.byType(TvControls), findsOneWidget);
+      await close(tester, s);
+      await close(tester, s);
+    });
+
+    testWidgets('at the end the remote is on "Play now"', (tester) async {
+      final s = server();
+      await open(tester, s);
+      await press(tester, s, [ok]);
+      await s.run(() async {
+        mpv.end();
+        await settle(tester, 4);
+      });
+      expect(find.byType(TvControls), findsNothing);
+      final next = nextPlayer();
+      await press(tester, s, [ok]);
+      await s.run(() => settle(tester, 20));
+      expect(next.calls.where((c) => c.startsWith('open')), isNotEmpty);
+      mpv = next;
       await close(tester, s);
     });
   });

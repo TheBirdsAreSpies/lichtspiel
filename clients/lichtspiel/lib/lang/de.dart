@@ -171,6 +171,7 @@ const deStrings = <String, String>{
   'Play next episode': 'Nächste Folge abspielen',
   'Shuffle': 'Zufallswiedergabe',
   'Next episode': 'Nächste Folge',
+  'Lyrics': 'Songtext',
   'Previous episode': 'Vorherige Folge',
   'Episodes of this season': 'Folgen dieser Staffel',
   'Background: whole page': 'Hintergrund: ganze Seite',
