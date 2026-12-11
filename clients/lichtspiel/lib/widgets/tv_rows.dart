@@ -100,11 +100,15 @@ class _TvRowsState extends State<TvRows> {
       if (first) {
         // The first row whole, with the page at its top.
         pos.animateTo(0, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+      } else if (!down && pos != null) {
+        // The whole row, with its title over the posters (the poster alone left the title above the screen's edge).
+        Future<void> show(ScrollPosition p, BuildContext c) => p.ensureVisible(c.findRenderObject()!,
+            duration: const Duration(milliseconds: 250), curve: Curves.easeOut, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart);
+        show(pos, rows[row].context!);
+        final along = Scrollable.maybeOf(ctx, axis: Axis.horizontal)?.position;
+        if (along != null) show(along, ctx);
       } else {
-        Scrollable.ensureVisible(ctx,
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeOut,
-            alignmentPolicy: down ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd : ScrollPositionAlignmentPolicy.keepVisibleAtStart);
+        Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 250), curve: Curves.easeOut, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
       }
     }
     return KeyEventResult.handled;

@@ -137,6 +137,21 @@ void main() {
     expect(focused(), at);
   });
 
+  testWidgets('▲ into a row shows its title too, not only its posters', (t) async {
+    t.view.physicalSize = const Size(960, 400);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(page());
+    Focus.of(t.element(find.text('Resume'))).requestFocus();
+    await t.pump();
+    for (final k in [LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowUp, LogicalKeyboardKey.arrowUp, LogicalKeyboardKey.arrowUp]) {
+      await t.sendKeyEvent(k);
+      await t.pumpAndSettle();
+    }
+    expect(focused(), startsWith('Continue'));
+    expect(t.getRect(find.text('Continue')).top, greaterThanOrEqualTo(0));
+  });
+
   // ▲ far down the page jumped to its top, with the focus left in the middle: the first of the rows built was
   // taken for the page's first row. And the banner, scrolled away and kept, sorted last (its place NaN), so ▼
   // from the last row went up to it.
