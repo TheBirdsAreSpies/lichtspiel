@@ -232,6 +232,13 @@ pub fn run(out: &Path) -> bool {
         }
     };
     let port = *app.port.lock().unwrap();
+    // The browser for the pictures of the pages at the end: its first start sets up its fresh profile, which
+    // on GitHub's runners took longer than a page may. It does so now, while everything else is tested.
+    let profile = root.join("browser-profile");
+    let warm_up = find_browser().map(|b| {
+        let (profile, png) = (profile.clone(), root.join("warm-up.png"));
+        std::thread::spawn(move || { let _ = browser_screenshot(&b, &profile, "about:blank", &png, 40); })
+    });
     {
         let a = app.clone();
         std::thread::spawn(move || crate::server::serve(a, http));
@@ -911,15 +918,19 @@ pub fn run(out: &Path) -> bool {
         ("downloads", "downloads".to_string()),
         ("player", format!("play/{mp4}?t=2")),
     ];
+    // (One browser at a time may use the profile.)
+    if let Some(t) = warm_up { let _ = t.join(); }
     match find_browser() {
         _ if started.elapsed() + Duration::from_secs(8 * 4) > BUDGET => steps.add("ui", true, format!(
             "web app pages not photographed this time: only {} s of the time limit left", BUDGET.saturating_sub(started.elapsed()).as_secs())),
         None => steps.add("ui", true, "web app pages not photographed: no Edge or Chrome on this computer".into()),
         Some(browser) => {
-            let profile = root.join("browser-profile");
             let mut made = vec![];
-            let mut failed = vec![];
-            for (name, route) in &pages {
+            let mut failed: Vec<(&str, String)> = vec![];
+            // Each page once, then those that failed once more (after the others: a slow one would else take
+            // their time, and what slowed it may be over by then).
+            for (again, (name, route)) in pages.iter().map(|p| (false, p)).chain(pages.iter().map(|p| (true, p))) {
+                if again && !failed.iter().any(|(n, _)| n == name) { continue; }
                 if started.elapsed() + Duration::from_secs(16) > BUDGET {
                     break; // out of time: the pages done so far are reported
                 }
@@ -927,13 +938,10 @@ pub fn run(out: &Path) -> bool {
                 let _ = std::fs::remove_file(&png);
                 // (The classic web app: a link with ?token= signs it in; the Vue app has no such link.)
                 let url = format!("http://127.0.0.1:{port}/classic/?token={token}#/{route}");
-                // Once more when it failed: the first start sets up the browser's fresh profile and can
-                // run out of time (on GitHub's runners the first page alone failed).
-                if browser_screenshot(&browser, &profile, &url, &png)
-                    || (started.elapsed() + Duration::from_secs(16) <= BUDGET && browser_screenshot(&browser, &profile, &url, &png)) {
-                    made.push(*name);
-                } else {
-                    failed.push(*name);
+                failed.retain(|(n, _)| n != name);
+                match browser_screenshot(&browser, &profile, &url, &png, 15) {
+                    Ok(()) => made.push(*name),
+                    Err(why) => failed.push((*name, why)),
                 }
             }
             // Pages that all come out the same (e.g. stuck on "Loading…" because a
@@ -943,7 +951,7 @@ pub fn run(out: &Path) -> bool {
             steps.add(
                 "ui",
                 failed.is_empty() && !made.is_empty() && !all_same,
-                format!("web app pages drawn by a browser and saved as pictures: {}{}{}", made.join(", "), if failed.is_empty() { String::new() } else { format!("; failed: {}", failed.join(", ")) },
+                format!("web app pages drawn by a browser and saved as pictures: {}{}{}", made.join(", "), if failed.is_empty() { String::new() } else { format!("; failed: {}", failed.iter().map(|(n, why)| format!("{n} ({why})")).collect::<Vec<_>>().join(", ")) },
                     if all_same { "; but every page looks the same (the web app did not start)" } else { "" }),
             );
         }
@@ -977,8 +985,9 @@ fn find_browser() -> Option<PathBuf> {
 }
 
 /// Lets a headless browser load the page (and its API calls), saves a 1280×800 picture.
-/// Uses its own throw-away profile so it never touches the person's browser.
-fn browser_screenshot(browser: &Path, profile: &Path, url: &str, png: &Path) -> bool {
+/// Uses its own throw-away profile so it never touches the person's browser. Stopped after `secs` seconds;
+/// on failure says what happened.
+fn browser_screenshot(browser: &Path, profile: &Path, url: &str, png: &Path, secs: u64) -> Result<(), String> {
     use std::process::{Command, Stdio};
     let mut cmd = Command::new(browser);
     // Linux: Chrome's sandbox needs user namespaces, which Ubuntu 24.04 (GitHub's runners) and a
@@ -994,20 +1003,23 @@ fn browser_screenshot(browser: &Path, profile: &Path, url: &str, png: &Path) -> 
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn();
-    let Ok(mut child) = child else { return false };
+    let mut child = child.map_err(|e| format!("the browser did not start: {e}"))?;
     let start = std::time::Instant::now();
-    loop {
+    let end = loop {
         match child.try_wait() {
-            Ok(Some(_)) => break,
-            Ok(None) if start.elapsed() < std::time::Duration::from_secs(15) => std::thread::sleep(std::time::Duration::from_millis(200)),
+            Ok(Some(s)) => break format!("the browser ended with {s}"),
+            Ok(None) if start.elapsed() < std::time::Duration::from_secs(secs) => std::thread::sleep(std::time::Duration::from_millis(200)),
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
-                break;
+                break format!("stopped after {secs} s");
             }
         }
+    };
+    match std::fs::metadata(png).map(|m| m.len()).unwrap_or(0) {
+        n if n > 5_000 => Ok(()),
+        n => Err(format!("{end}, picture of {n} bytes")),
     }
-    std::fs::metadata(png).map(|m| m.len() > 5_000).unwrap_or(false)
 }
 
 fn write(out: &Path, steps: Steps, root: &Path) -> bool {
