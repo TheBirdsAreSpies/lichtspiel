@@ -458,7 +458,11 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   Under the seek bar (phones, TVs) the time played stands left and the time still to go right ("-37:01").
   On Android the player has a media session, so on a Fire TV Alexa works it too ("Alexa, pause",
   "… play", "… rewind 30 minutes", "… start over", "… next"; "… previous" in an episode's first
-  10 seconds goes to the one before, later to its start), as do Android's own media controls;
+  10 seconds goes to the one before, later to its start), as do Android's own media controls.
+  Seeking by voice needs the permission `com.amazon.permission.media.session.voicecommandcontrol`
+  in the manifest (without it only the media keys arrive); Alexa counts "fast forward 30 minutes"
+  from the session's position and calls `onSeekTo`. A place to jump to ("go to minute 40") Fire OS
+  does not hand to a media session at all, only to Amazon's video skills;
   what arrives shows in `adb logcat -s lichtspiel-media`. See
   [clients/lichtspiel/README.md](../clients/lichtspiel/README.md). The server
   itself has an optional desktop status window (`--console`).
