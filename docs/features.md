@@ -448,6 +448,8 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   menu: play, pick several, edit details and the rest. Everything else the remote is on (a button, a menu
   entry, a chip) has a frame in the accent colour around it, which slides along to the next; in the menu at
   the side the open page's entry is in the accent colour, so it is not taken for where the remote is.
+  What the remote moves to is scrolled into sight with room to the screen's edges (which many TVs cut
+  off) and never under the bar at the top of a title's page.
   A show's or season's poster plays its episode up next (▶ over it in the app and both web apps, or
   "Next episode" in the app's menu): the first not watched to the end, specials last; all watched, the first again.
   A text field reached with the remote keeps the keyboard closed until OK, and ▲ / ▼ leave it again.

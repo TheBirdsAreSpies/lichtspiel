@@ -13,6 +13,7 @@ import 'theme_music.dart';
 import 'widgets/poster.dart';
 import 'widgets/tv_field.dart';
 import 'widgets/tv_focus.dart';
+import 'widgets/tv_reveal.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -20,6 +21,7 @@ Future<void> main() async {
   await AppTheme.load();
   await I18n.load();
   await detectTv();
+  watchTvReveal();
   ThemeMusic.instance.watchApp();
   runApp(const LichtspielApp());
 }
