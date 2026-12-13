@@ -102,6 +102,7 @@ void main() {
       expect(find.byWidgetPredicate((w) => w is Text && w.data == 'Dexter' && w.style?.fontSize == 34), findsOneWidget);
       expect(find.text('Aus der Vergangenheit'), findsOneWidget);
       expect(find.text('S2 • E5'), findsOneWidget);
+      expect(find.text('Nov 29, 2026'), findsOneWidget); // (the test runs without German dates: "29. Nov. 2026")
       expect(find.text('18'), findsOneWidget);
       // Its row right under the top (44 % of the screen), the one above out of sight.
       expect(tester.getTopLeft(find.text('Neue Folgen')).dy, moreOrLessEquals(540 * .44 + 6, epsilon: 2));

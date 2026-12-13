@@ -163,6 +163,12 @@ class _TvHomeState extends State<TvHome> {
         ),
       );
 
+  /// "29. Nov. 2026" (in English "Nov 29, 2026"): the day an episode first ran, with its year.
+  String _day(DateTime d) {
+    final md = MaterialLocalizations.of(context).formatShortMonthDay(d);
+    return '$md${md.endsWith('.') ? '' : ','} ${d.year}';
+  }
+
   Widget _text(Map<String, dynamic> it) {
     final d = it['hero'] as Map<String, dynamic>;
     final type = '${it['type']}';
@@ -178,7 +184,7 @@ class _TvHomeState extends State<TvHome> {
     final rating = '${it['contentRating'] ?? d['contentRating'] ?? ''}';
     final facts = [
       if (type == 'episode') 'S${it['parentIndex'] ?? 0} • E${it['index'] ?? 0}',
-      if (type == 'episode' && date != null) MaterialLocalizations.of(context).formatMediumDate(date) else if (it['year'] != null) '${it['year']}',
+      if (type == 'episode' && date != null) _day(date) else if (it['year'] != null) '${it['year']}',
       if (dur > 0) minutesText(dur),
       if (genres.isNotEmpty) genres.take(2).join(', '),
     ];
