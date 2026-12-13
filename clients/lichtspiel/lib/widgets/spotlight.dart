@@ -92,6 +92,9 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
   final logos = <String, String>{}; // title id → its logo ('' while asked for or when it has none)
   final pending = <String>{}; // titles whose logo is still being looked for: their name waits unseen meanwhile
   final later = <String, String>{}; // logos that came after the wait: they show from the next change on
+  // Around the text's buttons: a remote on them goes along to the next title's (they are new ones at each change).
+  final area = FocusNode(canRequestFocus: false, skipTraversal: true, debugLabel: 'Spotlight');
+  int? refocus; // the button (0 the first) the remote was on before the change, until the next title's are there
 
   Api get api => widget.api;
   bool get calm => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
@@ -126,6 +129,7 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
   @override
   void dispose() {
     run.dispose();
+    area.dispose();
     super.dispose();
   }
 
@@ -185,6 +189,10 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
   void go(int i) {
     final n = widget.spots.length;
     if (n == 0 || !mounted) return;
+    // The remote on a button stays on the same one of the next title (or its last, if it has fewer).
+    final buttons = area.traversalDescendants.toList();
+    final at = buttons.indexWhere((b) => b.hasPrimaryFocus);
+    if (at >= 0) refocus = at;
     // As in the web app the next one fades in over the shown one (after the last comes the first again).
     setState(() {
       logos.addAll(later);
@@ -204,6 +212,22 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
     await Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerScreen(api: api, item: chosen)));
   }
 
+  /// Puts the remote back on the next title's buttons once they are there (its text may still wait for the logo);
+  /// not when it went elsewhere meanwhile.
+  void _refocus() {
+    final i = refocus;
+    if (i == null || !mounted) return;
+    final p = FocusManager.instance.primaryFocus;
+    if (p != null && p is! FocusScopeNode && !area.hasFocus) {
+      refocus = null;
+      return;
+    }
+    final buttons = area.traversalDescendants.toList();
+    if (buttons.isEmpty) return;
+    refocus = null;
+    if (!area.hasFocus) buttons[min(i, buttons.length - 1)].requestFocus();
+  }
+
   String _art(Map<String, dynamic> it) => api.img('/library/metadata/${_artId(it)}/art?v=${it['updatedAt'] ?? 0}');
 
   @override
@@ -217,6 +241,7 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
     final height = narrow ? (size.height * .66).clamp(400.0, 520.0) : (size.height * .58).clamp(340.0, 580.0);
     final n = widget.spots.length;
     final bg = Theme.of(context).scaffoldBackgroundColor;
+    if (refocus != null) WidgetsBinding.instance.addPostFrameCallback((_) => _refocus());
     return SizedBox(
       height: height,
       child: Listener(
@@ -282,14 +307,8 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
                     child: ConstrainedBox(
                       // The web app's width: min(580 px, 58 %).
                       constraints: BoxConstraints(maxWidth: narrow ? size.width - 28 : min(580.0, size.width * .58)),
-                      // A remote on its buttons holds it, as a finger does: the next title's buttons are new ones,
-                      // and the focus was lost with the old.
-                      child: Focus(
-                        canRequestFocus: false,
-                        skipTraversal: true,
-                        onFocusChange: (f) => f ? run.stop() : (n > 1 && !calm ? run.forward() : null),
-                        child: _body(widget.spots[cur], narrow, low),
-                      ),
+                      // A remote on its buttons does not hold it (on a TV it starts there): it goes along to the next title's.
+                      child: Focus(focusNode: area, child: _body(widget.spots[cur], narrow, low)),
                     ),
                   ),
                 ),

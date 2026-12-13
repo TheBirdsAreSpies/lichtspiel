@@ -121,7 +121,7 @@ void main() {
     await server.run(() => tester.pumpWidget(const SizedBox()));
   });
 
-  testWidgets('a finger on it, or the remote on its buttons, holds it', (tester) async {
+  testWidgets('a finger on it holds it; the remote on its buttons does not, and goes along to the next title\'s', (tester) async {
     final server = _server();
     await _banner(tester, server, [_movie, _episode]);
     await server.run(() async {
@@ -131,15 +131,12 @@ void main() {
       await finger.up();
       Focus.of(tester.element(find.text('Mehr Infos'))).requestFocus();
       await tester.pump();
-      await tester.pump(const Duration(seconds: 12));
-      expect(_showing(tester, 'Heat'), isTrue);
-      FocusManager.instance.primaryFocus?.unfocus();
-      await tester.pump(); // (the focus leaves in this frame)
-      await tester.pump();
       await tester.pump(const Duration(seconds: 9));
       await settle(tester, 30);
     });
     expect(_showing(tester, 'Dark'), isTrue);
+    // The same button of the next title, not the first.
+    expect(FocusManager.instance.primaryFocus, Focus.of(tester.element(find.text('Mehr Infos'))));
     await server.run(() => tester.pumpWidget(const SizedBox()));
   });
 
