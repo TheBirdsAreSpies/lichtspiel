@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../widgets/bar.dart';
@@ -8,6 +9,7 @@ import '../widgets/poster.dart';
 import '../widgets/spotlight.dart';
 import '../widgets/states.dart';
 import '../widgets/tv_field.dart' show onTv;
+import '../widgets/tv_hero.dart';
 import '../widgets/tv_rows.dart';
 import 'calendar.dart';
 import 'detail.dart';
@@ -142,6 +144,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 final before = comingAt < 0 ? hubs : hubs.sublist(0, comingAt), after = comingAt < 0 ? const <Map<String, dynamic>>[] : hubs.sublist(comingAt);
                 // "Etwas Kurzes" sits on the first row it picks from (continue watching, else the watchlist).
                 final shortOn = hubs.where((h) => ['continueWatching', 'watchlist'].contains(h['hubIdentifier']) && ((h['Metadata'] as List?) ?? const []).isNotEmpty).firstOrNull;
+                if (onTv) return _tv(context, api, hubs, coming, before, after, shortOn);
                 return RefreshIndicator(
                   onRefresh: reload,
                   // (A TV remote goes row by row with ▲ / ▼.)
@@ -158,6 +161,73 @@ class _HomeScreenState extends State<HomeScreen> {
               },
             ),
     );
+  }
+
+  /// A TV, as Plex: no banner turning; the top shows the title the remote is on ([TvHome]), the rows below it
+  /// with bigger posters without their lines, the row with the remote always right under the top.
+  Widget _tv(BuildContext context, Api api, List<Map<String, dynamic>> hubs, List<Map<String, dynamic>> coming, List<Map<String, dynamic>> before,
+      List<Map<String, dynamic>> after, Map<String, dynamic>? shortOn) {
+    final first = hubs.expand((h) => (h['Metadata'] as List?) ?? const []).firstOrNull;
+    final tall = (MediaQuery.sizeOf(context).height * .34).clamp(150.0, 420.0);
+    return TvHome(
+      api: api,
+      first: first is Map ? Map<String, dynamic>.from(first) : null,
+      rows: LayoutBuilder(builder: (context, box) {
+        // The remote starts on the first row's first poster.
+        var started = false;
+        Widget start(Widget w) {
+          if (started) return w;
+          started = true;
+          return TvStart(child: w);
+        }
+
+        return TvRows(
+          pin: true,
+          // (Room at the end, so the last row too comes up to the top; the rows above kept built, for ▲.)
+          child: ListView(scrollCacheExtent: const ScrollCacheExtent.pixels(800), padding: EdgeInsets.only(bottom: max(12.0, box.maxHeight - tall - 60)), children: [
+            for (final hub in before) TvRow(child: _tvRow(context, api, hub, tall, start, short: hub == shortOn)),
+            if (coming.isNotEmpty) TvRow(child: start(ComingRow(api: api, entries: coming))),
+            for (final hub in after) TvRow(child: _tvRow(context, api, hub, tall, start, short: hub == shortOn)),
+            if (hubs.isEmpty) Padding(padding: const EdgeInsets.all(32), child: Center(child: Text(tr('Nothing here yet. The libraries may still be being scanned.')))),
+          ]),
+        );
+      }),
+    );
+  }
+
+  Widget _tvRow(BuildContext context, Api api, Map<String, dynamic> hub, double tall, Widget Function(Widget) start, {bool short = false}) {
+    final items = ((hub['Metadata'] as List?) ?? const []).map((e) => Map<String, dynamic>.from(e)).toList();
+    if (items.isEmpty) return const SizedBox.shrink();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(32, 6, 16, 0),
+        child: Row(children: [
+          Flexible(child: Text(tr('${hub['title']}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700))),
+          if (short) ...[
+            const SizedBox(width: 8),
+            TextButton.icon(onPressed: () => shortDialog(context, api), icon: const Icon(Icons.timer_outlined, size: 18), label: Text(tr('Something short'))),
+          ],
+        ]),
+      ),
+      SizedBox(
+        height: tall + 20,
+        child: start(ListView.separated(
+          scrollDirection: Axis.horizontal,
+          // (Room around for the poster that grows in focus.)
+          padding: const EdgeInsets.fromLTRB(32, 10, 32, 10),
+          itemCount: items.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 14),
+          itemBuilder: (_, i) => Poster(
+            api: api,
+            item: items[i],
+            width: tall * 2 / 3,
+            bare: true,
+            onTap: () => openItem(context, api, items[i]),
+            onRemoved: hub['hubIdentifier'] == 'continueWatching' ? reload : null,
+          ),
+        )),
+      ),
+    ]);
   }
 
   Widget _row(BuildContext context, Api api, Map<String, dynamic> hub, {bool short = false}) {
