@@ -125,6 +125,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      # flutter-action's setup.sh unpacks the SDK with unzip, which the Windows runner image no longer has.
+      - name: unzip
+        if: matrix.os == 'windows'
+        run: choco install unzip --no-progress -y
       # The same Flutter as ci.yml and the development machine.
       - uses: subosito/flutter-action@v2
         with:
