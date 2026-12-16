@@ -8,6 +8,7 @@ import 'activity.dart';
 import 'together.dart';
 import 'tv_field.dart' show onTv;
 import 'tv_focus.dart';
+import 'tv_hero.dart';
 import 'dart:async';
 import 'item_extras.dart';
 import 'states.dart';
@@ -57,7 +58,9 @@ class Poster extends StatefulWidget {
   final VoidCallback? onRemoved;
   /// Replaces the line under the title (the value a library is sorted by, like rating or length).
   final String? caption;
-  const Poster({super.key, required this.api, required this.item, required this.onTap, this.width = 140, this.onPick, this.picked = false, this.selecting = false, this.onRemoved, this.caption});
+  /// Only the picture, without the lines under it (the start page on a TV, whose top shows the title in focus).
+  final bool bare;
+  const Poster({super.key, required this.api, required this.item, required this.onTap, this.width = 140, this.onPick, this.picked = false, this.selecting = false, this.onRemoved, this.caption, this.bare = false});
 
   @override
   State<Poster> createState() => _PosterState();
@@ -299,7 +302,10 @@ class _PosterState extends State<Poster> {
           child: GestureDetector(
           onSecondaryTapUp: (d) => menu(d.globalPosition),
           child: InkWell(
-            onFocusChange: (f) => setState(() => focused = f),
+            onFocusChange: (f) {
+              setState(() => focused = f);
+              if (f && onTv) TvHome.focused(context, item);
+            },
             // In focus the poster grows and gets its frame (below): no grey box over the whole card as well.
             focusColor: Colors.transparent,
             onTap: tap,
@@ -383,9 +389,11 @@ class _PosterState extends State<Poster> {
                 ),
               ),
               ),
+              if (!widget.bare) ...[
               const SizedBox(height: 6),
               Text('$title', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500)),
               Text(widget.caption != null && widget.caption!.isNotEmpty ? widget.caption! : sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: context.faint)),
+              ],
             ]),
           ),
         ),

@@ -429,8 +429,7 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   the top, below it the seek bar (there OK pauses), ▲ from it the subtitles, the sound and the settings, ▼ the
   chapters with their pictures and, under them, the episodes that follow. Back hides them, as do six seconds
   without a key while the video plays. While "Skip intro" (or recap, credits) shows, OK presses it.
-  On the home page ▲ / ▼ go row by row (to the nearest poster across, the banner's buttons at the top,
-  never into the menu at the side; ▲ shows a row with its title); OK on an entry of that menu takes the remote into its page (a
+  On the home page ▲ / ▼ go row by row (to the nearest poster across, never into the menu at the side); OK on an entry of that menu takes the remote into its page (a
   library: its first poster). The menu shows only its icons there and opens with its names while the remote
   is in it, and a library has six big posters in a row under its places as tabs (Recommended · Library ·
   Collections · Categories · Playlists) instead of a title bar, as Plex on a Fire TV. The tabs and the
@@ -441,10 +440,17 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   On a title's page and the statistics ▲ / ▼ go to the nearest button above or below and scroll over
   what has nothing to focus (text, charts), never into the menu at the side.
   The remote's ☰ opens the menu at the side (on the open page's entry); pressed again it goes back into the page.
-  Start has no bar there, as Plex: the banner begins at the very top (the search is in the menu at the
-  side), and Start loads anew each time it is opened again from the menu.
-  The app starts with the remote on the banner's buttons (not in the menu), and the banner keeps turning
-  while the remote is on them: the remote goes along to the same button of the next title. A poster in focus shows only its frame (the buttons over it are for a mouse); OK held down opens its
+  Start looks as Plex's there: no bar; its top shows the title the remote is on, big,
+  over its backdrop (fading into the page, which takes on the picture's colours): its logo, for an episode
+  its title, the year (an episode's date), length, genres, age rating, two lines of the plot and the first of
+  the cast, with the clock in the corner. The posters below are bigger and without their lines, and the row
+  with the remote always lies right under the top (the rows above it go out of sight). With the banner on
+  (Settings → Home page, or "Customize home" in the web app) it turns at the very top above the rows and the
+  app starts with the remote on its buttons; down in the rows the title at the top takes its place, and ▲
+  back to the banner brings it down again. **Settings → Home page → Title the remote is on at the top**
+  (on the TV itself, kept on that device) turns the title at the top off: Start is then as on a phone. The search is in the
+  menu at the side, and Start loads anew each time it is opened again from the menu.
+  Without the banner the app starts with the remote on the first row's first poster (not in the menu). A poster in focus shows only its frame (the buttons over it are for a mouse); OK held down opens its
   menu: play, pick several, edit details and the rest. Everything else the remote is on (a button, a menu
   entry, a chip) has a frame in the accent colour around it, which slides along to the next; in the menu at
   the side the open page's entry is in the accent colour, so it is not taken for where the remote is.

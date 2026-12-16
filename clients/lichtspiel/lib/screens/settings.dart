@@ -5,7 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../theme_music.dart';
 import '../api.dart';
-import 'home.dart' show homeLayoutChanged;
+import 'home.dart' show homeLayoutChanged, tvTopKey;
 import 'libraries.dart';
 import 'maintenance.dart';
 import 'player.dart' show playerQualities, playerSubSizes, qualityKey, subSizeKey;
@@ -15,6 +15,7 @@ import 'users.dart';
 import '../widgets/bar.dart';
 import '../theme.dart';
 import '../widgets/states.dart';
+import '../widgets/tv_field.dart' show onTv;
 import '../i18n.dart';
 import '../update.dart';
 
@@ -84,6 +85,21 @@ class _HomeBannerState extends State<_HomeBanner> {
         'random': tr('At random, not seen yet'),
       };
   late Map<String, dynamic> layout = _read();
+  bool tvTop = true;
+
+  @override
+  void initState() {
+    super.initState();
+    SharedPreferences.getInstance().then((p) {
+      if (mounted) setState(() => tvTop = p.getBool(tvTopKey) ?? true);
+    });
+  }
+
+  Future<void> saveTvTop(bool v) async {
+    setState(() => tvTop = v);
+    await (await SharedPreferences.getInstance()).setBool(tvTopKey, v);
+    homeLayoutChanged.value++;
+  }
 
   Map<String, dynamic> _read() {
     final v = widget.me['prefs'] is Map ? widget.me['prefs']['homeLayout'] : null;
@@ -129,6 +145,17 @@ class _HomeBannerState extends State<_HomeBanner> {
           ]),
         const SizedBox(height: 6),
         Text(tr('Shared with the web app. What you have seen already stays out, except what you are in the middle of.'), style: TextStyle(fontSize: 12, color: context.dim)),
+        // (Only on this device: kept in the app, not with the account.)
+        if (onTv) ...[
+          const SizedBox(height: 10),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(tr('Title the remote is on at the top')),
+            subtitle: Text(tr('Logo, plot and cast of the title the remote is on, the posters bigger. On this TV only.')),
+            value: tvTop,
+            onChanged: saveTvTop,
+          ),
+        ],
       ]);
 }
 
