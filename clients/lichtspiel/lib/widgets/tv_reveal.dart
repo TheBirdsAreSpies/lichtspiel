@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'tv_field.dart' show onTv;
-import 'tv_rows.dart';
 
 /// On a TV, what the remote moves to is scrolled into sight with room around it, on every page.
 ///
@@ -39,9 +38,7 @@ void _reveal(FocusNode node) {
     final pos = s.position;
     final box = s.context.findRenderObject();
     // (A PageView turns page by page: a margin would leave it between two.)
-    // (Nor the start page's rows, which put the row with the remote at their top: TvRows with pin.)
-    final pinned = pos.axis == Axis.vertical && s.context.findAncestorWidgetOfExactType<TvRows>()?.pin == true;
-    if (box is RenderBox && box.hasSize && pos is! PageMetrics && pos.hasContentDimensions && pos.hasPixels && !pinned) {
+    if (box is RenderBox && box.hasSize && pos is! PageMetrics && pos.hasContentDimensions && pos.hasPixels) {
       final r = MatrixUtils.transformRect(target.getTransformTo(box), Offset.zero & target.size);
       final vertical = pos.axis == Axis.vertical;
       final inset = vertical ? MediaQuery.paddingOf(s.context) : EdgeInsets.zero;
