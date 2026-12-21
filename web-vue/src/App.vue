@@ -4,6 +4,7 @@
 import { computed, defineAsyncComponent, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { pref, session, signOut, savePref } from './api';
+import { fmtDateTime } from './format';
 import { lang, packs, setLang, t } from './i18n';
 import Icon from './components/Icon.vue';
 import { loadPanels } from './plugins';
@@ -203,7 +204,7 @@ const playingLabel =computed(() => (activity.playing ? t('Dashboard · {n} playi
       <RouterLink to="/settings" class="nav" active-class="on" :title="t('Settings')"><Icon name="settings" /><span>{{ t('Settings') }}</span></RouterLink>
       <!-- The version, and where its source code is (the AGPL asks a server to offer it to the people using it). -->
       <div v-if="session.status" class="ver">
-        Lichtspiel {{ session.status.version }}<template v-if="session.status.build"> · {{ session.status.build }}</template><br>
+        <span :title="session.status.built_at ? t('Built {when}', { when: fmtDateTime(session.status.built_at) }) : undefined">Lichtspiel {{ session.status.version }}<template v-if="session.status.build"> · {{ session.status.build }}</template></span><br>
         <a :href="SOURCE_URL" target="_blank" rel="noopener">{{ t('Source code (AGPL)') }}</a>
       </div>
     </nav>

@@ -73,7 +73,9 @@ const full = ref(false);
 const idle = ref(false);
 const menu = ref<'' | 'subs' | 'audio' | 'settings' | 'chapters'>('');
 const page = ref<'main' | 'quality' | 'speed' | 'sleep'>('main'); // the page of ⚙ that shows
-const audio = ref<number | null>(null); // the audio stream's index, null = the file's first
+const audio = ref<number | null>(null); // the audio stream's index, null = the file's default (its first)
+// The track asked of the server: none for the first, which plays as the file is (directly where it can).
+const audioAsked = computed(() => (audio.value !== null && audio.value !== audios.value[0]?.index ? audio.value : null));
 const sub = ref(-1); // the text subtitle shown (index in subs), -1 = none
 const burn = ref<number | null>(null); // the picture subtitle burned into the video (index in subs)
 const part = ref(0); // the file of a split movie that plays
@@ -181,7 +183,7 @@ async function load(at: number) {
   if (split.value) while (p < parts.value.length - 1 && at >= partStart(p + 1)) p++;
   part.value = p; base.value = split.value ? partStart(p) : 0;
   at = Math.max(0, at - base.value);
-  const extra = (CODECS && !casting ? `&videoCodecs=${CODECS}` : '') + (audio.value !== null ? `&audio=${audio.value}` : '') + (p ? `&part=${p}` : '')
+  const extra = (CODECS && !casting ? `&videoCodecs=${CODECS}` : '') + (audioAsked.value !== null ? `&audio=${audioAsked.value}` : '') + (p ? `&part=${p}` : '')
     + (burn.value !== null ? `&subtitle=${burn.value}` : '');
   let d: { method: 'direct' | 'remux' | 'transcode', allowed: boolean, start?: number };
   try {
@@ -196,7 +198,7 @@ async function load(at: number) {
     return;
   }
   if (seq !== loadSeq) return;
-  let m = audio.value !== null && d.method === 'direct' ? 'remux' : d.method;
+  let m = audioAsked.value !== null && d.method === 'direct' ? 'remux' : d.method;
   const noDirect = pref('directPlay', '1') === '0' && m === 'direct' && d.allowed;
   if (noDirect) m = 'transcode';
   method.value = m;
@@ -391,10 +393,11 @@ async function nudgeSub(ms: number | null) {
     say(ms === null ? t('Subtitle timing reset') : t('Subtitles moved by {s} s', { s: fmtNum((r.offsetMs || 0) / 1000, 1) }));
   } catch (e) { say((e as Error).message); }
 }
-function setAudio(a: Stream, i: number) {
+function setAudio(a: Stream | null) {
   menu.value = '';
-  audio.value = i === 0 ? null : (a.index ?? null);
-  rememberTracks(it.value, { audio: audioCode(a) });
+  audio.value = a ? (a.index ?? null) : null;
+  // "Default audio" is not kept for the title, as in the classic player.
+  if (a) rememberTracks(it.value, { audio: audioCode(a) });
   load(now.value);
 }
 
@@ -974,7 +977,8 @@ const clock = computed(() => { void sleepTick.value; return fmtClock(new Date())
         <div class="p-menu-wrap">
           <button v-if="audios.length > 1" class="iconbtn label" :class="{ on: menu === 'audio' }" @click="menu = menu === 'audio' ? '' : 'audio'">{{ t('Audio') }}</button>
           <div v-if="menu === 'audio'" class="p-menu">
-            <button v-for="(a, i) in audios" :key="i" :class="{ on: (audio === null ? 0 : audios.findIndex(x => x.index === audio)) === i }" @click="setAudio(a, i)">{{ audioName(a) }}</button>
+            <button :class="{ on: audio === null }" @click="setAudio(null)">{{ t('Default audio') }}</button>
+            <button v-for="(a, i) in audios" :key="i" :class="{ on: audio !== null && a.index === audio }" @click="setAudio(a)">{{ audioName(a) }}</button>
           </div>
         </div>
         <div class="p-menu-wrap">

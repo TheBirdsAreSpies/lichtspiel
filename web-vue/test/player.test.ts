@@ -368,11 +368,22 @@ describe('what the controls offer', () => {
   it('another audio track: a repackaged stream with it, kept for the title', async () => {
     const w = await open('7', { t: '1' });
     await btn(w, 'Audio').trigger('click');
-    await w.findAll('.p-menu button')[1].trigger('click');
+    expect(w.findAll('.p-menu button').map(b => b.text())).toEqual(['Default audio', 'German', 'English']);
+    expect(w.get('.p-menu button.on').text()).toBe('Default audio');
+    await w.findAll('.p-menu button')[2].trigger('click');
     await flushPromises();
     expect(decision().at(-1)).toContain('&audio=2');
     expect(vid(w).getAttribute('src')).toContain('/video/transcode/7/stream.mp4?quality=original');
     expect(vid(w).getAttribute('src')).toContain('&audio=2');
+    expect(calls.find(c => c.path === '/api/items/7/tracks')?.body).toEqual({ audio: 'en' });
+    // "Default audio": the file as it is again, and nothing kept for the title.
+    const kept = calls.filter(c => c.path === '/api/items/7/tracks').length;
+    await btn(w, 'Audio').trigger('click');
+    expect(w.get('.p-menu button.on').text()).toBe('English');
+    await w.findAll('.p-menu button')[0].trigger('click');
+    await flushPromises();
+    expect(decision().at(-1)).not.toContain('&audio=');
+    expect(calls.filter(c => c.path === '/api/items/7/tracks').length).toBe(kept);
   });
 
   it('⚙: quality and speed kept with the account, night mode where the browser has none, the time left', async () => {
