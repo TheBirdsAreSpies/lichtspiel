@@ -283,11 +283,18 @@ const unmatchedNote = computed(() => {
   return xa.value.unmatched_by_hand ? t('The match was removed — use "Match" to pick one, or "Refresh metadata" to look again.')
     : xa.value.metadata_status === 'unmatched' ? t('No details were found online for this title — use "Match" to pick the right one.') : t('Details are being looked up online…');
 });
-// The title on other sites.
+// The title on other sites. A site whose score above already links to it is left out (IMDb, TMDB); Rotten
+// Tomatoes without its score (its page is known only with the score) gets a search for the title.
 const links = computed(() => {
   const i = it.value; if (!i) return [] as [string, string][];
   const ids: Any = xa.value.ids || topX.value.ids || {};
-  return ([ids.imdb ? ['IMDb', 'https://www.imdb.com/title/' + ids.imdb] : null, ids.tmdb ? ['TMDB', 'https://www.themoviedb.org/' + (i.type === 'movie' ? 'movie' : 'tv') + '/' + ids.tmdb] : null,
+  const r: Any = ratings.value || {};
+  const linked = (k: string) => !!r[k]?.url;
+  const title = (top.value && top.value.title) || i.title;
+  return ([ids.imdb && !linked('imdb') ? ['IMDb', 'https://www.imdb.com/title/' + ids.imdb] : null,
+    ids.tmdb && !linked('tmdb') ? ['TMDB', 'https://www.themoviedb.org/' + (i.type === 'movie' ? 'movie' : 'tv') + '/' + ids.tmdb] : null,
+    (i.type === 'movie' || i.type === 'show' || top.value?.type === 'show') && title && !linked('rotten_tomatoes') && !linked('rotten_tomatoes_audience')
+      ? ['Rotten Tomatoes', 'https://www.rottentomatoes.com/search?search=' + encodeURIComponent(title)] : null,
     i.type === 'movie' && (ids.tmdb || ids.imdb) ? ['Letterboxd', ids.tmdb ? 'https://letterboxd.com/tmdb/' + ids.tmdb : 'https://letterboxd.com/imdb/' + ids.imdb] : null,
     ids.tvmaze ? ['TVmaze', 'https://www.tvmaze.com/shows/' + ids.tvmaze] : null, ids.anilist ? ['AniList', 'https://anilist.co/anime/' + ids.anilist] : null,
     ids.mal ? ['MyAnimeList', 'https://myanimelist.net/anime/' + ids.mal] : null, ids.wikipedia ? ['Wikipedia', ids.wikipedia] : null,

@@ -21,6 +21,7 @@ const box = (text: string, bg: string, fg: string, w = 32) => `<svg viewBox="0 0
 export const LINK_MARKS: Record<string, string> = {
   IMDb: SCORE_MARKS.imdb(0),
   TMDB: SCORE_MARKS.tmdb(0),
+  'Rotten Tomatoes': SCORE_MARKS.rotten_tomatoes(100),
   AniList: SCORE_MARKS.anilist(0),
   Letterboxd: dots(['#ff8000', '#00e054', '#40bcf4']),
   TVmaze: box('TV', '#3c948b', '#fff'),

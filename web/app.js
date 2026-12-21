@@ -1447,11 +1447,18 @@ async function itemPage(id) {
   const nextEp = () => playNextEpisode(id);
   // Online details (plot, cast, crew …) live in it.extra; seasons and episodes borrow the show's.
   const x = it.extra || {};
-  const topX = topP ? ((meta(await topP)[0] || {}).extra || {}) : x;
+  const topIt = topP ? (meta(await topP)[0] || {}) : it;
+  const topX = topP ? (topIt.extra || {}) : x;
   const cast = x.cast || (it.type !== 'movie' ? topX.cast : null) || [];
   const ids = x.ids || topX.ids || {};
   const crew = [[t('Directed by'), x.directors], [t('Written by'), x.writers], [t('Created by'), x.creators || (it.type !== 'show' ? topX.creators : null)]].filter(r => r[1] && r[1].length);
-  const links = [ids.imdb ? ['IMDb', 'https://www.imdb.com/title/' + ids.imdb] : null, ids.tmdb ? ['TMDB', `https://www.themoviedb.org/${it.type === 'movie' ? 'movie' : 'tv'}/${ids.tmdb}`] : null,
+  // A site whose score above already links to it is left out (IMDb, TMDB); Rotten Tomatoes without its score (its
+  // page is known only with the score) gets a search for the title.
+  const rated = x.ratings || (it.type === 'season' ? topX.ratings : null) || {};
+  const linked = k => !!(rated[k] && rated[k].url);
+  const rtTitle = (it.type === 'movie' || it.type === 'show' || topIt.type === 'show') ? (topIt.title || it.title) : '';
+  const links = [ids.imdb && !linked('imdb') ? ['IMDb', 'https://www.imdb.com/title/' + ids.imdb] : null, ids.tmdb && !linked('tmdb') ? ['TMDB', `https://www.themoviedb.org/${it.type === 'movie' ? 'movie' : 'tv'}/${ids.tmdb}`] : null,
+    rtTitle && !linked('rotten_tomatoes') && !linked('rotten_tomatoes_audience') ? ['Rotten Tomatoes', 'https://www.rottentomatoes.com/search?search=' + encodeURIComponent(rtTitle)] : null,
     it.type === 'movie' && (ids.tmdb || ids.imdb) ? ['Letterboxd', ids.tmdb ? 'https://letterboxd.com/tmdb/' + ids.tmdb : 'https://letterboxd.com/imdb/' + ids.imdb] : null,
     ids.tvmaze ? ['TVmaze', 'https://www.tvmaze.com/shows/' + ids.tvmaze] : null,
     ids.anilist ? ['AniList', 'https://anilist.co/anime/' + ids.anilist] : null, ids.mal ? ['MyAnimeList', 'https://myanimelist.net/anime/' + ids.mal] : null, ids.wikipedia ? ['Wikipedia', ids.wikipedia] : null, ids.wikidata ? ['Wikidata', 'https://www.wikidata.org/wiki/' + ids.wikidata] : null].filter(Boolean);

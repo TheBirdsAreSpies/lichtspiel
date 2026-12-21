@@ -362,9 +362,16 @@ class _DetailScreenState extends State<DetailScreen> {
     final genres = _strings(item['genres']);
     final collections = item['librarySectionID'] == null ? const <String>[] : _strings(x['collections']).where((c) => c.isNotEmpty).toList();
     final ids = Map<String, dynamic>.from(x['ids'] ?? topExtra['ids'] ?? const {});
+    // A site whose score above already links to it is left out (IMDb, TMDB); Rotten Tomatoes without its score
+    // (its page is known only with the score) gets a search for the title.
+    bool linked(String k) => ratings[k] is Map && (ratings[k] as Map)['url'] != null;
+    final showTitle = item['grandparentTitle'] ?? (type == 'season' ? item['parentTitle'] : null);
+    final rtTitle = type == 'movie' || type == 'show' || showTitle != null ? '${showTitle ?? item['title'] ?? ''}' : '';
     final links = <List<String>>[
-      if (ids['imdb'] != null) ['IMDb', 'https://www.imdb.com/title/${ids['imdb']}'],
-      if (ids['tmdb'] != null) ['TMDB', 'https://www.themoviedb.org/${type == 'movie' ? 'movie' : 'tv'}/${ids['tmdb']}'],
+      if (ids['imdb'] != null && !linked('imdb')) ['IMDb', 'https://www.imdb.com/title/${ids['imdb']}'],
+      if (ids['tmdb'] != null && !linked('tmdb')) ['TMDB', 'https://www.themoviedb.org/${type == 'movie' ? 'movie' : 'tv'}/${ids['tmdb']}'],
+      if (rtTitle.isNotEmpty && !linked('rotten_tomatoes') && !linked('rotten_tomatoes_audience'))
+        ['Rotten Tomatoes', 'https://www.rottentomatoes.com/search?search=${Uri.encodeQueryComponent(rtTitle)}'],
       if (type == 'movie' && (ids['tmdb'] != null || ids['imdb'] != null)) ['Letterboxd', ids['tmdb'] != null ? 'https://letterboxd.com/tmdb/${ids['tmdb']}' : 'https://letterboxd.com/imdb/${ids['imdb']}'],
       if (ids['tvmaze'] != null) ['TVmaze', 'https://www.tvmaze.com/shows/${ids['tvmaze']}'],
       if (ids['wikipedia'] != null) ['Wikipedia', '${ids['wikipedia']}'],
@@ -901,6 +908,8 @@ class _DetailScreenState extends State<DetailScreen> {
       case 'IMDb':
       case 'TMDB':
         return SizedBox(height: 16, child: FittedBox(child: _mark(site.toLowerCase(), '')));
+      case 'Rotten Tomatoes':
+        return SizedBox(height: 16, child: FittedBox(child: _mark('rotten_tomatoes', '100')));
       case 'Letterboxd':
         return Row(mainAxisSize: MainAxisSize.min, children: [dot(const Color(0xFFFF8000)), dot(const Color(0xFF00E054)), dot(const Color(0xFF40BCF4))]);
       case 'TVmaze':

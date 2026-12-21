@@ -122,6 +122,13 @@ describe("a title's page: what it shows and what its buttons do", () => {
   const where = () => { const r = router.currentRoute.value; return [r.name, r.params.id, { ...r.query }]; };
   const button = (w: VueWrapper, text: string) => w.findAll('button').find(b => b.text() === text || b.attributes('title') === text)!;
 
+  it('a site whose score above links to it is not among the links again', async () => {
+    const ratings = { tmdb: { score: '7.8/10', url: 'https://www.themoviedb.org/movie/949' }, rotten_tomatoes: { score: '88%', url: 'https://www.rottentomatoes.com/m/heat' },
+      imdb: { score: '8.3/10' } };
+    const w = await open('10', { 'GET /library/metadata/10': md(movie({ extra: { ...movie().extra, ratings } })) });
+    expect(w.findAll('.links a').map(a => a.attributes('href'))).toEqual(['https://www.imdb.com/title/tt0113277', 'https://letterboxd.com/tmdb/949']);
+  });
+
   it("a movie's facts, crew, studio, original title, collections and links to other sites", async () => {
     const w = await open('10', { 'GET /library/metadata/10': md(movie()) });
     expect(w.get('h1').text()).toBe('Heat');
@@ -132,9 +139,10 @@ describe("a title's page: what it shows and what its buttons do", () => {
     // (Each name after its logo.)
     const ownText = (a: { element: Element }) => [...a.element.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim();
     expect(w.findAll('.links a').map(a => [ownText(a), a.attributes('href')])).toEqual([
-      ['IMDb', 'https://www.imdb.com/title/tt0113277'], ['TMDB', 'https://www.themoviedb.org/movie/949'], ['Letterboxd', 'https://letterboxd.com/tmdb/949'],
+      ['IMDb', 'https://www.imdb.com/title/tt0113277'], ['TMDB', 'https://www.themoviedb.org/movie/949'],
+      ['Rotten Tomatoes', 'https://www.rottentomatoes.com/search?search=Heat'], ['Letterboxd', 'https://letterboxd.com/tmdb/949'],
     ]);
-    expect(w.findAll('.links .link-mark')).toHaveLength(3);
+    expect(w.findAll('.links .link-mark')).toHaveLength(4);
     // The cast: a picture or the initials, the role, how often in this library.
     const people = w.findAll('.person');
     expect(people.map(p => p.find('b').text())).toEqual(['Al Pacino', 'Robert De Niro']);

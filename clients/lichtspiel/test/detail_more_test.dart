@@ -99,7 +99,7 @@ void main() {
       await _page(tester, _server(_heat()), '1');
       for (final s in [
         'A Los Angeles crime saga', 'Krimi', 'Thriller', 'Regie', 'Drehbuch', 'Studio', 'Warner Bros.', 'Sammlungen', 'Mann',
-        'Originaltitel', 'Heat (1995)', 'Erschienen', '1995-12-15', 'Mehr: ', 'IMDb', 'TMDB', 'Letterboxd', 'Wikipedia', 'Wikidata',
+        'Originaltitel', 'Heat (1995)', 'Erschienen', '1995-12-15', 'Mehr: ', 'IMDb', 'TMDB', 'Rotten Tomatoes', 'Letterboxd', 'Wikipedia', 'Wikidata',
         'Fortsetzen bei 25:00', '700000 Stimmen', '90 Kritiken', 'Besetzung', 'Al Pacino', 'Vincent Hanna',
         'MKV · 12.1 GB', 'HEVC · 3840×2160 · 10-bit', '25.3 Mbit/s', 'Pfad', '/filme/Heat (1995)/Heat.mkv',
         '2 Dateien, nacheinander abgespielt', 'Offizieller Trailer', 'Extras',
@@ -115,6 +115,20 @@ void main() {
       // Not the owner: no menu of the owner's, no pencil.
       expect(find.byTooltip('Verwalten'), findsNothing);
       expect(find.byTooltip('Details bearbeiten'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a site whose score above links to it is not among the links again', (tester) async {
+      final heat = _heat();
+      (heat['extra'] as Map)['ratings'] = {
+        'imdb': {'score': '8.3/10'},
+        'rotten_tomatoes': {'score': '88%', 'url': 'https://www.rottentomatoes.com/m/heat'},
+        'tmdb': {'score': '7.9/10', 'url': 'https://www.themoviedb.org/movie/949'},
+      };
+      await _page(tester, _server(heat), '1');
+      // The links (each a _Link: the collection "Mann", then the sites after "More:").
+      final links = tester.widgetList(find.byWidgetPredicate((w) => w.runtimeType.toString() == '_Link')).map((w) => (w as dynamic).text as String).toList();
+      expect(links, ['Mann', 'IMDb', 'Letterboxd', 'Wikipedia', 'Wikidata']);
       expect(tester.takeException(), isNull);
     });
 
