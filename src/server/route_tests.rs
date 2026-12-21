@@ -1806,3 +1806,50 @@ fn the_bell_tells_who_watches_a_show_about_its_new_episodes_and_a_plugin_can_tel
     assert_eq!(l.admin("GET", "/api/notifications", Value::Null).1["notifications"], json!([]));
     assert_eq!(l.kid("GET", "/api/me", Value::Null).1["notifications"], false);
 }
+
+#[test]
+fn a_movie_night_takes_guests_without_an_account_and_matches_the_first_movie_everyone_likes() {
+    let l = library("night");
+    {
+        let mut db = l.app.db.lock().unwrap();
+        for id in [10, 11, 12, 20] {
+            db.items.get_mut(&id).unwrap().file = Some(db::MediaFile { path: format!("/m/{id}.mkv"), ..Default::default() });
+        }
+        db.view_mut(2, 12).view_count = 1; // the kid saw Up
+    }
+    // The kid starts it: their unwatched movies they may see (not Up, not Geheim).
+    let (s, v) = l.kid("POST", "/api/night", json!({}));
+    assert_eq!(s, 200, "{v}");
+    let mut films: Vec<&str> = v["films"].as_array().unwrap().iter().map(|f| f["title"].as_str().unwrap()).collect();
+    films.sort();
+    assert_eq!(films, ["Alien", "Heat"]);
+    let code = v["code"].as_str().unwrap().to_string();
+    let host_key = v["key"].as_str().unwrap().to_string();
+    assert!(v["link"].as_str().unwrap().ends_with(&format!("/#/night/{code}")) && v["qr"].as_str().unwrap().contains("<svg"), "{v}");
+    assert_eq!(l.kid("POST", "/api/night", json!({"genre": "Western"})).0, 400, "not enough movies");
+    // A guest joins with a name only, no sign-in.
+    let (s, v) = l.send("", "POST", &format!("/api/night/{code}/join"), json!({"name": "Oma"}));
+    assert_eq!(s, 200, "{v}");
+    let guest = v["key"].as_str().unwrap().to_string();
+    assert_eq!(v["people"].as_array().map(|p| p.len()), Some(2));
+    assert_eq!(l.send("", "POST", &format!("/api/night/{code}/join"), json!({"name": " "})).0, 400);
+    // The posters of the night's movies only.
+    assert_eq!(l.send("", "GET", &format!("/api/night/{code}/poster/20"), Value::Null).0, 404);
+    // Votes: a thumb for Alien from both is a match.
+    let vote = |key: &str, id: u64, like: bool| l.send("", "POST", &format!("/api/night/{code}/vote"), json!({"key": key, "id": id, "like": like}));
+    assert_eq!(vote("wrong", 11, true).0, 403);
+    assert_eq!(vote(&guest, 20, true).0, 404, "not one of the night's");
+    assert!(vote(&guest, 11, true).1["matched"].is_null());
+    assert!(vote(&host_key, 10, false).1["matched"].is_null());
+    let (_, v) = vote(&host_key, 11, true);
+    assert_eq!((v["matched"]["title"].as_str(), v["me"]["votes"]["11"].as_bool()), (Some("Alien"), Some(true)), "{v}");
+    let (_, v) = l.send("", "GET", &format!("/api/night/{code}?key={guest}"), Value::Null);
+    assert_eq!((v["matched"]["title"].as_str(), v["me"]["name"].as_str()), (Some("Alien"), Some("Oma")));
+    // Ended by its host (not by someone else).
+    assert_eq!(l.send("", "DELETE", &format!("/api/night/{code}"), Value::Null).0, 401);
+    assert_eq!(l.kid("DELETE", &format!("/api/night/{code}"), Value::Null).0, 200);
+    assert_eq!(l.send("", "GET", &format!("/api/night/{code}"), Value::Null).0, 404);
+    // Switched off.
+    l.app.db.lock().unwrap().settings.movie_night = false;
+    assert_eq!(l.kid("POST", "/api/night", json!({})).0, 404);
+}

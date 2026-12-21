@@ -68,6 +68,17 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, m: &str, segs: &[&str]) -> Optio
         ("GET", ["api", "home"]) => return home_profiles(app, ctx),
         ("POST", ["api", "home", uid, "login"]) => return home_login(app, ctx, uid),
         ("GET", ["api", "invites", code]) => return invite_info(app, code),
+        // Movie night: the guests on the couch take part with the night's code and a name, no sign-in.
+        ("GET", ["api", "night", code]) => return crate::api::movie_night::get(app, ctx, code),
+        ("POST", ["api", "night", code, "join"]) => return crate::api::movie_night::join(app, ctx, code),
+        ("POST", ["api", "night", code, "vote"]) => return crate::api::movie_night::vote(app, ctx, code),
+        ("GET", ["api", "night", code, "poster", iid]) => {
+            // Only the posters of the night's movies, as their host sees them.
+            let id = iid.parse::<u64>().unwrap_or(0);
+            let Some(host) = crate::api::movie_night::poster_of(code, id) else { return fail(404, "Not found") };
+            let Some(user) = app.db.lock().unwrap().user(host).cloned() else { return fail(404, "Not found") };
+            return crate::api::handlers::thumb(app, &user, iid, ctx.num("w").map(|w| w.min(1000) as u32));
+        }
         ("POST", ["api", "invites", code, "accept"]) => return invite_accept(app, ctx, code),
         ("POST", ["api", "password", "forgot"]) => return password_forgot(app, ctx),
         ("GET", ["api", "password", "reset", code]) => return password_reset_info(app, code),

@@ -16,6 +16,7 @@ export const navList = computed<NavEntry[]>(() => {
     { key: 'playlists', title: t('Playlists'), to: '/playlists', icon: 'playlist' },
     { key: 'stats', title: t('Statistics'), to: '/stats', icon: 'chart' },
     ...(session.me?.channels ? [{ key: 'channels', title: t('TV channels'), to: '/channels', icon: 'live' }] : []),
+    ...(session.me?.movie_night ? [{ key: 'night', title: t('Movie night'), to: '/night', icon: 'night' }] : []),
     ...panels.list.filter(p => p.sidebar).map(p => ({ key: 'p:' + p.id, title: p.name, to: '/plugin/' + p.id, icon: 'extension' })),
   ];
   const sb = session.me?.sidebar || {};

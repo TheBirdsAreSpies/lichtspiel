@@ -46,7 +46,7 @@ Every feature in detail: [docs/features.md](docs/features.md).
 - **Made to be extended.** Plugins in any language, a full API with a page to try every address,
   and an **MCP server** so AI assistants such as Claude can search
   your libraries, mark things watched, keep the watchlist and build playlists.
-- **More built in.** Own TV-style channels from a show, a collection or a genre, Trakt, Watch together, a wish list with a release calendar (TMDB alone, without
+- **More built in.** Own TV-style channels from a show, a collection or a genre, a movie night vote for the couch (guests join with a QR code, no account), Trakt, Watch together, a wish list with a release calendar (TMDB alone, without
   Radarr), Chromecast, statistics and a yearly review (Lichtspiel Wrapped) come with it.
 
 Where the others are ahead, the table below says so as well.

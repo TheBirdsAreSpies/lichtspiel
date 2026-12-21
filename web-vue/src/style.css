@@ -1183,3 +1183,33 @@ input.num { width: 100px; }
 .cmdk-keys { border-collapse: collapse; width: 100%; }
 .cmdk-keys td { padding: 6px 0; vertical-align: top; }
 .cmdk-keys td:first-child { width: 110px; }
+
+/* Movie night (NightView.vue): the choices, the way in for the others, the card to swipe and the match. */
+.night { max-width: 720px; margin: 0 auto; padding: 16px; }
+.night-setup { display: grid; gap: 12px; padding: 16px; max-width: 420px; }
+.night-setup label:not(.chk) { display: grid; gap: 4px; }
+.night-center { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; padding: 24px 0; }
+.night-join input { width: min(320px, 100%); font-size: 18px; }
+.night-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
+.night-people { display: flex; flex-wrap: wrap; gap: 6px; }
+.night-people .pill { background: var(--panel2); border-radius: 12px; padding: 2px 10px; font-size: 13px; }
+.night-people .pill.done { color: var(--accent); }
+.night-invite { display: flex; gap: 16px; align-items: center; padding: 14px; margin: 12px 0; flex-wrap: wrap; }
+.night-qr { width: 180px; height: 180px; flex: none; background: #fff; border-radius: 8px; overflow: hidden; }
+.night-qr svg { width: 100%; height: 100%; }
+.night-link { word-break: break-all; font-weight: 600; }
+.night-deck { display: flex; flex-direction: column; align-items: center; gap: 14px; margin-top: 12px; }
+.night-card { width: min(360px, 100%); background: var(--panel); border-radius: 14px; overflow: hidden; touch-action: pan-y; user-select: none; cursor: grab; transition: box-shadow .15s; }
+.night-card img { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; display: block; pointer-events: none; }
+.night-card.yes { box-shadow: 0 0 0 4px #3c9a4b; }
+.night-card.no { box-shadow: 0 0 0 4px #c0392b; }
+.night-info { padding: 12px 14px; }
+.night-info h2 { margin: 0 0 4px; font-size: 20px; }
+.night-summary { display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; margin: 8px 0 0; }
+.night-buttons { display: flex; align-items: center; gap: 28px; }
+.night-buttons button { width: 64px; height: 64px; border-radius: 50%; font-size: 28px; padding: 0; }
+.night-match img { width: min(260px, 70vw); border-radius: 12px; }
+.night-match h2 { font-size: 30px; color: var(--accent); margin: 0; }
+.night-top { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
+.night-topfilm { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 130px; }
+.night-topfilm img { width: 100%; border-radius: 8px; }

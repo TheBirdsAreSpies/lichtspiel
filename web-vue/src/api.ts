@@ -46,6 +46,8 @@ export interface Me {
   prefs?: Record<string, string>, can_download?: boolean, can_delete?: boolean, can_clean_duplicates?: boolean, channels?: boolean, allow_transcode?: boolean,
   /** The bell (Settings → Server → Notifications). */
   notifications?: boolean,
+  /** Movie night (Settings → Server). */
+  movie_night?: boolean,
   /** The left menu as this person arranged it (nav.ts). */
   sidebar?: { order?: string[], hidden?: string[] },
 }

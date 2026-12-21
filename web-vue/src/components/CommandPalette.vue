@@ -57,6 +57,7 @@ const commands = computed<Cmd[]>(() => {
     page('plugins', t('Plugins'), '/plugins', 'extension'),
   );
   if (me && me.channels) out.push(page('channels', t('TV channels'), '/channels', 'live'));
+  if (me && me.movie_night) out.push(page('night', t('Movie night'), '/night', 'night'));
   if (me && me.can_clean_duplicates) out.push(page('duplicates', t('Duplicates'), '/duplicates', 'filter'));
   out.push(
     { key: 'gray', label: gray ? t('Watched posters in colour') : t('Watched posters in black and white'), hint: t('Setting'), icon: 'photo', words: 'grey gray black white colour color bw',

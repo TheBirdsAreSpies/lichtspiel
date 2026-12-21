@@ -1744,6 +1744,85 @@
   },
   "example": "/api/duplicates/keep"
  },
+ "POST /api/night": {
+  "auth": "user",
+  "body": {"count": 20, "unwatched": true, "genre": "Comedy", "max_minutes": 120},
+  "returns": {
+   "code": "K7Q2MX",
+   "link": "http://nas:8484/#/night/K7Q2MX",
+   "qr": "<?xml …",
+   "host": "Anna",
+   "people": [{"name": "Anna", "voted": 3, "done": false}, {"name": "Ben", "voted": 1, "done": false}],
+   "films": [{"id": "10", "title": "Heat", "year": 1995, "summary": "A group of professional bank robbers…", "duration": 10200000, "genres": ["Crime"], "rating": 8.3, "contentRating": "R", "poster": "/api/night/K7Q2MX/poster/10"}],
+   "matched": null,
+   "done": false,
+   "top": [],
+   "key": "3f9c0a7b2e5d4c1a", "me": {"name": "Anna", "votes": {"10": true}}
+  },
+  "example": "/api/night"
+ },
+ "GET /api/night/{code}": {
+  "auth": "none",
+  "params": {"key": "Your key from joining (for your own votes)"},
+  "returns": {
+   "code": "K7Q2MX",
+   "link": "http://nas:8484/#/night/K7Q2MX",
+   "qr": "<?xml …",
+   "host": "Anna",
+   "people": [{"name": "Anna", "voted": 3, "done": false}, {"name": "Ben", "voted": 1, "done": false}],
+   "films": [{"id": "10", "title": "Heat", "year": 1995, "summary": "A group of professional bank robbers…", "duration": 10200000, "genres": ["Crime"], "rating": 8.3, "contentRating": "R", "poster": "/api/night/K7Q2MX/poster/10"}],
+   "matched": null,
+   "done": false,
+   "top": [],
+   "me": {"name": "Ben", "votes": {"10": true}}
+  },
+  "example": "/api/night/K7Q2MX?key=3f9c0a7b2e5d4c1a"
+ },
+ "POST /api/night/{code}/join": {
+  "auth": "none",
+  "body": {"name": "Ben"},
+  "returns": {
+   "code": "K7Q2MX",
+   "link": "http://nas:8484/#/night/K7Q2MX",
+   "qr": "<?xml …",
+   "host": "Anna",
+   "people": [{"name": "Anna", "voted": 3, "done": false}, {"name": "Ben", "voted": 1, "done": false}],
+   "films": [{"id": "10", "title": "Heat", "year": 1995, "summary": "A group of professional bank robbers…", "duration": 10200000, "genres": ["Crime"], "rating": 8.3, "contentRating": "R", "poster": "/api/night/K7Q2MX/poster/10"}],
+   "matched": null,
+   "done": false,
+   "top": [],
+   "key": "8d1e6f2a9b3c7e40", "me": {"name": "Ben", "votes": {"10": true}}
+  },
+  "example": "/api/night/K7Q2MX/join"
+ },
+ "POST /api/night/{code}/vote": {
+  "auth": "none",
+  "body": {"key": "8d1e6f2a9b3c7e40", "id": "10", "like": true},
+  "returns": {
+   "code": "K7Q2MX",
+   "link": "http://nas:8484/#/night/K7Q2MX",
+   "qr": "<?xml …",
+   "host": "Anna",
+   "people": [{"name": "Anna", "voted": 3, "done": false}, {"name": "Ben", "voted": 1, "done": false}],
+   "films": [{"id": "10", "title": "Heat", "year": 1995, "summary": "A group of professional bank robbers…", "duration": 10200000, "genres": ["Crime"], "rating": 8.3, "contentRating": "R", "poster": "/api/night/K7Q2MX/poster/10"}],
+   "matched": null,
+   "done": false,
+   "top": [],
+   "me": {"name": "Ben", "votes": {"10": true}}
+  },
+  "example": "/api/night/K7Q2MX/vote"
+ },
+ "GET /api/night/{code}/poster/{id}": {
+  "auth": "none",
+  "params": {"w": "Width in pixels"},
+  "returns": "The poster (JPEG)",
+  "example": "/api/night/K7Q2MX/poster/10?w=300"
+ },
+ "DELETE /api/night/{code}": {
+  "auth": "user",
+  "returns": {"ok": true},
+  "example": "/api/night/K7Q2MX"
+ },
  "GET /api/notifications": {
   "auth": "user",
   "returns": {
@@ -4737,6 +4816,7 @@
     "screen_time": true,
     "channels": true,
     "channels_mark_watched": false,
+    "movie_night": true,
     "notifications": true,
     "offline_episodes": true,
     "analyze_loudness": false,
@@ -4883,6 +4963,7 @@
     "screen_time": true,
     "channels": true,
     "channels_mark_watched": false,
+    "movie_night": true,
     "notifications": true,
     "offline_episodes": true,
     "analyze_loudness": false,

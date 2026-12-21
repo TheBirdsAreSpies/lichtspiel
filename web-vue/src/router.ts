@@ -16,6 +16,9 @@ export const router = createRouter({
     { path: '/downloads', name: 'downloads', component: () => import('./views/DownloadsView.vue') },
     { path: '/server/:tab?', name: 'server', component: () => import('./views/ServerSettingsView.vue'), props: true, meta: { admin: true } },
     { path: '/channels', name: 'channels', component: () => import('./views/ChannelsView.vue') },
+    // Movie night: starting one needs a sign-in; taking part (the link with its code) does not.
+    { path: '/night', name: 'night', component: () => import('./views/NightView.vue') },
+    { path: '/night/:code', name: 'night-code', component: () => import('./views/NightView.vue'), props: true, meta: { open: true } },
     { path: '/duplicates', name: 'duplicates', component: () => import('./views/DuplicatesView.vue'), meta: { admin: true } },
     { path: '/reports', name: 'reports', component: () => import('./views/ReportsView.vue'), meta: { admin: true } },
     { path: '/dashboard', name: 'dashboard', component: () => import('./views/DashboardView.vue'), meta: { admin: true } },

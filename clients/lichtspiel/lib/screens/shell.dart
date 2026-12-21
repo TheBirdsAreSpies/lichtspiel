@@ -22,6 +22,7 @@ import 'search.dart';
 import 'channels.dart';
 import 'offline.dart';
 import 'notices.dart';
+import 'night.dart';
 import '../offline.dart';
 import 'stats.dart';
 import 'watchlist.dart';
@@ -78,6 +79,7 @@ class _AppShellState extends State<AppShell> {
         Offline.of(widget.api).enabled = m['offline_episodes'] == true && m['can_download'] == true;
         // The bell (Settings → Server → Notifications).
         Notices.of(widget.api).start(m['notifications'] == true);
+        MoreScreen.night = m['movie_night'] == true;
         setState(() {
           Poster.admin = admin = m['admin'] == true;
           channels = m['channels'] == true;
@@ -492,6 +494,8 @@ class _SectionsScreenState extends State<SectionsScreen> {
 
 /// Everything that is not a main screen: queue, watching together, downloads, dashboard, settings, signing out.
 class MoreScreen extends StatelessWidget {
+  /// Movie night is switched on (Settings → Server), from /api/me.
+  static bool night = false;
   final Api api;
   final bool admin;
   final VoidCallback onSignOut;
@@ -528,6 +532,7 @@ class MoreScreen extends StatelessWidget {
         ListTile(leading: const Icon(Icons.settings_remote_outlined), title: Text(tr('Remote control')), subtitle: Text(tr('Control what plays on your TV or another device')), onTap: () => remoteControlDialog(context, api)),
         ListTile(leading: const Icon(Icons.groups_outlined), title: Text(tr('Watch together')), subtitle: Text(tr('Join a room with a code')), onTap: () => joinTogetherDialog(context, api)),
         if (DownloadRights.allowed) ListTile(leading: const Icon(Icons.download_outlined), title: Text(tr('Downloads')), onTap: () => push(DownloadsScreen(api: api))),
+        if (MoreScreen.night) ListTile(leading: const Icon(Icons.how_to_vote_outlined), title: Text(tr('Movie night')), subtitle: Text(tr('Choose a movie together: everyone votes on their phone')), onTap: () => push(NightScreen(api: api))),
         if (Offline.of(api).enabled || !Offline.of(api).isEmpty)
           ListTile(leading: const Icon(Icons.offline_pin_outlined), title: Text(tr('On the go')), subtitle: Text(tr('Episodes kept on this device')), onTap: () => push(OfflineScreen(api: api))),
         if (stats) ListTile(leading: const Icon(Icons.insights_outlined), title: Text(tr('Statistics')), subtitle: Text(tr('What you watch, when and how much')), onTap: () => push(StatsScreen(api: api, admin: admin))),

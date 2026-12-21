@@ -142,6 +142,9 @@ pub struct Settings {
     /// never mark anything watched).
     #[serde(default)]
     pub channels_mark_watched: bool,
+    /// "Movie night": one signed-in person starts a vote on movies; the others join with a link or QR code and a name, without an account.
+    #[serde(default = "yes")]
+    pub movie_night: bool,
     /// "Notifications": the bell tells each person about new episodes of shows they watch, ready downloads, wishes that came and what plugins report.
     #[serde(default = "yes")]
     pub notifications: bool,
@@ -521,6 +524,7 @@ impl Default for Settings {
             screen_time: true,
             channels: true,
             channels_mark_watched: false,
+            movie_night: true,
             notifications: true,
             offline_episodes: true,
             download_keep_days: keep_days(),

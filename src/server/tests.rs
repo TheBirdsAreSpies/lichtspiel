@@ -434,6 +434,8 @@ fn every_route_needs_sign_in_and_every_admin_route_needs_an_admin() {
         ("GET", "/video/transcode/hls/{session}/{file}"),
         // The Android app, public on GitHub anyway: Downloader on a Fire TV cannot sign in.
         ("GET", "/app.apk"), ("GET", "/api/app"),
+        // Movie night: the guests on the couch have no account; the night's code and their key are the proof.
+        ("GET", "/api/night/{code}"), ("POST", "/api/night/{code}/join"), ("POST", "/api/night/{code}/vote"), ("GET", "/api/night/{code}/poster/{id}"),
     ];
     for open in OPEN {
         assert!(crate::api::routes::ROUTES.iter().any(|r| (r.0, r.1) == *open), "{open:?} is on the open list but not in ROUTES");
