@@ -26,7 +26,12 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
         }
         ("GET", ["api", "me"]) => {
             let mut v = user_json(&user);
-            v["can_delete"] = json!(crate::api::actions::may_delete(&app.db.lock().unwrap(), &user));
+            {
+                let db = app.db.lock().unwrap();
+                v["can_delete"] = json!(crate::api::actions::may_delete(&db, &user));
+                // "Clean up duplicates" (an admin's page, switched on in the settings).
+                v["can_clean_duplicates"] = json!(user.admin && db.settings.duplicate_cleanup && db.settings.allow_media_deletion);
+            }
             v["can_download"] = json!(crate::playback::downloads::may_download(&user));
             v["sidebar"] = user.sidebar.clone();
             v["prefs"] = json!(user.prefs);

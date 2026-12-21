@@ -385,6 +385,13 @@ pub fn may_delete(db: &Db, user: &User) -> bool {
 /// Deletes the files of a movie or episode (every part), or of every episode of
 /// a season or show, and takes them out of the library. Optimized copies go too.
 pub fn delete_media(app: &Arc<App>, user: &User, iid: u64) -> Resp {
+    let (code, v) = delete_media_json(app, user, iid);
+    js(code, v)
+}
+
+/// [`delete_media`] as its status and answer (for the duplicates page, which deletes several).
+pub fn delete_media_json(app: &Arc<App>, user: &User, iid: u64) -> (u16, Value) {
+    let fail = |code: u16, msg: &str| (code, json!({"error": msg, "status": code}));
     let mut db = app.db.lock().unwrap();
     if !db.settings.allow_media_deletion { return fail(403, "Deleting media is switched off in the settings"); }
     if !may_delete(&db, user) { return fail(403, "You may not delete files"); }
@@ -429,9 +436,9 @@ pub fn delete_media(app: &Arc<App>, user: &User, iid: u64) -> Resp {
     for id in removed.iter().chain(pruned.iter()) { app.fire("library.item.removed", json!({"id": id, "section_id": sid, "deleted_by": user.username})); }
     if !failed.is_empty() {
         elog!("deleting item {iid}: {}", failed.join("; "));
-        return js(500, json!({"error": format!("{} file(s) could not be deleted: {}", failed.len(), failed.join("; ")), "deleted": files, "failed": failed}));
+        return (500, json!({"error": format!("{} file(s) could not be deleted: {}", failed.len(), failed.join("; ")), "deleted": files, "failed": failed}));
     }
-    ok(json!({"ok": true, "deleted": files, "removed": removed.len() + pruned.len()}))
+    (200, json!({"ok": true, "deleted": files, "removed": removed.len() + pruned.len()}))
 }
 
 // ---------------------------------------------------------------- watch together

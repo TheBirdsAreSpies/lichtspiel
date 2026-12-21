@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The "⋯" beside a library in the left menu (owner), as in the classic app: scan its files, its details again,
-// analysis, emptying its trash, who may see it, and the libraries page for its name, folders and removal. The menu is put
+// analysis, emptying its trash, cleaning up its duplicates, who may see it, and the libraries page for its name, folders and removal. The menu is put
 // on the page itself (the left menu scrolls and would cut it off).
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
 import { navList, setPinned } from '../nav';
@@ -88,6 +88,7 @@ const emptyTrash = () => {
     toast(t('{n} items taken out', { n: r.removed })); reloadSections();
   });
 };
+const cleanUp = () => { close(); router.push({ path: '/duplicates', query: { section: String(s().id) } }); };
 const analyze = (deep: boolean) => run(async () => {
   const r = await api<{ videos?: number }>('POST', `/library/sections/${s().id}/${deep ? 'deepanalyze' : 'analyze'}`);
   toast(t('Analyzing {n} videos — progress is shown at the top', { n: r.videos || 0 }), 5000); poke();
@@ -106,6 +107,7 @@ const analyze = (deep: boolean) => run(async () => {
       <button class="menu-row" role="menuitem" @click="close(); redoing = 'credits'">{{ t('Detect credits again (all videos)') }}</button>
       <button v-if="section?.type === 'show'" class="menu-row" role="menuitem" @click="close(); redoing = 'intros'">{{ t('Detect intros again (all seasons)') }}</button>
       <button class="menu-row" role="menuitem" @click="askTrash">{{ t('Empty trash') }}</button>
+      <button v-if="session.me?.can_clean_duplicates && section?.type !== 'artist'" class="menu-row" role="menuitem" @click="cleanUp">{{ t('Clean up duplicates') }}</button>
       <hr>
       <button class="menu-row" role="menuitem" @click="close(); access = true">{{ t('Grant access…') }}</button>
       <button class="menu-row" role="menuitem" @click="close(); router.push('/libraries')">{{ t('Manage library') }}</button>

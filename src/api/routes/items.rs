@@ -207,6 +207,9 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
         }
         ("GET", ["library", "metadata", iid, "history"]) => match id(iid) { Some(i) => crate::api::actions::history(app, &user, i), None => fail(404, "Not found") },
         ("POST", ["library", "metadata", iid, "report"]) => match id(iid) { Some(i) => crate::api::actions::report_problem(app, ctx, &user, i), None => fail(404, "Not found") },
+        ("GET", ["api", "duplicates"]) => if !admin { need_admin() } else { crate::api::duplicates::list(app, &user, ctx.num("section")) },
+        ("POST", ["api", "duplicates", "resolve"]) => if !admin { need_admin() } else { crate::api::duplicates::resolve(app, &user, &ctx.body) },
+        ("POST", ["api", "duplicates", "keep"]) => if !admin { need_admin() } else { crate::api::duplicates::keep_all(app, &user, &ctx.body) },
         ("POST", ["api", "merge"]) => {
             if !admin { return need_admin(); }
             let ids: Vec<u64> = ctx.body["ids"].as_array().map(|a| a.iter().filter_map(|v| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse().ok()))).collect()).unwrap_or_default();

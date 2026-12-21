@@ -56,6 +56,7 @@ const commands = computed<Cmd[]>(() => {
     page('reports', t('Reported problems'), '/reports', 'flag'),
     page('plugins', t('Plugins'), '/plugins', 'extension'),
   );
+  if (me && me.can_clean_duplicates) out.push(page('duplicates', t('Duplicates'), '/duplicates', 'filter'));
   out.push(
     { key: 'gray', label: gray ? t('Watched posters in colour') : t('Watched posters in black and white'), hint: t('Setting'), icon: 'photo', words: 'grey gray black white colour color bw',
       run: () => setPref('watchedGray', gray ? '0' : '1', gray ? t('Watched posters are in colour') : t('Watched posters are in black and white')) },

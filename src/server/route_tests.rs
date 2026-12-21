@@ -586,6 +586,71 @@ fn files_are_deleted_only_when_allowed_and_only_inside_the_library() {
 }
 
 #[test]
+fn duplicates_side_by_side_and_the_worse_copy_deleted_with_what_hangs_on_it_moved() {
+    let l = library("act-duplicates");
+    let media = l.root.join("media");
+    std::fs::create_dir_all(&media).unwrap();
+    let list = new_list(&l, &l.admin, json!({"title": "Krimis"}));
+    {
+        let mut db = l.app.db.lock().unwrap();
+        db.sections[0].paths = vec![media.to_string_lossy().to_string()];
+        let file = |name: &str, w: u32, h: u32, ch: u32| {
+            let path = media.join(name);
+            std::fs::write(&path, "x").unwrap();
+            serde_json::from_value::<db::MediaFile>(json!({"path": path.to_string_lossy(), "size": 1, "modified": 0, "container": "mkv", "probed": true,
+                "streams": [{"kind": "video", "index": 0, "codec": "hevc", "width": w, "height": h}, {"kind": "audio", "index": 1, "codec": "ac3", "language": "deu", "channels": ch}]})).unwrap()
+        };
+        db.items.get_mut(&10).unwrap().file = Some(file("Heat.mkv", 1920, 1080, 6));
+        // Another copy in 4K, and a 720p version merged into the first.
+        let mut four_k = db.items.get(&10).unwrap().clone();
+        four_k.id = 13;
+        four_k.file = Some(file("Heat.2160p.mkv", 3840, 2160, 6));
+        db.items.insert(13, four_k);
+        let mut small = db.items.get(&10).unwrap().clone();
+        small.id = 14;
+        small.file = Some(file("Heat.720p.mkv", 1280, 720, 2));
+        small.extra.insert("version_of".into(), json!(10));
+        db.items.insert(14, small);
+        db.items.get_mut(&11).unwrap().file = Some(file("Alien.mkv", 1920, 1080, 6));
+        // What hangs on the copy that goes: the profile watched it and rated it, it is in a playlist and the history.
+        db.views.insert("2:10".into(), serde_json::from_value(json!({"view_count": 1, "last_viewed_at": 5, "rating": 8.0})).unwrap());
+        db.views.insert("2:13".into(), serde_json::from_value(json!({"view_count": 1, "last_viewed_at": 3})).unwrap());
+        db.history.push(serde_json::from_value(json!({"user_id": 2, "item_id": 10, "at": 5})).unwrap());
+        db.playlists.iter_mut().find(|p| p.id == list).unwrap().items = vec![12, 10, 13];
+    }
+    assert_eq!(l.kid("GET", "/api/duplicates", Value::Null).0, 403, "only for admins");
+    let (s, v) = l.admin("GET", "/api/duplicates", Value::Null);
+    assert_eq!((s, v["size"].as_u64()), (200, Some(1)), "{v}");
+    let g = &v["groups"][0];
+    let copies: Vec<u64> = g["copies"].as_array().unwrap().iter().map(|c| c["id"].as_u64().unwrap()).collect();
+    assert_eq!((g["id"].as_u64(), g["title"].as_str(), g["best"].as_u64(), copies), (Some(13), Some("Heat"), Some(13), vec![13, 10, 14]), "the best first: {g}");
+    assert_eq!((g["copies"][0]["resolution"].as_str(), g["copies"][1]["watchedBy"].as_u64(), g["copies"][1]["playlists"].as_u64()), (Some("4k"), Some(1), Some(1)));
+    assert_eq!(l.admin("GET", "/api/duplicates?section=2", Value::Null).1["size"], 0);
+    // Not both kept and deleted; nothing outside the group.
+    assert_eq!(l.admin("POST", "/api/duplicates/resolve", json!({"keep": 13, "remove": [13]})).0, 400);
+    assert_eq!(l.admin("POST", "/api/duplicates/resolve", json!({"keep": 13, "remove": [11]})).0, 400);
+    let (s, v) = l.admin("POST", "/api/duplicates/resolve", json!({"keep": 13, "remove": [10]}));
+    assert_eq!((s, v["kept"].as_u64(), v["removed"].as_u64(), v["deleted"].as_u64()), (200, Some(13), Some(1), Some(1)), "{v}");
+    assert!(!media.join("Heat.mkv").exists() && media.join("Heat.2160p.mkv").exists());
+    {
+        let db = l.app.db.lock().unwrap();
+        assert!(!db.items.contains_key(&10));
+        assert_eq!(db.items.get(&14).unwrap().version_of(), Some(13), "the version goes with the one kept");
+        let st = db.view(2, 13);
+        assert_eq!((st.view_count, st.last_viewed_at, st.rating), (2, 5, Some(8.0)), "the viewings add up, the rating comes along");
+        assert!(db.views.get("2:10").is_none());
+        assert_eq!(db.history[0].item_id, 13);
+        assert_eq!(db.playlists.iter().find(|p| p.id == list).unwrap().items, vec![12, 13], "in the playlist once");
+    }
+    // The 4K one with its merged 720p version is still more than one copy, until marked as meant to be.
+    assert_eq!(l.admin("GET", "/api/duplicates", Value::Null).1["size"], 1);
+    assert_eq!(l.admin("POST", "/api/duplicates/keep", json!({"ids": [13, 14]})).1["marked"], 2);
+    assert_eq!(l.admin("GET", "/api/duplicates", Value::Null).1["size"], 0);
+    l.app.db.lock().unwrap().settings.duplicate_cleanup = false;
+    assert_eq!(l.admin("GET", "/api/duplicates", Value::Null).0, 403, "switched off in the settings");
+}
+
+#[test]
 fn the_trash_takes_out_only_what_is_missing() {
     let l = library("act-trash");
     {

@@ -126,6 +126,7 @@ class _ServerSettingsScreenState extends State<ServerSettingsScreen> {
         _F('continue_watching_include_premieres', tr('Season premieres in “Continue watching”'), _T.flag),
         _F('empty_trash_automatically', tr('Empty the trash after every scan'), _T.flag, help: tr('Off: missing files stay as unavailable until you empty the trash.')),
         _F('allow_media_deletion', tr('Allow deleting media files'), _T.flag),
+        _F('duplicate_cleanup', tr('Clean up duplicates'), _T.flag, help: tr('A page for admins (a library’s “⋯” menu) that sets the copies of a movie or episode side by side and deletes the worse ones; their watched state, ratings and playlist places go to the copy kept. Needs media deletion allowed.')),
         _F('download_keep_days', tr('Keep converted downloads (days)'), _T.number, help: tr('0 = until they are removed from the downloads page.')),
       ]),
       'metadata': (tr('Movie and show details'), [

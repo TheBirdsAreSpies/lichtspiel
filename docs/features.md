@@ -305,6 +305,20 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   *May delete files* under Users & invites — get **Delete** in a poster's "⋯" menu. It deletes the
   movie's or episode's files (a season or show: all its episodes) from disk; only files inside the
   library's folders are touched.
+- **Cleaning up duplicates**: with *Clean up duplicates* on (Settings → Library, the default; it needs
+  *Allow media deletion*), admins get **Clean up duplicates** in a library's "⋯" menu and in the command palette
+  as *Duplicates* (in the app: a button of each library under Libraries). The page lists every movie or episode that is in
+  a library more than once — the same title and year, the same episode of a season, or a title with
+  versions merged into it — and sets its copies side by side: picture (resolution, HDR / Dolby Vision,
+  colour depth, codec), sound tracks, subtitle languages, size and bitrate, the file, when it was added,
+  who watched it and in how many playlists it is. The best copy is marked (picture first, then sound,
+  subtitles and bitrate). **Keep this one** asks, then deletes the other copies' files; their watched
+  state (the viewings add up), ratings, favourites, watchlist places, history and playlist places go to
+  the copy kept, and versions merged into a copy that goes are merged into it. **Keep the best
+  everywhere** does that for every title at once. **Keep them all** says they are no duplicates (a 3D cut
+  …): they leave the page and the *Duplicates* filter until another copy comes. Episodes that share a file
+  with other episodes are not deleted from here. API: `GET /api/duplicates`, `POST /api/duplicates/resolve`,
+  `POST /api/duplicates/keep`.
 - **The home page** — opens with a banner of what to watch (in the app too: swipe for the next; nothing you have seen
   already, except what you are in the middle of), then rows: Continue Watching, the
   watchlist, Coming soon, recently added (new episodes shown as their show if you like),

@@ -202,7 +202,7 @@ fn str_list(v: Option<&Value>) -> Vec<String> {
 /// for many items in a row.
 fn duplicates(db: &Db) -> std::rc::Rc<std::collections::HashSet<u64>> {
     use std::cell::RefCell;
-    use std::collections::{HashMap, HashSet};
+    use std::collections::HashSet;
     use std::rc::Rc;
     type Cached = Option<((usize, usize, u64), Rc<HashSet<u64>>)>;
     thread_local! {
@@ -212,24 +212,58 @@ fn duplicates(db: &Db) -> std::rc::Rc<std::collections::HashSet<u64>> {
     if let Some(hit) = CACHE.with(|c| c.borrow().as_ref().filter(|(k, _)| *k == key).map(|(_, v)| v.clone())) {
         return hit;
     }
-    let mut groups: HashMap<(u64, String), Vec<u64>> = HashMap::new();
-    // Editions (Director's Cut, Extended …) are meant to be there next to the normal cut: not duplicates.
+    // The titles in the lists: a merged version is hidden, its title stands for it.
+    let set: HashSet<u64> = duplicate_groups(db).into_iter().flatten().filter(|i| db.items.get(i).is_some_and(|x| x.version_of().is_none())).collect();
+    let set = Rc::new(set);
+    CACHE.with(|c| *c.borrow_mut() = Some((key, set.clone())));
+    set
+}
+
+/// The copies of one movie or episode that are in the library more than once, a group each (the titles and
+/// their merged versions; ids in order): the same title and year in a library, or the same episode of the
+/// same season, or a title with versions merged into it. Editions (Director's Cut, Extended …) are meant to
+/// be there next to the normal cut and are left out; so is a group all of whose copies were marked "keep
+/// them all" (`dup_ok`, set by the duplicates page), until another copy comes.
+pub fn duplicate_groups(db: &Db) -> Vec<Vec<u64>> {
+    copy_groups(db, false)
+}
+
+/// [`duplicate_groups`], with `all` also the groups marked "keep them all".
+pub fn copy_groups(db: &Db, all: bool) -> Vec<Vec<u64>> {
+    use std::collections::{BTreeMap, BTreeSet, HashMap};
+    let mut versions: HashMap<u64, Vec<u64>> = HashMap::new();
+    for i in db.items.values().filter(|i| i.file.is_some() && !i.is_extra()) {
+        if let Some(p) = i.version_of().filter(|p| db.items.contains_key(p)) { versions.entry(p).or_default().push(i.id); }
+    }
+    let mut groups: BTreeMap<(u64, String), BTreeSet<u64>> = BTreeMap::new();
     for i in db.items.values().filter(|i| i.file.is_some() && !i.hidden() && item_edition(i).is_empty()) {
         let k = match i.kind {
             ItemKind::Episode => match (i.parent_id, i.index) {
                 (Some(p), Some(n)) => (p, format!("e{n}")),
                 _ => continue,
             },
-            _ => (i.section_id, format!("{}|{}", i.sort_title.to_lowercase(), i.year.unwrap_or(0))),
+            ItemKind::Movie | ItemKind::Video => (i.section_id, format!("{}|{}", i.sort_title.to_lowercase(), i.year.unwrap_or(0))),
+            _ => continue,
         };
-        groups.entry(k).or_default().push(i.id);
+        groups.entry(k).or_default().insert(i.id);
     }
-    let mut set: HashSet<u64> = groups.into_values().filter(|g| g.len() > 1).flatten().collect();
-    // A title that has further versions merged into it (by hand or by the scan) is in the library more than once, too.
-    set.extend(db.items.values().filter_map(|i| i.version_of()).filter(|p| db.items.contains_key(p)));
-    let set = Rc::new(set);
-    CACHE.with(|c| *c.borrow_mut() = Some((key, set.clone())));
-    set
+    let mut out: Vec<Vec<u64>> = vec![];
+    let mut taken: BTreeSet<u64> = BTreeSet::new();
+    let with_versions = |ids: &BTreeSet<u64>| -> BTreeSet<u64> {
+        ids.iter().flat_map(|i| std::iter::once(*i).chain(versions.get(i).into_iter().flatten().copied())).collect()
+    };
+    for g in groups.into_values() {
+        let all = with_versions(&g);
+        if all.len() > 1 { taken.extend(all.iter().copied()); out.push(all.into_iter().collect()); }
+    }
+    // A title with versions merged into it, alone under its name (an edition, too).
+    let mut mains: Vec<u64> = versions.keys().copied().filter(|m| !taken.contains(m)).collect();
+    mains.sort_unstable();
+    for m in mains {
+        out.push(with_versions(&BTreeSet::from([m])).into_iter().collect());
+    }
+    out.retain(|g| all || g.iter().any(|i| db.items.get(i).is_some_and(|x| x.extra.get("dup_ok").and_then(|v| v.as_bool()) != Some(true))));
+    out
 }
 
 pub const OPERATORS: &[(&str, &str)] = &[

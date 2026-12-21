@@ -552,6 +552,19 @@ a.person:hover b { color: var(--accent); }
 .table-wrap { overflow-x: auto; overflow-y: hidden; margin-bottom: 24px; }
 .table { border-collapse: collapse; width: 100%; font-size: 14px; }
 .table th { text-align: left; color: var(--dim); font-weight: 600; padding: 8px; border-bottom: 1px solid var(--line); }
+/* Duplicates: a title's copies side by side, the best one tinted. */
+.dup-tools { margin-bottom: 18px; }
+.dup-head { display: flex; gap: 14px; align-items: center; margin-bottom: 12px; }
+.dup-head img { width: 54px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 6px; background: var(--panel2); flex: none; }
+.dup-head > div { flex: 1; min-width: 0; }
+.dup-head h2 { margin: 0 0 2px; }
+.dup-table th, .dup-table td { vertical-align: top; min-width: 190px; }
+.dup-table tr > :first-child { min-width: 0; width: 1%; white-space: nowrap; }
+.dup-table .best { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.dup-best { margin-left: 8px; background: var(--accent); color: var(--accent-text); font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; }
+.dup-file { overflow-wrap: anywhere; }
+.dup-list { margin: 10px 0 0; padding-left: 18px; }
+.dup-list li { margin: 4px 0; }
 .table td { padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
 button.small, .btn.small { padding: 4px 10px; font-size: 13px; }
 input.short, .form input.short { width: 140px; }

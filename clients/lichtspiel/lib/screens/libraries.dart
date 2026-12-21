@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../theme.dart';
 import '../i18n.dart';
+import 'duplicates.dart';
 
 /// Admin: the libraries with scanning, detection and folders, and adding a new one.
 class LibrariesScreen extends StatefulWidget {
@@ -16,6 +17,7 @@ class _LibrariesScreenState extends State<LibrariesScreen> {
   List<Map<String, dynamic>> secs = [];
   List<Map<String, dynamic>> langs = [];
   String serverLang = '';
+  bool duplicates = false; // "Clean up duplicates" is on (Settings → Library)
   String? error;
   bool loaded = false;
   Timer? poll;
@@ -53,6 +55,7 @@ class _LibrariesScreenState extends State<LibrariesScreen> {
       langs = ((st?['languages'] as List?) ?? const []).map((e) => Map<String, dynamic>.from(e)).toList();
       final code = st?['settings']?['metadata_language'];
       serverLang = '${langs.firstWhere((l) => l['code'] == code, orElse: () => {'name': code ?? ''})['name']}';
+      duplicates = st?['settings']?['duplicate_cleanup'] != false && st?['settings']?['allow_media_deletion'] != false;
     } catch (_) {}
     await load();
   }
@@ -314,6 +317,11 @@ class _LibrariesScreenState extends State<LibrariesScreen> {
               },
               child: Text(tr('Empty trash')),
             ),
+            if (duplicates && type != 'music')
+              OutlinedButton(
+                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => DuplicatesScreen(api: api, section: id, sectionTitle: '${s['title']}'))),
+                child: Text(tr('Clean up duplicates')),
+              ),
             OutlinedButton(onPressed: () => foldersDialog(s), child: Text(tr('Folder'))),
             TextButton(onPressed: () => remove(s), child: Text(tr('Remove'), style: TextStyle(color: context.bad))),
           ]),

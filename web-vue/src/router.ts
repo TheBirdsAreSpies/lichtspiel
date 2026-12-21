@@ -15,6 +15,7 @@ export const router = createRouter({
     { path: '/together/:code', name: 'together', component: () => import('./views/TogetherView.vue'), props: true },
     { path: '/downloads', name: 'downloads', component: () => import('./views/DownloadsView.vue') },
     { path: '/server/:tab?', name: 'server', component: () => import('./views/ServerSettingsView.vue'), props: true, meta: { admin: true } },
+    { path: '/duplicates', name: 'duplicates', component: () => import('./views/DuplicatesView.vue'), meta: { admin: true } },
     { path: '/reports', name: 'reports', component: () => import('./views/ReportsView.vue'), meta: { admin: true } },
     { path: '/dashboard', name: 'dashboard', component: () => import('./views/DashboardView.vue'), meta: { admin: true } },
     { path: '/libraries', name: 'libraries', component: () => import('./views/LibrariesView.vue'), meta: { admin: true } },

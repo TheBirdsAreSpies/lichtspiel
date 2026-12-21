@@ -127,6 +127,10 @@ pub struct Settings {
     /// files from disk from the "…" menu.
     #[serde(default = "yes")]
     pub allow_media_deletion: bool,
+    /// "Clean up duplicates": the owner's page that sets the copies of a title side by side and deletes the
+    /// worse ones (their watched state, ratings and playlist places go to the one kept).
+    #[serde(default = "yes")]
+    pub duplicate_cleanup: bool,
     /// Converted downloads are deleted this many days after they were made (0 = kept).
     #[serde(default = "keep_days")]
     pub download_keep_days: u64,
@@ -496,6 +500,7 @@ impl Default for Settings {
             imdb_ratings_file: true,
             empty_trash_automatically: true,
             allow_media_deletion: true,
+            duplicate_cleanup: true,
             download_keep_days: keep_days(),
             home_profiles: true,
             trusted_proxies: String::new(),
