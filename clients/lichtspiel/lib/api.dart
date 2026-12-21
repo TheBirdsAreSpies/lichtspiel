@@ -308,7 +308,7 @@ class Api {
 
   /// The filters of a library, of the watchlist or of a playlist, with the values counted on what the filters in
   /// [q] leave (the same as the list is asked for; a filter that is on keeps its other values).
-  FilterSource libraryFilters(String sectionId, Map<String, String> q) => FilterSource(this, '/library/sections/$sectionId/filters?${query({...q}..remove('sort'))}');
+  FilterSource libraryFilters(String sectionId, Map<String, String> q) => FilterSource(this, '/library/sections/$sectionId/filters?includeAdvanced=1&${query({...q}..remove('sort'))}');
   FilterSource watchlistFilters(Map<String, String> q) => FilterSource(this, '/api/watchlist/filters?includeAdvanced=1&${query({...q}..remove('sort'))}');
   FilterSource playlistFilters(String id, Map<String, String> q) => FilterSource(this, '/playlists/$id/filters?${query(q)}');
 
