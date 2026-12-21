@@ -28,6 +28,7 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             let store = app.upcoming.lock().unwrap();
             ok(crate::connect::upcoming::answer(&db, &store, &user, days))
         }
+        ("GET", ["api", "night"]) => crate::api::movie_night::choices(app, ctx, &user),
         ("POST", ["api", "night"]) => crate::api::movie_night::create(app, ctx, &user),
         ("DELETE", ["api", "night", code]) => crate::api::movie_night::end(&user, code),
         ("GET", ["api", "notifications"]) => crate::api::notices::list(app, &user),

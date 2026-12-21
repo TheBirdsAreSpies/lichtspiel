@@ -5,12 +5,14 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../api.dart';
 import '../i18n.dart';
 import '../theme.dart';
-import 'detail.dart' show fmtMs;
+import 'detail.dart' show DetailScreen, fmtMs;
 import 'player.dart';
 
-/// Movie night, as in the web apps: this device's person chooses the movies and starts it; the others on the
-/// couch scan the QR code (or open the link) and take part in their browser with just a name, no account.
-/// Everyone swipes through the same movies; the first one all like is the match, and it plays here.
+/// Movie night, as in the web apps: this device's person chooses what to pick from (movies, shows or both, a
+/// genre from the ones there are, at most so long) and starts it; the others on the couch scan the QR code (or
+/// open the link) and take part in their browser with just a name, no account. Everyone swipes through the
+/// same titles (a thumb can be taken back, a title skipped for later); the first one all like is the match,
+/// and it plays here (a show opens on its page).
 class NightScreen extends StatefulWidget {
   final Api api;
   const NightScreen({super.key, required this.api});
@@ -23,18 +25,48 @@ class _NightScreenState extends State<NightScreen> {
   String key = '';
   bool busy = false;
   Timer? timer;
-  // The choices of a new night.
+  // The choices of a new night, and what there is to choose from with them (GET /api/night).
+  String kind = 'movie';
   bool unwatched = true;
   int count = 20;
-  int maxMinutes = 0;
-  final genre = TextEditingController();
+  String genre = '';
+  final minutes = TextEditingController();
+  Map<String, dynamic>? choices;
+  // The QR code and link: open until someone joined, then folded away (and open again by hand).
+  bool inviteOpen = true;
+  // My thumbs in the order given (for the back button), the titles skipped for later, one taken back.
+  final history = <String>[];
+  final skipped = <String>[];
+  String front = '';
+
+  static const minuteChoices = [90, 105, 120, 150];
+  int get maxMinutes => int.tryParse(minutes.text.trim()) ?? 0;
+
+  @override
+  void initState() {
+    super.initState();
+    loadChoices();
+  }
 
   @override
   void dispose() {
     timer?.cancel();
-    genre.dispose();
+    minutes.dispose();
     super.dispose();
   }
+
+  Future<void> loadChoices() async {
+    try {
+      final r = Map<String, dynamic>.from(await widget.api.get('/api/night?kind=$kind&unwatched=${unwatched ? 1 : 0}'));
+      if (!mounted) return;
+      setState(() {
+        choices = r;
+        if (!genres.any((g) => g['name'] == genre)) genre = '';
+      });
+    } catch (_) {}
+  }
+
+  List<Map> get genres => [for (final g in (choices?['genres'] as List? ?? const [])) g as Map];
 
   void tell(Object e) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e is ApiError ? tr(e.message) : '$e')));
 
@@ -42,13 +74,20 @@ class _NightScreenState extends State<NightScreen> {
     setState(() => busy = true);
     try {
       final r = Map<String, dynamic>.from(await widget.api.post('/api/night', {
+        'kind': kind,
         'unwatched': unwatched,
-        'genre': genre.text.trim(),
+        'genre': genre,
         'count': count,
         if (maxMinutes > 0) 'max_minutes': maxMinutes,
       }));
       key = '${r['key'] ?? ''}';
-      setState(() => night = r);
+      history.clear();
+      skipped.clear();
+      front = '';
+      setState(() {
+        night = r;
+        inviteOpen = (r['people'] as List? ?? const []).length <= 1;
+      });
       timer = Timer.periodic(const Duration(milliseconds: 2500), (_) => load());
     } catch (e) {
       tell(e);
@@ -60,21 +99,71 @@ class _NightScreenState extends State<NightScreen> {
     final n = night;
     if (n == null || n['matched'] != null) return;
     try {
-      final r = await widget.api.get('/api/night/${n['code']}?key=$key');
-      if (mounted) setState(() => night = Map<String, dynamic>.from(r));
+      final r = Map<String, dynamic>.from(await widget.api.get('/api/night/${n['code']}?key=$key'));
+      if (!mounted) return;
+      final before = (n['people'] as List? ?? const []).length, now = (r['people'] as List? ?? const []).length;
+      setState(() {
+        if (now > 1 && before <= 1) inviteOpen = false;
+        night = r;
+      });
     } catch (_) {}
   }
 
   List<Map<String, dynamic>> get films => [for (final f in (night?['films'] as List? ?? const [])) Map<String, dynamic>.from(f as Map)];
   Map get votes => ((night?['me'] as Map?)?['votes'] as Map?) ?? const {};
-  Map<String, dynamic>? get next => films.where((f) => !votes.containsKey('${f['id']}')).firstOrNull;
+  /// The next title without my thumb: one taken back first, then in the night's order, the skipped ones last.
+  Map<String, dynamic>? get next {
+    final open = films.where((f) => !votes.containsKey('${f['id']}')).toList();
+    return open.where((f) => '${f['id']}' == front).firstOrNull ??
+        open.where((f) => !skipped.contains('${f['id']}')).firstOrNull ??
+        [for (final id in skipped) ...open.where((f) => '${f['id']}' == id)].firstOrNull;
+  }
+
+  /// The last thumb given (after a restart of the screen: the last of the night's order with one).
+  String get last =>
+      history.reversed.where(votes.containsKey).firstOrNull ?? films.reversed.map((f) => '${f['id']}').where(votes.containsKey).firstOrNull ?? '';
 
   Future<void> vote(bool like) async {
     final f = next, n = night;
     if (f == null || n == null) return;
-    setState(() => ((n['me'] as Map)['votes'] as Map)['${f['id']}'] = like);
+    final id = '${f['id']}';
+    setState(() {
+      ((n['me'] as Map)['votes'] as Map)[id] = like;
+      history
+        ..remove(id)
+        ..add(id);
+      skipped.remove(id);
+      front = '';
+    });
     try {
-      final r = await widget.api.post('/api/night/${n['code']}/vote', {'key': key, 'id': '${f['id']}', 'like': like});
+      final r = await widget.api.post('/api/night/${n['code']}/vote', {'key': key, 'id': id, 'like': like});
+      if (mounted) setState(() => night = Map<String, dynamic>.from(r));
+    } catch (e) {
+      tell(e);
+    }
+  }
+
+  void skip() {
+    final f = next;
+    if (f == null) return;
+    setState(() {
+      skipped
+        ..remove('${f['id']}')
+        ..add('${f['id']}');
+      front = '';
+    });
+  }
+
+  Future<void> back() async {
+    final id = last, n = night;
+    if (id.isEmpty || n == null || n['matched'] != null) return;
+    setState(() {
+      ((n['me'] as Map)['votes'] as Map).remove(id);
+      history.remove(id);
+      front = id;
+    });
+    try {
+      final r = await widget.api.post('/api/night/${n['code']}/vote', {'key': key, 'id': id, 'undo': true});
       if (mounted) setState(() => night = Map<String, dynamic>.from(r));
     } catch (e) {
       tell(e);
@@ -93,7 +182,26 @@ class _NightScreenState extends State<NightScreen> {
   }
 
   void play(Map f) {
-    Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerScreen(api: widget.api, item: {'ratingKey': '${f['id']}', 'title': f['title'], 'type': 'movie'})));
+    Navigator.push(
+        context,
+        MaterialPageRoute(
+            builder: (_) => f['type'] == 'show'
+                ? DetailScreen(api: widget.api, id: '${f['id']}')
+                : PlayerScreen(api: widget.api, item: {'ratingKey': '${f['id']}', 'title': f['title'], 'type': 'movie'})));
+  }
+
+  String playText(Map f) => f['type'] == 'show' ? tr('Open the show') : tr('Play');
+
+  /// What the card says under the title: a movie's length, a show's episodes and their length.
+  String facts(Map f) {
+    final show = f['type'] == 'show';
+    final d = ((f['duration'] ?? 0) as num).toInt();
+    return [
+      if (show) tr('TV show'),
+      if (show && f['episodes'] != null) tr('{n} episodes', {'n': f['episodes']}),
+      if (d > 0) show ? tr('{d} per episode', {'d': fmtMs(d)}) : fmtMs(d),
+      (f['genres'] as List? ?? const []).join(', '),
+    ].where((s) => s.isNotEmpty).join(' · ');
   }
 
   Widget poster(Map f, double w) => ClipRRect(
@@ -106,38 +214,91 @@ class _NightScreenState extends State<NightScreen> {
     final n = night;
     return Scaffold(
       appBar: AppBar(title: Text(tr('Movie night')), actions: [
+        if (n != null && n['matched'] == null)
+          IconButton(
+            tooltip: inviteOpen ? tr('Fold away') : tr('Invite others'),
+            isSelected: inviteOpen,
+            onPressed: () => setState(() => inviteOpen = !inviteOpen),
+            icon: const Icon(Icons.qr_code_2),
+          ),
         if (n != null) TextButton(onPressed: end, child: Text(tr('End'))),
       ]),
       body: n == null ? _setup() : _night(n),
     );
   }
 
-  Widget _setup() => ListView(padding: const EdgeInsets.all(16), children: [
-        Text(tr('Everyone on the couch swipes through the same movies on their phone, thumbs up or down — with just a name, no account. The first movie everyone likes is the match.'),
-            style: TextStyle(color: context.faint)),
-        const SizedBox(height: 12),
-        SwitchListTile(contentPadding: EdgeInsets.zero, value: unwatched, onChanged: (v) => setState(() => unwatched = v), title: Text(tr('Only movies I have not seen'))),
-        TextField(controller: genre, decoration: InputDecoration(labelText: tr('Genre'), hintText: tr('any'))),
-        const SizedBox(height: 12),
-        Row(children: [
-          Expanded(child: Text(tr('At most (minutes)'))),
-          DropdownButton<int>(
-            value: maxMinutes,
-            onChanged: (v) => setState(() => maxMinutes = v ?? 0),
-            items: [for (final m in const [0, 90, 105, 120, 150]) DropdownMenuItem(value: m, child: Text(m == 0 ? tr('any') : '$m'))],
+  Widget _setup() {
+    final label = TextStyle(color: context.faint, fontSize: 13);
+    return ListView(padding: const EdgeInsets.all(16), children: [
+      Text(tr('Everyone on the couch swipes through the same movies on their phone, thumbs up or down — with just a name, no account. The first movie everyone likes is the match.'),
+          style: TextStyle(color: context.faint)),
+      const SizedBox(height: 16),
+      Text(tr('Choose from'), style: label),
+      const SizedBox(height: 6),
+      SegmentedButton<String>(
+        showSelectedIcon: false,
+        segments: [
+          ButtonSegment(value: 'movie', label: Text(tr('Movies'))),
+          ButtonSegment(value: 'show', label: Text(tr('Shows'))),
+          ButtonSegment(value: 'both', label: Text(tr('Movies & shows'))),
+        ],
+        selected: {kind},
+        onSelectionChanged: (v) {
+          setState(() => kind = v.first);
+          loadChoices();
+        },
+      ),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        value: unwatched,
+        onChanged: (v) {
+          setState(() => unwatched = v);
+          loadChoices();
+        },
+        title: Text(tr('Only what I have not seen yet')),
+      ),
+      DropdownButtonFormField<String>(
+        key: ValueKey('genre$kind$unwatched${genres.length}'),
+        initialValue: genre,
+        isExpanded: true,
+        decoration: InputDecoration(labelText: tr('Genre')),
+        onChanged: (v) => setState(() => genre = v ?? ''),
+        items: [
+          DropdownMenuItem(value: '', child: Text(tr('any'))),
+          for (final g in genres) DropdownMenuItem(value: '${g['name']}', child: Text('${g['name']} (${g['count']})')),
+        ],
+      ),
+      const SizedBox(height: 16),
+      Text(kind == 'movie' ? tr('At most (minutes)') : tr('At most (minutes, a show: per episode)'), style: label),
+      const SizedBox(height: 6),
+      Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        ChoiceChip(label: Text(tr('any')), selected: maxMinutes == 0, onSelected: (_) => setState(() => minutes.text = '')),
+        for (final m in minuteChoices) ChoiceChip(label: Text('$m'), selected: maxMinutes == m, onSelected: (_) => setState(() => minutes.text = '$m')),
+        SizedBox(
+          width: 90,
+          child: TextField(
+            controller: minutes,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: InputDecoration(hintText: tr('other'), isDense: true),
+            onChanged: (_) => setState(() {}),
           ),
-        ]),
-        Row(children: [
-          Expanded(child: Text(tr('Movies'))),
-          DropdownButton<int>(
-            value: count,
-            onChanged: (v) => setState(() => count = v ?? 20),
-            items: [for (final c in const [10, 20, 30, 40]) DropdownMenuItem(value: c, child: Text('$c'))],
-          ),
-        ]),
-        const SizedBox(height: 16),
-        FilledButton(onPressed: busy ? null : start, child: Text(tr('Start the movie night'))),
-      ]);
+        ),
+      ]),
+      const SizedBox(height: 8),
+      Row(children: [
+        Expanded(child: Text(tr('Titles in the vote'))),
+        DropdownButton<int>(
+          value: count,
+          onChanged: (v) => setState(() => count = v ?? 20),
+          items: [for (final c in const [10, 20, 30, 40]) DropdownMenuItem(value: c, child: Text('$c'))],
+        ),
+      ]),
+      if (choices != null) Text(tr('{n} titles to choose from', {'n': choices!['count']}), style: TextStyle(color: context.faint)),
+      const SizedBox(height: 16),
+      FilledButton(onPressed: busy ? null : start, child: Text(tr('Start the movie night'))),
+    ]);
+  }
 
   Widget _night(Map<String, dynamic> n) {
     final people = [for (final p in (n['people'] as List? ?? const [])) p as Map];
@@ -152,7 +313,7 @@ class _NightScreenState extends State<NightScreen> {
           ),
       ]),
       const SizedBox(height: 12),
-      if (matched == null)
+      if (matched == null && inviteOpen)
         Card(
           child: Padding(
             padding: const EdgeInsets.all(12),
@@ -172,6 +333,7 @@ class _NightScreenState extends State<NightScreen> {
                     },
                     child: Text(tr('Copy the link')),
                   ),
+                  TextButton(onPressed: () => setState(() => inviteOpen = false), child: Text(tr('Fold away'))),
                 ]),
               ),
             ]),
@@ -186,27 +348,39 @@ class _NightScreenState extends State<NightScreen> {
           const SizedBox(height: 8),
           Text('${matched['title']}${matched['year'] != null ? ' (${matched['year']})' : ''}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
           const SizedBox(height: 12),
-          FilledButton.icon(onPressed: () => play(matched), icon: const Icon(Icons.play_arrow), label: Text(tr('Play'))),
+          FilledButton.icon(onPressed: () => play(matched), icon: Icon(matched['type'] == 'show' ? Icons.tv : Icons.play_arrow), label: Text(playText(matched))),
         ])
       else if (f != null)
         Column(children: [
           Dismissible(
             key: ValueKey('night${f['id']}'),
             onDismissed: (d) => vote(d == DismissDirection.startToEnd),
+            // Always the same height (one line of title and facts, four of summary), so that the buttons
+            // below stay where they are from one title to the next.
             child: Column(children: [
               poster(f, 240),
               const SizedBox(height: 8),
-              Text('${f['title']}${f['year'] != null ? ' (${f['year']})' : ''}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600), textAlign: TextAlign.center),
-              Text([fmtMs(((f['duration'] ?? 0) as num).toInt()), (f['genres'] as List? ?? const []).join(', ')].where((s) => s.isNotEmpty).join(' · '), style: TextStyle(color: context.faint)),
+              Text('${f['title']}${f['year'] != null ? ' (${f['year']})' : ''}',
+                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600), textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(facts(f), style: TextStyle(color: context.faint), maxLines: 1, overflow: TextOverflow.ellipsis),
               const SizedBox(height: 6),
-              Text('${f['summary'] ?? ''}', maxLines: 4, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center),
+              SizedBox(
+                height: 4 * 14 * 1.4,
+                width: 480,
+                child: Text('${f['summary'] ?? ''}',
+                    maxLines: 4, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(fontSize: 14, height: 1.4)),
+              ),
             ]),
           ),
           const SizedBox(height: 12),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            IconButton.outlined(tooltip: tr('Back'), onPressed: last.isEmpty ? null : back, icon: const Icon(Icons.undo)),
+            const SizedBox(width: 12),
             IconButton.filledTonal(iconSize: 32, tooltip: tr('Not today'), onPressed: () => vote(false), icon: const Icon(Icons.thumb_down_outlined)),
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 24), child: Text('${votes.length + 1} / ${films.length}', style: TextStyle(color: context.faint))),
+            SizedBox(width: 72, child: Text('${votes.length + 1} / ${films.length}', style: TextStyle(color: context.faint), textAlign: TextAlign.center)),
             IconButton.filled(iconSize: 32, tooltip: tr('Yes, gladly'), onPressed: () => vote(true), icon: const Icon(Icons.thumb_up_outlined)),
+            const SizedBox(width: 12),
+            IconButton.outlined(tooltip: tr('Skip'), onPressed: skip, icon: const Icon(Icons.skip_next)),
           ]),
         ])
       else if (n['done'] == true)
@@ -217,13 +391,14 @@ class _NightScreenState extends State<NightScreen> {
             ListTile(
               title: Text('${(t as Map)['title']}'),
               subtitle: Text(tr('{n} 👍', {'n': t['likes'] ?? 0})),
-              trailing: IconButton(tooltip: tr('Play'), onPressed: () => play(t), icon: const Icon(Icons.play_arrow)),
+              trailing: IconButton(tooltip: playText(t), onPressed: () => play(t), icon: Icon(t['type'] == 'show' ? Icons.tv : Icons.play_arrow)),
             ),
         ])
       else
         Column(children: [
           Text(tr('You are through!'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
           Text(tr('Waiting for the others…'), style: TextStyle(color: context.faint)),
+          if (last.isNotEmpty) TextButton.icon(onPressed: back, icon: const Icon(Icons.undo), label: Text(tr('Back'))),
         ]),
     ]);
   }

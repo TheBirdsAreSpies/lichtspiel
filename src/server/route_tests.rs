@@ -1816,7 +1816,30 @@ fn a_movie_night_takes_guests_without_an_account_and_matches_the_first_movie_eve
             db.items.get_mut(&id).unwrap().file = Some(db::MediaFile { path: format!("/m/{id}.mkv"), ..Default::default() });
         }
         db.view_mut(2, 12).view_count = 1; // the kid saw Up
+        for (id, g) in [(10, "Crime"), (11, "Science Fiction"), (30, "Drama")] { db.items.get_mut(&id).unwrap().genres = vec![g.into()]; }
+        for id in [32, 33] {
+            let e = db.items.get_mut(&id).unwrap();
+            e.file = Some(db::MediaFile { path: format!("/s/{id}.mkv"), ..Default::default() });
+            e.duration_ms = 2_400_000;
+        }
     }
+    // What a new night can be chosen from: the genres there are.
+    let (s, v) = l.kid("GET", "/api/night?kind=both", Value::Null);
+    assert_eq!((s, v["count"].as_u64()), (200, Some(3)), "{v}");
+    let mut genres: Vec<&str> = v["genres"].as_array().unwrap().iter().map(|g| g["name"].as_str().unwrap()).collect();
+    genres.sort();
+    assert_eq!(genres, ["Crime", "Drama", "Science Fiction"]);
+    assert_eq!(l.kid("GET", "/api/night?kind=show", Value::Null).1["count"].as_u64(), Some(1));
+    // Shows too: Lost with its length per episode; started, it is no longer unwatched.
+    let (s, v) = l.kid("POST", "/api/night", json!({"kind": "both", "max_minutes": 45, "genre": "drama"}));
+    assert_eq!(s, 400, "one alone is not enough: {v}");
+    let (s, v) = l.kid("POST", "/api/night", json!({"kind": "both", "genre": ""}));
+    assert_eq!(s, 200, "{v}");
+    let lost = v["films"].as_array().unwrap().iter().find(|f| f["title"] == "Lost").cloned().unwrap_or_default();
+    assert_eq!((lost["type"].as_str(), lost["episodes"].as_u64(), lost["duration"].as_u64()), (Some("show"), Some(2), Some(2_400_000)), "{v}");
+    l.app.db.lock().unwrap().view_mut(2, 32).view_count = 1;
+    assert_eq!(l.kid("GET", "/api/night?kind=show", Value::Null).1["count"].as_u64(), Some(0));
+    assert_eq!(l.kid("GET", "/api/night?kind=show&unwatched=0", Value::Null).1["count"].as_u64(), Some(1));
     // The kid starts it: their unwatched movies they may see (not Up, not Geheim).
     let (s, v) = l.kid("POST", "/api/night", json!({}));
     assert_eq!(s, 200, "{v}");
@@ -1840,6 +1863,10 @@ fn a_movie_night_takes_guests_without_an_account_and_matches_the_first_movie_eve
     assert_eq!(vote("wrong", 11, true).0, 403);
     assert_eq!(vote(&guest, 20, true).0, 404, "not one of the night's");
     assert!(vote(&guest, 11, true).1["matched"].is_null());
+    assert!(vote(&host_key, 10, false).1["matched"].is_null());
+    // A thumb taken back (the back button).
+    let (_, v) = l.send("", "POST", &format!("/api/night/{code}/vote"), json!({"key": host_key, "id": 10, "undo": true}));
+    assert!(v["me"]["votes"]["10"].is_null(), "{v}");
     assert!(vote(&host_key, 10, false).1["matched"].is_null());
     let (_, v) = vote(&host_key, 11, true);
     assert_eq!((v["matched"]["title"].as_str(), v["me"]["votes"]["11"].as_bool()), (Some("Alien"), Some(true)), "{v}");

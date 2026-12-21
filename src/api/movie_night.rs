@@ -1,5 +1,5 @@
-//! Movie night: someone signed in starts it with a choice of movies (unwatched ones by default, a genre, a
-//! library, at most so long); the others on the couch join on their phones with the link or QR code and a
+//! Movie night: someone signed in starts it with a choice of movies, shows or both (unwatched ones by default, a
+//! genre, a library, at most so long); the others on the couch join on their phones with the link or QR code and a
 //! name only — no account. Each swipes through the same movies, thumbs up or down; as soon as everyone
 //! likes one, it is a match and the host plays it. With no match once all are through, the movies most
 //! liked are shown. Kept in memory only: a night ends after six hours, or when the host ends it.
@@ -60,27 +60,92 @@ impl Dice {
     }
 }
 
-/// The movies a night can offer the host: with a file, not hidden, theirs to see; by the choices in `body`.
-fn pool(db: &Db, user: &User, body: &Value) -> Vec<u64> {
+/// What a night is chosen from: `kind` "movie" (the default), "show" or "both".
+fn kinds(body: &Value) -> (bool, bool) {
+    match body["kind"].as_str().unwrap_or("movie") {
+        "show" => (false, true),
+        "both" => (true, true),
+        _ => (true, false),
+    }
+}
+
+/// Per show: how many episodes with a file it has, how many of them this person has seen, and their
+/// average length (a show has none of its own). One pass through the library.
+fn shows(db: &Db, user: &User) -> HashMap<u64, (usize, usize, u64)> {
+    let mut m: HashMap<u64, (usize, usize, u64)> = HashMap::new();
+    for e in db.items.values().filter(|e| e.kind == ItemKind::Episode && e.file.is_some()) {
+        let Some(season) = e.parent_id.and_then(|p| db.items.get(&p)) else { continue };
+        let show = if season.kind == ItemKind::Show { season.id } else { match season.parent_id { Some(s) => s, None => continue } };
+        let x = m.entry(show).or_default();
+        x.0 += 1;
+        if db.view(user.id, e.id).view_count > 0 { x.1 += 1; }
+        x.2 += e.duration_ms;
+    }
+    for x in m.values_mut() { x.2 /= x.0.max(1) as u64; }
+    m
+}
+
+/// The movies and shows a night can offer the host: not hidden, theirs to see, a movie with a file or a show
+/// with episodes; by the choices in `body` (for a show, "unwatched" is one not started yet, and its length
+/// that of an episode). Without `genre`/`max_minutes` given, all of them.
+fn candidates<'a>(db: &'a Db, user: &User, body: &Value, eps: &HashMap<u64, (usize, usize, u64)>) -> Vec<&'a Item> {
+    let (movies, series) = kinds(body);
     let unwatched = body["unwatched"].as_bool().unwrap_or(true);
-    let genre = body["genre"].as_str().unwrap_or("").trim().to_lowercase();
     let section = body["section"].as_u64().or_else(|| body["section"].as_str().and_then(|s| s.parse().ok()));
-    let max_ms = body["max_minutes"].as_u64().filter(|m| *m > 0).map(|m| m * 60_000);
     db.items.values()
-        .filter(|it: &&Item| it.kind == ItemKind::Movie && it.file.is_some() && !it.hidden() && db.can_see_item(user, it))
+        .filter(|it: &&Item| match it.kind {
+            ItemKind::Movie => movies && it.file.is_some(),
+            ItemKind::Show => series && eps.contains_key(&it.id),
+            _ => false,
+        })
+        .filter(|it| !it.hidden() && db.can_see_item(user, it))
         .filter(|it| section.is_none_or(|s| it.section_id == s))
+        .filter(|it| !unwatched || match it.kind {
+            ItemKind::Show => eps.get(&it.id).is_none_or(|x| x.1 == 0),
+            _ => db.view(user.id, it.id).view_count == 0,
+        })
+        .collect()
+}
+
+/// A movie's length, or a show's per episode.
+fn length(it: &Item, eps: &HashMap<u64, (usize, usize, u64)>) -> u64 {
+    if it.kind == ItemKind::Show { eps.get(&it.id).map_or(it.duration_ms, |x| x.2) } else { it.duration_ms }
+}
+
+fn pool(db: &Db, user: &User, body: &Value) -> Vec<u64> {
+    let eps = shows(db, user);
+    let genre = body["genre"].as_str().unwrap_or("").trim().to_lowercase();
+    let max_ms = body["max_minutes"].as_u64().filter(|m| *m > 0).map(|m| m * 60_000);
+    candidates(db, user, body, &eps).into_iter()
         .filter(|it| genre.is_empty() || it.genres.iter().any(|g| g.to_lowercase() == genre))
-        .filter(|it| max_ms.is_none_or(|m| it.duration_ms > 0 && it.duration_ms <= m))
-        .filter(|it| !unwatched || db.view(user.id, it.id).view_count == 0)
+        .filter(|it| max_ms.is_none_or(|m| { let l = length(it, &eps); l > 0 && l <= m }))
         .map(|it| it.id)
         .collect()
+}
+
+/// GET /api/night?kind=&unwatched=&section=: what the choices of a new night can be: the genres there are,
+/// with how many titles each (the most first), and how many titles there are in all.
+pub fn choices(app: &Arc<App>, ctx: &Ctx, user: &User) -> Resp {
+    let db = app.db.lock().unwrap();
+    if let Err(r) = switched_on(&db) { return r; }
+    let body = json!({"kind": ctx.param("kind").unwrap_or("movie"), "unwatched": ctx.param("unwatched").is_none_or(|v| v != "0" && v != "false"),
+        "section": ctx.param("section").unwrap_or("")});
+    let eps = shows(&db, user);
+    let all = candidates(&db, user, &body, &eps);
+    let mut genres: HashMap<String, usize> = HashMap::new();
+    for it in &all { for g in &it.genres { *genres.entry(g.clone()).or_default() += 1; } }
+    let mut genres: Vec<(String, usize)> = genres.into_iter().collect();
+    genres.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase())));
+    ok(json!({"count": all.len(), "genres": genres.into_iter().map(|(g, n)| json!({"name": g, "count": n})).collect::<Vec<_>>()}))
 }
 
 /// The night as one person sees it (`key`: their own; the host's comes with their sign-in).
 fn night_json(db: &Db, n: &Night, key: Option<&str>, base: &str) -> Value {
     let me = key.and_then(|k| n.people.iter().find(|g| g.key == k));
+    let eps = if n.films.iter().any(|f| db.items.get(f).is_some_and(|it| it.kind == ItemKind::Show)) { db.user(n.host).map(|u| shows(db, u)).unwrap_or_default() } else { HashMap::new() };
     let film = |id: u64| db.items.get(&id).map(|it| json!({"id": id.to_string(), "title": it.title, "year": it.year,
-        "summary": it.summary.chars().take(400).collect::<String>(), "duration": it.duration_ms, "genres": it.genres.iter().take(3).collect::<Vec<_>>(),
+        "type": if it.kind == ItemKind::Show { "show" } else { "movie" }, "episodes": eps.get(&id).map(|x| x.0),
+        "summary": it.summary.chars().take(400).collect::<String>(), "duration": length(it, &eps), "genres": it.genres.iter().take(3).collect::<Vec<_>>(),
         "rating": it.rating, "contentRating": it.content_rating, "poster": format!("/api/night/{}/poster/{id}", n.code)}));
     let all_done = !n.people.is_empty() && n.people.iter().all(|g| g.votes.len() >= n.films.len());
     // Once everyone is through without a match: the most liked first.
@@ -112,14 +177,14 @@ fn new_code(taken: &[Night]) -> String {
     }
 }
 
-/// POST /api/night {count, unwatched, genre, section, max_minutes}: a new night with up to `count` movies
+/// POST /api/night {count, kind (movie, show, both), unwatched, genre, section, max_minutes}: a new night with up to `count` titles
 /// (20) in a random order; the host takes part with their name.
 pub fn create(app: &Arc<App>, ctx: &Ctx, user: &User) -> Resp {
     let body = &ctx.body;
     let db = app.db.lock().unwrap();
     if let Err(r) = switched_on(&db) { return r; }
     let mut films = pool(&db, user, body);
-    if films.len() < 2 { return fail(400, "There are not enough movies for these choices"); }
+    if films.len() < 2 { return fail(400, "There are not enough titles for these choices"); }
     let count = body["count"].as_u64().unwrap_or(20).clamp(2, 40) as usize;
     let mut d = Dice::new();
     for i in (1..films.len()).rev() { films.swap(i, (d.next() % (i as u64 + 1)) as usize); }
@@ -169,20 +234,26 @@ pub fn join(app: &Arc<App>, ctx: &Ctx, code: &str) -> Resp {
     ok(v)
 }
 
-/// POST /api/night/{code}/vote {key, id, like}: a thumb up or down for one movie.
+/// POST /api/night/{code}/vote {key, id, like}: a thumb up or down for one movie; {key, id, undo: true} takes it
+/// back (not once there is a match).
 pub fn vote(app: &Arc<App>, ctx: &Ctx, code: &str) -> Resp {
     let b = &ctx.body;
     let Some(key) = b["key"].as_str() else { return fail(400, "key is needed") };
     let Some(id) = b["id"].as_u64().or_else(|| b["id"].as_str().and_then(|s| s.parse().ok())) else { return fail(400, "id is needed") };
     let like = b["like"].as_bool().unwrap_or(false);
+    let undo = b["undo"].as_bool().unwrap_or(false);
     let db = app.db.lock().unwrap();
     if let Err(r) = switched_on(&db) { return r; }
     let mut all = nights();
     let Some(n) = all.iter_mut().find(|n| n.code.eq_ignore_ascii_case(code)) else { return fail(404, "This movie night is over") };
     if !n.films.contains(&id) { return fail(404, "Not found"); }
     let Some(g) = n.people.iter_mut().find(|g| g.key == key) else { return fail(403, "Join the movie night first") };
-    g.votes.insert(id, like);
-    find_match(n);
+    if undo {
+        if n.matched.is_none() { g.votes.remove(&id); }
+    } else {
+        g.votes.insert(id, like);
+        find_match(n);
+    }
     ok(night_json(&db, n, Some(key), &crate::server::base_url(&db, ctx)))
 }
 

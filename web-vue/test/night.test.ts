@@ -1,5 +1,7 @@
-// Movie night (views/NightView.vue): starting one with its choices, a guest joining with a name only and
-// swiping (buttons and arrow keys), the match with "Play" for the host, and the most liked without a match.
+// Movie night (views/NightView.vue): starting one with its choices (movies, shows or both, a genre from the list,
+// a length from the quick choices or typed), a guest joining with a name only and swiping (buttons and arrow
+// keys, back and skip), the QR code folding away once someone joined, the match with "Play" for the host (a
+// show opens on its page), and the most liked without a match.
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { session } from '../src/api';
@@ -27,13 +29,32 @@ afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ''; });
 describe('movie night', () => {
   it('is started with its choices; the host sees the way in for the others', async () => {
     session.me = { id: 1, username: 'anna', admin: false, movie_night: true, prefs: {} } as never;
-    calls = fakeServer({ 'POST /api/night': night({ key: 'hostkey', me: { name: 'Anna', votes: {} } }) });
+    calls = fakeServer({
+      'POST /api/night': night({ key: 'hostkey', me: { name: 'Anna', votes: {} } }),
+      'GET /api/night': (c: Call) => ({ count: c.path.includes('kind=show') ? 4 : 30, genres: [{ name: 'Crime', count: 12 }, { name: 'Drama', count: 9 }] }),
+    });
     const replace = vi.spyOn(router, 'replace').mockResolvedValue(undefined);
     const w = mount(NightView, { global });
-    await w.get('input[type=number]').setValue('120');
+    await flushPromises();
+    expect(calls[0].path).toBe('/api/night?kind=movie&unwatched=1');
+    expect(w.text()).toContain('30 titles to choose from');
+    // The genres there are, to pick from.
+    expect(w.findAll('select')[0].findAll('option').map(o => o.text())).toEqual(['any', 'Crime (12)', 'Drama (9)']);
+    await w.findAll('select')[0].setValue('Drama');
+    // Shows: the choices are asked again.
+    await button(w, 'Shows').trigger('click');
+    await flushPromises();
+    expect(calls.at(-1)!.path).toBe('/api/night?kind=show&unwatched=1');
+    expect(w.text()).toContain('4 titles to choose from');
+    // A length from the quick choices, then one typed.
+    await button(w, '90').trigger('click');
+    expect((w.get('input[type=number]').element as HTMLInputElement).value).toBe('90');
+    expect(button(w, '90').classes()).toContain('on');
+    await w.get('input[type=number]').setValue('130');
+    expect(button(w, 'any').classes()).not.toContain('on');
     await button(w, 'Start the movie night').trigger('click');
     await flushPromises();
-    expect(calls[0].body).toEqual({ unwatched: true, genre: '', count: 20, max_minutes: 120 });
+    expect(calls.find(c => c.method === 'POST')!.body).toEqual({ kind: 'show', unwatched: true, genre: 'Drama', count: 20, max_minutes: 130 });
     expect(replace).toHaveBeenCalledWith('/night/K7Q2MX');
     expect(localStorage.getItem('night:K7Q2MX')).toBe('hostkey');
     // On the night's page: the QR code and link for the others.
@@ -43,7 +64,54 @@ describe('movie night', () => {
     expect(h.find('.night-qr svg').exists()).toBe(true);
     expect(h.get('.night-link').text()).toBe('http://nas/#/night/K7Q2MX');
     expect(calls[0].path).toBe('/api/night/K7Q2MX?key=hostkey');
+    // Once someone joined, it folds away; it opens again by hand.
+    calls = fakeServer({ 'GET /api/night/K7Q2MX': night({ me: { name: 'Anna', votes: {} }, people: [{ name: 'Anna', voted: 0, done: false }, { name: 'Oma', voted: 0, done: false }] }) });
+    const g = mount(NightView, { global, props: { code: 'K7Q2MX' } });
+    await flushPromises();
+    expect(g.find('.night-qr').exists()).toBe(false);
+    await button(g, 'Invite others').trigger('click');
+    expect(g.find('.night-qr').exists()).toBe(true);
+    await button(g, 'Fold away').trigger('click');
+    expect(g.find('.night-qr').exists()).toBe(false);
     h.unmount();
+    g.unmount();
+  });
+
+  it('a thumb can be taken back and a title skipped for later', async () => {
+    const F3 = [...FILMS, film('12', 'Up')];
+    let votes: Record<string, boolean> = {};
+    localStorage.setItem('night:K7Q2MX', 'guestkey');
+    calls = fakeServer({
+      'GET /api/night/K7Q2MX': () => night({ films: F3, me: { name: 'Oma', votes } }),
+      'POST /api/night/K7Q2MX/vote': (c: Call) => {
+        const b = c.body as { id: string, like?: boolean, undo?: boolean };
+        votes = { ...votes };
+        if (b.undo) delete votes[b.id]; else votes[b.id] = !!b.like;
+        return night({ films: F3, me: { name: 'Oma', votes } });
+      },
+    });
+    const w = mount(NightView, { global, props: { code: 'K7Q2MX' } });
+    await flushPromises();
+    const title = () => w.get('.night-card h2').text();
+    expect(title()).toContain('Heat');
+    expect(w.get('[aria-label=Back]').attributes('disabled')).toBeDefined();
+    await w.get('[aria-label=Skip]').trigger('click');
+    expect(title()).toContain('Alien');
+    await w.get('.night-yes').trigger('click');
+    await flushPromises();
+    expect(title()).toContain('Up');
+    // Back: Alien again, its thumb taken back.
+    await w.get('[aria-label=Back]').trigger('click');
+    await flushPromises();
+    expect(title()).toContain('Alien');
+    expect(calls.at(-1)!.body).toEqual({ key: 'guestkey', id: '11', undo: true });
+    await w.get('.night-no').trigger('click');
+    await flushPromises();
+    await w.get('.night-no').trigger('click'); // Up
+    await flushPromises();
+    // The skipped one comes last.
+    expect(title()).toContain('Heat');
+    w.unmount();
   });
 
   it('a guest joins with a name only and swipes; the match says so', async () => {
@@ -91,6 +159,13 @@ describe('movie night', () => {
     await button(w, '▶ Play').trigger('click');
     expect(push).toHaveBeenCalledWith({ name: 'play', params: { id: '10' } });
     w.unmount();
+    // A show opens on its page.
+    fakeServer({ 'GET /api/night/K7Q2MX': night({ me: { name: 'Anna', votes: {} }, matched: { ...FILMS[0], type: 'show', episodes: 8 } }) });
+    const s = mount(NightView, { global, props: { code: 'K7Q2MX' } });
+    await flushPromises();
+    await button(s, 'Open the show').trigger('click');
+    expect(push).toHaveBeenLastCalledWith({ name: 'item', params: { id: '10' } });
+    s.unmount();
   });
 
   it('a night that is over says so', async () => {

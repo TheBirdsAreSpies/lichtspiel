@@ -350,15 +350,21 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   Works well with an age limit and screen time. Switchable in the server settings (*Kids mode*, on by
   default; downloads stay off for such profiles either way).
 - **Movie night** (Vue, app) — choosing a movie together on the couch. Someone signed in opens **Movie
-  night** in the menu (app: **More**), chooses the movies (only unwatched ones, a library, a genre, at most so
-  many minutes, 10–40 of them) and starts it. The others scan the QR code with their phone or open the link
-  and take part in their browser with **just a name — no account**. Everyone swipes through the same movies
-  in the same order, thumbs up or down (or ← and →); who joined and how far they are shows for all. As soon as
-  everyone likes one movie it is a match, and the host plays it. With no match once all are through, the
-  three most liked are shown, to play one of them. Guests see only the night's movies (what the host may
-  see) and their posters, nothing else of the server. A night lives in memory for six hours at most, with up
-  to 12 people; the host can end it earlier. Switchable in the server settings (*Movie night*, on by
-  default). API: `POST /api/night`, then `GET /api/night/{code}`, `…/join`, `…/vote` without a sign-in.
+  night** in the menu (app: **More**), chooses what to pick from — **movies, shows or both**, only unwatched
+  ones (a show: one not started yet), a library, a genre from the list of those there are (with how many
+  titles each), at most so many minutes (quick choices 90/105/120/150 or typed; a show: per episode), 10–40
+  titles — sees how many titles there are to choose from, and starts it. The others scan the QR code with
+  their phone or open the link and take part in their browser with **just a name — no account**; the QR code
+  folds away once someone has joined (it opens again with *Invite others*, app: the QR button at the top).
+  Everyone swipes through the same titles in the same order, thumbs up or down (or ← and →); **Back** (⌫)
+  takes the last thumb back, **Skip** (↓) puts a title off until the end. The cards are all the same height,
+  so the buttons stay in place. Who joined and how far they are shows for all. As soon as everyone likes one
+  title it is a match, and the host plays it (a show opens on its page, to pick the episode). With no match
+  once all are through, the three most liked are shown, to play one of them. Guests see only the night's
+  titles (what the host may see) and their posters, nothing else of the server. A night lives in memory for
+  six hours at most, with up to 12 people; the host can end it earlier. Switchable in the server settings
+  (*Movie night*, on by default). API: `GET /api/night` (the choices), `POST /api/night`, then
+  `GET /api/night/{code}`, `…/join`, `…/vote` (`undo: true` takes a thumb back) without a sign-in.
 - **Own channels** — programmes that run on their own, like television (*Channels* in the menu; in the app under
   *Sender*). An admin makes one from a **show** (its episodes, without the specials), a **collection** or a
   **genre** (their movies and the episodes of their shows, from all libraries or one), in order (episodes as
