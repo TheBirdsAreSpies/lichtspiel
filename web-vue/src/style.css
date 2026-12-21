@@ -317,9 +317,10 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 16
 .ep-menu .menu-row[disabled] { opacity: .45; cursor: default; }
 /* a movie's or episode's sound and subtitles, to choose (under its buttons) */
 .kv.tracks { margin-top: 16px; }
-.track-pick { display: inline-flex; align-items: center; gap: 2px; background: none; border: 0; padding: 0; font: inherit; color: var(--accent); text-align: left; }
-.track-pick .icon { width: 18px; height: 18px; }
-.track-pick:hover { text-decoration: underline; }
+/* The sound and subtitles on a title's page: a grey pill like the scores, in the accent colour. */
+.track-pick { display: inline-flex; align-items: center; gap: 4px; background: var(--panel2); border: 0; border-radius: 6px; padding: 3px 6px 3px 10px; font: inherit; color: var(--accent); text-align: left; }
+.track-pick .icon { width: 18px; height: 18px; flex: none; }
+.track-pick:hover, .track-pick[aria-expanded=true] { background: var(--hover); }
 .detail .poster.opens { cursor: pointer; }
 .detail .poster.opens:hover { outline: 1px solid var(--accent); outline-offset: -1px; }
 .poster-back { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 0; background: rgba(0,0,0,.6); cursor: pointer; }
