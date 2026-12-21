@@ -63,7 +63,7 @@ function filterParams() {
   if (w) p.set('q', w);
   return p;
 }
-const filtersUrl = computed(() => '/api/watchlist/filters?' + filterParams());
+const filtersUrl = computed(() => '/api/watchlist/filters?includeAdvanced=1&' + filterParams());
 async function load() {
   const p = filterParams();
   if (sort.value) p.set('sort', sort.value);
