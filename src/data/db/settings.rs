@@ -138,6 +138,10 @@ pub struct Settings {
     /// "Own channels": the Channels page, with what admins put together from a show, a collection or a genre.
     #[serde(default = "yes")]
     pub channels: bool,
+    /// A title watched on a channel from (nearly) its beginning to its end is marked watched (off: channels
+    /// never mark anything watched).
+    #[serde(default)]
+    pub channels_mark_watched: bool,
     /// Converted downloads are deleted this many days after they were made (0 = kept).
     #[serde(default = "keep_days")]
     pub download_keep_days: u64,
@@ -510,6 +514,7 @@ impl Default for Settings {
             duplicate_cleanup: true,
             screen_time: true,
             channels: true,
+            channels_mark_watched: false,
             download_keep_days: keep_days(),
             home_profiles: true,
             trusted_proxies: String::new(),

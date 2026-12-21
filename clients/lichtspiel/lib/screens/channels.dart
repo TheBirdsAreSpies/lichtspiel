@@ -295,7 +295,7 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
                   child: ListView(padding: const EdgeInsets.all(12), children: [
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
-                      child: Text(tr('Programmes that run on their own, like television: switch on and you join what is on now. Watching here leaves no resume point and marks nothing as watched.'),
+                      child: Text(tr('Programmes that run on their own, like television: switch on and you join what is on now. Watching here leaves no resume point.'),
                           style: TextStyle(color: context.dim)),
                     ),
                     if (channels!.isEmpty)

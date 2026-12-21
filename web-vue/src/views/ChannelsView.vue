@@ -138,7 +138,7 @@ async function remove() {
 <template>
   <div>
     <h1>{{ t('TV channels') }}</h1>
-    <p class="dim">{{ t('Programmes that run on their own, like television: switch on and you join what is on now. Watching here leaves no resume point and marks nothing as watched.') }}</p>
+    <p class="dim">{{ t('Programmes that run on their own, like television: switch on and you join what is on now. Watching here leaves no resume point.') }}</p>
     <div v-if="canEdit" class="bar-tools ch-tools">
       <button class="primary" @click="edit()">{{ t('New channel') }}</button>
       <button :title="t('Channels from what the library has most of, made with one click')" @click="suggest">{{ t('Suggestions') }}</button>

@@ -1339,6 +1339,7 @@ async function settingsPage(tab, qs) {
       inp('invite_default_days', t('Invite links last (days)'), 'number'),
       chk('home_profiles', t('Profiles on the sign-in screen'), t('Home profiles (set under Users & invites) can be picked with a tap and their PIN — only from your home network.')),
       chk('channels', t('Own channels'), t('The Channels page: programmes that run on their own from a show, a collection or a genre, made by admins. Nothing runs while nobody watches.')),
+      chk('channels_mark_watched', t('Channels mark watched'), t('A title watched on a channel from (nearly) its beginning to its end is marked watched. Off: channels mark nothing watched.')),
       chk('screen_time', t('Screen time'), t('The daily limits and bedtimes set for profiles under Users & invites are kept: nothing starts after them and what plays stops. Off: they stay set but are not checked.')),
       h('h3', {}, t('E-mail')),
       h('p', { class: 'dim' }, t('With a mail server the server sends invites itself, people can ask for a new password when they forgot theirs, and plugins such as “New on Lichtspiel” send their mail through it.')),

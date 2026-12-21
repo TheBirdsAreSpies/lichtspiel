@@ -686,6 +686,16 @@ fn a_channel_runs_for_everyone_with_what_they_may_see_and_watching_on_it_leaves_
     l.kid("POST", "/:/timeline?ratingKey=11&time=6600000&state=stopped&channel=1", Value::Null);
     let view = l.app.db.lock().unwrap().view(2, 11);
     assert_eq!((view.view_offset_ms, view.view_count), (0, 0));
+    // With "Channels mark watched": switched on late (a few minutes played) still not; played nearly whole, watched.
+    l.app.db.lock().unwrap().settings.channels_mark_watched = true;
+    l.kid("POST", "/:/timeline?ratingKey=11&time=6000000&state=playing&channel=1", Value::Null);
+    l.kid("POST", "/:/timeline?ratingKey=11&time=6600000&state=stopped&channel=1", Value::Null);
+    assert_eq!(l.app.db.lock().unwrap().view(2, 11).view_count, 0, "joined late");
+    l.kid("POST", "/:/timeline?ratingKey=11&time=60000&state=playing&channel=1", Value::Null);
+    l.app.playing.lock().unwrap().get_mut("2:11").unwrap().watched_ms = 105 * 60_000;
+    l.kid("POST", "/:/timeline?ratingKey=11&time=6600000&state=stopped&channel=1", Value::Null);
+    let view = l.app.db.lock().unwrap().view(2, 11);
+    assert_eq!((view.view_offset_ms, view.view_count), (0, 1), "seen from its beginning");
     // Suggestions: collections of three or more (not the genre with only three movies, nor the show already there).
     {
         let mut db = l.app.db.lock().unwrap();

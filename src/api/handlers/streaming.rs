@@ -6,6 +6,9 @@ use crate::playback::helper;
 /// Progress from a player. Passing the watched point (by default the earlier of
 /// 90 % and the first credits marker) counts one viewing and
 /// clears the resume point.
+/// On a channel: how much of a title's beginning may be missed for it to count as watched.
+const CHANNEL_LATE_MS: u64 = 3 * 60_000;
+
 pub fn timeline(app: &Arc<App>, user: &User, iid: u64, time_ms: u64, state: &str, client: String, viewer: Viewer, channel: bool) -> Resp {
     let mut watched_now = false;
     let mut also_watched: Vec<u64> = vec![];
@@ -14,8 +17,11 @@ pub fn timeline(app: &Arc<App>, user: &User, iid: u64, time_ms: u64, state: &str
     // Screen time: up, or bedtime, stops the player (said as the owner's stop is); else the minutes left.
     let screen = if state == "stopped" { None } else { Some(app.screen_verdict(user)) };
     let screen_stop = screen.as_ref().and_then(|v| v.refused.clone());
+    // How long this play has played so far (a channel's title counts as watched only when seen nearly whole).
+    let played_ms = if channel { app.playing.lock().unwrap().get(&format!("{}:{}", user.id, iid)).map(|p| p.session().watched_ms).unwrap_or(0) } else { 0 };
     {
         let mut db = app.db.lock().unwrap();
+        let channel_marks = db.settings.channels_mark_watched;
         let Some(it) = db.items.get(&iid) else { return fail(404, "Not found") };
         if !db.can_see_item(user, it) { return fail(403, "You don't have access to this library"); }
         let duration = it.duration_ms;
@@ -23,7 +29,14 @@ pub fn timeline(app: &Arc<App>, user: &User, iid: u64, time_ms: u64, state: &str
         let v = db.view_mut(user.id, iid);
         v.last_viewed_at = now();
         if channel {
-            // On a channel (api::channels) it only counts as played: no resume point, not marked watched.
+            // On a channel (api::channels) no resume point. Watched only with "Channels mark watched" on, and when
+            // it played to its end from (nearly) its beginning: switched on at most CHANNEL_LATE_MS in.
+            if channel_marks && duration > 0 && time_ms >= watched_at && played_ms + CHANNEL_LATE_MS >= watched_at && !v.finished {
+                v.view_count += 1;
+                v.finished = true;
+                v.view_offset_ms = 0;
+                watched_now = true;
+            }
         } else if duration > 0 && time_ms >= watched_at {
             if !v.finished {
                 v.view_count += 1;

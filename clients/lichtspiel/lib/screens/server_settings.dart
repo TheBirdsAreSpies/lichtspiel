@@ -93,6 +93,7 @@ class _ServerSettingsScreenState extends State<ServerSettingsScreen> {
         _F('invite_default_days', tr('Invite links are valid for (days)'), _T.number),
         _F('home_profiles', tr('Profiles on the sign-in screen'), _T.flag, help: tr('Home profiles can be tapped and opened with a PIN – only on the home network.')),
         _F('channels', tr('Own channels'), _T.flag, help: tr('The Channels page: programmes that run on their own from a show, a collection or a genre, made by admins. Nothing runs while nobody watches.')),
+        _F('channels_mark_watched', tr('Channels mark watched'), _T.flag, help: tr('A title watched on a channel from (nearly) its beginning to its end is marked watched. Off: channels mark nothing watched.')),
         _F('screen_time', tr('Screen time'), _T.flag, help: tr('The daily limits and bedtimes set for profiles under Users & invites are kept: nothing starts after them and what plays stops. Off: they stay set but are not checked.')),
       ]),
       'network': (tr('Networking'), [

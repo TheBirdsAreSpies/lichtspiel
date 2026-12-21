@@ -1277,7 +1277,7 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
   Future<void> onAir() async {
     if (ended) return;
     ended = true;
-    widget.api.timeline(id, 0, 'stopped', channel: true);
+    widget.api.timeline(id, player.state.duration.inMilliseconds, 'stopped', channel: true);
     if (sleepAtEnd()) {
       if (mounted) Navigator.pop(context);
       return;
