@@ -82,6 +82,7 @@ class _AppShellState extends State<AppShell> {
         MoreScreen.night = m['movie_night'] == true;
         setState(() {
           Poster.admin = admin = m['admin'] == true;
+          Poster.kids = m['kids'] == true;
           channels = m['channels'] == true;
           if (m['sidebar'] is Map) sidebar = Map<String, dynamic>.from(m['sidebar']);
         });
@@ -157,11 +158,11 @@ class _AppShellState extends State<AppShell> {
           label: '${s['title']}',
           page: () => LibraryScreen(key: ValueKey('lib${s['key']}'), api: api, section: s),
         ),
-      (key: 'playlists', icon: Icons.playlist_play_outlined, on: Icons.playlist_play, label: tr('Playlists'), page: () => PlaylistsScreen(key: ValueKey('p${version['playlists'] ?? 0}'), api: api)),
-      (key: 'stats', icon: Icons.insights_outlined, on: Icons.insights, label: tr('Statistics'), page: () => StatsScreen(api: api, admin: admin)),
+      if (!Poster.kids) (key: 'playlists', icon: Icons.playlist_play_outlined, on: Icons.playlist_play, label: tr('Playlists'), page: () => PlaylistsScreen(key: ValueKey('p${version['playlists'] ?? 0}'), api: api)),
+      if (!Poster.kids) (key: 'stats', icon: Icons.insights_outlined, on: Icons.insights, label: tr('Statistics'), page: () => StatsScreen(api: api, admin: admin)),
       if (channels) (key: 'channels', icon: Icons.live_tv_outlined, on: Icons.live_tv, label: tr('TV channels'), page: () => ChannelsScreen(api: api)),
       for (final p in plugins)
-        if (p['sidebar'] == true)
+        if (p['sidebar'] == true && !Poster.kids)
           (key: 'p:${p['id']}', icon: Icons.extension_outlined, on: Icons.extension, label: '${p['name']}', page: () => PluginPageScreen(api: api, id: '${p['id']}', name: '${p['name']}', on: on)),
     ];
     final order = [for (final k in (sidebar['order'] as List? ?? const [])) '$k'];
@@ -241,7 +242,7 @@ class _AppShellState extends State<AppShell> {
         home,
         (key: 'libraries', icon: Icons.video_library_outlined, on: Icons.video_library, label: tr('Libraries'), page: () => SectionsScreen(api: api)),
         watchlist,
-        (key: 'playlists', icon: Icons.playlist_play_outlined, on: Icons.playlist_play, label: tr('Playlists'), page: () => PlaylistsScreen(key: ValueKey('p${version['playlists'] ?? 0}'), api: api)),
+        if (!Poster.kids) (key: 'playlists', icon: Icons.playlist_play_outlined, on: Icons.playlist_play, label: tr('Playlists'), page: () => PlaylistsScreen(key: ValueKey('p${version['playlists'] ?? 0}'), api: api)),
         more(const []),
       ];
     }
@@ -522,10 +523,13 @@ class MoreScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     void push(Widget w) => Navigator.push(context, MaterialPageRoute(builder: (_) => w));
+    // Kids mode: only what is unpinned from the menu, and signing out (to switch the profile).
+    final grown = !Poster.kids;
     return Scaffold(
       appBar: AppBar(title: Text(tr('More')), actions: [searchButton(context, api)]),
       body: ListView(children: [
         for (final e in extra) ListTile(leading: Icon(e.icon), title: Text(e.label), onTap: () => push(e.page())),
+        if (grown) ...[
         if (onEditMenu != null) ListTile(leading: const Icon(Icons.edit_note), title: Text(tr('Edit the menu')), subtitle: Text(tr('Sort the libraries at the side and choose which are pinned')), onTap: onEditMenu),
         if (extra.isNotEmpty || onEditMenu != null) const Divider(),
         ListTile(leading: const Icon(Icons.queue_music), title: Text(tr('Queue')), onTap: () => showQueueDialog(context, api)),
@@ -538,6 +542,7 @@ class MoreScreen extends StatelessWidget {
         if (stats) ListTile(leading: const Icon(Icons.insights_outlined), title: Text(tr('Statistics')), subtitle: Text(tr('What you watch, when and how much')), onTap: () => push(StatsScreen(api: api, admin: admin))),
         if (admin) ListTile(leading: const Icon(Icons.monitor_heart_outlined), title: Text(tr('Dashboard')), onTap: () => push(DashboardScreen(api: api))),
         ListTile(leading: const Icon(Icons.settings_outlined), title: Text(tr('Settings')), onTap: () => push(SettingsScreen(api: api, admin: admin))),
+        ],
         const Divider(),
         ListTile(
           leading: Icon(Icons.logout, color: context.bad),

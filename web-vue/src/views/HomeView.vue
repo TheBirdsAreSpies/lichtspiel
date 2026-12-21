@@ -36,7 +36,7 @@ async function loadHubs() {
 }
 onMounted(() => {
   const user = last.user;
-  loadComing(30).then(r => { coming.value = r.entries; if (last.user === user) last.coming = r.entries; }).catch(() => {});
+  if (!session.me?.kids) loadComing(30).then(r => { coming.value = r.entries; if (last.user === user) last.coming = r.entries; }).catch(() => {});
   loadHubs();
 });
 // A poster's menu changed a title (watched, unwatched …): the rows again, in place, as the classic app draws

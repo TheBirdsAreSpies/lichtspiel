@@ -354,6 +354,7 @@ class _UsersScreenState extends State<UsersScreen> {
                 onChanged: (v) => patch(u, {'max_age': v}, reload: true),
               ),
               if (u['max_age'] != null) _check(tr('Hide unrated'), u['block_unrated'] == true, (v) => patch(u, {'block_unrated': v}, reload: true)),
+              _check(tr('Kids mode'), u['kids'] == true, (v) => patch(u, {'kids': v}, reload: true)),
               Text('${tr('Screen time')}: ${screenLine((u['screen_time'] as Map?)?.cast<String, dynamic>())}'),
               TextButton(key: ValueKey('screen-${u['id']}'), onPressed: () => editScreen(u), child: Text(tr('Change'))),
             ],

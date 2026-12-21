@@ -51,6 +51,7 @@ export const router = createRouter({
 // "Remember the last page" (Settings → Account): opened without an address, the app goes on where it was left
 // (not into the player or a watch-together room). The page is kept in this browser, "vue-lastPage".
 let first = true;
+const KIDS_AWAY = new Set(['settings', 'downloads', 'stats', 'calendar', 'plugin', 'playlists', 'playlist', 'night', 'duplicates']);
 router.beforeEach(to => {
   const wasFirst = first; first = false;
   if (wasFirst && session.me && to.fullPath === '/' && !location.hash.slice(2) && pref('rememberTab', '0') === '1') {
@@ -60,6 +61,8 @@ router.beforeEach(to => {
   if (!session.me && !to.meta.open) return { name: 'login', query: to.fullPath !== '/' ? { next: to.fullPath } : {} };
   if (session.me && (to.name === 'login' || to.meta.signedOut)) return { name: 'home' };
   if (to.meta.admin && !(session.me && session.me.admin)) return { name: 'home' };
+  // Kids mode: not the settings and the grown-ups' pages.
+  if (session.me && session.me.kids && KIDS_AWAY.has(String(to.name))) return { name: 'home' };
 });
 
 router.afterEach(to => { if (session.me && !to.meta.open) try { localStorage.setItem('vue-lastPage', to.fullPath); } catch { /* none */ } });

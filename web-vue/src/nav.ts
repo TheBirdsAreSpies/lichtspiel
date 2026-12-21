@@ -11,8 +11,11 @@ export interface NavEntry { key: string, title: string, to: string, icon: string
 export const secIcon = (type: string) => ({ movie: 'movie', show: 'tv', artist: 'music', music: 'music', photo: 'photo' }[type] || 'folder');
 
 export const navList = computed<NavEntry[]>(() => {
-  const all: Omit<NavEntry, 'hidden'>[] = [
-    ...session.sections.map(s => ({ key: 's' + s.id, title: s.title, to: '/library/' + s.id, icon: secIcon(s.type), sec: s })),
+  const sections = session.sections.map(s => ({ key: 's' + s.id, title: s.title, to: '/library/' + s.id, icon: secIcon(s.type), sec: s }));
+  // Kids mode: the libraries (and the channels) only.
+  const kids = !!session.me?.kids;
+  const all: Omit<NavEntry, 'hidden'>[] = kids ? [...sections, ...(session.me?.channels ? [{ key: 'channels', title: t('TV channels'), to: '/channels', icon: 'live' }] : [])] : [
+    ...sections,
     { key: 'playlists', title: t('Playlists'), to: '/playlists', icon: 'playlist' },
     { key: 'stats', title: t('Statistics'), to: '/stats', icon: 'chart' },
     ...(session.me?.channels ? [{ key: 'channels', title: t('TV channels'), to: '/channels', icon: 'live' }] : []),

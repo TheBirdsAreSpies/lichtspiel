@@ -31,6 +31,8 @@ const SOURCE_URL = 'https://github.com/TheBirdsAreSpies/lichtspiel';
 const route = useRoute();
 const router = useRouter();
 const framed = computed(() => !!session.me && !route.meta.bare && !route.meta.open);
+// Kids mode (set by an admin): bigger posters, and the menus without settings and the like.
+const kids = computed(() => !!(session.me && session.me.kids));
 const name = computed(() => (session.me && (session.me.display_name || session.me.username)) || '');
 const serverName = computed(() => (session.status && session.status.name) || 'Lichtspiel');
 watch(serverName, n => { document.title = n === 'Lichtspiel' ? n : `${n} · Lichtspiel`; }, { immediate: true });
@@ -109,7 +111,7 @@ const playingLabel =computed(() => (activity.playing ? t('Dashboard · {n} playi
 </script>
 
 <template>
-  <div v-if="framed" class="frame" :class="{ 'side-open': sideOpen, 'nav-small': navSmall }" :style="{ '--card-grid': cardSize + 'px' }">
+  <div v-if="framed" class="frame" :class="{ 'side-open': sideOpen, 'nav-small': navSmall, kids }" :style="{ '--card-grid': (kids ? Math.max(cardSize, 220) : cardSize) + 'px' }">
     <header class="top">
       <button class="iconbtn burger" :aria-label="t('Menu')" :title="navSmall ? t('Expand the menu') : t('Collapse the menu to its icons')" @click="burger"><Icon name="menu" /></button>
       <RouterLink to="/" class="brand">
@@ -158,6 +160,7 @@ const playingLabel =computed(() => (activity.playing ? t('Dashboard · {n} playi
           <!-- In groups, the same as the classic app's menu (web/app.js): who, the look, settings, devices, the other app, the account. -->
           <div class="menu-head menu-name">{{ name }}</div>
           <hr>
+          <template v-if="!kids">
           <div class="menu-head">{{ t('Appearance') }}</div>
           <label class="menu-row">
             {{ t('Language') }}
@@ -183,6 +186,7 @@ const playingLabel =computed(() => (activity.playing ? t('Dashboard · {n} playi
           <hr>
           <a class="menu-row" href="/" @click.prevent="toClassic">{{ t('Classic web app') }}</a>
           <hr>
+          </template>
           <button class="menu-row" role="menuitem" @click="menuOpen = false; out()">{{ t('Switch user') }}</button>
           <button class="menu-row" role="menuitem" @click="menuOpen = false; askOut = true">{{ t('Sign out') }}</button>
         </div>
@@ -203,7 +207,7 @@ const playingLabel =computed(() => (activity.playing ? t('Dashboard · {n} playi
         <RouterLink to="/plugins" class="nav" active-class="on" :title="t('Plugins')"><Icon name="extension" /><span>{{ t('Plugins') }}</span></RouterLink>
       </template>
       <div class="nav-head"></div>
-      <RouterLink to="/settings" class="nav" active-class="on" :title="t('Settings')"><Icon name="settings" /><span>{{ t('Settings') }}</span></RouterLink>
+      <RouterLink v-if="!kids" to="/settings" class="nav" active-class="on" :title="t('Settings')"><Icon name="settings" /><span>{{ t('Settings') }}</span></RouterLink>
       <!-- The version, and where its source code is (the AGPL asks a server to offer it to the people using it). -->
       <div v-if="session.status" class="ver">
         <span :title="session.status.built_at ? t('Built {when}', { when: fmtDateTime(session.status.built_at) }) : undefined">Lichtspiel {{ session.status.version }}<template v-if="session.status.build"> · {{ session.status.build }}</template></span><br>
@@ -218,7 +222,7 @@ const playingLabel =computed(() => (activity.playing ? t('Dashboard · {n} playi
     <nav class="tabbar" :aria-label="t('Menu')">
       <RouterLink to="/" exact-active-class="on"><Icon name="home" /><span>{{ t('Home') }}</span></RouterLink>
       <RouterLink to="/watchlist" active-class="on"><Icon name="mark" /><span>{{ t('Watchlist') }}</span></RouterLink>
-      <RouterLink to="/playlists" :class="{ on: route.name === 'playlist' }" active-class="on"><Icon name="playlist" /><span>{{ t('Playlists') }}</span></RouterLink>
+      <RouterLink v-if="!kids" to="/playlists" :class="{ on: route.name === 'playlist' }" active-class="on"><Icon name="playlist" /><span>{{ t('Playlists') }}</span></RouterLink>
       <button type="button" :class="{ on: sideOpen }" :aria-expanded="sideOpen" @click="sideOpen = !sideOpen"><Icon name="menu" /><span>{{ t('Menu') }}</span></button>
     </nav>
   </div>

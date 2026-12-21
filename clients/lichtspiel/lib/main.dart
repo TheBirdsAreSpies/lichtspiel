@@ -82,6 +82,7 @@ class _LichtspielAppState extends State<LichtspielApp> {
   void _forgetUser() {
     PlayerScreen.userQueue.clear();
     Poster.admin = false;
+    Poster.kids = false;
     DownloadRights.allowed = false;
   }
 

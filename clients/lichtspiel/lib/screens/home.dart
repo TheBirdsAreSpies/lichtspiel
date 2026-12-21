@@ -73,7 +73,8 @@ class _HomeScreenState extends State<HomeScreen> {
     return Future.wait([
       widget.api.hubs(),
       secs,
-      widget.api.upcoming().catchError((_) => <Map<String, dynamic>>[]),
+      // (Kids mode: no coming soon.)
+      Poster.kids ? Future.value(<Map<String, dynamic>>[]) : widget.api.upcoming().catchError((_) => <Map<String, dynamic>>[]),
       from,
       Future.wait([from, secs]).then((r) => r[0] == 'random' ? _random(r[1] as List<Map<String, dynamic>>) : <Spot>[]).catchError((_) => <Spot>[]),
       if (onTv) SharedPreferences.getInstance().then((p) => p.getBool(tvTopKey) ?? true).catchError((_) => true) else Future.value(false),

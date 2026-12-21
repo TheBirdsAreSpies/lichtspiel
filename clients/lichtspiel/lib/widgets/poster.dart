@@ -44,6 +44,8 @@ Future<Map<String, dynamic>?> nextEpisodeOf(Api api, String id) async {
 class Poster extends StatefulWidget {
   /// Set once the signed-in person is known to be the owner.
   static bool admin = false;
+  /// Kids mode (set by an admin, from /api/me): a simpler app without settings and the grown-ups' pages.
+  static bool kids = false;
 
   final Api api;
   final Map<String, dynamic> item;

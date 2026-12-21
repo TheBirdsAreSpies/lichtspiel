@@ -48,6 +48,8 @@ export interface Me {
   notifications?: boolean,
   /** Movie night (Settings → Server). */
   movie_night?: boolean,
+  /** Kids mode: a simpler app (set by an admin). */
+  kids?: boolean,
   /** The left menu as this person arranged it (nav.ts). */
   sidebar?: { order?: string[], hidden?: string[] },
 }

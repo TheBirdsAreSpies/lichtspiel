@@ -336,6 +336,13 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   …): they leave the page and the *Duplicates* filter until another copy comes. Episodes that share a file
   with other episodes are not deleted from here. API: `GET /api/duplicates`, `POST /api/duplicates/resolve`,
   `POST /api/duplicates/keep`.
+- **Kids mode** — under **Users & invites** an admin sets a profile (not an admin) to *Kids mode*. It then gets a
+  simpler app: bigger posters (web), a menu with just the libraries (and the channels), a home page with
+  Continue Watching, the watchlist and what is new (no coming soon, no other rows), no settings, statistics,
+  playlists, downloads or movie night, and its menu only switches the user. The server keeps to it too: no
+  downloading or deleting, and the account (password, profile, two-step sign-in) stays as the admin set it.
+  Works well with an age limit and screen time. Switchable in the server settings (*Kids mode*, on by
+  default; downloads stay off for such profiles either way).
 - **Movie night** (Vue, app) — choosing a movie together on the couch. Someone signed in opens **Movie
   night** in the menu (app: **More**), chooses the movies (only unwatched ones, a library, a genre, at most so
   many minutes, 10–40 of them) and starts it. The others scan the QR code with their phone or open the link
