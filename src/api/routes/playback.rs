@@ -7,6 +7,8 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
     handled(|hit| match (m, segs) {
         ("GET", ["library", "metadata", iid, "decision"]) => {
             let Some(iid) = id(iid) else { return fail(404, "Not found") };
+            // Screen time up, or bedtime: it does not start.
+            if let Some(r) = crate::api::handlers::screen_refusal(app, &user) { return r; }
             let db = app.db.lock().unwrap();
             let Some(it) = db.items.get(&iid).filter(|i| db.can_see_item(&user, i)) else { return fail(404, "Not found") };
             if it.file.is_none() { return fail(400, "This entry has no video file") }

@@ -1338,6 +1338,7 @@ async function settingsPage(tab, qs) {
       inp('public_url', t('Address used in invite links'), 'text', t('e.g. http://my-nas.example.com:8484 — leave empty to use the address you opened this page with')),
       inp('invite_default_days', t('Invite links last (days)'), 'number'),
       chk('home_profiles', t('Profiles on the sign-in screen'), t('Home profiles (set under Users & invites) can be picked with a tap and their PIN — only from your home network.')),
+      chk('screen_time', t('Screen time'), t('The daily limits and bedtimes set for profiles under Users & invites are kept: nothing starts after them and what plays stops. Off: they stay set but are not checked.')),
       h('h3', {}, t('E-mail')),
       h('p', { class: 'dim' }, t('With a mail server the server sends invites itself, people can ask for a new password when they forgot theirs, and plugins such as “New on Lichtspiel” send their mail through it.')),
       inp('smtp_host', t('Mail server (SMTP)'), 'text', t('e.g. smtp.gmail.com, smtp.office365.com or mail.gmx.net. Empty = no e-mail.')),

@@ -131,6 +131,10 @@ pub struct Settings {
     /// worse ones (their watched state, ratings and playlist places go to the one kept).
     #[serde(default = "yes")]
     pub duplicate_cleanup: bool,
+    /// "Screen time": the daily limits and bedtimes set for profiles under Users & invites are kept.
+    /// Off: they stay set but nothing is checked.
+    #[serde(default = "yes")]
+    pub screen_time: bool,
     /// Converted downloads are deleted this many days after they were made (0 = kept).
     #[serde(default = "keep_days")]
     pub download_keep_days: u64,
@@ -501,6 +505,7 @@ impl Default for Settings {
             empty_trash_automatically: true,
             allow_media_deletion: true,
             duplicate_cleanup: true,
+            screen_time: true,
             download_keep_days: keep_days(),
             home_profiles: true,
             trusted_proxies: String::new(),

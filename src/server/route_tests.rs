@@ -651,6 +651,35 @@ fn duplicates_side_by_side_and_the_worse_copy_deleted_with_what_hangs_on_it_move
 }
 
 #[test]
+fn screen_time_is_set_by_an_admin_and_stops_a_profile_when_used_up() {
+    let l = library("screen-time");
+    // Set by an admin; a time that is not one, or a bedtime with one end only, is refused.
+    assert_eq!(l.kid("PATCH", "/api/users/2", json!({"screen_time": {"minutes": 30}})).0, 403);
+    assert_eq!(l.admin("PATCH", "/api/users/2", json!({"screen_time": {"bedtime": "abends", "until": "07:00"}})).0, 400);
+    assert_eq!(l.admin("PATCH", "/api/users/2", json!({"screen_time": {"bedtime": "20:00"}})).0, 400);
+    let (s, v) = l.admin("PATCH", "/api/users/2", json!({"screen_time": {"minutes": 30, "weekend_minutes": null, "bedtime": "", "until": ""}}));
+    assert_eq!((s, &v["screen_time"]), (200, &json!({"minutes": 30, "weekend_minutes": null, "bedtime": "", "until": ""})), "{v}");
+    // With time left the progress report says how much.
+    let (_, v) = l.kid("POST", "/:/timeline?ratingKey=10&time=60000&state=playing", Value::Null);
+    assert_eq!((v["ok"].as_bool(), v["minutesLeft"].as_u64()), (Some(true), Some(30)), "{v}");
+    // Used up today: nothing starts, and the next report stops the player.
+    l.app.db.lock().unwrap().sessions.push(db::PlaySession { user_id: 2, item_id: 11, at: db::now(), watched_ms: 31 * 60_000 });
+    let (s, v) = l.kid("GET", "/library/metadata/10/decision", Value::Null);
+    assert_eq!((s, v["screenTime"].as_bool(), v["error"].as_str()), (403, Some(true), Some("Today's screen time is used up. See you tomorrow!")), "{v}");
+    let (_, v) = l.kid("POST", "/:/timeline?ratingKey=10&time=70000&state=playing", Value::Null);
+    assert_eq!((v["stopped"].as_bool(), v["screenTime"].as_bool()), (Some(true), Some(true)), "{v}");
+    assert!(l.app.playing.lock().unwrap().is_empty(), "the play has ended");
+    // Not for an admin, and not with the switch off.
+    assert_ne!(l.admin("GET", "/library/metadata/10/decision", Value::Null).0, 403);
+    l.app.db.lock().unwrap().settings.screen_time = false;
+    assert_ne!(l.kid("GET", "/library/metadata/10/decision", Value::Null).0, 403);
+    // Taken away again with null.
+    l.app.db.lock().unwrap().settings.screen_time = true;
+    assert_eq!(l.admin("PATCH", "/api/users/2", json!({"screen_time": null})).1["screen_time"]["minutes"], Value::Null);
+    assert_ne!(l.kid("GET", "/library/metadata/10/decision", Value::Null).0, 403);
+}
+
+#[test]
 fn the_trash_takes_out_only_what_is_missing() {
     let l = library("act-trash");
     {

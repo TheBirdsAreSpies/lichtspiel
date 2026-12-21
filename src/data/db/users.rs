@@ -58,6 +58,32 @@ pub struct User {
     /// Settings that follow this person from browser to browser (audio, subtitles, watched mark): key → text.
     #[serde(default)]
     pub prefs: std::collections::BTreeMap<String, String>,
+    /// Screen time (a profile that is not an admin): how long a day it may watch, and when not at all.
+    #[serde(default, skip_serializing_if = "ScreenTime::is_empty")]
+    pub screen: ScreenTime,
+}
+
+/// A profile's screen time, set by an admin under Users & invites (checked when Settings → Users has screen
+/// time on). Times are the server's local time ("20:00"), as set in the browser that saved the settings.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct ScreenTime {
+    /// Minutes a day (None = no limit).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub minutes: Option<u32>,
+    /// Minutes on Saturdays and Sundays (None = as on the other days).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weekend_minutes: Option<u32>,
+    /// Bedtime: from this time ("20:00") nothing starts and what plays stops, until `until` ("07:00"); empty = none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub bedtime: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub until: String,
+}
+
+impl ScreenTime {
+    pub fn is_empty(&self) -> bool {
+        *self == ScreenTime::default()
+    }
 }
 
 impl User {

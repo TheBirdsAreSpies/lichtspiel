@@ -1313,19 +1313,35 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
   Future<void> report(String state) async {
     if (widget.catchUp != null) return;
     final r = await widget.api.timeline(id, posMs, state);
-    if (r != null && r['stopped'] == true && mounted) stoppedByOwner('${r['message'] ?? ''}');
+    if (r != null && r['stopped'] == true && mounted) {
+      stoppedByOwner(r['message'] == null ? '' : tr('${r['message']}'), screenTime: r['screenTime'] == true);
+      return;
+    }
+    // Screen time running out: said at 5 minutes and at the last one.
+    final left = r?['minutesLeft'];
+    if (left is num && left > 0 && left <= 5) {
+      final at = left <= 1 ? 1 : 5;
+      if (at < screenWarned) {
+        screenWarned = at;
+        tell(left <= 1 ? tr('Screen time ends in a minute') : tr('{n} minutes of screen time left today', {'n': left}));
+      }
+    }
   }
 
-  void stoppedByOwner(String message) {
+  /// The fewest minutes of screen time left already said.
+  int screenWarned = 99;
+
+  /// Stopped from the dashboard, or by screen time (up, or bedtime).
+  void stoppedByOwner(String message, {bool screenTime = false}) {
     ticker?.cancel();
     player.pause();
     tv?.pause();
     showDialog(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text(tr('Playback stopped')),
+        title: Text(screenTime ? tr('Time is up') : tr('Playback stopped')),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(tr("The server's owner stopped your playback.")),
+          if (!screenTime) Text(tr("The server's owner stopped your playback.")),
           if (message.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Text(message)),
         ]),
         actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],

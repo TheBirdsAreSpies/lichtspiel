@@ -4181,7 +4181,8 @@
    "allowed_sections": [
     8,
     9
-   ]
+   ],
+   "screen_time": {"minutes": 90, "weekend_minutes": 150, "bedtime": "20:00", "until": "07:00"}
   },
   "returns": {
    "admin": false,
@@ -4202,6 +4203,7 @@
    "id": 17,
    "invited_by": 7,
    "max_age": 16,
+   "screen_time": {"minutes": 90, "weekend_minutes": 150, "bedtime": "20:00", "until": "07:00"},
    "two_factor": false,
    "username": "anna"
   },
@@ -4626,6 +4628,7 @@
    "settings": {
     "allow_media_deletion": true,
     "duplicate_cleanup": true,
+    "screen_time": true,
     "analyze_loudness": false,
     "backup_dir": "",
     "backup_enabled": true,
@@ -4767,6 +4770,7 @@
    "settings": {
     "allow_media_deletion": true,
     "duplicate_cleanup": true,
+    "screen_time": true,
     "analyze_loudness": false,
     "backup_dir": "",
     "backup_enabled": true,

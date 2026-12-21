@@ -13,7 +13,7 @@ const base = { allow_transcode: true, allow_delete: false, allow_download: false
 const USERS = { users: [
   { ...base, id: 1, username: 'owner', admin: true, allowed_sections: null },
   { ...base, id: 2, username: 'ben', display_name: 'Ben', email: 'ben@example.com', admin: false, allowed_sections: [2], max_age: 12, two_factor: true },
-  { ...base, id: 3, username: 'kids', admin: false, allowed_sections: [], home: true, has_pin: true },
+  { ...base, id: 3, username: 'kids', admin: false, allowed_sections: [], home: true, has_pin: true, screen_time: { minutes: 90, weekend_minutes: null, bedtime: '20:00', until: '07:00' } },
 ] };
 const INVITES = { invites: [
   { code: 'a1', email: 'eva@example.com', note: 'Hallo', status: 'open', expires_at: 1798761600, allowed_sections: null, url: 'http://kino/#/invite/a1' },
@@ -69,6 +69,24 @@ describe('the people', () => {
     expect(sent('PATCH', '/api/users/3')).toEqual([{ allow_download: true }]);
     expect(w.get('.toast').text()).toBe('Saved');
   });
+  it('screen time: shown under parental controls, changed in its dialog', async () => {
+    const w = await open();
+    const cell = row(w, 'kids').findAll('td')[6];
+    expect(cell.get('.screen-line').text()).toBe('Screen time: 1.5 h a day · bedtime 20:00–07:00 Change');
+    expect(row(w, 'Ben').findAll('td')[6].get('.screen-line').text()).toContain('no limit');
+    await cell.get('.screen-line button').trigger('click');
+    const inputs = w.findAll('.form-grid input');
+    expect((inputs[0].element as HTMLInputElement).value).toBe('90');
+    await inputs[1].setValue('120');
+    await inputs[3].setValue('');
+    await button(w, 'Save').trigger('click');
+    expect(w.text()).toContain('A bedtime needs both times, from and until');
+    await inputs[2].setValue('');
+    await button(w, 'Save').trigger('click');
+    await flushPromises();
+    expect(sent('PATCH', '/api/users/3')).toEqual([{ screen_time: { minutes: 90, weekend_minutes: 120, bedtime: '', until: '' } }]);
+    expect(w.find('.form-grid').exists()).toBe(false);
+  });
   it('a change the server refuses: its message, and the list as it is on the server', async () => {
     const w = await open({ 'PATCH /api/users/2': json({ error: 'An admin needs a PIN' }, 400) });
     await row(w, 'Ben').findAll('td')[2].get('input').setValue(true);
@@ -79,13 +97,13 @@ describe('the people', () => {
   });
   it('the libraries: some of them as numbers, or all', async () => {
     const w = await open();
-    await button(row(w, 'Ben'), 'Change').trigger('click');
+    await button(row(w, 'Ben').findAll('td')[1], 'Change').trigger('click');
     const box = w.get('.modal');
     expect(box.findAll('input[type=checkbox]').map(i => (i.element as HTMLInputElement).checked)).toEqual([false, false, true]);
     await box.findAll('input[type=checkbox]')[1].setValue(true);
     await button(box, 'Save').trigger('click');
     await flushPromises();
-    await button(row(w, 'kids'), 'Change').trigger('click');
+    await button(row(w, 'kids').findAll('td')[1], 'Change').trigger('click');
     await w.get('.modal').findAll('input[type=checkbox]')[0].setValue(true);
     await button(w.get('.modal'), 'Save').trigger('click');
     await flushPromises();

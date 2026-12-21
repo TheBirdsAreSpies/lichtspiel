@@ -98,7 +98,7 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             let id = db.new_id();
             db.users.push(db::User { id, username: username.clone(), email: ctx.body_or_param("email").unwrap_or_default(), password_hash: h, salt: s,
                 admin: as_admin, created_at: now(), allowed_sections: sections, invited_by: Some(user.id),
-                allow_transcode: None, allow_delete: false, allow_download: None, sidebar: Value::Null, home, pin_hash: String::new(), pin_salt: String::new(), max_age: None, block_unrated: false, rss_key: String::new(), full_name: String::new(), totp_secret: String::new(), totp_pending: String::new(), prefs: Default::default() });
+                allow_transcode: None, allow_delete: false, allow_download: None, sidebar: Value::Null, home, pin_hash: String::new(), pin_salt: String::new(), max_age: None, block_unrated: false, rss_key: String::new(), full_name: String::new(), totp_secret: String::new(), totp_pending: String::new(), screen: Default::default(), prefs: Default::default() });
             let _ = set_pin(db.users.last_mut().unwrap(), &pin);
             let v = user_json(db.user(id).unwrap());
             drop(db);
@@ -121,6 +121,18 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             let will_home = ctx.body.get("home").and_then(|v| v.as_bool()).unwrap_or(u.home);
             let will_pin = new_pin.map(|p| !p.is_empty()).unwrap_or(!u.pin_hash.is_empty());
             if will_home && will_admin && !will_pin { return fail(400, "An admin's home profile needs a PIN"); }
+            // Screen time {minutes, weekend_minutes (null = as on other days), bedtime, until ("20:00"; empty = none)}.
+            let screen = match ctx.body.get("screen_time") {
+                Some(v) if v.is_object() => {
+                    let mins = |k: &str| v.get(k).and_then(|n| n.as_u64()).map(|n| n.min(24 * 60) as u32);
+                    let time = |k: &str| crate::accounts::screen_time::clean_time(v.get(k).and_then(|t| t.as_str()).unwrap_or(""));
+                    let (bedtime, until) = match (time("bedtime"), time("until")) { (Ok(a), Ok(b)) => (a, b), (Err(e), _) | (_, Err(e)) => return fail(400, &e) };
+                    if bedtime.is_empty() != until.is_empty() { return fail(400, "A bedtime needs both times, from and until"); }
+                    Some(db::ScreenTime { minutes: mins("minutes"), weekend_minutes: mins("weekend_minutes"), bedtime, until })
+                }
+                Some(v) if v.is_null() => Some(db::ScreenTime::default()),
+                _ => None,
+            };
             if let Some(a) = ctx.body.get("admin").and_then(|v| v.as_bool()) {
                 if !a && u.admin && admins <= 1 { return fail(400, "The last admin can't be removed"); }
                 u.admin = a;
@@ -134,6 +146,7 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             if ctx.body.get("reset_2fa").and_then(|v| v.as_bool()) == Some(true) { u.totp_secret.clear(); u.totp_pending.clear(); }
             if let Some(v) = ctx.body.get("max_age") { u.max_age = v.as_u64().map(|n| n.min(99) as u32); }
             if let Some(v) = ctx.body.get("block_unrated").and_then(|v| v.as_bool()) { u.block_unrated = v; }
+            if let Some(st) = screen { u.screen = st; }
             if let Some(e) = ctx.body.get("email").and_then(|v| v.as_str()) { u.email = e.into(); }
             if let Some(p) = new_pin { let _ = set_pin(u, p); }
             u.home = will_home;

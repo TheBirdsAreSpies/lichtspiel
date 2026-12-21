@@ -82,6 +82,8 @@ const part = ref(0); // the file of a split movie that plays
 const base = ref(0); // where that file starts in the whole movie (s)
 const stopped = ref(false); // the owner stopped this playback (from the dashboard)
 const stoppedMsg = ref('');
+const stoppedScreen = ref(false); // stopped because the screen time is up or it is bedtime
+let screenWarned = 99; // the fewest minutes left already said
 const upNext = ref<Item | null>(null); // the next episode (looked up when the video starts)
 let tk = '';
 // "What happened so far": this is the episode before, played up to `until` (s), then `then` from `at`.
@@ -579,10 +581,20 @@ function toggleFull() {
 
 function report(state: 'playing' | 'paused' | 'stopped', ms = Math.floor(now.value * 1000)) {
   const i = it.value; if (!i || catchUp) return Promise.resolve(); // "What happened so far" leaves no trace
-  return api<{ stopped?: boolean, message?: string } | null>('POST', `/:/timeline?ratingKey=${i.id}&time=${ms}&state=${state}&client=web`)
+  return api<{ stopped?: boolean, message?: string, screenTime?: boolean, minutesLeft?: number } | null>('POST', `/:/timeline?ratingKey=${i.id}&time=${ms}&state=${state}&client=web`)
     .then(r => {
-      // The owner stopped this playback from the dashboard.
-      if (r && r.stopped) { stopped.value = true; stoppedMsg.value = r.message || ''; video.value && video.value.pause(); castPause(); clearInterval(timer); }
+      // The owner stopped this playback from the dashboard, or the screen time is up.
+      if (r && r.stopped) {
+        stopped.value = true; stoppedScreen.value = !!r.screenTime; stoppedMsg.value = r.message ? t(r.message) : '';
+        video.value && video.value.pause(); castPause(); clearInterval(timer);
+        return;
+      }
+      // Screen time running out: said at 5 minutes and at the last one.
+      const left = r && r.minutesLeft;
+      if (typeof left === 'number' && left <= 5 && left > 0) {
+        const at = left <= 1 ? 1 : 5;
+        if (at < screenWarned) { screenWarned = at; say(left <= 1 ? t('Screen time ends in a minute') : t('{n} minutes of screen time left today', { n: left })); }
+      }
     }).catch(() => {});
 }
 
@@ -897,7 +909,7 @@ const clock = computed(() => { void sleepTick.value; return fmtClock(new Date())
     <div v-if="cast.on" class="p-cast" @click="toggle"><Icon name="cast" /><div>{{ t('Playing on {device}', { device: cast.device }) }}</div></div>
     <div v-if="waiting && !error" class="spinner" aria-hidden="true"></div>
     <div v-if="error || stopped" class="p-msg">
-      <h2>{{ stopped ? t('Playback stopped') : error }}</h2>
+      <h2>{{ stopped ? (stoppedScreen ? t('Time is up') : t('Playback stopped')) : error }}</h2>
       <p v-if="stopped">{{ stoppedMsg || t('The owner of this server stopped your playback.') }}</p>
       <button class="primary" @click="close">{{ t('Back') }}</button>
     </div>

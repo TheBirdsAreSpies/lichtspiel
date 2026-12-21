@@ -762,6 +762,13 @@ impl App {
         items.len() >= limit
     }
 
+    /// What screen time says for `user` now (accounts::screen_time), counting the plays going on.
+    pub fn screen_verdict(&self, user: &db::User) -> crate::accounts::screen_time::Verdict {
+        let open: u64 = self.playing.lock().unwrap().values().filter(|p| p.user_id == user.id).map(|p| p.session().watched_ms).sum();
+        let db = self.db.lock().unwrap();
+        crate::accounts::screen_time::check(&db, user, db::now(), open)
+    }
+
     pub fn stopped(&self, user: u64, item: u64) -> Option<String> {
         let mut map = self.stops.lock().unwrap();
         map.retain(|_, (_, at)| at.elapsed() < STOP_HOLD);

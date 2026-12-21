@@ -16,7 +16,7 @@ http.Response _json(Object body) => http.Response.bytes(utf8.encode(jsonEncode(b
 final _users = [
   {'id': 1, 'username': 'fabian', 'display_name': 'Fabian', 'admin': true},
   {'id': 2, 'username': 'lizzie', 'admin': false, 'allowed_sections': [1, 9], 'max_age': 12, 'has_pin': true},
-  {'id': 3, 'username': 'bo', 'admin': false, 'allowed_sections': []},
+  {'id': 3, 'username': 'bo', 'admin': false, 'allowed_sections': [], 'screen_time': {'minutes': 90, 'weekend_minutes': 120, 'bedtime': '20:00', 'until': '07:00'}},
   {'id': 4, 'username': 'kim', 'admin': false, 'allow_download': true},
 ];
 
@@ -124,7 +124,7 @@ void main() {
     final sent = <String>[];
     await show(tester, sent);
     Future<void> change(String name) async {
-      await tester.tap(find.descendant(of: card(name), matching: find.text('Ändern')));
+      await tester.tap(find.descendant(of: card(name), matching: find.text('Ändern')).first);
       await tester.pumpAndSettle();
     }
 
@@ -152,6 +152,30 @@ void main() {
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
       expect(sent.last, 'PATCH /api/users/3 {"allowed_sections":null}');
+    });
+  });
+
+  testWidgets('screen time: in a line on the card, changed in its dialog (a bedtime needs both times)', (tester) async {
+    final sent = <String>[];
+    await show(tester, sent);
+    expect(find.descendant(of: card('bo'), matching: find.text('Bildschirmzeit: 1,5 Std. am Tag · 2 Std. am Wochenende · Schlafenszeit 20:00–07:00')), findsOneWidget);
+    expect(find.descendant(of: card('kim'), matching: find.text('Bildschirmzeit: keine Grenze')), findsOneWidget);
+    await act(tester, sent, () async {
+      await tester.tap(find.byKey(const ValueKey('screen-3')));
+      await tester.pumpAndSettle();
+      expect(find.text('Bildschirmzeit für bo'), findsOneWidget);
+      final fields = find.byType(TextField);
+      await tester.enterText(fields.at(0), '60');
+      await tester.enterText(fields.at(1), '');
+      await tester.enterText(fields.at(3), '');
+      await tester.tap(find.text('Speichern'));
+      await tester.pump();
+      expect(find.text('Eine Schlafenszeit braucht beide Zeiten, von und bis'), findsOneWidget);
+      expect(sent, isEmpty);
+      await tester.enterText(fields.at(3), '06:30');
+      await tester.tap(find.text('Speichern'));
+      await tester.pumpAndSettle();
+      expect(sent, ['PATCH /api/users/3 {"screen_time":{"minutes":60,"weekend_minutes":null,"bedtime":"20:00","until":"06:30"}}']);
     });
   });
 

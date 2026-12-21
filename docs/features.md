@@ -366,7 +366,16 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   titles above it are hidden everywhere, episodes take the rating of their show, and *Hide
   unrated* also hides titles without one) and make them a **home profile** (shown on the
   sign-in screen of browsers in the home network, a tap and an optional PIN sign in; switched on
-  under Settings with *Profiles on the sign-in screen*). A TV or another device without a
+  under Settings with *Profiles on the sign-in screen*). For a person who is not an admin it can
+  also set **screen time** (*Change* under parental controls, in the app on their card): minutes
+  a day, other minutes on Saturdays and Sundays, and a bedtime from … until (`"20:00"`–`"07:00"`,
+  the server's local time). What counts is what was played today (the play statistics, and what
+  plays now). When the time is up or it is bedtime nothing starts (the decision and the streams
+  answer 403 with `screenTime: true`) and the player stops at its next progress report with "Time
+  is up"; five minutes and one minute before, the player says how much is left (`minutesLeft` in
+  the report's answer). `PATCH /api/users/{id}` with `screen_time: {minutes, weekend_minutes,
+  bedtime, until}` (null takes it away). Switched off under Settings → General with *Screen time*,
+  the times stay set but nothing is checked. A TV or another device without a
   keyboard signs in **with a code**: it shows a code and a QR code, and a signed-in phone confirms
   it (`#/link`).
 - **E-mail** — with a mail server under **Settings → General → E-mail** (`smtp_host`,

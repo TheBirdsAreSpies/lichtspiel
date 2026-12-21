@@ -196,6 +196,22 @@ describe('the keys and the progress', () => {
     expect(vid(w).paused).toBe(true);
     expect(w.text()).toContain('Time for bed');
   });
+
+  it('screen time: said when it runs out, and up stops the player in German too', async () => {
+    setLang('de');
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    let left = 4;
+    const w = await open('7', { t: '100' }, { 'POST /:/timeline': () => (left > 0 ? { ok: true, minutesLeft: left } : { ok: false, stopped: true, screenTime: true, message: "Today's screen time is used up. See you tomorrow!" }) });
+    await vi.advanceTimersByTimeAsync(10000);
+    await flushPromises();
+    expect(w.text()).toContain('Heute noch 4 Minuten Bildschirmzeit');
+    left = 0;
+    await vi.advanceTimersByTimeAsync(10000);
+    await flushPromises();
+    expect(vid(w).paused).toBe(true);
+    expect(w.text()).toContain('Die Zeit ist um');
+    expect(w.text()).toContain('Die Bildschirmzeit für heute ist aufgebraucht. Bis morgen!');
+  });
 });
 
 describe('the end', () => {

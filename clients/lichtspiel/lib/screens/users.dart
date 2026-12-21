@@ -63,6 +63,71 @@ class _UsersScreenState extends State<UsersScreen> {
     }
   }
 
+  /// Screen time in a line: "1.5 h a day · bedtime 20:00–07:00", or "no limit".
+  static String screenLine(Map<String, dynamic>? st) {
+    String time(num m) => m >= 60 && m % 30 == 0 ? tr('{n} h', {'n': decimal(m % 60 == 0 ? m ~/ 60 : m / 60)}) : tr('{n} min', {'n': m});
+    if (st == null || (st['minutes'] == null && st['weekend_minutes'] == null && '${st['bedtime'] ?? ''}'.isEmpty)) return tr('no limit');
+    return [
+      if (st['minutes'] is num) tr('{time} a day', {'time': time(st['minutes'] as num)}),
+      if (st['weekend_minutes'] is num) tr('{time} on weekends', {'time': time(st['weekend_minutes'] as num)}),
+      if ('${st['bedtime'] ?? ''}'.isNotEmpty) tr('bedtime {from}–{until}', {'from': st['bedtime'], 'until': st['until'] ?? ''}),
+    ].join(' · ');
+  }
+
+  /// Screen time for a profile: minutes a day (another number on weekends) and a bedtime from … until.
+  Future<void> editScreen(Map<String, dynamic> u) async {
+    final st = (u['screen_time'] as Map?)?.cast<String, dynamic>() ?? {};
+    String text(dynamic v) => v == null ? '' : '$v';
+    final minutes = TextEditingController(text: text(st['minutes'])), weekend = TextEditingController(text: text(st['weekend_minutes']));
+    final bedtime = TextEditingController(text: text(st['bedtime'])), until = TextEditingController(text: text(st['until']));
+    String? problem;
+    final body = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) {
+          Widget field(TextEditingController ctl, String label, String hint, {bool number = true}) => TextField(
+                controller: ctl,
+                keyboardType: number ? TextInputType.number : TextInputType.datetime,
+                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(number ? r'[0-9]' : r'[0-9:]'))],
+                decoration: InputDecoration(labelText: label, hintText: hint),
+              );
+          return AlertDialog(
+            title: Text(tr('Screen time for {name}', {'name': u['display_name'] ?? u['username']})),
+            content: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(tr('How long a day this person may watch, and when not at all. When the time is up or it is bedtime, nothing starts and what plays stops. Empty: no limit.'),
+                    style: TextStyle(color: context.dim)),
+                field(minutes, tr('Minutes a day'), tr('no limit')),
+                field(weekend, tr('Minutes on Saturdays and Sundays'), tr('as on other days')),
+                Row(children: [
+                  Expanded(child: field(bedtime, tr('Bedtime from'), '20:00', number: false)),
+                  const SizedBox(width: 16),
+                  Expanded(child: field(until, tr('until'), '07:00', number: false)),
+                ]),
+                if (problem != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(problem!, style: TextStyle(color: context.bad))),
+              ]),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Cancel'))),
+              FilledButton(
+                onPressed: () {
+                  if (bedtime.text.trim().isEmpty != until.text.trim().isEmpty) {
+                    set(() => problem = tr('A bedtime needs both times, from and until'));
+                    return;
+                  }
+                  int? n(TextEditingController ctl) => ctl.text.trim().isEmpty ? null : int.tryParse(ctl.text.trim());
+                  Navigator.pop(c, {'minutes': n(minutes), 'weekend_minutes': n(weekend), 'bedtime': bedtime.text.trim(), 'until': until.text.trim()});
+                },
+                child: Text(tr('Save')),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (body != null) await patch(u, {'screen_time': body}, reload: true);
+  }
+
   String secName(dynamic id) => '${sections.firstWhere((s) => '${s['key']}' == '$id', orElse: () => {'title': '#$id'})['title']}';
 
   String access(Map<String, dynamic> u) => u['admin'] == true
@@ -289,6 +354,8 @@ class _UsersScreenState extends State<UsersScreen> {
                 onChanged: (v) => patch(u, {'max_age': v}, reload: true),
               ),
               if (u['max_age'] != null) _check(tr('Hide unrated'), u['block_unrated'] == true, (v) => patch(u, {'block_unrated': v}, reload: true)),
+              Text('${tr('Screen time')}: ${screenLine((u['screen_time'] as Map?)?.cast<String, dynamic>())}'),
+              TextButton(key: ValueKey('screen-${u['id']}'), onPressed: () => editScreen(u), child: Text(tr('Change'))),
             ],
             TextButton(
               onPressed: () async {

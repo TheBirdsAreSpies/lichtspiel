@@ -11,6 +11,9 @@ pub fn timeline(app: &Arc<App>, user: &User, iid: u64, time_ms: u64, state: &str
     let mut also_watched: Vec<u64> = vec![];
     // Stopped from the dashboard: the player hears it now (and may start again).
     let stopped_by_owner = app.stop_seen(user.id, iid).filter(|_| state != "stopped");
+    // Screen time: up, or bedtime, stops the player (said as the owner's stop is); else the minutes left.
+    let screen = if state == "stopped" { None } else { Some(app.screen_verdict(user)) };
+    let screen_stop = screen.as_ref().and_then(|v| v.refused.clone());
     {
         let mut db = app.db.lock().unwrap();
         let Some(it) = db.items.get(&iid) else { return fail(404, "Not found") };
@@ -59,6 +62,13 @@ pub fn timeline(app: &Arc<App>, user: &User, iid: u64, time_ms: u64, state: &str
         }
         (before.map(|b| b.state), Playing { user_id: user.id, item_id: iid, offset_ms: time_ms, state: state.into(), method: "player".into(), updated: Instant::now(), client, height: 0, audio: None, viewer, session_at, watched_ms })
     };
+    if let Some(message) = screen_stop {
+        let ended = app.playing.lock().unwrap().remove(&key);
+        app.close_sessions(ended.into_iter().chain([entry]).collect());
+        app.save();
+        app.fire("playback.stopped", json!({"id": iid, "user": user.username, "time": time_ms, "screen_time": true, "player": player}));
+        return ok(json!({"ok": false, "stopped": true, "screenTime": true, "message": message, "watched": watched_now}));
+    }
     if let Some(message) = stopped_by_owner {
         let ended = app.playing.lock().unwrap().remove(&key);
         app.close_sessions(ended.into_iter().chain([entry]).collect());
@@ -82,7 +92,9 @@ pub fn timeline(app: &Arc<App>, user: &User, iid: u64, time_ms: u64, state: &str
     if state == "stopped" { app.fire("playback.stopped", json!({"id": iid, "user": user.username, "time": time_ms, "player": player})); }
     if watched_now { app.fire("playback.watched", json!({"id": iid, "user": user.username, "time": time_ms, "player": player})); }
     for m in also_watched { app.fire("playback.watched", json!({"id": m, "user": user.username, "manual": true})); }
-    ok(json!({"ok": true, "watched": watched_now}))
+    let mut out = json!({"ok": true, "watched": watched_now});
+    if let Some(left) = screen.and_then(|v| v.minutes_left) { out["minutesLeft"] = json!(left); }
+    ok(out)
 }
 
 pub fn sessions(app: &Arc<App>, user: &User) -> Resp {
@@ -160,6 +172,13 @@ fn remote_refusal(app: &Arc<App>, ctx: &Ctx, user: &User, item: u64) -> Option<R
     Some(js(403, json!({"error": "You are already playing as many videos outside the home network as is allowed", "status": 403})))
 }
 
+/// Screen time is up or it is bedtime (accounts::screen_time): nothing starts.
+pub fn screen_refusal(app: &Arc<App>, user: &User) -> Option<Resp> {
+    if user.admin { return None; }
+    let m = app.screen_verdict(user).refused?;
+    Some(js(403, json!({"error": m, "status": 403, "screenTime": true})))
+}
+
 fn stop_refusal(app: &Arc<App>, user: &User, item: u64) -> Option<Resp> {
     let m = app.stopped(user.id, item)?;
     Some(js(403, json!({"error": if m.is_empty() { "The owner stopped this playback".to_string() } else { m.clone() }, "status": 403, "stopped": true, "message": m})))
@@ -170,6 +189,7 @@ pub fn direct_file(app: &Arc<App>, ctx: &Ctx, user: &User, iid: &str) -> Resp {
     if ctx.param("download") != Some("1") {
         if let Some(r) = stop_refusal(app, user, it.id) { return r; }
         if let Some(r) = remote_refusal(app, ctx, user, it.id) { return r; }
+        if let Some(r) = screen_refusal(app, user) { return r; }
     }
     if ctx.param("download") == Some("1") && !crate::playback::downloads::may_download(user) { return decision_fail(403, 2011); }
     if ctx.param("optimized") == Some("1") {
@@ -308,6 +328,7 @@ pub fn progressive(app: &Arc<App>, ctx: &Ctx, user: &User, iid: &str) -> Resp {
     }
     if let Some(r) = stop_refusal(app, user, it.id) { return r; }
     if let Some(r) = remote_refusal(app, ctx, user, it.id) { return r; }
+    if let Some(r) = screen_refusal(app, user) { return r; }
     let _turn = STARTING.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(r) = check_transcode_allowed(app, user, &d.method) {
         return r;
@@ -356,6 +377,7 @@ pub fn hls_start(app: &Arc<App>, ctx: &Ctx, user: &User, iid: &str) -> Resp {
     }
     if let Some(r) = stop_refusal(app, user, it.id) { return r; }
     if let Some(r) = remote_refusal(app, ctx, user, it.id) { return r; }
+    if let Some(r) = screen_refusal(app, user) { return r; }
     let _turn = STARTING.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(r) = check_transcode_allowed(app, user, &d.method) {
         return r;

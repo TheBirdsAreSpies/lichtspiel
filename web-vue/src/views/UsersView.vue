@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Users & invites (owner): add a local user (a home profile, perhaps with a PIN), invite someone by a link
 // (mailed by the server when it can), and the people with what each may do: libraries, admin, converting,
-// deleting files, downloading, parental controls, home profile and PIN, a new password, removing them.
+// deleting files, downloading, parental controls and screen time, home profile and PIN, a new password, removing them.
 import { onMounted, reactive, ref } from 'vue';
 import { api, get, session } from '../api';
 import { lang, t } from '../i18n';
@@ -12,6 +12,7 @@ interface User {
   id: number, username: string, display_name?: string, email?: string, admin: boolean, two_factor?: boolean, created_at?: number,
   allowed_sections: number[] | null, allow_transcode: boolean, allow_delete: boolean, allow_download: boolean, max_age: number | null,
   block_unrated: boolean, home: boolean, has_pin: boolean,
+  screen_time?: { minutes: number | null, weekend_minutes: number | null, bedtime: string, until: string },
 }
 interface Invite { code: string, email?: string, note?: string, status: 'open' | 'used' | 'expired', used_by?: string, expires_at?: number, allowed_sections: number[] | null, url: string }
 
@@ -73,6 +74,30 @@ function saveAccess() {
   const a = access.value; if (!a) return;
   access.value = null;
   patch(a.u, { allowed_sections: a.all ? null : a.secs }, true);
+}
+// Screen time: minutes a day (another number on weekends), and a bedtime from … until.
+const screen = ref<{ u: User, minutes: string | number, weekend: string | number, bedtime: string, until: string, error: string } | null>(null);
+function editScreen(u: User) {
+  const s = u.screen_time;
+  screen.value = { u, minutes: s?.minutes != null ? String(s.minutes) : '', weekend: s?.weekend_minutes != null ? String(s.weekend_minutes) : '', bedtime: s?.bedtime || '', until: s?.until || '', error: '' };
+}
+async function saveScreen() {
+  const s = screen.value; if (!s) return;
+  // (A number field hands over a number, or '' when empty.)
+  const num = (v: string | number) => (String(v).trim() === '' ? null : Math.max(0, Math.round(Number(v))));
+  if ([s.minutes, s.weekend].some(v => String(v).trim() !== '' && !Number.isFinite(Number(v)))) { s.error = t('Give the minutes as a number'); return; }
+  if (!s.bedtime !== !s.until) { s.error = t('A bedtime needs both times, from and until'); return; }
+  try {
+    await api('PATCH', '/api/users/' + s.u.id, { screen_time: { minutes: num(s.minutes), weekend_minutes: num(s.weekend), bedtime: s.bedtime, until: s.until } });
+    screen.value = null; say(t('Saved')); load();
+  } catch (e) { s.error = (e as Error).message; }
+}
+const hours = (m: number) => (m >= 60 && m % 30 === 0 ? t('{n} h', { n: (m / 60).toLocaleString(lang.value) }) : t('{n} min', { n: m }));
+function screenLine(u: User): string {
+  const s = u.screen_time;
+  if (!s || (s.minutes == null && s.weekend_minutes == null && !s.bedtime)) return t('no limit');
+  return [s.minutes != null ? t('{time} a day', { time: hours(s.minutes) }) : '', s.weekend_minutes != null ? t('{time} on weekends', { time: hours(s.weekend_minutes) }) : '',
+    s.bedtime ? t('bedtime {from}–{until}', { from: s.bedtime, until: s.until }) : ''].filter(Boolean).join(' · ');
 }
 const asking = ref<{ kind: 'pin' | 'password', u: User } | null>(null);
 async function answered(v: string | null) {
@@ -193,6 +218,7 @@ const checked = (e: Event) => (e.target as HTMLInputElement).checked;
               <label v-if="u.max_age !== null" class="dim small block" :title="t('Also hide titles without an age rating')">
                 <input type="checkbox" :checked="u.block_unrated" @change="patch(u, { block_unrated: checked($event) })"> {{ t('Hide unrated') }}
               </label>
+              <div class="dim small screen-line">{{ t('Screen time') }}: {{ screenLine(u) }} <button class="linkbtn" @click="editScreen(u)">{{ t('Change') }}</button></div>
             </template>
           </td>
           <td class="nowrap">
@@ -225,6 +251,17 @@ const checked = (e: Event) => (e.target as HTMLInputElement).checked;
       </table>
     </div>
 
+    <Modal v-if="screen" :title="t('Screen time for {name}', { name: shown(screen.u) })" @close="screen = null">
+      <p class="dim">{{ t('How long a day this person may watch, and when not at all. When the time is up or it is bedtime, nothing starts and what plays stops. Empty: no limit.') }}</p>
+      <div class="form-grid">
+        <label>{{ t('Minutes a day') }}<input v-model="screen.minutes" type="number" min="0" step="15" inputmode="numeric" :placeholder="t('no limit')"></label>
+        <label>{{ t('Minutes on Saturdays and Sundays') }}<input v-model="screen.weekend" type="number" min="0" step="15" inputmode="numeric" :placeholder="t('as on other days')"></label>
+        <label>{{ t('Bedtime from') }}<input v-model="screen.bedtime" type="time"></label>
+        <label>{{ t('until') }}<input v-model="screen.until" type="time"></label>
+      </div>
+      <p v-if="screen.error" class="err">{{ screen.error }}</p>
+      <template #actions><button class="primary" @click="saveScreen">{{ t('Save') }}</button><button @click="screen = null">{{ t('Cancel') }}</button></template>
+    </Modal>
     <Modal v-if="access" :title="t('Libraries for {name}', { name: access.u.username })" @close="access = null">
       <div class="checks">
         <label><input v-model="access.all" type="checkbox"> <b>{{ t('All, including future ones') }}</b></label>

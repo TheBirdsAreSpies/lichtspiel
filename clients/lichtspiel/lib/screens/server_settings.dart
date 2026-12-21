@@ -92,6 +92,7 @@ class _ServerSettingsScreenState extends State<ServerSettingsScreen> {
         _F('public_url', tr('Address in invite links'), _T.text, help: tr('e.g. http://my-nas.example.com:8484. Empty = the address the page was opened with.')),
         _F('invite_default_days', tr('Invite links are valid for (days)'), _T.number),
         _F('home_profiles', tr('Profiles on the sign-in screen'), _T.flag, help: tr('Home profiles can be tapped and opened with a PIN – only on the home network.')),
+        _F('screen_time', tr('Screen time'), _T.flag, help: tr('The daily limits and bedtimes set for profiles under Users & invites are kept: nothing starts after them and what plays stops. Off: they stay set but are not checked.')),
       ]),
       'network': (tr('Networking'), [
         _F('max_remote_plays', tr('Videos per person outside the home network'), _T.pick, options: _nums([1, 2, 3, 4, 6], (n) => '$n', zeroLabel: tr('Unlimited')), help: tr('Admins are not limited.')),
