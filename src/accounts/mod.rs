@@ -4,3 +4,4 @@ pub(crate) mod auth;
 pub(crate) mod totp;
 pub(crate) mod mail;
 pub(crate) mod screen_time;
+pub(crate) mod avatar;

@@ -23,6 +23,7 @@ import 'channels.dart';
 import 'offline.dart';
 import 'notices.dart';
 import 'night.dart';
+import '../widgets/avatar.dart';
 import '../offline.dart';
 import 'stats.dart';
 import 'watchlist.dart';
@@ -542,6 +543,7 @@ class MoreScreen extends StatelessWidget {
         if (stats) ListTile(leading: const Icon(Icons.insights_outlined), title: Text(tr('Statistics')), subtitle: Text(tr('What you watch, when and how much')), onTap: () => push(StatsScreen(api: api, admin: admin))),
         if (admin) ListTile(leading: const Icon(Icons.monitor_heart_outlined), title: Text(tr('Dashboard')), onTap: () => push(DashboardScreen(api: api))),
         ListTile(leading: const Icon(Icons.settings_outlined), title: Text(tr('Settings')), onTap: () => push(SettingsScreen(api: api, admin: admin))),
+        ListTile(leading: const Icon(Icons.face_outlined), title: Text(tr('Profile picture…')), onTap: () => avatarDialog(context, api, '/api/me/avatar', '')),
         ],
         const Divider(),
         ListTile(

@@ -98,13 +98,18 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             let id = db.new_id();
             db.users.push(db::User { id, username: username.clone(), email: ctx.body_or_param("email").unwrap_or_default(), password_hash: h, salt: s,
                 admin: as_admin, created_at: now(), allowed_sections: sections, invited_by: Some(user.id),
-                allow_transcode: None, allow_delete: false, allow_download: None, sidebar: Value::Null, home, pin_hash: String::new(), pin_salt: String::new(), max_age: None, block_unrated: false, rss_key: String::new(), full_name: String::new(), totp_secret: String::new(), totp_pending: String::new(), screen: Default::default(), kids: false, prefs: Default::default() });
+                allow_transcode: None, allow_delete: false, allow_download: None, sidebar: Value::Null, home, pin_hash: String::new(), pin_salt: String::new(), max_age: None, block_unrated: false, rss_key: String::new(), full_name: String::new(), totp_secret: String::new(), totp_pending: String::new(), screen: Default::default(), kids: false, avatar: String::new(), avatar_at: 0, prefs: Default::default() });
             let _ = set_pin(db.users.last_mut().unwrap(), &pin);
             let v = user_json(db.user(id).unwrap());
             drop(db);
             app.save();
             app.fire("user.joined", json!({"username": username, "added_by": user.username}));
             js(201, v)
+        }
+        ("PUT", ["api", "users", uid, "avatar"]) => {
+            if !admin { return need_admin(); }
+            let Some(uid) = id(uid) else { return fail(404, "No such user") };
+            crate::accounts::avatar::set(app, uid, &ctx.body)
         }
         ("PATCH", ["api", "users", uid]) | ("PUT", ["api", "users", uid]) => {
             if !admin { return need_admin(); }

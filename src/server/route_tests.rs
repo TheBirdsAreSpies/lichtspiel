@@ -1877,3 +1877,30 @@ fn kids_mode_gives_a_profile_a_simpler_home_and_keeps_it_from_settings_downloads
     let me = l.kid("GET", "/api/me", Value::Null).1;
     assert_eq!((&me["kids"], &me["can_delete"]), (&json!(false), &json!(true)));
 }
+
+#[test]
+fn a_profile_picture_is_an_emoji_or_a_picture_set_by_the_person_or_an_admin() {
+    let l = library("avatar");
+    let (s, v) = l.kid("PUT", "/api/me/avatar", json!({"emoji": "🦊"}));
+    assert_eq!((s, &v["avatar"], &v["avatar_url"]), (200, &json!("🦊"), &Value::Null), "{v}");
+    assert_eq!(l.kid("PUT", "/api/me/avatar", json!({"emoji": "abc"})).0, 400);
+    assert_eq!(l.kid("PUT", "/api/users/2/avatar", json!({"emoji": "🐻"})).0, 403, "someone else's only an admin");
+    // A picture (a tiny PNG) wins over the emoji.
+    let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==";
+    let (s, v) = l.admin("PUT", "/api/users/2/avatar", json!({"data": format!("data:image/png;base64,{png}")}));
+    assert_eq!(s, 200, "{v}");
+    let url = v["avatar_url"].as_str().unwrap().to_string();
+    assert!(url.starts_with("/api/avatar/2?v="));
+    assert_eq!(l.admin("PUT", "/api/users/2/avatar", json!({"data": "aGFsbG8="})).0, 415, "not a picture");
+    assert_eq!(l.kid("GET", "/api/me", Value::Null).1["avatar_url"], json!(url));
+    assert_eq!(l.kid("GET", &url, Value::Null).0, 200);
+    l.app.db.lock().unwrap().users[1].home = true;
+    assert_eq!(l.send("", "GET", &url, Value::Null).0, 200, "a home profile's for the sign-in screen (here in the local network)");
+    l.app.db.lock().unwrap().users[1].home = false;
+    assert_eq!(l.send("", "GET", &url, Value::Null).0, 404, "without a sign-in only a home profile's");
+    // Kids mode: set by the admin only.
+    l.admin("PATCH", "/api/users/2", json!({"kids": true}));
+    assert_eq!(l.kid("PUT", "/api/me/avatar", json!({"remove": true})).0, 403);
+    let (_, v) = l.admin("PUT", "/api/users/2/avatar", json!({"remove": true}));
+    assert_eq!((&v["avatar"], &v["avatar_url"]), (&json!(""), &Value::Null));
+}

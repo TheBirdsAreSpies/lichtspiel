@@ -17,7 +17,7 @@ pub fn setup(app: &Arc<App>, ctx: &Ctx) -> Resp {
     let mut db = app.db.lock().unwrap();
     if !db.users.is_empty() { return fail(409, "This server is already set up; sign in instead"); }
     let id = db.new_id();
-    db.users.push(User { id, username, email: ctx.body_or_param("email").unwrap_or_default(), password_hash: h, salt: s, admin: true, created_at: now(), allowed_sections: None, invited_by: None, allow_transcode: None, allow_delete: false, allow_download: None, sidebar: serde_json::Value::Null, home: false, pin_hash: String::new(), pin_salt: String::new(), max_age: None, block_unrated: false, rss_key: String::new(), full_name: String::new(), totp_secret: String::new(), totp_pending: String::new(), screen: Default::default(), kids: false, prefs: Default::default() });
+    db.users.push(User { id, username, email: ctx.body_or_param("email").unwrap_or_default(), password_hash: h, salt: s, admin: true, created_at: now(), allowed_sections: None, invited_by: None, allow_transcode: None, allow_delete: false, allow_download: None, sidebar: serde_json::Value::Null, home: false, pin_hash: String::new(), pin_salt: String::new(), max_age: None, block_unrated: false, rss_key: String::new(), full_name: String::new(), totp_secret: String::new(), totp_pending: String::new(), screen: Default::default(), kids: false, avatar: String::new(), avatar_at: 0, prefs: Default::default() });
     if let Some(name) = ctx.body_or_param("server_name").filter(|n| !n.trim().is_empty()) {
         db.settings.server_name = name;
     }
@@ -109,7 +109,7 @@ pub fn login(app: &Arc<App>, ctx: &Ctx) -> Resp {
 
 /// A home profile may be picked on the sign-in screen: it is marked as one, and an admin
 /// only with a PIN (else anyone in the house could take over the server).
-fn pickable(u: &User) -> bool {
+pub fn pickable(u: &User) -> bool {
     u.home && (!u.admin || !u.pin_hash.is_empty())
 }
 
@@ -136,7 +136,8 @@ pub fn home_profiles(app: &Arc<App>, ctx: &Ctx) -> Resp {
     let db = app.db.lock().unwrap();
     if !db.settings.home_profiles || !ctx.is_local() { return ok(json!({"local": ctx.is_local(), "profiles": []})); }
     let list: Vec<Value> = db.users.iter().filter(|u| pickable(u))
-        .map(|u| json!({"id": u.id, "username": u.username, "display_name": u.display_name(), "has_pin": !u.pin_hash.is_empty()})).collect();
+        .map(|u| json!({"id": u.id, "username": u.username, "display_name": u.display_name(), "has_pin": !u.pin_hash.is_empty(),
+            "avatar": u.avatar, "avatar_url": crate::accounts::avatar::url(u)})).collect();
     ok(json!({"local": true, "profiles": list}))
 }
 
@@ -330,7 +331,7 @@ pub fn invite_accept(app: &Arc<App>, ctx: &Ctx, code: &str) -> Resp {
     if db.users.iter().any(|u| u.username.eq_ignore_ascii_case(&username)) { return fail(409, "That user name is taken"); }
     let id = db.new_id();
     let email = email.unwrap_or(inv.email.clone());
-    db.users.push(User { id, username: username.clone(), email, password_hash: h, salt: s, admin: inv.admin, created_at: now(), allowed_sections: inv.allowed_sections.clone(), invited_by: Some(inv.created_by), allow_transcode: None, allow_delete: false, allow_download: None, sidebar: serde_json::Value::Null, home: false, pin_hash: String::new(), pin_salt: String::new(), max_age: None, block_unrated: false, rss_key: String::new(), full_name: String::new(), totp_secret: String::new(), totp_pending: String::new(), screen: Default::default(), kids: false, prefs: Default::default() });
+    db.users.push(User { id, username: username.clone(), email, password_hash: h, salt: s, admin: inv.admin, created_at: now(), allowed_sections: inv.allowed_sections.clone(), invited_by: Some(inv.created_by), allow_transcode: None, allow_delete: false, allow_download: None, sidebar: serde_json::Value::Null, home: false, pin_hash: String::new(), pin_salt: String::new(), max_age: None, block_unrated: false, rss_key: String::new(), full_name: String::new(), totp_secret: String::new(), totp_pending: String::new(), screen: Default::default(), kids: false, avatar: String::new(), avatar_at: 0, prefs: Default::default() });
     if let Some(i) = db.invites.iter_mut().find(|i| i.code == code) {
         i.used_by = Some(id);
         i.used_at = Some(now());

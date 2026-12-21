@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../api.dart';
+import '../widgets/avatar.dart';
 import '../discovery.dart';
 import 'link_login.dart';
 import '../theme.dart';
@@ -198,7 +199,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 Wrap(spacing: 10, runSpacing: 10, alignment: WrapAlignment.center, children: [
                   for (final p in profiles)
                     ActionChip(
-                      avatar: CircleAvatar(child: Text('${p['display_name'] ?? p['username']}'.isEmpty ? '?' : '${p['display_name'] ?? p['username']}'[0].toUpperCase())),
+                      avatar: UserAvatar(api: Api(Api.normalize(server.text)), user: p),
                       label: Text('${p['display_name'] ?? p['username']}${p['has_pin'] == true ? ' 🔒' : ''}'),
                       onPressed: busy ? null : () => signInProfile(p),
                     ),

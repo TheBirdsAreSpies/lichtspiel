@@ -7,11 +7,13 @@ import { api, get, session } from '../api';
 import { lang, t } from '../i18n';
 import AskDialog from '../components/AskDialog.vue';
 import Modal from '../components/Modal.vue';
+import Avatar from '../components/Avatar.vue';
+import AvatarDialog from '../components/AvatarDialog.vue';
 
 interface User {
   id: number, username: string, display_name?: string, email?: string, admin: boolean, two_factor?: boolean, created_at?: number,
   allowed_sections: number[] | null, allow_transcode: boolean, allow_delete: boolean, allow_download: boolean, max_age: number | null,
-  block_unrated: boolean, home: boolean, has_pin: boolean, kids?: boolean,
+  block_unrated: boolean, home: boolean, has_pin: boolean, kids?: boolean, avatar?: string, avatar_url?: string | null,
   screen_time?: { minutes: number | null, weekend_minutes: number | null, bedtime: string, until: string },
 }
 interface Invite { code: string, email?: string, note?: string, status: 'open' | 'used' | 'expired', used_by?: string, expires_at?: number, allowed_sections: number[] | null, url: string }
@@ -70,6 +72,7 @@ async function patch(u: User, body: Record<string, unknown>, reload = false, don
   if (reload) load();
 }
 const access = ref<{ u: User, all: boolean, secs: number[] } | null>(null);
+const picking = ref<User | null>(null); // the profile picture being chosen
 function saveAccess() {
   const a = access.value; if (!a) return;
   access.value = null;
@@ -190,6 +193,7 @@ const checked = (e: Event) => (e.target as HTMLInputElement).checked;
         </tr>
         <tr v-for="u in users" :key="u.id + ':' + loads">
           <td>
+            <button type="button" class="av-btn user-av" :title="t('Profile picture')" @click="picking = u"><Avatar :name="shown(u)" :avatar="u.avatar" :url="u.avatar_url" /></button>
             <b>{{ shown(u) }}</b>
             <div v-if="shown(u) !== u.username" class="dim">{{ u.username }}</div>
             <div v-if="u.email" class="dim">{{ u.email }}</div>
@@ -265,6 +269,7 @@ const checked = (e: Event) => (e.target as HTMLInputElement).checked;
       <p v-if="screen.error" class="err">{{ screen.error }}</p>
       <template #actions><button class="primary" @click="saveScreen">{{ t('Save') }}</button><button @click="screen = null">{{ t('Cancel') }}</button></template>
     </Modal>
+    <AvatarDialog v-if="picking" :path="'/api/users/' + picking.id + '/avatar'" :name="shown(picking)" @close="picking = null" @saved="load()" />
     <Modal v-if="access" :title="t('Libraries for {name}', { name: access.u.username })" @close="access = null">
       <div class="checks">
         <label><input v-model="access.all" type="checkbox"> <b>{{ t('All, including future ones') }}</b></label>

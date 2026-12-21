@@ -65,7 +65,15 @@ pub struct User {
     /// libraries and Continue Watching, without settings, downloads or deleting.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub kids: bool,
+    /// The profile picture: an emoji ("🦊"); empty = the initial. A picture of its own (avatars/<id> in the data
+    /// folder) wins over it while `avatar_at` (when it was set) is not 0.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub avatar: String,
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub avatar_at: u64,
 }
+
+fn is_zero_u64(v: &u64) -> bool { *v == 0 }
 
 /// A profile's screen time, set by an admin under Users & invites (checked when Settings → Users has screen
 /// time on). Times are the server's local time ("20:00"), as set in the browser that saved the settings.

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import '../api.dart';
+import '../widgets/avatar.dart';
 import '../widgets/bar.dart';
 import '../theme.dart';
 import '../i18n.dart';
@@ -289,6 +290,16 @@ class _UsersScreenState extends State<UsersScreen> {
         padding: const EdgeInsets.all(12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
+            Padding(
+              padding: const EdgeInsets.only(right: 10),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () async {
+                  if (await avatarDialog(context, api, '/api/users/${u['id']}/avatar', '${u['display_name'] ?? u['username']}') != null) load();
+                },
+                child: Tooltip(message: tr('Profile picture'), child: UserAvatar(api: api, user: u)),
+              ),
+            ),
             Text('${u['display_name'] ?? u['username']}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
             if ((u['display_name'] ?? u['username']) != u['username']) Padding(padding: const EdgeInsets.only(left: 8), child: Text('${u['username']}', style: TextStyle(color: context.dim))),
             if (self) Padding(padding: EdgeInsets.only(left: 8), child: Text(tr('(you)'), style: TextStyle(color: context.dim))),

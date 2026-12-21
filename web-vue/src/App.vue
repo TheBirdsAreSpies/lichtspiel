@@ -20,6 +20,8 @@ import { applyLook } from './look';
 import SideList from './components/SideList.vue';
 import QueueChip from './components/QueueChip.vue';
 import NoticeBell from './components/NoticeBell.vue';
+import Avatar from './components/Avatar.vue';
+import AvatarDialog from './components/AvatarDialog.vue';
 import ActivityPanel from './components/ActivityPanel.vue';
 import CommandPalette from './components/CommandPalette.vue';
 import { playing } from './pip';
@@ -84,7 +86,8 @@ function toClassic() {
 }
 // Signing out asks first; switching user goes straight to the sign-in (with the home profiles).
 const askOut = ref(false);
-const remoteOpen = ref(false); // "Remote control": the TV or another device with the app open
+const remoteOpen = ref(false);
+const avatarOpen = ref(false); // "Profile picture…" in the menu at the top // "Remote control": the TV or another device with the app open
 const palette = ref<InstanceType<typeof CommandPalette> | null>(null); // Ctrl+K, also from the menu
 const paletteKey = computed(() => (/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : t('Ctrl') + '+K'));
 // The look, as under Settings → Account (kept with the account).
@@ -154,7 +157,7 @@ const playingLabel =computed(() => (activity.playing ? t('Dashboard · {n} playi
       <QueueChip />
       <div class="who">
         <button class="userbtn" aria-haspopup="menu" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">
-          <span class="av">{{ (name[0] || '?').toUpperCase() }}</span><span class="nm">{{ name }}</span>
+          <Avatar :name="name" :avatar="session.me?.avatar" :url="session.me?.avatar_url" /><span class="nm">{{ name }}</span>
         </button>
         <div v-if="menuOpen" class="menu" role="menu" @click.stop>
           <!-- In groups, the same as the classic app's menu (web/app.js): who, the look, settings, devices, the other app, the account. -->
@@ -177,6 +180,7 @@ const playingLabel =computed(() => (activity.playing ? t('Dashboard · {n} playi
             <select :value="pref('accent', 'rose')" @change="setLook('accent', ($event.target as HTMLSelectElement).value)"><option v-for="[v, l] in ACCENTS" :key="v" :value="v">{{ t(l) }}</option></select>
           </label>
           <hr>
+          <button class="menu-row" role="menuitem" @click="menuOpen = false; avatarOpen = true">{{ t('Profile picture…') }}</button>
           <RouterLink class="menu-row" to="/settings" @click="menuOpen = false">{{ t('Settings') }}</RouterLink>
           <button class="menu-row" role="menuitem" @click="menuOpen = false; palette?.show()">{{ t('Command palette') }} <kbd class="menu-kbd">{{ paletteKey }}</kbd></button>
           <hr>
@@ -231,6 +235,7 @@ const playingLabel =computed(() => (activity.playing ? t('Dashboard · {n} playi
   <PlayerView v-if="playing.id && session.me" :id="playing.id" :key="playing.id" :query="playing.query" />
   <div v-if="toastState.text" :key="toastState.n" class="toast" role="status">{{ toastState.text }}<button v-if="toastState.action" class="small toast-act" @click="toastRun">{{ toastState.action.label }}</button></div>
   <PlayOnDialog v-if="remoteOpen" @close="remoteOpen = false" />
+  <AvatarDialog v-if="avatarOpen && session.me" path="/api/me/avatar" :name="name" @close="avatarOpen = false" @saved="v => { if (session.me) { session.me.avatar = v.avatar; session.me.avatar_url = v.avatar_url; } }" />
   <VersionDialog />
   <CommandPalette v-if="session.me" ref="palette" />
   <Modal v-if="invites.shown" :title="t('Watch together')" @close="invites.shown = null">

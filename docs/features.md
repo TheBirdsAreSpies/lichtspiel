@@ -336,6 +336,12 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   …): they leave the page and the *Duplicates* filter until another copy comes. Episodes that share a file
   with other episodes are not deleted from here. API: `GET /api/duplicates`, `POST /api/duplicates/resolve`,
   `POST /api/duplicates/keep`.
+- **Profile pictures** (Vue, app) — each person can have an emoji or a picture of their own (JPEG, PNG,
+  WebP or GIF, at most 2 MB; the app makes a big photo smaller first) instead of the first letter of their
+  name: on the sign-in screen's home profiles, in the menu at the top and under **Users & invites**. Chosen
+  under the name at the top → **Profile picture…** (app: **More**), or by an admin for anyone by clicking the
+  picture under Users & invites; a profile in kids mode gets it from an admin. Without a sign-in only a home
+  profile's picture is handed out, in the local network (for the sign-in screen).
 - **Kids mode** — under **Users & invites** an admin sets a profile (not an admin) to *Kids mode*. It then gets a
   simpler app: bigger posters (web), a menu with just the libraries (and the channels), a home page with
   Continue Watching, the watchlist and what is new (no coming soon, no other rows), no settings, statistics,

@@ -6,7 +6,8 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
     let kids = user.kids_now(&app.db.lock().unwrap().settings);
     handled(|hit| match (m, segs) {
         // Kids mode: the account stays as the admin set it.
-        ("POST", ["api", "me", "profile" | "password" | "2fa", ..]) if kids => return fail(403, "Not in kids mode"),
+        ("POST", ["api", "me", "profile" | "password" | "2fa", ..]) | ("PUT", ["api", "me", "avatar"]) if kids => return fail(403, "Not in kids mode"),
+        ("PUT", ["api", "me", "avatar"]) => return crate::accounts::avatar::set(app, user.id, &ctx.body),
         ("POST", ["api", "link", "confirm"]) => return link_confirm(ctx, &user),
         ("POST", ["mcp"]) => return crate::api::mcp::handle(app, ctx),
         // No event stream and no sessions: everything is answered on the POST.

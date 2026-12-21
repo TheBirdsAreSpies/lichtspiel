@@ -4358,6 +4358,23 @@
   },
   "example": "/api/users"
  },
+ "PUT /api/users/{id}/avatar": {
+  "auth": "admin",
+  "body": {"emoji": "🦊"},
+  "returns": {"ok": true, "avatar": "🦊", "avatar_url": null},
+  "example": "/api/users/3/avatar"
+ },
+ "PUT /api/me/avatar": {
+  "auth": "user",
+  "body": {"data": "data:image/jpeg;base64,/9j/4AAQ…"},
+  "returns": {"ok": true, "avatar": "", "avatar_url": "/api/avatar/3?v=1797422700"},
+  "example": "/api/me/avatar"
+ },
+ "GET /api/avatar/{id}": {
+  "auth": "none",
+  "returns": "The picture (image/jpeg, image/png, image/webp or image/gif)",
+  "example": "/api/avatar/3?v=1797422700"
+ },
  "PATCH /api/users/{id}": {
   "auth": "admin",
   "body": {

@@ -5,8 +5,9 @@ import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api, ApiError, get, session, signIn } from '../api';
 import { lang, packs, setLang, t } from '../i18n';
+import Avatar from '../components/Avatar.vue';
 
-interface Profile { id: number, username: string, display_name?: string, has_pin?: boolean }
+interface Profile { id: number, username: string, display_name?: string, has_pin?: boolean, avatar?: string, avatar_url?: string | null }
 
 const route = useRoute();
 const router = useRouter();
@@ -88,7 +89,7 @@ const shown = (p: Profile) => p.display_name || p.username;
       <template v-else>
         <div v-if="profiles.length && !setup" class="profiles">
           <button v-for="p in profiles" :key="p.id" type="button" class="profile" :title="p.username" @click="pick(p)">
-            <span class="av big">{{ (shown(p)[0] || '?').toUpperCase() }}</span>
+            <Avatar :name="shown(p)" :avatar="p.avatar" :url="p.avatar_url" big />
             <span>{{ shown(p) }}<span v-if="p.has_pin" class="dim"> 🔒</span></span>
           </button>
         </div>

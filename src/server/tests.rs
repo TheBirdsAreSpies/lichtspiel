@@ -435,6 +435,8 @@ fn every_route_needs_sign_in_and_every_admin_route_needs_an_admin() {
         // The Android app, public on GitHub anyway: Downloader on a Fire TV cannot sign in.
         ("GET", "/app.apk"), ("GET", "/api/app"),
         // Movie night: the guests on the couch have no account; the night's code and their key are the proof.
+        // Profile pictures: a home profile's also on the sign-in screen (checked by the handler).
+        ("GET", "/api/avatar/{id}"),
         ("GET", "/api/night/{code}"), ("POST", "/api/night/{code}/join"), ("POST", "/api/night/{code}/vote"), ("GET", "/api/night/{code}/poster/{id}"),
     ];
     for open in OPEN {

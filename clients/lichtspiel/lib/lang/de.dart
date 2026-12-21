@@ -1299,4 +1299,11 @@ const deStrings = <String, String>{
   'A name is needed': 'Ein Name fehlt',
   'Movie night is switched off in the settings': 'Der Filmabend ist in den Einstellungen ausgeschaltet',
   'Choose a movie together: everyone votes on their phone': 'Gemeinsam einen Film aussuchen: alle stimmen am Handy ab',
+  'Profile picture for {name}': 'Profilbild für {name}',
+  'Choose a picture…': 'Bild auswählen …',
+  'Profile picture': 'Profilbild',
+  'Profile picture…': 'Profilbild …',
+  'The picture is larger than 2 MB': 'Das Bild ist größer als 2 MB',
+  'Choose one emoji': 'Wähle ein Emoji',
+  'Send {emoji}, {data} (a picture as base64) or {remove: true}': 'Schick {emoji}, {data} (ein Bild als Base64) oder {remove: true}',
 };

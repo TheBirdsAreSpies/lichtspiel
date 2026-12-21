@@ -68,6 +68,8 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, m: &str, segs: &[&str]) -> Optio
         ("GET", ["api", "home"]) => return home_profiles(app, ctx),
         ("POST", ["api", "home", uid, "login"]) => return home_login(app, ctx, uid),
         ("GET", ["api", "invites", code]) => return invite_info(app, code),
+        // A profile picture: signed in, or a home profile on the sign-in screen (checked there).
+        ("GET", ["api", "avatar", uid]) => return crate::accounts::avatar::get(app, ctx, uid),
         // Movie night: the guests on the couch take part with the night's code and a name, no sign-in.
         ("GET", ["api", "night", code]) => return crate::api::movie_night::get(app, ctx, code),
         ("POST", ["api", "night", code, "join"]) => return crate::api::movie_night::join(app, ctx, code),

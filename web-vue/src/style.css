@@ -125,6 +125,14 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 16
 .userbtn { background: none; border: 0; padding: 4px 6px; }
 .av { width: 32px; height: 32px; border-radius: 50%; background: var(--accent); color: var(--accent-text); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; }
 .av.big { width: 64px; height: 64px; font-size: 26px; }
+.av.emoji { background: var(--panel2); font-size: 20px; }
+.av.big.emoji { font-size: 38px; }
+.av.pic { overflow: hidden; background: var(--panel2); }
+.av.pic img { width: 100%; height: 100%; object-fit: cover; }
+.emoji-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; margin-bottom: 12px; }
+.emoji-grid button { font-size: 24px; padding: 4px; }
+.user-av { float: left; margin: 2px 8px 0 0; }
+.av-btn { background: none; border: 0; padding: 0; cursor: pointer; border-radius: 50%; }
 .menu { position: absolute; right: 0; top: 46px; min-width: 230px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px; box-shadow: 0 12px 30px rgba(0,0,0,.5); }
 .menu-row { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 10px; border: 0; background: none; border-radius: 6px; text-align: left; }
 .menu-row:hover { background: var(--panel2); }
