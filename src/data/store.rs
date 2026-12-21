@@ -197,6 +197,7 @@ impl Changes {
             ("plugins", js(&db.plugins)),
             ("reports", js(&db.reports)),
             ("downloads", js(&db.downloads)),
+            ("channels", js(&db.channels)),
             ("ticket_key", js(&db.ticket_key)),
         ];
         let (items_all, items) = match db.items.take_changes() {
@@ -351,6 +352,7 @@ impl Store {
             sessions: part(&parts, "sessions")?,
             reports: part(&parts, "reports")?,
             downloads: part(&parts, "downloads")?,
+            channels: part(&parts, "channels")?,
             ticket_key: part(&parts, "ticket_key")?,
         };
         // An id handed out must never come back, even if a stored counter is behind.
@@ -445,8 +447,8 @@ impl Store {
     }
 }
 
-const PART_NAMES: [&str; 15] = [
-    "version", "machine_id", "next_id", "settings", "sections", "users", "invites", "tokens", "playlists", "plugins", "history", "sessions", "reports", "downloads", "ticket_key",
+const PART_NAMES: [&str; 16] = [
+    "version", "machine_id", "next_id", "settings", "sections", "users", "invites", "tokens", "playlists", "plugins", "history", "sessions", "reports", "downloads", "channels", "ticket_key",
 ];
 
 /// The library in a data folder without starting a server (for the

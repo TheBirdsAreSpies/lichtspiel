@@ -570,6 +570,28 @@ button.small, .btn.small { padding: 4px 10px; font-size: 13px; }
 input.short, .form input.short { width: 140px; }
 .side .nav span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .block { display: block; }
+/* Own channels (ChannelsView): a card per channel with what is on now, its bar and what is next. */
+.ch-tools { margin-bottom: 18px; }
+.ch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
+.ch { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.ch-main { display: flex; gap: 14px; align-items: center; text-align: left; background: none; border: 0; border-radius: 0; padding: 14px; color: inherit; width: 100%; position: relative; }
+.ch-main:not(:disabled):hover { background: var(--hover); }
+.ch-main img { width: 74px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 6px; background: var(--panel2); flex: none; }
+.ch-text { flex: 1; min-width: 0; }
+.ch-name { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); margin-bottom: 4px; }
+.ch-now { font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-bar { height: 4px; border-radius: 2px; background: var(--panel2); margin: 8px 0 4px; overflow: hidden; }
+.ch-bar span { display: block; height: 100%; background: var(--accent); }
+.ch-play { font-size: 20px; color: var(--accent); opacity: 0; transition: opacity .15s; }
+.ch-main:hover .ch-play, .ch-main:focus-visible .ch-play { opacity: 1; }
+.ch-foot { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 0 14px 10px; margin-top: auto; }
+.ch-next { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ch-actions { flex: none; }
+.ch-guide { list-style: none; margin: 0; padding: 0; max-height: 60vh; overflow: auto; }
+.ch-guide li { display: flex; gap: 14px; padding: 7px 4px; border-bottom: 1px solid var(--line); }
+.ch-guide li.on { color: var(--accent); font-weight: 600; }
+.ch-time { flex: none; width: 52px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.ch-live { margin-left: 8px; background: var(--accent); color: var(--accent-text); font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; }
 /* Screen time for a profile (Users & invites): its line under parental controls, and the fields of its dialog. */
 .screen-line { margin-top: 6px; max-width: 220px; }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 16px; margin: 12px 0; }

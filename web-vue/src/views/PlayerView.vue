@@ -87,6 +87,8 @@ let screenWarned = 99; // the fewest minutes left already said
 const upNext = ref<Item | null>(null); // the next episode (looked up when the video starts)
 let tk = '';
 // "What happened so far": this is the episode before, played up to `until` (s), then `then` from `at`.
+// Watching a channel (ChannelsView): no resume point, and after the title what is on then.
+const onChannel = typeof route.query.channel === 'string' ? route.query.channel : '';
 const catchUp = route.query.until && route.query.then ? { until: Number(route.query.until), then: String(route.query.then), at: Number(route.query.at) || 0 } : null;
 let timer = 0;
 let idleTimer = 0;
@@ -581,7 +583,7 @@ function toggleFull() {
 
 function report(state: 'playing' | 'paused' | 'stopped', ms = Math.floor(now.value * 1000)) {
   const i = it.value; if (!i || catchUp) return Promise.resolve(); // "What happened so far" leaves no trace
-  return api<{ stopped?: boolean, message?: string, screenTime?: boolean, minutesLeft?: number } | null>('POST', `/:/timeline?ratingKey=${i.id}&time=${ms}&state=${state}&client=web`)
+  return api<{ stopped?: boolean, message?: string, screenTime?: boolean, minutesLeft?: number } | null>('POST', `/:/timeline?ratingKey=${i.id}&time=${ms}&state=${state}&client=web${onChannel ? '&channel=1' : ''}`)
     .then(r => {
       // The owner stopped this playback from the dashboard, or the screen time is up.
       if (r && r.stopped) {
@@ -654,6 +656,7 @@ const someone = () => { watching.autoRun = 0; };
 const INPUT = ['pointerdown', 'keydown', 'touchstart', 'wheel'];
 function ended() {
   if (catchUp) { catchUpDone(); return; }
+  if (onChannel && !(split.value && part.value < parts.value.length - 1)) { onAir(); return; }
   // The next part of a split movie.
   if (split.value && part.value < parts.value.length - 1) { load(partStart(part.value + 1)); return; }
   // Stopped well before its end (the connection dropped): not counted as watched; the place is kept.
@@ -663,12 +666,24 @@ function ended() {
 // The end, or "Skip credits" (which counts as watched to the end): what comes next, or close.
 // (Cancelled during the credits, the box comes again at the very end.)
 async function finish() {
+  if (onChannel) { onAir(); return; }
   if (!done) { done = true; await report('stopped', Math.floor(duration.value * 1000)); }
   if (sleep.value && sleep.value.end) { sleep.value = null; close(); toast(t('Sleep timer: stopped after this title. Good night!'), 8000); return; } // the sleep timer stops here
   const next = await following();
   if (!next) { close(); return; }
   if (!route.query.queue) upNext.value = next;
   showNext(next);
+}
+// On a channel (?channel=): after a title, what is on now, from where it is (as on television).
+async function onAir() {
+  if (!done) { done = true; await report('stopped', Math.floor(duration.value * 1000)); }
+  if (sleep.value && sleep.value.end) { sleep.value = null; close(); toast(t('Sleep timer: stopped after this title. Good night!'), 8000); return; }
+  try {
+    const r = await get<{ channel: { now: { offset: number, item: Item } | null } }>(`/api/channels/${onChannel}?hours=1`);
+    const now = r.channel.now;
+    if (now && !gone) { goPlay(now.item.id, { channel: onChannel, t: String(Math.floor(now.offset / 1000)) }); return; }
+  } catch { /* the channel is gone */ }
+  close();
 }
 // "What happened so far" is over: on to the episode itself.
 let caughtUp = false;
@@ -830,7 +845,7 @@ onMounted(async () => {
     if (!it.value) { error.value = t('Not found'); return; }
     chooseTracks();
     loadLyrics(it.value); mediaSession(it.value);
-    if (it.value.type === 'movie' && !(Number(route.query.t) > 0) && !tg.code && !cast.on && !catchUp) { waiting.value = false; await playPrerolls(); waiting.value = true; }
+    if (it.value.type === 'movie' && !(Number(route.query.t) > 0) && !tg.code && !cast.on && !catchUp && !onChannel) { waiting.value = false; await playPrerolls(); waiting.value = true; }
     if (gone) return;
     await load(Number(route.query.t) || 0);
     if (route.query.paused) { if (cast.on) castPause(); else v.pause(); }
@@ -850,7 +865,7 @@ onMounted(async () => {
     if (media.value) get<Container<'Chapter', { start: number, title: string }>>(`/library/metadata/${id}/chapters`).then(r => {
       chapters.value = (r.MediaContainer.Chapter || []).map(c => ({ at: c.start / 1000, title: chapterName(c.title) }));
     }).catch(() => {});
-    if (!route.query.queue && !catchUp) nextEpisode().then(n => { upNext.value = n; }).catch(() => {});
+    if (!route.query.queue && !catchUp && !onChannel) nextEpisode().then(n => { upNext.value = n; }).catch(() => {});
     timer = window.setInterval(() => { if (!paused.value) report('playing'); }, 10000);
   } catch (e) { error.value = (e as Error).message; waiting.value = false; }
 });

@@ -19,6 +19,7 @@ import 'playlists.dart';
 import 'plugins.dart' show PluginPageScreen, pluginPanels;
 import 'settings.dart';
 import 'search.dart';
+import 'channels.dart';
 import 'stats.dart';
 import 'watchlist.dart';
 import '../i18n.dart';
@@ -53,6 +54,7 @@ class _AppShellState extends State<AppShell> {
   bool railOpen = false; // TV: the remote is in the menu at the side, which then shows its names
   final railFocus = FocusNode(canRequestFocus: false, skipTraversal: true, debugLabel: 'rail');
   bool admin = false;
+  bool channels = false; // own channels are switched on (Settings → Server)
   List<Map<String, dynamic>> sections = [], plugins = [];
   Map<String, dynamic> sidebar = {}; // the person's order of the left menu and what is unpinned (shared with the web app)
 
@@ -70,6 +72,7 @@ class _AppShellState extends State<AppShell> {
         DownloadRights.convert = m['admin'] == true || m['allow_transcode'] != false;
         setState(() {
           Poster.admin = admin = m['admin'] == true;
+          channels = m['channels'] == true;
           if (m['sidebar'] is Map) sidebar = Map<String, dynamic>.from(m['sidebar']);
         });
       }
@@ -140,6 +143,7 @@ class _AppShellState extends State<AppShell> {
         ),
       (key: 'playlists', icon: Icons.playlist_play_outlined, on: Icons.playlist_play, label: tr('Playlists'), page: () => PlaylistsScreen(key: ValueKey('p${version['playlists'] ?? 0}'), api: api)),
       (key: 'stats', icon: Icons.insights_outlined, on: Icons.insights, label: tr('Statistics'), page: () => StatsScreen(api: api, admin: admin)),
+      if (channels) (key: 'channels', icon: Icons.live_tv_outlined, on: Icons.live_tv, label: tr('TV channels'), page: () => ChannelsScreen(api: api)),
       for (final p in plugins)
         if (p['sidebar'] == true)
           (key: 'p:${p['id']}', icon: Icons.extension_outlined, on: Icons.extension, label: '${p['name']}', page: () => PluginPageScreen(api: api, id: '${p['id']}', name: '${p['name']}', on: on)),

@@ -92,6 +92,9 @@ pub struct Db {
     pub reports: Vec<ProblemReport>,
     #[serde(default)]
     pub downloads: Vec<Download>,
+    /// Own channels (api::channels).
+    #[serde(default)]
+    pub channels: Vec<Channel>,
     /// Signs the short-lived media tickets (auth::ticket); made on first start.
     #[serde(default)]
     pub ticket_key: String,
@@ -116,6 +119,7 @@ impl Default for Db {
             sessions: vec![],
             reports: vec![],
             downloads: vec![],
+            channels: vec![],
             ticket_key: random_hex(32),
         };
         db.ensure_default_playlists();

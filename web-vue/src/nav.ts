@@ -1,4 +1,4 @@
-// The left menu's list: the libraries, Playlists, Statistics and the plugins' pages, in the order each person
+// The left menu's list: the libraries, Playlists, Statistics, Channels and the plugins' pages, in the order each person
 // chose (kept on the server per person, PUT /api/me/sidebar, shared with the classic app); unpinned ones sit
 // under "More". New entries come after the ones already placed, in the server's order.
 import { computed } from 'vue';
@@ -15,6 +15,7 @@ export const navList = computed<NavEntry[]>(() => {
     ...session.sections.map(s => ({ key: 's' + s.id, title: s.title, to: '/library/' + s.id, icon: secIcon(s.type), sec: s })),
     { key: 'playlists', title: t('Playlists'), to: '/playlists', icon: 'playlist' },
     { key: 'stats', title: t('Statistics'), to: '/stats', icon: 'chart' },
+    ...(session.me?.channels ? [{ key: 'channels', title: t('TV channels'), to: '/channels', icon: 'live' }] : []),
     ...panels.list.filter(p => p.sidebar).map(p => ({ key: 'p:' + p.id, title: p.name, to: '/plugin/' + p.id, icon: 'extension' })),
   ];
   const sb = session.me?.sidebar || {};

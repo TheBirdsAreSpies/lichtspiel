@@ -88,7 +88,10 @@ class PlayerScreen extends StatefulWidget {
   /// "Was bisher geschah": {'until': ms, 'then': the episode}: plays [item] up to `until` without saving anything
   /// about it (no progress, no viewing), then the episode.
   final Map<String, dynamic>? catchUp;
-  const PlayerScreen({super.key, required this.api, required this.item, this.queue = const [], this.autoRun = 0, this.together, this.catchUp});
+  /// Watching an own channel (its id): no resume point, nothing marked watched, and after the title what is on
+  /// then, from where it is ("Sender").
+  final String? channel;
+  const PlayerScreen({super.key, required this.api, required this.item, this.queue = const [], this.autoRun = 0, this.together, this.catchUp, this.channel});
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
 }
@@ -1191,7 +1194,7 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
         tv!.stop();
         PlayerScreen.tv = null;
       }
-      if (it['type'] == 'movie' && ((it['viewOffset'] ?? 0) as num) <= 0 && widget.together == null && tv == null) await playPreroll();
+      if (it['type'] == 'movie' && ((it['viewOffset'] ?? 0) as num) <= 0 && widget.together == null && tv == null && widget.channel == null) await playPreroll();
       if (!mounted) return;
       if (tv != null) {
         attachTv();
@@ -1270,7 +1273,29 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
     if (mounted) setState(() {});
   }
 
+  /// On a channel: after the title, what is on now, from where it is.
+  Future<void> onAir() async {
+    if (ended) return;
+    ended = true;
+    widget.api.timeline(id, 0, 'stopped', channel: true);
+    if (sleepAtEnd()) {
+      if (mounted) Navigator.pop(context);
+      return;
+    }
+    try {
+      final r = await widget.api.get('/api/channels/${widget.channel}?hours=1');
+      final now = r is Map && r['channel'] is Map ? (r['channel'] as Map)['now'] : null;
+      if (now is Map && mounted) {
+        final item = Map<String, dynamic>.from(now['item'] as Map);
+        Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => PlayerScreen(api: widget.api, item: {...item, 'viewOffset': now['offset']}, channel: widget.channel)));
+        return;
+      }
+    } catch (_) {}
+    if (mounted) Navigator.pop(context);
+  }
+
   Future<void> findNext() async {
+    if (widget.channel != null) return; // a channel goes on with what is on then
     if (PlayerScreen.userQueue.isNotEmpty) {
       next = PlayerScreen.userQueue.first;
     } else if (queue.isNotEmpty) {
@@ -1312,7 +1337,7 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
 
   Future<void> report(String state) async {
     if (widget.catchUp != null) return;
-    final r = await widget.api.timeline(id, posMs, state);
+    final r = await widget.api.timeline(id, posMs, state, channel: widget.channel != null);
     if (r != null && r['stopped'] == true && mounted) {
       stoppedByOwner(r['message'] == null ? '' : tr('${r['message']}'), screenTime: r['screenTime'] == true);
       return;
@@ -1354,10 +1379,14 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
   /// Played to the end: watched, then the next one (by itself, or asking), or close.
   void finished() {
     if (widget.catchUp != null) return catchUpDone();
+    if (widget.channel != null) {
+      onAir();
+      return;
+    }
     if (ended) return;
     ended = true;
-    widget.api.scrobble(id);
-    widget.api.timeline(id, 0, 'stopped');
+    if (widget.channel == null) widget.api.scrobble(id);
+    widget.api.timeline(id, 0, 'stopped', channel: widget.channel != null);
     if (next == null || sleepAtEnd()) {
       if (mounted) Navigator.pop(context);
       return;
@@ -1426,8 +1455,8 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
       final pos = player.state.position.inMilliseconds / 1000, d = player.state.duration.inMilliseconds / 1000;
       if (!ended && player.state.playing && credits.isNotEmpty && pos >= credits.first && pos < d - 3) {
         ended = true;
-        widget.api.scrobble(id);
-        widget.api.timeline(id, 0, 'stopped');
+        if (widget.channel == null) widget.api.scrobble(id);
+        widget.api.timeline(id, 0, 'stopped', channel: widget.channel != null);
         sleepAtEnd();
         Navigator.pop(context);
       }
@@ -1487,10 +1516,10 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
       // Skipped ahead: counts as watched, like letting the credits run.
       if (it['sharedFile'] != null) {
         // The other episodes in the file are seen too.
-        widget.api.timeline(id, player.state.duration.inMilliseconds, 'stopped');
+        widget.api.timeline(id, player.state.duration.inMilliseconds, 'stopped', channel: widget.channel != null);
       } else {
-        widget.api.scrobble(id);
-        widget.api.timeline(id, 0, 'stopped');
+        if (widget.channel == null) widget.api.scrobble(id);
+        widget.api.timeline(id, 0, 'stopped', channel: widget.channel != null);
       }
     }
     ended = true;
@@ -1618,7 +1647,7 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
     for (final s in subs) {
       s.cancel();
     }
-    if (!ended && widget.catchUp == null) widget.api.timeline(id, posMs, 'stopped');
+    if (!ended && widget.catchUp == null) widget.api.timeline(id, posMs, 'stopped', channel: widget.channel != null);
     // The TV stays on for the next title; closing the player stops it.
     final s = tv;
     detachTv();

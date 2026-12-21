@@ -1,0 +1,141 @@
+// Own channels (views/ChannelsView.vue): what is on now and next, switching on joins it at its place, the
+// programme, and making, changing and removing a channel (admins).
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { session } from '../src/api';
+import { setLang } from '../src/i18n';
+import { router } from '../src/router';
+import ChannelsView from '../src/views/ChannelsView.vue';
+import { fakeServer, type Answer, type Call } from './server';
+
+let calls: Call[];
+const global = { plugins: [router], stubs: { teleport: true } };
+const button = (w: VueWrapper, text: string) => w.findAll('button').filter(b => b.text() === text).at(-1)!;
+const NOW = Date.now();
+const ep = (id: number, index: number, title: string) => ({ id, ratingKey: String(id), type: 'episode', title, grandparentTitle: 'Lost', parentIndex: 1, index, thumb: `/t/${id}` });
+const slot = (start: number, minutes: number, item: unknown) => ({ start, end: start + minutes * 60_000, offset: Math.max(0, NOW - start), item });
+const LOST = { id: 1, name: 'Lost-TV', source: 'show', value: '30', section: null, shuffle: false, label: 'Lost',
+  now: slot(NOW - 10 * 60_000, 40, ep(32, 1, 'Pilot')), next: slot(NOW + 30 * 60_000, 45, ep(33, 2, 'Tabula Rasa')) };
+const EMPTY = { id: 2, name: 'Western', source: 'genre', value: 'Western', section: 1, shuffle: true, label: 'Western', now: null, next: null };
+
+beforeEach(() => {
+  setLang('en');
+  session.me = { id: 1, username: 'owner', admin: true, channels: true, prefs: {} } as never;
+  session.sections = [{ id: 1, key: '1', title: 'Filme', type: 'movie' }, { id: 2, key: '2', title: 'Serien', type: 'show' }];
+});
+afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = ''; });
+
+async function open(routes: Record<string, Answer> = {}, admin = true) {
+  calls = fakeServer({
+    'GET /api/channels': { channels: admin ? [LOST, EMPTY] : [LOST], now: NOW, can_edit: admin },
+    'GET /api/channels/1': { channel: { ...LOST, guide: [LOST.now, LOST.next] }, now: NOW },
+    'GET /api/channels/sources': { shows: [{ id: 30, title: 'Lost', year: 2004, section: 2 }], collections: ['James Bond'], genres: ['Krimi', 'Western'] },
+    'POST /api/channels': { id: 3 }, 'PATCH /api/channels/1': {}, 'DELETE /api/channels/2': { ok: true },
+    ...routes,
+  });
+  await router.replace('/channels');
+  const w = mount(ChannelsView, { global });
+  await flushPromises();
+  return w;
+}
+const sent = (method: string, path: string) => calls.filter(c => c.method === method && c.path === path).map(c => c.body);
+
+describe('the channels', () => {
+  it('what is on now, how far, and what comes next', async () => {
+    const w = await open();
+    const card = w.findAll('.ch')[0];
+    expect(card.get('.ch-name').text()).toBe('Lost-TV');
+    expect(card.get('.ch-now').text()).toBe('Lost');
+    expect(card.text()).toContain('S1E1 · Pilot');
+    expect(Number.parseFloat(card.get('.ch-bar span').attributes('style')!.replace(/[^0-9.]/g, ''))).toBeCloseTo(25, 0);
+    expect(card.get('.ch-next').text()).toMatch(/^Then .+: Lost · S1E2 · Tabula Rasa$/);
+    expect(w.findAll('.ch')[1].text()).toContain('Nothing is on here for you');
+  });
+  it('switching on plays what is on now from its place, as a channel', async () => {
+    const w = await open();
+    const push = vi.spyOn(router, 'push').mockResolvedValue(undefined);
+    await w.get('.ch-main').trigger('click');
+    await flushPromises();
+    const offset = Math.floor((NOW - LOST.now.start) / 1000);
+    expect(push).toHaveBeenCalledWith({ name: 'play', params: { id: '32' }, query: { channel: '1', t: String(offset) } });
+    push.mockRestore();
+  });
+  it('the programme of the next hours', async () => {
+    const w = await open();
+    await w.findAll('.ch')[0].findAll('button').find(b => b.text() === 'Programme')!.trigger('click');
+    await flushPromises();
+    expect(w.findAll('.ch-guide li').map(l => l.findAll(':scope > span')[1].text())).toEqual(['Lost · S1E1 · PilotNow', 'Lost · S1E2 · Tabula Rasa']);
+  });
+  it('someone who is no admin cannot change them', async () => {
+    const w = await open({}, false);
+    expect(w.text()).not.toContain('New channel');
+    expect(w.findAll('button').map(b => b.text())).not.toContain('Change');
+  });
+});
+
+describe('making one', () => {
+  it('from a genre in one library, shuffled, named after it', async () => {
+    const w = await open();
+    await button(w, 'New channel').trigger('click');
+    await flushPromises();
+    const selects = () => w.findAll('.form-grid select');
+    await selects()[0].setValue('genre');
+    await flushPromises();
+    await selects()[1].setValue('1');
+    await flushPromises();
+    expect(calls.map(c => c.path)).toContain('/api/channels/sources?section=1');
+    await selects()[2].setValue('Krimi');
+    expect((w.get('.form-grid input').element as HTMLInputElement).value).toBe('Krimi');
+    await w.get('.modal input[type=checkbox]').setValue(true);
+    await button(w, 'Save').trigger('click');
+    await flushPromises();
+    expect(sent('POST', '/api/channels')).toEqual([{ name: 'Krimi', source: 'genre', value: 'Krimi', section: 1, shuffle: true }]);
+  });
+  it('nothing chosen: said; the server refusing: its message', async () => {
+    const w = await open({ 'POST /api/channels': () => new Response(JSON.stringify({ error: 'There is nothing to show for this' }), { status: 400 }) });
+    await button(w, 'New channel').trigger('click');
+    await flushPromises();
+    await button(w, 'Save').trigger('click');
+    expect(w.text()).toContain('Choose what it shows');
+    await w.findAll('.form-grid select')[1].setValue('30');
+    await button(w, 'Save').trigger('click');
+    await flushPromises();
+    expect(sent('POST', '/api/channels')).toEqual([{ name: 'Lost', source: 'show', value: '30', section: null, shuffle: false }]);
+    expect(w.text()).toContain('There is nothing to show for this');
+  });
+  it('changed and removed', async () => {
+    const w = await open();
+    await w.findAll('.ch')[0].findAll('button').find(b => b.text() === 'Change')!.trigger('click');
+    await flushPromises();
+    await w.get('.form-grid input').setValue('Lost am Abend');
+    await button(w, 'Save').trigger('click');
+    await flushPromises();
+    expect(sent('PATCH', '/api/channels/1')).toEqual([{ name: 'Lost am Abend', source: 'show', value: '30', section: null, shuffle: false }]);
+    await w.findAll('.ch')[1].findAll('button').find(b => b.text() === 'Remove')!.trigger('click');
+    await button(w, 'Remove').trigger('click');
+    await flushPromises();
+    expect(calls.some(c => c.method === 'DELETE' && c.path === '/api/channels/2')).toBe(true);
+  });
+});
+
+describe('suggestions', () => {
+  it('all ticked; one taken off; the rest made with one click', async () => {
+    const w = await open({ 'GET /api/channels/suggestions': { suggestions: [
+      { name: 'Komödie', source: 'genre', value: 'Komödie', shuffle: true, count: 40 },
+      { name: 'James Bond', source: 'collection', value: 'James Bond', shuffle: false, count: 25 },
+      { name: 'Lost', source: 'show', value: '30', shuffle: true, count: 120 },
+    ] } });
+    await button(w, 'Suggestions').trigger('click');
+    await flushPromises();
+    const boxes = w.findAll('.checks input');
+    expect(boxes.map(b => (b.element as HTMLInputElement).checked)).toEqual([true, true, true]);
+    expect(w.get('.checks').text()).toContain('Show · 120 episodes · shuffled');
+    await boxes[1].setValue(false);
+    await button(w, 'Make 2').trigger('click');
+    await flushPromises();
+    expect(sent('POST', '/api/channels')).toEqual([
+      { name: 'Komödie', source: 'genre', value: 'Komödie', section: null, shuffle: true },
+      { name: 'Lost', source: 'show', value: '30', section: null, shuffle: true },
+    ]);
+  });
+});

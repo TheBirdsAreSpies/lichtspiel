@@ -6,7 +6,7 @@ use crate::playback::helper;
 /// Progress from a player. Passing the watched point (by default the earlier of
 /// 90 % and the first credits marker) counts one viewing and
 /// clears the resume point.
-pub fn timeline(app: &Arc<App>, user: &User, iid: u64, time_ms: u64, state: &str, client: String, viewer: Viewer) -> Resp {
+pub fn timeline(app: &Arc<App>, user: &User, iid: u64, time_ms: u64, state: &str, client: String, viewer: Viewer, channel: bool) -> Resp {
     let mut watched_now = false;
     let mut also_watched: Vec<u64> = vec![];
     // Stopped from the dashboard: the player hears it now (and may start again).
@@ -22,7 +22,9 @@ pub fn timeline(app: &Arc<App>, user: &User, iid: u64, time_ms: u64, state: &str
         let watched_at = db::watched_at_ms(db.settings.played_at_behaviour, db.settings.watched_threshold_percent, duration, &db.credits_markers(it));
         let v = db.view_mut(user.id, iid);
         v.last_viewed_at = now();
-        if duration > 0 && time_ms >= watched_at {
+        if channel {
+            // On a channel (api::channels) it only counts as played: no resume point, not marked watched.
+        } else if duration > 0 && time_ms >= watched_at {
             if !v.finished {
                 v.view_count += 1;
                 v.finished = true;
@@ -729,7 +731,7 @@ mod everywhere_tests {
     fn progress_keeps_the_resume_point_and_counts_a_viewing_once_past_the_watched_point() {
         let (app, root) = app("stream-timeline");
         let (admin, kid) = (user(&app, 1), user(&app, 2));
-        let tl = |u: &User, t: u64, state: &str| json_of(timeline(&app, u, 1, t, state, "web".into(), viewer()));
+        let tl = |u: &User, t: u64, state: &str| json_of(timeline(&app, u, 1, t, state, "web".into(), viewer(), false));
         assert_eq!(tl(&admin, 30_000, "playing"), (200, json!({"ok": true, "watched": false})));
         assert_eq!(app.db.lock().unwrap().view(1, 1).view_offset_ms, 0, "under a minute leaves no resume point");
         tl(&admin, 3_000_000, "paused");
@@ -749,7 +751,7 @@ mod everywhere_tests {
         app.stop_playback(1, 1, "Zeit fürs Bett");
         assert_eq!(tl(&admin, 110_000, "playing").1, json!({"ok": false, "stopped": true, "message": "Zeit fürs Bett", "watched": false}));
         assert_eq!(tl(&admin, 120_000, "playing").1["ok"], true);
-        assert_eq!(json_of(timeline(&app, &admin, 99, 0, "playing", String::new(), viewer())).0, 404);
+        assert_eq!(json_of(timeline(&app, &admin, 99, 0, "playing", String::new(), viewer(), false)).0, 404);
         let _ = std::fs::remove_dir_all(&root);
     }
 

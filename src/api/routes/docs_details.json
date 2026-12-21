@@ -223,6 +223,7 @@
    "block_unrated": false,
    "can_delete": true,
    "can_clean_duplicates": true,
+   "channels": true,
    "can_download": true,
    "created_at": 1795450654,
    "display_name": "owner",
@@ -1742,6 +1743,89 @@
    "marked": 2
   },
   "example": "/api/duplicates/keep"
+ },
+ "GET /api/channels": {
+  "auth": "user",
+  "returns": {
+   "channels": [
+    {
+    "id": 1,
+    "name": "Kitchen TV",
+    "source": "show",
+    "value": "40",
+    "section": null,
+    "shuffle": false,
+    "label": "Kitchen",
+    "now": {"start": 1797421500000, "end": 1797423300000, "offset": 1200000, "item": {"ratingKey": "41", "id": 41, "type": "episode", "title": "Soup", "grandparentTitle": "Kitchen", "parentIndex": 1, "index": 2, "duration": 1800000, "thumb": "/library/metadata/41/thumb?v=1733000000"}},
+    "next": {"start": 1797423300000, "end": 1797424500000, "offset": 0, "item": {"ratingKey": "42", "id": 42, "type": "episode", "title": "Bread", "grandparentTitle": "Kitchen", "parentIndex": 1, "index": 3, "duration": 1200000, "thumb": "/library/metadata/42/thumb?v=1733000000"}}
+    }
+   ],
+   "now": 1797422700000,
+   "can_edit": true
+  },
+  "example": "/api/channels"
+ },
+ "GET /api/channels/{id}": {
+  "auth": "user",
+  "params": {
+   "hours": "How far ahead the guide goes (6; at most 48)"
+  },
+  "returns": {
+   "channel": {
+    "id": 1,
+    "name": "Kitchen TV",
+    "source": "show",
+    "value": "40",
+    "section": null,
+    "shuffle": false,
+    "label": "Kitchen",
+    "now": {"start": 1797421500000, "end": 1797423300000, "offset": 1200000, "item": {"ratingKey": "41", "id": 41, "type": "episode", "title": "Soup", "grandparentTitle": "Kitchen", "parentIndex": 1, "index": 2, "duration": 1800000, "thumb": "/library/metadata/41/thumb?v=1733000000"}},
+    "next": {"start": 1797423300000, "end": 1797424500000, "offset": 0, "item": {"ratingKey": "42", "id": 42, "type": "episode", "title": "Bread", "grandparentTitle": "Kitchen", "parentIndex": 1, "index": 3, "duration": 1200000, "thumb": "/library/metadata/42/thumb?v=1733000000"}},
+    "guide": [{"start": 1797421500000, "end": 1797423300000, "offset": 1200000, "item": {"ratingKey": "41", "id": 41, "type": "episode", "title": "Soup", "grandparentTitle": "Kitchen", "parentIndex": 1, "index": 2, "duration": 1800000, "thumb": "/library/metadata/41/thumb?v=1733000000"}}]
+   },
+   "now": 1797422700000
+  },
+  "example": "/api/channels/1?hours=3"
+ },
+ "GET /api/channels/suggestions": {
+  "auth": "admin",
+  "returns": {
+   "suggestions": [
+    {"name": "Comedy", "source": "genre", "value": "Comedy", "shuffle": true, "count": 84},
+    {"name": "James Bond", "source": "collection", "value": "James Bond", "shuffle": false, "count": 25},
+    {"name": "Kitchen", "source": "show", "value": "40", "shuffle": true, "count": 120}
+   ]
+  },
+  "example": "/api/channels/suggestions"
+ },
+ "GET /api/channels/sources": {
+  "auth": "admin",
+  "params": {
+   "section": "Only this library"
+  },
+  "returns": {
+   "shows": [{"id": 40, "title": "Kitchen", "year": 2019, "section": 2}],
+   "collections": ["James Bond", "Star Wars"],
+   "genres": ["Comedy", "Drama"]
+  },
+  "example": "/api/channels/sources"
+ },
+ "POST /api/channels": {
+  "auth": "admin",
+  "body": {"name": "Bond", "source": "collection", "value": "James Bond", "section": 1, "shuffle": true},
+  "returns": {"id": 2, "name": "Bond", "source": "collection", "value": "James Bond", "section": 1, "shuffle": true, "label": "James Bond", "now": null, "next": null},
+  "example": "/api/channels"
+ },
+ "PATCH /api/channels/{id}": {
+  "auth": "admin",
+  "body": {"name": "Kitchen all day", "shuffle": true},
+  "returns": {"id": 1, "name": "Kitchen all day", "source": "show", "value": "40", "section": null, "shuffle": true, "label": "Kitchen", "now": null, "next": null},
+  "example": "/api/channels/1"
+ },
+ "DELETE /api/channels/{id}": {
+  "auth": "admin",
+  "returns": {"ok": true},
+  "example": "/api/channels/1"
  },
  "POST /api/merge": {
   "auth": "admin",
@@ -4629,6 +4713,7 @@
     "allow_media_deletion": true,
     "duplicate_cleanup": true,
     "screen_time": true,
+    "channels": true,
     "analyze_loudness": false,
     "backup_dir": "",
     "backup_enabled": true,
@@ -4771,6 +4856,7 @@
     "allow_media_deletion": true,
     "duplicate_cleanup": true,
     "screen_time": true,
+    "channels": true,
     "analyze_loudness": false,
     "backup_dir": "",
     "backup_enabled": true,

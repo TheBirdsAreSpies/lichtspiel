@@ -433,9 +433,10 @@ class Api {
       Map<String, dynamic>.from(await get('/library/metadata/$id/decision?native=1&quality=${Uri.encodeQueryComponent(quality)}${audio == null ? '' : '&audio=$audio'}'));
 
   /// Reports the position. The answer says `stopped: true` (and a `message`) when the owner ended the playback.
-  Future<Map<String, dynamic>?> timeline(String id, int ms, String state) async {
+  /// [channel]: watching an own channel (no resume point, not marked watched).
+  Future<Map<String, dynamic>?> timeline(String id, int ms, String state, {bool channel = false}) async {
     try {
-      final r = await post('/:/timeline?ratingKey=$id&time=$ms&state=$state&client=app');
+      final r = await post('/:/timeline?ratingKey=$id&time=$ms&state=$state&client=app${channel ? '&channel=1' : ''}');
       return r is Map ? Map<String, dynamic>.from(r) : null;
     } catch (e) {
       debugPrint('Reporting the position to $base failed: $e');

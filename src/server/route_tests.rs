@@ -651,6 +651,65 @@ fn duplicates_side_by_side_and_the_worse_copy_deleted_with_what_hangs_on_it_move
 }
 
 #[test]
+fn a_channel_runs_for_everyone_with_what_they_may_see_and_watching_on_it_leaves_no_resume_point() {
+    let l = library("channels");
+    {
+        let mut db = l.app.db.lock().unwrap();
+        for (id, minutes) in [(10, 120), (11, 110), (20, 90), (32, 40), (33, 45)] {
+            let it = db.items.get_mut(&id).unwrap();
+            it.duration_ms = minutes * 60_000;
+            it.file = Some(db::MediaFile { path: format!("/m/{id}.mkv"), ..Default::default() });
+            if id < 30 { it.genres = vec!["Krimi".into()]; }
+        }
+    }
+    // Made by an admin only, of something there is.
+    assert_eq!(l.kid("POST", "/api/channels", json!({"name": "Krimi", "source": "genre", "value": "Krimi"})).0, 403);
+    assert_eq!(l.admin("POST", "/api/channels", json!({"name": "Leer", "source": "genre", "value": "Western"})).0, 400);
+    assert_eq!(l.admin("POST", "/api/channels", json!({"name": "", "source": "genre", "value": "Krimi"})).0, 400);
+    let (s, v) = l.admin("POST", "/api/channels", json!({"name": "Krimi-Abend", "source": "genre", "value": "krimi"}));
+    assert_eq!(s, 200, "{v}");
+    // It began now: the first by year is on, from its start.
+    assert_eq!((v["now"]["item"]["title"].as_str(), v["next"]["item"]["title"].as_str()), (Some("Alien"), Some("Heat")), "{v}");
+    let (s, v) = l.admin("POST", "/api/channels", json!({"name": "Lost", "source": "show", "value": 30}));
+    assert_eq!((s, v["label"].as_str(), v["now"]["item"]["title"].as_str()), (200, Some("Lost"), Some("Pilot")), "{v}");
+    // The kid gets them too, without what they may not see (Geheim is in a library they have not).
+    let (_, v) = l.kid("GET", "/api/channels/1?hours=8", Value::Null);
+    let guide: Vec<&str> = v["channel"]["guide"].as_array().unwrap().iter().map(|g| g["item"]["title"].as_str().unwrap()).collect();
+    assert!(!guide.contains(&"Geheim") && guide.starts_with(&["Alien", "Heat", "Alien"]), "{guide:?}");
+    let (_, v) = l.admin("GET", "/api/channels/1?hours=8", Value::Null);
+    let guide: Vec<&str> = v["channel"]["guide"].as_array().unwrap().iter().map(|g| g["item"]["title"].as_str().unwrap()).collect();
+    assert!(guide.starts_with(&["Alien", "Heat", "Geheim"]), "{guide:?}");
+    let (_, v) = l.kid("GET", "/api/channels", Value::Null);
+    assert_eq!((v["channels"].as_array().map(|a| a.len()), v["can_edit"].as_bool()), (Some(2), Some(false)), "{v}");
+    // Watched on a channel to its end: counted as played, but no resume point and not watched.
+    l.kid("POST", "/:/timeline?ratingKey=11&time=600000&state=playing&channel=1", Value::Null);
+    l.kid("POST", "/:/timeline?ratingKey=11&time=6600000&state=stopped&channel=1", Value::Null);
+    let view = l.app.db.lock().unwrap().view(2, 11);
+    assert_eq!((view.view_offset_ms, view.view_count), (0, 0));
+    // Suggestions: collections of three or more (not the genre with only three movies, nor the show already there).
+    {
+        let mut db = l.app.db.lock().unwrap();
+        for id in [10, 11, 12] {
+            let it = db.items.get_mut(&id).unwrap();
+            it.extra.insert("collections".into(), json!(["Klassiker"]));
+            it.duration_ms = 100 * 60_000;
+            it.file = Some(db::MediaFile { path: format!("/m/{id}.mkv"), ..Default::default() });
+        }
+    }
+    assert_eq!(l.kid("GET", "/api/channels/suggestions", Value::Null).0, 403);
+    let (_, v) = l.admin("GET", "/api/channels/suggestions", Value::Null);
+    assert_eq!(v["suggestions"], json!([{"name": "Klassiker", "source": "collection", "value": "Klassiker", "shuffle": false, "count": 3}]));
+    // Changed and removed by an admin.
+    assert_eq!(l.admin("PATCH", "/api/channels/1", json!({"name": "Krimis", "shuffle": true})).1["name"], "Krimis");
+    assert_eq!(l.kid("DELETE", "/api/channels/1", Value::Null).0, 403);
+    assert_eq!(l.admin("DELETE", "/api/channels/1", Value::Null).0, 200);
+    assert_eq!(l.admin("GET", "/api/channels/1", Value::Null).0, 404);
+    // Switched off: no channels.
+    l.app.db.lock().unwrap().settings.channels = false;
+    assert_eq!(l.kid("GET", "/api/channels", Value::Null).0, 404);
+}
+
+#[test]
 fn screen_time_is_set_by_an_admin_and_stops_a_profile_when_used_up() {
     let l = library("screen-time");
     // Set by an admin; a time that is not one, or a bedtime with one end only, is refused.

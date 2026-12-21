@@ -319,6 +319,21 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   …): they leave the page and the *Duplicates* filter until another copy comes. Episodes that share a file
   with other episodes are not deleted from here. API: `GET /api/duplicates`, `POST /api/duplicates/resolve`,
   `POST /api/duplicates/keep`.
+- **Own channels** — programmes that run on their own, like television (*Channels* in the menu; in the app under
+  *Sender*). An admin makes one from a **show** (its episodes, without the specials), a **collection** or a
+  **genre** (their movies and the episodes of their shows, from all libraries or one), in order (episodes as
+  they come, movies by year) or **shuffled** (a new order each time round, the same for everyone).
+  **Suggestions** offers channels from what the library has most of — the biggest genres, collections of three
+  movies or more, the shows with the most episodes — all ticked, made with one click. The programme is counted
+  from when the channel was made: whoever switches on joins what is on at that moment, at its place, and the
+  player goes on with what follows. Each card shows what is on now (with a bar and its times) and next;
+  *Programme* lists the next twelve hours. Each person gets the programme of what they may see (age limits,
+  libraries); a channel with nothing for them is not shown. Nothing runs on the server while nobody watches:
+  where a channel stands is worked out from the clock when it is asked. Watching on a channel counts for the
+  statistics and screen time, but leaves no resume point and marks nothing watched (`channel=1` in the progress
+  reports). Switched off under Settings → General with *Own channels*. API: `GET /api/channels`,
+  `GET /api/channels/{id}?hours=`, `GET /api/channels/suggestions`, `GET /api/channels/sources`,
+  `POST /api/channels`, `PATCH`/`DELETE /api/channels/{id}`.
 - **The home page** — opens with a banner of what to watch (in the app too: swipe for the next; nothing you have seen
   already, except what you are in the middle of), then rows: Continue Watching, the
   watchlist, Coming soon, recently added (new episodes shown as their show if you like),

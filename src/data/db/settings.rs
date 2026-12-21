@@ -135,6 +135,9 @@ pub struct Settings {
     /// Off: they stay set but nothing is checked.
     #[serde(default = "yes")]
     pub screen_time: bool,
+    /// "Own channels": the Channels page, with what admins put together from a show, a collection or a genre.
+    #[serde(default = "yes")]
+    pub channels: bool,
     /// Converted downloads are deleted this many days after they were made (0 = kept).
     #[serde(default = "keep_days")]
     pub download_keep_days: u64,
@@ -506,6 +509,7 @@ impl Default for Settings {
             allow_media_deletion: true,
             duplicate_cleanup: true,
             screen_time: true,
+            channels: true,
             download_keep_days: keep_days(),
             home_profiles: true,
             trusted_proxies: String::new(),

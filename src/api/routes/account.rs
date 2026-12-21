@@ -31,6 +31,7 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
                 v["can_delete"] = json!(crate::api::actions::may_delete(&db, &user));
                 // "Clean up duplicates" (an admin's page, switched on in the settings).
                 v["can_clean_duplicates"] = json!(user.admin && db.settings.duplicate_cleanup && db.settings.allow_media_deletion);
+                v["channels"] = json!(db.settings.channels);
             }
             v["can_download"] = json!(crate::playback::downloads::may_download(&user));
             v["sidebar"] = user.sidebar.clone();

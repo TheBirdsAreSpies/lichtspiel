@@ -12,7 +12,25 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             let iid = app.db.lock().unwrap().items.get(&iid).and_then(|i| i.version_of()).unwrap_or(iid);
             let time = ctx.body_or_param("time").and_then(|t| t.parse::<f64>().ok()).unwrap_or(0.0).max(0.0) as u64;
             let state = ctx.body_or_param("state").unwrap_or_else(|| "playing".into());
-            timeline(app, &user, iid, time, &state, ctx.body_or_param("client").unwrap_or_default(), ctx.viewer())
+            // On a channel: no resume point, nothing marked watched (see api::channels).
+            let channel = ctx.body_or_param("channel").is_some_and(|c| c == "1" || c == "true");
+            timeline(app, &user, iid, time, &state, ctx.body_or_param("client").unwrap_or_default(), ctx.viewer(), channel)
+        }
+        ("GET", ["api", "channels"]) => crate::api::channels::list(app, &user),
+        ("GET", ["api", "channels", "suggestions"]) => crate::api::channels::suggestions(app, &user),
+        ("GET", ["api", "channels", "sources"]) => crate::api::channels::sources(app, &user, ctx.num("section")),
+        ("POST", ["api", "channels"]) => crate::api::channels::create(app, &user, &ctx.body),
+        ("GET", ["api", "channels", cid]) => {
+            let Some(cid) = id(cid) else { return fail(404, "Not found") };
+            crate::api::channels::one(app, &user, cid, ctx.num("hours").unwrap_or(6))
+        }
+        ("PATCH", ["api", "channels", cid]) | ("PUT", ["api", "channels", cid]) => {
+            let Some(cid) = id(cid) else { return fail(404, "Not found") };
+            crate::api::channels::change(app, &user, cid, &ctx.body)
+        }
+        ("DELETE", ["api", "channels", cid]) => {
+            let Some(cid) = id(cid) else { return fail(404, "Not found") };
+            crate::api::channels::remove(app, &user, cid)
         }
         (_, [":", "scrobble"]) | (_, [":", "unscrobble"]) => {
             // One item, or several at once: key=1,2,3 (the library's multiple selection).

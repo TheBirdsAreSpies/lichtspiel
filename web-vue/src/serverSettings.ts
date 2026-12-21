@@ -42,6 +42,7 @@ export const ROWS: Record<string, Row[]> = {
     { k: 'public_url', label: 'Address used in invite links', kind: 'text', help: 'e.g. http://my-nas.example.com:8484 — leave empty to use the address you opened this page with' },
     { k: 'invite_default_days', label: 'Invite links last (days)', kind: 'number' },
     { k: 'home_profiles', label: 'Profiles on the sign-in screen', kind: 'check', help: 'Home profiles (set under Users & invites) can be picked with a tap and their PIN — only from your home network.' },
+    { k: 'channels', label: 'Own channels', kind: 'check', help: 'The Channels page: programmes that run on their own from a show, a collection or a genre, made by admins. Nothing runs while nobody watches.' },
     { k: 'screen_time', label: 'Screen time', kind: 'check', help: 'The daily limits and bedtimes set for profiles under Users & invites are kept: nothing starts after them and what plays stops. Off: they stay set but are not checked.' },
     { kind: 'head', label: 'E-mail' },
     { kind: 'note', label: 'With a mail server the server sends invites itself, people can ask for a new password when they forgot theirs, and plugins such as “New on Lichtspiel” send their mail through it.' },

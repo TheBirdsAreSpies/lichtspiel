@@ -717,9 +717,9 @@ mod tests {
         let viewer = || Ctx { method: "GET".into(), path: String::new(), params: vec![], body: Value::Null, user: None, host: String::new(), range: None, token: None,
             remote: Some([127, 0, 0, 1].into()), remote_trusted: true, lan_extra: false, device: "t".into() }.viewer();
         let seen = |id: u64| app.db.lock().unwrap().view(admin.id, id).view_count;
-        crate::api::handlers::timeline(&app, &admin, 15, 400_000, "playing", String::new(), viewer());
+        crate::api::handlers::timeline(&app, &admin, 15, 400_000, "playing", String::new(), viewer(), false);
         let half = [14, 15, 16].map(seen);
-        crate::api::handlers::timeline(&app, &admin, 15, 990_000, "stopped", String::new(), viewer());
+        crate::api::handlers::timeline(&app, &admin, 15, 990_000, "stopped", String::new(), viewer(), false);
         let end = [14, 15, 16].map(seen);
         app.db.lock().unwrap().settings.allow_media_deletion = true;
         crate::api::actions::delete_media(&app, &admin, 15);

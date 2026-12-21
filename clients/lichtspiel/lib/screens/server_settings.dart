@@ -92,6 +92,7 @@ class _ServerSettingsScreenState extends State<ServerSettingsScreen> {
         _F('public_url', tr('Address in invite links'), _T.text, help: tr('e.g. http://my-nas.example.com:8484. Empty = the address the page was opened with.')),
         _F('invite_default_days', tr('Invite links are valid for (days)'), _T.number),
         _F('home_profiles', tr('Profiles on the sign-in screen'), _T.flag, help: tr('Home profiles can be tapped and opened with a PIN – only on the home network.')),
+        _F('channels', tr('Own channels'), _T.flag, help: tr('The Channels page: programmes that run on their own from a show, a collection or a genre, made by admins. Nothing runs while nobody watches.')),
         _F('screen_time', tr('Screen time'), _T.flag, help: tr('The daily limits and bedtimes set for profiles under Users & invites are kept: nothing starts after them and what plays stops. Off: they stay set but are not checked.')),
       ]),
       'network': (tr('Networking'), [
