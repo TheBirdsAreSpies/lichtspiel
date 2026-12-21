@@ -38,6 +38,7 @@ pub fn random_hex(bytes: usize) -> String {
 
 mod library;
 mod channels;
+mod notices;
 mod users;
 mod playlists;
 mod history;
@@ -47,6 +48,7 @@ mod text;
 
 pub use library::*;
 pub use channels::*;
+pub use notices::*;
 pub use users::*;
 pub use playlists::*;
 pub use history::*;

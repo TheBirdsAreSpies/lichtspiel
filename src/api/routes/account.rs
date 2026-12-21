@@ -24,6 +24,9 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             let store = app.upcoming.lock().unwrap();
             ok(crate::connect::upcoming::answer(&db, &store, &user, days))
         }
+        ("GET", ["api", "notifications"]) => crate::api::notices::list(app, &user),
+        ("POST", ["api", "notifications", "read"]) => crate::api::notices::read(app, &user, &ctx.body),
+        ("DELETE", ["api", "notifications"]) => crate::api::notices::clear(app, &user),
         ("GET", ["api", "me"]) => {
             let mut v = user_json(&user);
             {
@@ -32,6 +35,7 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
                 // "Clean up duplicates" (an admin's page, switched on in the settings).
                 v["can_clean_duplicates"] = json!(user.admin && db.settings.duplicate_cleanup && db.settings.allow_media_deletion);
                 v["channels"] = json!(db.settings.channels);
+                v["notifications"] = json!(db.settings.notifications);
                 v["offline_episodes"] = json!(db.settings.offline_episodes);
             }
             v["can_download"] = json!(crate::playback::downloads::may_download(&user));

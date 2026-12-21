@@ -21,6 +21,7 @@ import 'settings.dart';
 import 'search.dart';
 import 'channels.dart';
 import 'offline.dart';
+import 'notices.dart';
 import '../offline.dart';
 import 'stats.dart';
 import 'watchlist.dart';
@@ -75,6 +76,8 @@ class _AppShellState extends State<AppShell> {
         DownloadRights.convert = m['admin'] == true || m['allow_transcode'] != false;
         // "On the go": the episodes kept on this device are synced while the app runs.
         Offline.of(widget.api).enabled = m['offline_episodes'] == true && m['can_download'] == true;
+        // The bell (Settings → Server → Notifications).
+        Notices.of(widget.api).start(m['notifications'] == true);
         setState(() {
           Poster.admin = admin = m['admin'] == true;
           channels = m['channels'] == true;
@@ -199,6 +202,7 @@ class _AppShellState extends State<AppShell> {
     entering?.cancel();
     offlineLife?.dispose();
     Offline.of(widget.api).stop();
+    Notices.of(widget.api).stop();
     railFocus.dispose();
     for (final n in pageFocus.values) {
       n.dispose();

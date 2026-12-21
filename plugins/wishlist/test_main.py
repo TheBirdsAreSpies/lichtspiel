@@ -270,6 +270,7 @@ class WishTest(unittest.TestCase):
         self.assertEqual(r["here"], [])  # the name is compared as it is ("Matrix, The" is fixed by the scanner)
         r = self.run_plugin("library.item.added", {"id": 9, "item": {"type": "movie", "title": "The Matrix", "year": 1999, "ids": {}}})
         self.assertEqual(r["here"], ["The Matrix"])
+        self.assertEqual(r["notify"], [{"users": ["anna"], "kind": "wish", "id": 9}])  # the bell of who wished it
         r = self.run_plugin("library.item.added", {"id": 10, "item": {"type": "episode", "title": "Secrets", "ids": {},
                                                                      "show": {"title": "Dark", "year": None, "ids": {"tvdb": 334824}}}})
         self.assertEqual(r["here"], ["Dark"])

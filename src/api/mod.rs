@@ -5,6 +5,7 @@ pub(crate) mod handlers;
 pub(crate) mod actions;
 pub(crate) mod duplicates;
 pub(crate) mod channels;
+pub(crate) mod notices;
 pub(crate) mod dashboard;
 pub(crate) mod related;
 pub(crate) mod mcp;

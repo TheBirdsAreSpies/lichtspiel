@@ -1262,4 +1262,11 @@ const deStrings = <String, String>{
   'Nothing kept on this device yet.': 'Noch nichts auf diesem Gerät.',
   '{n} of the next {count}': '{n} von den nächsten {count}',
   'No episode here yet.': 'Noch keine Folge hier.',
+  '{n} new episodes of {show}': '{n} neue Folgen von {show}',
+  'New episode of {show}': 'Neue Folge von {show}',
+  'Your download is ready': 'Dein Download ist fertig',
+  'Your wish is here': 'Dein Wunsch ist da',
+  '{n} new notifications': '{n} neue Benachrichtigungen',
+  'Nothing new. New episodes of shows you watch or have on your watchlist, downloads that are ready and wishes that arrived show up here.': 'Nichts Neues. Hier erscheinen neue Folgen von Serien, die du schaust oder auf der Merkliste hast, fertige Downloads und eingetroffene Wünsche.',
+  'Mark all as read': 'Alle als gelesen markieren',
 };

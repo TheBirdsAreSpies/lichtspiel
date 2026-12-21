@@ -93,6 +93,15 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 16
 .themebtn:hover { color: var(--text); background: var(--panel2); }
 .themebtn svg { width: 22px; height: 22px; }
 .npbtn ~ .themebtn, .activity ~ .themebtn, .themebtn ~ .who { margin-left: 0; }
+/* The bell (NoticeBell.vue): how many are new on it; the list's new ones marked. */
+.bellbtn { position: relative; }
+.npbtn ~ .bellbtn, .themebtn ~ .bellbtn, .activity ~ .bellbtn, .actmini ~ .bellbtn, .bellbtn ~ .who { margin-left: 0; }
+.bellbtn.on { color: var(--accent); }
+.bellbtn b { position: absolute; top: 2px; right: 0; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--accent); color: var(--accent-text); font-size: 10px; line-height: 16px; text-align: center; }
+.bell-list .li { width: 100%; text-align: left; border: 0; color: inherit; padding: 8px; cursor: pointer; font: inherit; }
+.bell-list .li:hover { background: var(--panel2); }
+.bell-list .li.unread b::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--accent); vertical-align: middle; }
+.bell-list .small-note { font-size: 12px; }
 .tabbar { display: none; }
 /* what the server is doing in the background (activity.ts) */
 .activity { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 12.5px; line-height: 1.2; color: var(--dim); background: var(--panel2); border-radius: 14px; padding: 4px 12px; max-width: min(560px, 40vw); max-height: 54px; overflow: hidden; }

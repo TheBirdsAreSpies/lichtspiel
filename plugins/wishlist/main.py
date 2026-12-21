@@ -796,17 +796,17 @@ def withdraw(lang, settings, user, admin, args, everyone):
 # ---------- a title arrived
 
 def arrived(item):
-    """Marks the wishes for this movie (or this episode's show) as here. Returns their titles."""
+    """Marks the wishes for this movie (or this episode's show) as here. Returns their titles and who wished them."""
     if not item:
-        return []
+        return [], []
     if item.get("type") == "movie":
         kind, title, year, ids = "movie", item.get("title"), item.get("year"), item.get("ids") or {}
     elif item.get("type") in ("episode", "season", "show"):
         show = item.get("show") or item
         kind, title, year, ids = "show", show.get("title"), show.get("year"), show.get("ids") or {}
     else:
-        return []
-    done = []
+        return [], []
+    done, by = [], []
     with locked():
         wishes = load()
         for w in wishes:
@@ -817,9 +817,10 @@ def arrived(item):
             if same_id or same_name:
                 w["status"], w["here_at"], w["progress"] = "here", int(time.time()), None
                 done.append(w["title"])
+                by += [u for u in (w.get("by") or []) if u not in by]
         if done:
             save(wishes)
-    return done
+    return done, by
 
 
 def with_server_tmdb(settings, server):
@@ -838,7 +839,13 @@ def main():
     server = msg.get("server") or {}
     settings = with_server_tmdb(settings, server)
     if event == "library.item.added":
-        print(json.dumps({"ok": True, "here": arrived(data.get("item"))}))
+        here, by = arrived(data.get("item"))
+        out = {"ok": True, "here": here}
+        # The bell of those who wished it: "… is here".
+        if by and data.get("id") is not None:
+            show = (data.get("item") or {}).get("show") or {}
+            out["notify"] = [{"users": by, "kind": "wish", "id": show.get("id") or data.get("id")}]
+        print(json.dumps(out))
         return
     if event == "schedule.daily":
         with locked():

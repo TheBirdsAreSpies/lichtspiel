@@ -142,6 +142,9 @@ pub struct Settings {
     /// never mark anything watched).
     #[serde(default)]
     pub channels_mark_watched: bool,
+    /// "Notifications": the bell tells each person about new episodes of shows they watch, ready downloads, wishes that came and what plugins report.
+    #[serde(default = "yes")]
+    pub notifications: bool,
     /// "On the go": in the app, people who may download keep the next unwatched episodes of chosen shows on their device.
     #[serde(default = "yes")]
     pub offline_episodes: bool,
@@ -518,6 +521,7 @@ impl Default for Settings {
             screen_time: true,
             channels: true,
             channels_mark_watched: false,
+            notifications: true,
             offline_episodes: true,
             download_keep_days: keep_days(),
             home_profiles: true,

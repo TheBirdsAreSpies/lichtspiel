@@ -624,6 +624,8 @@ impl App {
             }
             // A plugin that keeps collections (smart collections): they are put in place.
             if let Ok(v) = &r { crate::api::handlers::set_plugin_collections(self, v); }
+            // A plugin that tells people something (a wish that arrived): the bell.
+            if let Ok(v) = &r { crate::api::notices::from_plugin(self, v); }
             let mut p = self.plugins.lock().unwrap();
             match r {
                 Ok(v) => p.note(&pl.manifest.id, event, true, short(&v.to_string())),
@@ -660,6 +662,8 @@ impl App {
             let (app, added, removed) = (self.clone(), report.added.clone(), report.removed.clone());
             let finished = json!({"section_id": section_id, "added": report.added.len(), "updated": report.updated.len(), "removed": report.removed.len(), "files": report.files_seen});
             std::thread::spawn(move || {
+                // The bell: new episodes of shows people watch.
+                crate::api::notices::on_added(&app, &added);
                 for id in &added {
                     let title = app.db.lock().unwrap().items.get(id).map(|i| i.title.clone()).unwrap_or_default();
                     app.fire_now("library.item.added", json!({"id": id, "title": title, "section_id": section_id, "item": app.item_detail(*id)}));

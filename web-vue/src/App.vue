@@ -19,6 +19,7 @@ import VersionDialog from './components/VersionDialog.vue';
 import { applyLook } from './look';
 import SideList from './components/SideList.vue';
 import QueueChip from './components/QueueChip.vue';
+import NoticeBell from './components/NoticeBell.vue';
 import ActivityPanel from './components/ActivityPanel.vue';
 import CommandPalette from './components/CommandPalette.vue';
 import { playing } from './pip';
@@ -147,6 +148,7 @@ const playingLabel =computed(() => (activity.playing ? t('Dashboard · {n} playi
       </RouterLink>
       <!-- While a page's theme music plays: mutes it and unmutes it again. -->
       <button v-if="theme.playing" type="button" class="themebtn" :title="theme.muted ? t('Theme music on') : t('Mute theme music')" :aria-label="theme.muted ? t('Theme music on') : t('Mute theme music')" @click="toggleThemeMute"><Icon :name="theme.muted ? 'mute' : 'vol'" /></button>
+      <NoticeBell />
       <QueueChip />
       <div class="who">
         <button class="userbtn" aria-haspopup="menu" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">

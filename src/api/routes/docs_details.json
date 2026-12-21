@@ -1744,6 +1744,28 @@
   },
   "example": "/api/duplicates/keep"
  },
+ "GET /api/notifications": {
+  "auth": "user",
+  "returns": {
+   "unread": 1,
+   "notifications": [
+    {"id": 3, "kind": "episode", "at": 1797422700, "read": false, "count": 2, "detail": "", "text": "", "latest": "42", "item": {"ratingKey": "40", "type": "show", "title": "Kitchen", "thumb": "/library/metadata/40/thumb?v=1733000000"}},
+    {"id": 2, "kind": "download", "at": 1797336300, "read": true, "count": 1, "detail": "", "text": "", "latest": null, "item": {"ratingKey": "12", "type": "movie", "title": "Heat", "thumb": "/library/metadata/12/thumb?v=1733000000"}}
+   ]
+  },
+  "example": "/api/notifications"
+ },
+ "POST /api/notifications/read": {
+  "auth": "user",
+  "body": {"id": 3},
+  "returns": {"ok": true},
+  "example": "/api/notifications/read"
+ },
+ "DELETE /api/notifications": {
+  "auth": "user",
+  "returns": {"ok": true},
+  "example": "/api/notifications"
+ },
  "GET /api/channels": {
   "auth": "user",
   "returns": {
@@ -4715,6 +4737,7 @@
     "screen_time": true,
     "channels": true,
     "channels_mark_watched": false,
+    "notifications": true,
     "offline_episodes": true,
     "analyze_loudness": false,
     "backup_dir": "",
@@ -4860,6 +4883,7 @@
     "screen_time": true,
     "channels": true,
     "channels_mark_watched": false,
+    "notifications": true,
     "offline_episodes": true,
     "analyze_loudness": false,
     "backup_dir": "",

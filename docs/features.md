@@ -247,6 +247,14 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   (*Settings → Keep converted downloads*). Under **Users & invites** each person can be allowed
   to download or not (*May download*; on by default); without it the plain
   file download is refused too. Converting also needs *May convert*.
+- **Notifications** (Vue, app) — a bell at the top (in the app on the start page) with how many are new:
+  new episodes of shows you watched an episode of or have on your watchlist (several of one show within a
+  day are one: "3 new episodes of Dark"), a converted download that is ready, a title you wished for that
+  arrived (wish list plugin) and what other plugins report (`notify` in their answer, see
+  [plugins](plugins.md)). A click goes to the episode, the show or the downloads and marks it read; *Mark all
+  as read* and *Clear all*. Only what each person may see; the newest 100 for 90 days. Switchable in the
+  server settings (*Notifications*, on by default). A weekly mail of what is new is the *New on Lichtspiel*
+  plugin.
 - **On the go** (app) — **On the go…** in a show's "⋯" menu keeps its next 1–10 unwatched episodes
   (specials left out) on the device, in a quality of your choice. While the app runs it syncs now and then
   (and when it comes back to the front): what was watched — here or anywhere else — is deleted, and the

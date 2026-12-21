@@ -363,9 +363,14 @@ fn convert(app: &Arc<App>, id: u64) {
         Ok(()) if std::fs::rename(&tmp, &out).is_ok() => {
             let size = std::fs::metadata(&out).map(|m| m.len()).unwrap_or(0);
             if !set_state("ready", size, "") { let _ = std::fs::remove_file(&out); return; }
-            let db = app.db.lock().unwrap();
+            let mut db = app.db.lock().unwrap();
             let who = db.downloads.iter().find(|d| d.id == id).and_then(|d| db.user(d.user_id)).map(|u| u.username.clone());
+            // The bell: "Your download is ready".
+            if let Some((user_id, item_id)) = db.downloads.iter().find(|d| d.id == id).map(|d| (d.user_id, d.item_id)) {
+                crate::api::notices::add(&mut db, db::Notice { user_id, kind: "download".into(), item_id, ..Default::default() });
+            }
             drop(db);
+            app.save();
             app.fire("download.ready", json!({"id": id, "user": who, "quality": quality, "size": size}));
         }
         Ok(()) => { let _ = std::fs::remove_file(&tmp); set_state("failed", 0, "The converted file could not be saved"); }

@@ -1766,3 +1766,43 @@ fn a_persons_details_kept_for_a_while_with_what_of_theirs_is_in_the_library() {
     let (s, v) = l.admin("GET", "/library/people/tmdb-1158/details?refresh=1", Value::Null);
     assert_eq!((s, &v["name"]), (200, &json!("Al Pacino")), "TMDB not to be asked: the kept ones");
 }
+
+#[test]
+fn the_bell_tells_who_watches_a_show_about_its_new_episodes_and_a_plugin_can_tell_someone() {
+    let l = library("notices");
+    {
+        let mut db = l.app.db.lock().unwrap();
+        // The kid watched the pilot; the admin has nothing to do with Lost.
+        db.view_mut(2, 32).view_count = 1;
+        let mut e: Item = serde_json::from_value(json!({"id": 34, "section_id": 1, "kind": "episode", "title": "Walkabout", "added_at": 34, "updated_at": 0})).unwrap();
+        (e.parent_id, e.index) = (Some(31), Some(4));
+        db.items.insert(34, e.clone());
+        (e.id, e.index, e.title) = (35, Some(5), "White Rabbit".into());
+        db.items.insert(35, e);
+    }
+    crate::api::notices::on_added(&l.app, &[34]);
+    let (s, v) = l.kid("GET", "/api/notifications", Value::Null);
+    assert_eq!((s, &v["unread"]), (200, &json!(1)), "{v}");
+    let n = &v["notifications"][0];
+    assert_eq!((&n["kind"], &n["count"], &n["detail"], &n["latest"], &n["item"]["title"]), (&json!("episode"), &json!(1), &json!("S1E4 · Walkabout"), &json!("34"), &json!("Lost")));
+    assert_eq!(l.admin("GET", "/api/notifications", Value::Null).1["unread"], 0);
+    // The next one the same day: one notification, "2 new episodes".
+    crate::api::notices::on_added(&l.app, &[35]);
+    let v = l.kid("GET", "/api/notifications", Value::Null).1;
+    assert_eq!((&v["unread"], &v["notifications"][0]["count"], &v["notifications"][0]["detail"]), (&json!(1), &json!(2), &json!("")));
+    // A plugin tells the admin a wish arrived.
+    crate::api::notices::from_plugin(&l.app, &json!({"notify": [{"users": ["admin"], "kind": "wish", "id": 10}]}));
+    let v = l.admin("GET", "/api/notifications", Value::Null).1;
+    assert_eq!((&v["notifications"][0]["kind"], &v["notifications"][0]["item"]["title"]), (&json!("wish"), &json!("Heat")), "{v}");
+    // Read, then cleared.
+    let id = l.kid("GET", "/api/notifications", Value::Null).1["notifications"][0]["id"].clone();
+    assert_eq!(l.kid("POST", "/api/notifications/read", json!({"id": id})).0, 200);
+    assert_eq!(l.kid("GET", "/api/notifications", Value::Null).1["unread"], 0);
+    assert_eq!(l.kid("DELETE", "/api/notifications", Value::Null).0, 200);
+    assert_eq!(l.kid("GET", "/api/notifications", Value::Null).1["notifications"], json!([]));
+    assert_eq!(l.admin("GET", "/api/notifications", Value::Null).1["notifications"].as_array().map(|a| a.len()), Some(1), "only the kid's went");
+    // Switched off: nothing new, and the bell is empty.
+    l.app.db.lock().unwrap().settings.notifications = false;
+    assert_eq!(l.admin("GET", "/api/notifications", Value::Null).1["notifications"], json!([]));
+    assert_eq!(l.kid("GET", "/api/me", Value::Null).1["notifications"], false);
+}

@@ -95,6 +95,12 @@ server look for that item's subtitle files again at once: next to the video, and
 `C:\Movies\X` → `<data>/subtitles/C/Movies/X`), where a plugin may save subtitles when the media
 folder is read-only.
 
+An answer to any event with `"notify": [{"users": ["anna"], "kind": "wish" | "plugin", "id": 12,
+"text": "…"}]` puts a notification in those people's bell (by user name): `wish` says the title
+`id` they wished for is here (the wish list does this); `plugin` shows `text` (at most 300
+characters), linked to the title `id` when there is one. Nothing comes when the owner switched
+notifications off.
+
 `calendar` asks for what is coming (for **Coming soon**, every three hours) with `{"start", "end"}`
 (YYYY-MM-DD); the answer `{"entries": [{"type": "movie" | "episode", "title", "year", "season",
 "episode", "name", "date", "poster", "note", "wish", "wished_by"}]}` lists them (`title` is the show's for an episode;

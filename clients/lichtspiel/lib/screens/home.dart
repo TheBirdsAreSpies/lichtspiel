@@ -15,6 +15,7 @@ import '../widgets/tv_rows.dart';
 import 'calendar.dart';
 import 'detail.dart';
 import 'search.dart';
+import 'notices.dart';
 import '../i18n.dart';
 
 void openItem(BuildContext context, Api api, Map<String, dynamic> it) {
@@ -133,6 +134,7 @@ class _HomeScreenState extends State<HomeScreen> {
         title: const Text('Lichtspiel'),
         actions: [
           // The search is a page of its own (screens/search.dart); on a phone its button opens it.
+          NoticeBell(api: api),
           if (narrow) searchButton(context, api) else SizedBox(width: 300, child: field),
           if (!narrow) IconButton(tooltip: tr('Refresh'), icon: const Icon(Icons.refresh), onPressed: reload),
         ],

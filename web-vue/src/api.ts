@@ -44,6 +44,8 @@ export interface Section { id: number, key: string, title: string, type: string,
 export interface Me {
   id: number, username: string, display_name?: string, full_name?: string, email?: string, two_factor?: boolean, admin: boolean,
   prefs?: Record<string, string>, can_download?: boolean, can_delete?: boolean, can_clean_duplicates?: boolean, channels?: boolean, allow_transcode?: boolean,
+  /** The bell (Settings → Server → Notifications). */
+  notifications?: boolean,
   /** The left menu as this person arranged it (nav.ts). */
   sidebar?: { order?: string[], hidden?: string[] },
 }
