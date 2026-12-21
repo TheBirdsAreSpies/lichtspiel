@@ -32,7 +32,7 @@ afterEach(() => { w?.unmount(); w = null; vi.unstubAllGlobals(); vi.useRealTimer
 describe("a library's menu", () => {
   it("the owner's tools (intros only for shows) and pinning; someone else only pinning", async () => {
     let w = await open();
-    expect(rows(w)).toEqual(['Scan library files', 'Refresh all metadata', 'Analyze', 'Deep analysis', 'Detect credits again (all videos)', 'Detect intros again (all seasons)', 'Grant access…', 'Manage library', 'Unpin']);
+    expect(rows(w)).toEqual(['Scan library files', 'Refresh all metadata', 'Analyze', 'Deep analysis', 'Detect credits again (all videos)', 'Detect intros again (all seasons)', 'Empty trash', 'Grant access…', 'Manage library', 'Unpin']);
     w.unmount();
     w = await open({}, { id: 1, key: '1', title: 'Filme', type: 'movie' } as Section);
     expect(rows(w)).not.toContain('Detect intros again (all seasons)');
@@ -62,6 +62,24 @@ describe("a library's menu", () => {
     await flushPromises();
     expect(calls.find(c => c.path.includes('intros'))?.path).toBe('/library/sections/2/intros?all=1');
     expect(toastState.text).toBe('Listening to 240 episodes for intros — progress is shown at the top');
+  });
+
+  it('the trash: its count asked for fresh, emptied only after asking; an empty one is just said', async () => {
+    let w = await open({ 'GET /library/sections/2': { id: 2, title: 'Serien', trash: 3 }, 'POST /library/sections/2/emptyTrash': { removed: 3 } });
+    await row(w, 'Empty trash').trigger('click');
+    await flushPromises();
+    expect(w.get('.modal').text()).toContain('Take 3 unavailable items out of “Serien” for good?');
+    expect(calls.some(c => c.path.includes('emptyTrash'))).toBe(false);
+    await w.get('.modal button.danger').trigger('click');
+    await flushPromises();
+    expect(calls.find(c => c.path.includes('emptyTrash'))?.method).toBe('POST');
+    expect(toastState.text).toBe('3 items taken out');
+    w.unmount();
+    w = await open({ 'GET /library/sections/2': { id: 2, title: 'Serien', trash: 0 } });
+    await row(w, 'Empty trash').trigger('click');
+    await flushPromises();
+    expect(w.find('.modal').exists()).toBe(false);
+    expect(toastState.text).toBe('The trash of “Serien” is empty');
   });
 
   it('unpinned from the menu', async () => {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The "⋯" beside a library in the left menu (owner), as in the classic app: scan its files, its details again,
-// analysis, who may see it, and the libraries page for its name, folders, trash and removal. The menu is put
+// analysis, emptying its trash, who may see it, and the libraries page for its name, folders and removal. The menu is put
 // on the page itself (the left menu scrolls and would cut it off).
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
 import { navList, setPinned } from '../nav';
@@ -74,6 +74,20 @@ const redo = () => {
     poke();
   });
 };
+// "Empty trash": the count is asked for fresh (the left menu's may be old), then asked first, as on the libraries page.
+const trash = ref(0);
+const askTrash = () => run(async () => {
+  const fresh = await get<{ trash?: number }>(`/library/sections/${s().id}`);
+  if (fresh.trash) trash.value = fresh.trash;
+  else toast(t('The trash of “{name}” is empty', { name: s().title }));
+});
+const emptyTrash = () => {
+  trash.value = 0;
+  run(async () => {
+    const r = await api<{ removed: number }>('POST', `/library/sections/${s().id}/emptyTrash`);
+    toast(t('{n} items taken out', { n: r.removed })); reloadSections();
+  });
+};
 const analyze = (deep: boolean) => run(async () => {
   const r = await api<{ videos?: number }>('POST', `/library/sections/${s().id}/${deep ? 'deepanalyze' : 'analyze'}`);
   toast(t('Analyzing {n} videos — progress is shown at the top', { n: r.videos || 0 }), 5000); poke();
@@ -91,6 +105,7 @@ const analyze = (deep: boolean) => run(async () => {
       <button class="menu-row" role="menuitem" @click="analyze(true)">{{ t('Deep analysis') }}</button>
       <button class="menu-row" role="menuitem" @click="close(); redoing = 'credits'">{{ t('Detect credits again (all videos)') }}</button>
       <button v-if="section?.type === 'show'" class="menu-row" role="menuitem" @click="close(); redoing = 'intros'">{{ t('Detect intros again (all seasons)') }}</button>
+      <button class="menu-row" role="menuitem" @click="askTrash">{{ t('Empty trash') }}</button>
       <hr>
       <button class="menu-row" role="menuitem" @click="close(); access = true">{{ t('Grant access…') }}</button>
       <button class="menu-row" role="menuitem" @click="close(); router.push('/libraries')">{{ t('Manage library') }}</button>
@@ -105,5 +120,9 @@ const analyze = (deep: boolean) => run(async () => {
   <Modal v-if="redoing && section" :title="redoing === 'credits' ? t('Detect credits again (all videos)') : t('Detect intros again (all seasons)')" @close="redoing = null">
     <p>{{ redoText() }}</p>
     <template #actions><button class="primary" @click="redo">{{ t('Start') }}</button><button @click="redoing = null">{{ t('Cancel') }}</button></template>
+  </Modal>
+  <Modal v-if="trash && section" :title="t('Empty trash')" @close="trash = 0">
+    <p>{{ t('Take {n} unavailable items out of “{name}” for good? Their watched state and details go with them.', { n: trash, name: section.title }) }}</p>
+    <template #actions><button class="danger" @click="emptyTrash">{{ t('Empty trash') }}</button><button @click="trash = 0">{{ t('Cancel') }}</button></template>
   </Modal>
 </template>
