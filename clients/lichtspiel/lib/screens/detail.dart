@@ -842,10 +842,16 @@ class _DetailScreenState extends State<DetailScreen> {
             setState(() {});
           },
           itemBuilder: (_) => [for (var i = 0; i < rows.length; i++) CheckedPopupMenuItem(value: i, checked: rows[i].$2, enabled: rows[i].$3, child: Text(rows[i].$1))],
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Flexible(child: Text(now, style: TextStyle(color: context.accent))),
-            Icon(Icons.arrow_drop_down, color: context.accent),
-          ]),
+          // A grey pill like the scores', in the accent colour (as in the web apps).
+          child: Container(
+            margin: const EdgeInsets.symmetric(vertical: 3),
+            padding: const EdgeInsets.fromLTRB(10, 3, 4, 3),
+            decoration: BoxDecoration(color: context.hair, borderRadius: BorderRadius.circular(6)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Flexible(child: Text(now, style: TextStyle(color: context.accent))),
+              Icon(Icons.arrow_drop_down, color: context.accent),
+            ]),
+          ),
         );
     final faint = TextStyle(color: context.faint);
     return Padding(
