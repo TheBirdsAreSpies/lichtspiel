@@ -201,9 +201,6 @@ pub fn poster_of(code: &str, id: u64) -> Option<u64> {
 }
 
 #[cfg(test)]
-pub fn forget_all() { NIGHTS.lock().unwrap().clear(); }
-
-#[cfg(test)]
 mod tests {
     use super::*;
 
