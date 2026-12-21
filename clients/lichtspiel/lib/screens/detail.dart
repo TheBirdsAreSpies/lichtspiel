@@ -28,6 +28,8 @@ import '../i18n.dart';
 import '../remote.dart';
 import '../tracks.dart';
 import '../languages.dart';
+import '../offline.dart';
+import 'offline.dart' show keepOfflineDialog;
 
 
 String fmtMs(int ms) {
@@ -1034,6 +1036,7 @@ class _DetailScreenState extends State<DetailScreen> {
           // On another device of yours (the TV): it resumes there where you left off.
           case 'playon': playOnDialog(context, api, versioned(item));
           case 'download': downloadDialog(context, api, [item]);
+          case 'offline': keepOfflineDialog(context, api, item);
           case 'playlist': addToPlaylistDialog(context, api, key, item: item);
           case 'history': historyDialog(context, api, item);
           case 'report': reportDialog(context, api, item);
@@ -1042,6 +1045,7 @@ class _DetailScreenState extends State<DetailScreen> {
       itemBuilder: (_) => [
         if (playable && present) PopupMenuItem(value: 'playon', child: Text(tr('Play on …'))),
         if (DownloadRights.allowed && (playable || type == 'show' || type == 'season') && present) PopupMenuItem(value: 'download', child: Text(tr('Download'))),
+        if (Offline.of(api).enabled && type == 'show' && present) PopupMenuItem(value: 'offline', child: Text(tr('On the go…'))),
         if (playable || type == 'episode') PopupMenuItem(value: 'playlist', child: Text(tr('Add to playlist'))),
         PopupMenuItem(value: 'history', child: Text(tr('History'))),
         if (playable) PopupMenuItem(value: 'report', child: Text(tr('Report a problem…'))),

@@ -44,6 +44,7 @@ export const ROWS: Record<string, Row[]> = {
     { k: 'home_profiles', label: 'Profiles on the sign-in screen', kind: 'check', help: 'Home profiles (set under Users & invites) can be picked with a tap and their PIN — only from your home network.' },
     { k: 'channels', label: 'Own channels', kind: 'check', help: 'The Channels page: programmes that run on their own from a show, a collection or a genre, made by admins. Nothing runs while nobody watches.' },
     { k: 'channels_mark_watched', label: 'Channels mark watched', kind: 'check', help: 'A title watched on a channel from (nearly) its beginning to its end is marked watched. Off: channels mark nothing watched.' },
+    { k: 'offline_episodes', label: 'Episodes for on the go', kind: 'check', help: 'In the app, people who may download can keep the next unwatched episodes of a show on their device and watch them without a connection. Watched ones are deleted, new ones come over Wi-Fi.' },
     { k: 'screen_time', label: 'Screen time', kind: 'check', help: 'The daily limits and bedtimes set for profiles under Users & invites are kept: nothing starts after them and what plays stops. Off: they stay set but are not checked.' },
     { kind: 'head', label: 'E-mail' },
     { kind: 'note', label: 'With a mail server the server sends invites itself, people can ask for a new password when they forgot theirs, and plugins such as “New on Lichtspiel” send their mail through it.' },

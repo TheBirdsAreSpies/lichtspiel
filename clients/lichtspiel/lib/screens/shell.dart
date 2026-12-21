@@ -20,6 +20,8 @@ import 'plugins.dart' show PluginPageScreen, pluginPanels;
 import 'settings.dart';
 import 'search.dart';
 import 'channels.dart';
+import 'offline.dart';
+import '../offline.dart';
 import 'stats.dart';
 import 'watchlist.dart';
 import '../i18n.dart';
@@ -62,6 +64,7 @@ class _AppShellState extends State<AppShell> {
   final version = <String, int>{};
   final built = <String>{'home'}; // tabs are built the first time they are chosen
   Timer? updateLook;
+  AppLifecycleListener? offlineLife;
 
   @override
   void initState() {
@@ -70,6 +73,8 @@ class _AppShellState extends State<AppShell> {
       if (mounted && m is Map) {
         DownloadRights.allowed = m['can_download'] == true;
         DownloadRights.convert = m['admin'] == true || m['allow_transcode'] != false;
+        // "On the go": the episodes kept on this device are synced while the app runs.
+        Offline.of(widget.api).enabled = m['offline_episodes'] == true && m['can_download'] == true;
         setState(() {
           Poster.admin = admin = m['admin'] == true;
           channels = m['channels'] == true;
@@ -79,6 +84,7 @@ class _AppShellState extends State<AppShell> {
       if (mounted && m is Map && m['admin'] == true) Activity.start(widget.api);
       // "Play on …": this app waits for orders once the server answers.
       if (mounted) RemotePlayer.start(context, widget.api);
+      if (mounted) Offline.of(widget.api).start();
     }).catchError((_) {});
     widget.api.sections().then((s) {
       if (mounted) setState(() => sections = s);
@@ -87,6 +93,11 @@ class _AppShellState extends State<AppShell> {
       if (mounted) setState(() => plugins = p);
     }).catchError((_) {});
     TogetherInvites.start(context, widget.api);
+    // (Read at once: without a connection "On the go" is still in the menu.)
+    Offline.of(widget.api).load().then((_) {
+      if (mounted) setState(() {});
+    });
+    offlineLife = AppLifecycleListener(onResume: () => Offline.of(widget.api).sync());
     // TV: the remote starts on the start page (its banner), not in the menu at the side, as in Plex. With nothing
     // in focus Flutter's first arrow went to what comes first in the tree: the menu.
     if (onTv) WidgetsBinding.instance.addPostFrameCallback((_) => enter('home', wait: 100));
@@ -186,6 +197,8 @@ class _AppShellState extends State<AppShell> {
   @override
   void dispose() {
     entering?.cancel();
+    offlineLife?.dispose();
+    Offline.of(widget.api).stop();
     railFocus.dispose();
     for (final n in pageFocus.values) {
       n.dispose();
@@ -511,6 +524,8 @@ class MoreScreen extends StatelessWidget {
         ListTile(leading: const Icon(Icons.settings_remote_outlined), title: Text(tr('Remote control')), subtitle: Text(tr('Control what plays on your TV or another device')), onTap: () => remoteControlDialog(context, api)),
         ListTile(leading: const Icon(Icons.groups_outlined), title: Text(tr('Watch together')), subtitle: Text(tr('Join a room with a code')), onTap: () => joinTogetherDialog(context, api)),
         if (DownloadRights.allowed) ListTile(leading: const Icon(Icons.download_outlined), title: Text(tr('Downloads')), onTap: () => push(DownloadsScreen(api: api))),
+        if (Offline.of(api).enabled || !Offline.of(api).isEmpty)
+          ListTile(leading: const Icon(Icons.offline_pin_outlined), title: Text(tr('On the go')), subtitle: Text(tr('Episodes kept on this device')), onTap: () => push(OfflineScreen(api: api))),
         if (stats) ListTile(leading: const Icon(Icons.insights_outlined), title: Text(tr('Statistics')), subtitle: Text(tr('What you watch, when and how much')), onTap: () => push(StatsScreen(api: api, admin: admin))),
         if (admin) ListTile(leading: const Icon(Icons.monitor_heart_outlined), title: Text(tr('Dashboard')), onTap: () => push(DashboardScreen(api: api))),
         ListTile(leading: const Icon(Icons.settings_outlined), title: Text(tr('Settings')), onTap: () => push(SettingsScreen(api: api, admin: admin))),

@@ -549,6 +549,8 @@ I18N.add('de', 'Deutsch', {
     'Programmes that run on their own, like television: switch on and you join what is on now. Watching here leaves no resume point.': 'Programme, die von selbst laufen, wie im Fernsehen: Einschalten und du steigst ein, wo es gerade läuft. Hier bleibt kein Fortsetzungspunkt.',
     'Channels mark watched': 'Sender markieren als gesehen',
     'A title watched on a channel from (nearly) its beginning to its end is marked watched. Off: channels mark nothing watched.': 'Was auf einem Sender von (fast) Anfang bis Ende lief, wird als gesehen markiert. Aus: Sender markieren nichts als gesehen.',
+    'Episodes for on the go': 'Folgen für unterwegs',
+    'In the app, people who may download can keep the next unwatched episodes of a show on their device and watch them without a connection. Watched ones are deleted, new ones come over Wi-Fi.': 'In der App kann, wer herunterladen darf, die nächsten ungesehenen Folgen einer Serie auf dem Gerät bereithalten und ohne Verbindung schauen. Gesehene werden gelöscht, neue kommen im WLAN nach.',
     'New channel': 'Neuer Sender',
     'No channels yet.': 'Noch keine Sender.',
     'Watch {name}': '{name} schauen',

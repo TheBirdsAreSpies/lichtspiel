@@ -48,6 +48,7 @@ dependencies:
   flutter_inappwebview: 6.1.5
   window_manager: 0.7.2
   material_ui: ^1.12.0
+  connectivity_plus: ^7.3.2
 
 # A patched copy (third_party/README.md): the Android Gradle plugin 9 refuses the published one.
 dependency_overrides:

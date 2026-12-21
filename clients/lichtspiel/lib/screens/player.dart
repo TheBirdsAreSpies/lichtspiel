@@ -21,6 +21,7 @@ import '../pip.dart';
 import '../remote.dart';
 import '../tracks.dart';
 import '../languages.dart';
+import '../offline.dart';
 
 const _speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 /// The server's names (QUALITIES in src/playback/transcode.rs); also offered in Settings.
@@ -1165,7 +1166,14 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
   Future<void> start() async {
     try {
       await loadPrefs();
-      final full = await widget.api.item(id);
+      // A title kept on this device ("On the go") also plays when the server does not answer.
+      Map<String, dynamic> full;
+      try {
+        full = await widget.api.item(id);
+      } catch (e) {
+        // (The list is read when the app starts and on the On the go page.)
+        full = Offline.of(widget.api).itemFor(id) ?? (throw e);
+      }
       it = {...full, if (widget.item['viewOffset'] != null) 'viewOffset': widget.item['viewOffset']};
       // The sound and subtitles chosen for its movie or show (the detail page, or switched here) come first.
       final (pickAudio, pickSub) = trackPick(it);
@@ -1262,6 +1270,17 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
   }
 
   Future<void> load(int atMs, {bool forceHls = false}) async {
+    // Kept on this device: played from there (another sound track comes from the server while it answers).
+    final local = forceHls ? null : Offline.of(widget.api).fileFor(id);
+    if (local != null && (audioIdx == null || it['offline'] == true)) {
+      method = 'offline';
+      converted = false;
+      await player.open(Media(local.path, start: Duration(milliseconds: atMs)));
+      await player.setRate(speed);
+      if (night) await applyNight();
+      if (mounted) setState(() {});
+      return;
+    }
     final d = await widget.api.decision(id, quality: quality, audio: audioIdx);
     method = '${d['method'] ?? ''}';
     final useHls = forceHls || quality != 'original' || audioIdx != null || (d['allowed'] == true && d['method'] == 'transcode');
@@ -1338,6 +1357,8 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
   Future<void> report(String state) async {
     if (widget.catchUp != null) return;
     final r = await widget.api.timeline(id, posMs, state, channel: widget.channel != null);
+    // Played from this device without the server: passed on with the next sync.
+    if (widget.channel == null) Offline.of(widget.api).progress(id, posMs, state, sent: r != null);
     if (r != null && r['stopped'] == true && mounted) {
       stoppedByOwner(r['message'] == null ? '' : tr('${r['message']}'), screenTime: r['screenTime'] == true);
       return;

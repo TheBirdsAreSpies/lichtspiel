@@ -247,6 +247,15 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   (*Settings → Keep converted downloads*). Under **Users & invites** each person can be allowed
   to download or not (*May download*; on by default); without it the plain
   file download is refused too. Converting also needs *May convert*.
+- **On the go** (app) — **On the go…** in a show's "⋯" menu keeps its next 1–10 unwatched episodes
+  (specials left out) on the device, in a quality of your choice. While the app runs it syncs now and then
+  (and when it comes back to the front): what was watched — here or anywhere else — is deleted, and the
+  next ones are loaded over Wi-Fi (or mobile data, if allowed on the page). The server turns each into a
+  download (converted first when needed); the app fetches the file and removes the download from the
+  server again. **More → On the go** lists what is on the device; those episodes play from there, also
+  without a connection, and what was watched offline is passed on to the server with the next sync. An
+  episode on the device also plays from there when the server answers (saving the bandwidth). Needs
+  *May download*; switchable in the server settings (*Episodes for on the go*, on by default).
 - **Statistics** (everyone: in the web app's left menu, where it can be unpinned like a library, and in
   the app under **Mehr → Statistik**): your own viewing
   over 30 or 90 days, a year or everything: time watched, movies, episodes, days with viewing and

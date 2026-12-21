@@ -142,6 +142,9 @@ pub struct Settings {
     /// never mark anything watched).
     #[serde(default)]
     pub channels_mark_watched: bool,
+    /// "On the go": in the app, people who may download keep the next unwatched episodes of chosen shows on their device.
+    #[serde(default = "yes")]
+    pub offline_episodes: bool,
     /// Converted downloads are deleted this many days after they were made (0 = kept).
     #[serde(default = "keep_days")]
     pub download_keep_days: u64,
@@ -515,6 +518,7 @@ impl Default for Settings {
             screen_time: true,
             channels: true,
             channels_mark_watched: false,
+            offline_episodes: true,
             download_keep_days: keep_days(),
             home_profiles: true,
             trusted_proxies: String::new(),
