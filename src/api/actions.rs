@@ -379,7 +379,7 @@ pub fn empty_trash(app: &Arc<App>, sid: u64) -> Result<usize, String> {
 /// May this person delete files from disk? Only when the server allows media
 /// deletion, and then the owner and admins, and people given the right.
 pub fn may_delete(db: &Db, user: &User) -> bool {
-    db.settings.allow_media_deletion && (user.admin || user.allow_delete)
+    db.settings.allow_media_deletion && (user.admin || (user.allow_delete && !user.kids_now(&db.settings)))
 }
 
 /// Deletes the files of a movie or episode (every part), or of every episode of

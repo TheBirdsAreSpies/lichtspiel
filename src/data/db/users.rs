@@ -61,6 +61,10 @@ pub struct User {
     /// Screen time (a profile that is not an admin): how long a day it may watch, and when not at all.
     #[serde(default, skip_serializing_if = "ScreenTime::is_empty")]
     pub screen: ScreenTime,
+    /// Kids mode (a profile that is not an admin, with the owner's "Kids mode" on): a simpler app with the
+    /// libraries and Continue Watching, without settings, downloads or deleting.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub kids: bool,
 }
 
 /// A profile's screen time, set by an admin under Users & invites (checked when Settings → Users has screen
@@ -87,6 +91,11 @@ impl ScreenTime {
 }
 
 impl User {
+    /// Whether this person sees the kids' app now (set for them, not an admin, and switched on in the settings).
+    pub fn kids_now(&self, settings: &Settings) -> bool {
+        self.kids && !self.admin && settings.kids_mode
+    }
+
     /// The name other people see: the full name, or the user name when none is set.
     pub fn display_name(&self) -> String {
         let n = self.full_name.trim();

@@ -39,6 +39,10 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
                 hubs.push(hub_ix(&db, &user, &format!("playlist.{}", p.id), &p.title, ids, &ix));
             }
             hubs.retain(|h| h["size"].as_u64().unwrap_or(0) > 0);
+            // Kids mode: only what goes on and what is new in the libraries.
+            if user.kids_now(&db.settings) {
+                hubs.retain(|h| matches!(h["hubIdentifier"].as_str(), Some("continueWatching" | "watchlist" | "recentlyAddedMovies" | "recentlyAddedEpisodes")));
+            }
             ok(json!({"MediaContainer": {"size": hubs.len(), "Hub": hubs}}))
         }
         ("GET", ["hubs", "sections", sid]) => {

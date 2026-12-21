@@ -4367,7 +4367,8 @@
     8,
     9
    ],
-   "screen_time": {"minutes": 90, "weekend_minutes": 150, "bedtime": "20:00", "until": "07:00"}
+   "screen_time": {"minutes": 90, "weekend_minutes": 150, "bedtime": "20:00", "until": "07:00"},
+   "kids": true
   },
   "returns": {
    "admin": false,
@@ -4816,6 +4817,7 @@
     "screen_time": true,
     "channels": true,
     "channels_mark_watched": false,
+    "kids_mode": true,
     "movie_night": true,
     "notifications": true,
     "offline_episodes": true,
@@ -4963,6 +4965,7 @@
     "screen_time": true,
     "channels": true,
     "channels_mark_watched": false,
+    "kids_mode": true,
     "movie_night": true,
     "notifications": true,
     "offline_episodes": true,

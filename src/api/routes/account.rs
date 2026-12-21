@@ -3,7 +3,10 @@
 use super::*;
 
 pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: &[&str]) -> Option<Resp> {
+    let kids = user.kids_now(&app.db.lock().unwrap().settings);
     handled(|hit| match (m, segs) {
+        // Kids mode: the account stays as the admin set it.
+        ("POST", ["api", "me", "profile" | "password" | "2fa", ..]) if kids => return fail(403, "Not in kids mode"),
         ("POST", ["api", "link", "confirm"]) => return link_confirm(ctx, &user),
         ("POST", ["mcp"]) => return crate::api::mcp::handle(app, ctx),
         // No event stream and no sessions: everything is answered on the POST.
@@ -37,6 +40,8 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
                 // "Clean up duplicates" (an admin's page, switched on in the settings).
                 v["can_clean_duplicates"] = json!(user.admin && db.settings.duplicate_cleanup && db.settings.allow_media_deletion);
                 v["channels"] = json!(db.settings.channels);
+                // Kids mode as it is now (set for them and switched on).
+                v["kids"] = json!(user.kids_now(&db.settings));
                 v["movie_night"] = json!(db.settings.movie_night);
                 v["notifications"] = json!(db.settings.notifications);
                 v["offline_episodes"] = json!(db.settings.offline_episodes);

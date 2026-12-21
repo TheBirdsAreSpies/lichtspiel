@@ -11,7 +11,7 @@ import Modal from '../components/Modal.vue';
 interface User {
   id: number, username: string, display_name?: string, email?: string, admin: boolean, two_factor?: boolean, created_at?: number,
   allowed_sections: number[] | null, allow_transcode: boolean, allow_delete: boolean, allow_download: boolean, max_age: number | null,
-  block_unrated: boolean, home: boolean, has_pin: boolean,
+  block_unrated: boolean, home: boolean, has_pin: boolean, kids?: boolean,
   screen_time?: { minutes: number | null, weekend_minutes: number | null, bedtime: string, until: string },
 }
 interface Invite { code: string, email?: string, note?: string, status: 'open' | 'used' | 'expired', used_by?: string, expires_at?: number, allowed_sections: number[] | null, url: string }
@@ -217,6 +217,9 @@ const checked = (e: Event) => (e.target as HTMLInputElement).checked;
               </select>
               <label v-if="u.max_age !== null" class="dim small block" :title="t('Also hide titles without an age rating')">
                 <input type="checkbox" :checked="u.block_unrated" @change="patch(u, { block_unrated: checked($event) })"> {{ t('Hide unrated') }}
+              </label>
+              <label class="dim small block" :title="t('A simpler app: the libraries and Continue Watching, without settings, downloads or deleting')">
+                <input type="checkbox" :checked="u.kids" @change="patch(u, { kids: checked($event) })"> {{ t('Kids mode') }}
               </label>
               <div class="dim small screen-line">{{ t('Screen time') }}: {{ screenLine(u) }} <button class="linkbtn" @click="editScreen(u)">{{ t('Change') }}</button></div>
             </template>

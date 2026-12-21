@@ -1340,6 +1340,7 @@ async function settingsPage(tab, qs) {
       chk('home_profiles', t('Profiles on the sign-in screen'), t('Home profiles (set under Users & invites) can be picked with a tap and their PIN — only from your home network.')),
       chk('channels', t('Own channels'), t('The Channels page: programmes that run on their own from a show, a collection or a genre, made by admins. Nothing runs while nobody watches.')),
       chk('channels_mark_watched', t('Channels mark watched'), t('A title watched on a channel from (nearly) its beginning to its end is marked watched. Off: channels mark nothing watched.')),
+      chk('kids_mode', t('Kids mode'), t('Profiles set to kids mode under Users & invites get a simpler app: big posters, the libraries and Continue Watching, without settings, downloads or deleting.')),
       chk('movie_night', t('Movie night'), t('Someone signed in starts a vote on movies; the others on the couch join on their phones with the link or QR code and just a name, no account. Everyone swipes; the first movie all like is the match.')),
       chk('notifications', t('Notifications'), t('A bell tells each person about new episodes of shows they watch or have on their watchlist, downloads that are ready, wishes that arrived and what plugins report.')),
       chk('offline_episodes', t('Episodes for on the go'), t('In the app, people who may download can keep the next unwatched episodes of a show on their device and watch them without a connection. Watched ones are deleted, new ones come over Wi-Fi.')),

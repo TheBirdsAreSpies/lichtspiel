@@ -15,9 +15,9 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
-/// May this person download? Admins always; others unless switched off for them.
+/// May this person download? Admins always; others unless switched off for them (or in kids mode).
 pub fn may_download(user: &User) -> bool {
-    user.admin || user.allow_download.unwrap_or(true)
+    user.admin || (user.allow_download.unwrap_or(true) && !user.kids)
 }
 
 /// Where a converted copy is kept: <data>/downloads/<download id>.mp4.

@@ -1853,3 +1853,27 @@ fn a_movie_night_takes_guests_without_an_account_and_matches_the_first_movie_eve
     l.app.db.lock().unwrap().settings.movie_night = false;
     assert_eq!(l.kid("POST", "/api/night", json!({})).0, 404);
 }
+
+#[test]
+fn kids_mode_gives_a_profile_a_simpler_home_and_keeps_it_from_settings_downloads_and_deleting() {
+    let l = library("kids");
+    {
+        let mut db = l.app.db.lock().unwrap();
+        db.users[1].allow_delete = true;
+        db.settings.allow_media_deletion = true;
+    }
+    assert_eq!(l.kid("PATCH", "/api/users/2", json!({"kids": true})).0, 403, "only an admin sets it");
+    let (s, v) = l.admin("PATCH", "/api/users/2", json!({"kids": true}));
+    assert_eq!((s, &v["kids"]), (200, &json!(true)));
+    let me = l.kid("GET", "/api/me", Value::Null).1;
+    assert_eq!((&me["kids"], &me["can_download"], &me["can_delete"]), (&json!(true), &json!(false), &json!(false)));
+    assert_eq!(l.kid("POST", "/api/me/password", json!({"old": "x", "new": "yyyyyyyy"})).0, 403);
+    assert_eq!(l.kid("POST", "/api/me/prefs", json!({"key": "lang", "value": "de"})).0, 200, "its own language it may choose");
+    let hubs = l.kid("GET", "/hubs", Value::Null).1;
+    let ids: Vec<&str> = hubs["MediaContainer"]["Hub"].as_array().unwrap().iter().filter_map(|h| h["hubIdentifier"].as_str()).collect();
+    assert!(ids.iter().all(|i| ["continueWatching", "watchlist", "recentlyAddedMovies", "recentlyAddedEpisodes"].contains(i)) && !ids.is_empty(), "{ids:?}");
+    // Switched off by the owner: the profile is as before.
+    l.app.db.lock().unwrap().settings.kids_mode = false;
+    let me = l.kid("GET", "/api/me", Value::Null).1;
+    assert_eq!((&me["kids"], &me["can_delete"]), (&json!(false), &json!(true)));
+}

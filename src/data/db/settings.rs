@@ -142,6 +142,9 @@ pub struct Settings {
     /// never mark anything watched).
     #[serde(default)]
     pub channels_mark_watched: bool,
+    /// "Kids mode": profiles set to it under Users & invites get a simpler app (libraries and Continue Watching), without settings, downloads or deleting.
+    #[serde(default = "yes")]
+    pub kids_mode: bool,
     /// "Movie night": one signed-in person starts a vote on movies; the others join with a link or QR code and a name, without an account.
     #[serde(default = "yes")]
     pub movie_night: bool,
@@ -524,6 +527,7 @@ impl Default for Settings {
             screen_time: true,
             channels: true,
             channels_mark_watched: false,
+            kids_mode: true,
             movie_night: true,
             notifications: true,
             offline_episodes: true,
