@@ -264,7 +264,12 @@ fn watch_folders(a: &Arc<App>, last: &mut HashMap<u64, u64>, changed: &mut HashS
             }
             // Still changing: wait one more round.
             Some(old) if old != sig => {
+                a.scan_cancel.lock().unwrap().remove(&s.id);
                 changed.insert(s.id);
+            }
+            // Its scan was cancelled: not again until something changes (or it is started by hand).
+            Some(_) if !a.scanning.lock().unwrap().contains(&s.id) && a.scan_cancel.lock().unwrap().contains(&s.id) => {
+                changed.remove(&s.id);
             }
             Some(_) => {
                 if changed.contains(&s.id) && a.scan_now(s.id).is_some() {
@@ -448,6 +453,27 @@ mod tests {
         changed.insert(5);
         watch_folders(&app, &mut last, &mut changed);
         assert!(changed.is_empty());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_cancelled_scan_is_not_started_again_by_the_folder_watching_until_files_change() {
+        let (app, root) = with_library("watch-cancelled");
+        app.db.lock().unwrap().settings.watch_folders = true;
+        let (mut last, mut changed) = (HashMap::new(), HashSet::new());
+        watch_folders(&app, &mut last, &mut changed);
+        // Someone's scan runs and is cancelled while the folder watching still wants one.
+        app.scanning.lock().unwrap().insert(1);
+        assert!(app.cancel_job());
+        app.scanning.lock().unwrap().remove(&1);
+        watch_folders(&app, &mut last, &mut changed);
+        assert_eq!((changed.len(), movies(&app)), (0, 0));
+        // A new file: scanned again.
+        std::fs::create_dir_all(root.join("movies/Alien (1979)")).unwrap();
+        std::fs::write(root.join("movies/Alien (1979)/Alien (1979).mkv"), b"xy").unwrap();
+        watch_folders(&app, &mut last, &mut changed);
+        watch_folders(&app, &mut last, &mut changed);
+        assert_eq!((changed.len(), movies(&app)), (0, 2));
         let _ = std::fs::remove_dir_all(&root);
     }
 

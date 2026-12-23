@@ -44,6 +44,11 @@ describe('what the server is doing', () => {
     ]);
     expect(activity.lines[1]).toMatchObject({ pct: 25, title: '/m/heat.mkv' });
     expect([activity.busy, activity.canCancel, activity.playing]).toEqual([true, true, 1]);
+    // A scan alone can be cancelled as well.
+    st = { queued: 0, done: 5, scanning: ['Serien'] };
+    await poke();
+    expect(activity.canCancel).toBe(true);
+    calls.length = 1;
     // Busy: asked again in 3 seconds.
     st = { queued: 0, done: 6, last: { message: 'Scan finished', ok: true } };
     await vi.advanceTimersByTimeAsync(3000);

@@ -130,11 +130,12 @@ pub fn run(app: &Arc<App>, o: &Options) -> Result<Value, String> {
             app.save();
             // Another scan of this library may be running (folder watching): wait for it.
             for _ in 0..600 {
-                if app.scan_now(id).is_some() {
+                if app.job_cancelled() || app.scan_now(id).is_some() {
                     break;
                 }
                 std::thread::sleep(std::time::Duration::from_millis(500));
             }
+            if app.job_cancelled() { return Err(CANCELLED.into()); }
             scanned.push(s.name.clone());
         }
     }

@@ -143,7 +143,8 @@ impl App {
     /// shows, seasons or episodes. Unless `force`, seasons whose episodes are
     /// all up to date are skipped ("Already up to date"). Returns how many
     /// episodes it will listen to.
-    /// Asks the running job (credits, intros, analysis, optimizing) to stop after the file it is on.
+    /// Asks the running job (credits, intros, analysis, optimizing) and the running scans to stop after the
+    /// file they are on.
     pub fn cancel_job(&self) -> bool {
         let running = self.job.lock().unwrap().is_some();
         if running {
@@ -159,7 +160,12 @@ impl App {
             q.clear();
             n > 0
         };
-        running || waiting
+        let scans = {
+            let s = self.scanning.lock().unwrap();
+            self.scan_cancel.lock().unwrap().extend(s.iter().copied());
+            !s.is_empty()
+        };
+        running || waiting || scans
     }
 
 

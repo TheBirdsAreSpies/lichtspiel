@@ -91,19 +91,22 @@ fn mtime_of(m: &std::fs::Metadata) -> u64 {
     m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0)
 }
 
-pub(super) fn walk(dir: &Path, out: &mut Vec<Listed>, depth: usize, audio: bool, live: Option<(u64, usize)>) {
+/// What a walk tells its scan: the library, the videos found before, and whether to stop.
+type Live<'a> = Option<(u64, usize, &'a dyn Fn() -> bool)>;
+
+pub(super) fn walk(dir: &Path, out: &mut Vec<Listed>, depth: usize, audio: bool, live: Live) {
     walk_in(dir, out, depth, &mut vec![], &mut vec![], audio, live);
 }
 
 /// Like `walk`, and lists the ignore files it read (`ignore_files`).
-fn walk_in(dir: &Path, out: &mut Vec<Listed>, depth: usize, rules: &mut Vec<IgnoreRules>, ignore_files: &mut Vec<PathBuf>, audio: bool, live: Option<(u64, usize)>) {
+fn walk_in(dir: &Path, out: &mut Vec<Listed>, depth: usize, rules: &mut Vec<IgnoreRules>, ignore_files: &mut Vec<PathBuf>, audio: bool, live: Live) {
     if depth > 12 {
         return;
     }
     let Ok(rd) = std::fs::read_dir(dir) else {
         return;
     };
-    if let Some((section, before)) = live {
+    if let Some((section, before, _)) = live {
         step(section, "listing", before + out.len(), 0, &dir.to_string_lossy());
     }
     let mut entries: Vec<_> = rd.flatten().collect();
@@ -115,6 +118,7 @@ fn walk_in(dir: &Path, out: &mut Vec<Listed>, depth: usize, rules: &mut Vec<Igno
     let pushed = own.map(|r| rules.push(r)).is_some();
     entries.sort_by_key(|e| e.file_name());
     for e in entries {
+        if live.is_some_and(|l| l.2()) { break; }
         let name = e.file_name().to_string_lossy().to_string();
         if name.starts_with('.') || name.starts_with("@ea") || name == "#recycle" || name == "@eaDir"
         {

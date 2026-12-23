@@ -71,6 +71,36 @@ fn ignore_patterns() {
 }
 
 #[test]
+fn a_cancelled_scan_keeps_what_it_read_takes_nothing_out_and_the_next_one_goes_on() {
+    let root = std::env::temp_dir().join(format!("lichtspiel-scan-cancel-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let add = |n: &str| std::fs::write(root.join(n), b"x").unwrap();
+    for n in ["A (2001).mkv", "B (2002).mkv", "C (2003).mkv"] { add(n); }
+    let mut db: Db = serde_json::from_value(serde_json::json!({"version": 1, "machine_id": "x", "next_id": 1, "settings": crate::data::db::Settings::default(),
+        "sections": [{"id": 7701, "name": "Filme", "kind": "movie", "paths": [root.to_string_lossy()], "created_at": 0}],
+        "items": {}, "users": [], "invites": [], "tokens": [], "playlists": [], "views": {}, "plugins": {}})).unwrap();
+    let section = db.sections[0].clone();
+    let titles = |db: &Db| { let mut v: Vec<String> = db.items.values().map(|i| i.title.clone()).collect(); v.sort(); v };
+    scan_section(&section, "no-such-ffprobe", |f| f(&mut db));
+    assert_eq!(titles(&db), ["A", "B", "C"]);
+    // One gone, two new; cancelled at once, while listing: nothing changes.
+    std::fs::remove_file(root.join("A (2001).mkv")).unwrap();
+    add("D (2004).mkv");
+    add("E (2005).mkv");
+    scan_section_in(&section, "no-such-ffprobe", None, &|| true, |f| f(&mut db));
+    assert_eq!(titles(&db), ["A", "B", "C"]);
+    // Cancelled once D was read: it stays, E is not read, A is not taken out.
+    let has_d = std::cell::Cell::new(false);
+    scan_section_in(&section, "no-such-ffprobe", None, &|| has_d.get(), |f| { f(&mut db); has_d.set(db.items.values().any(|i| i.title == "D")); });
+    assert_eq!(titles(&db), ["A", "B", "C", "D"]);
+    // The next scan does the rest.
+    scan_section(&section, "no-such-ffprobe", |f| f(&mut db));
+    assert_eq!(titles(&db), ["B", "C", "D", "E"]);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn scan_follows_plex_naming() {
     let root = std::env::temp_dir().join(format!("lichtspiel-scan-test-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
@@ -473,14 +503,14 @@ fn partial_scan_only_touches_its_folder() {
     assert_eq!(section.scan_interval_minutes, None);
     let only = root.join("Heat (1995)");
     // Only Heat is looked at: Avatar is not added yet.
-    let r = scan_section_in(&section, "no-such-ffprobe", Some(&only), |f| f(&mut db));
+    let r = scan_section_in(&section, "no-such-ffprobe", Some(&only), &|| false, |f| f(&mut db));
     assert_eq!(r.files_seen, 1);
     assert_eq!(db.items.values().map(|i| i.title.clone()).collect::<Vec<_>>(), vec!["Heat"]);
     // A full scan finds both; then a file gone from the other folder is not noticed by a partial scan.
     scan_section(&section, "no-such-ffprobe", |f| f(&mut db));
     assert_eq!(db.items.len(), 2);
     std::fs::remove_file(root.join("Avatar (2009)/Avatar (2009).mkv")).unwrap();
-    let r = scan_section_in(&section, "no-such-ffprobe", Some(&only), |f| f(&mut db));
+    let r = scan_section_in(&section, "no-such-ffprobe", Some(&only), &|| false, |f| f(&mut db));
     assert!(r.removed.is_empty());
     assert_eq!(db.items.len(), 2);
     // The full scan sees it.
@@ -837,7 +867,7 @@ fn a_bare_number_is_the_episode_s_when_the_files_of_a_folder_differ_in_it() {
     assert!(r.updated.is_empty() && r.added.is_empty() && r.removed.is_empty(), "{r:?}");
     // A second one comes, seen by a look at its folder only.
     std::fs::write(root.join("Alone/08 - Other.mkv"), b"x").unwrap();
-    scan_section_in(&section, "no-such-ffprobe", Some(&root.join("Alone")), |f| f(&mut db));
+    scan_section_in(&section, "no-such-ffprobe", Some(&root.join("Alone")), &|| false, |f| f(&mut db));
     assert_eq!(numbers(&db, "Alone"), [(1, 7), (1, 8)]);
     let _ = std::fs::remove_dir_all(&root);
 }

@@ -55,7 +55,7 @@ export async function poke() {
   activity.lines = lines;
   if (typeof st.playing === 'number') activity.playing = st.playing;
   activity.busy = lines.length > 0;
-  activity.canCancel = !!st.job || st.queued > 0;
+  activity.canCancel = !!st.job || st.queued > 0 || !!st.scanning?.length;
   if ((done >= 0 && st.done > done) || (wasBusy && !activity.busy)) {
     activity.finished++;
     if (!activity.busy && st.last && st.last.message) {

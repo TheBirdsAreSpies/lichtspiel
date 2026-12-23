@@ -151,6 +151,9 @@ pub struct App {
     /// Their player is told on its next report, and new streams are refused for a short while.
     pub stops: Mutex<HashMap<(u64, u64), (String, Instant)>>,
     pub scanning: Mutex<HashSet<u64>>,
+    /// Libraries whose scan was cancelled (locked after `scanning`); until the next scan of it starts, or its
+    /// files change (the folder watching would otherwise start the same scan again).
+    pub scan_cancel: Mutex<HashSet<u64>>,
     pub started_at: u64,
     pub port: Mutex<u16>,
     /// Movies and shows waiting for online details: (item id, force).
@@ -282,6 +285,7 @@ impl App {
             playing: Mutex::new(HashMap::new()),
             stops: Mutex::new(HashMap::new()),
             scanning: Mutex::new(HashSet::new()),
+            scan_cancel: Mutex::new(HashSet::new()),
             started_at: now(),
             port: Mutex::new(DEFAULT_PORT),
             meta_queue: Mutex::new(Default::default()),
@@ -649,11 +653,13 @@ impl App {
             if !s.insert(section_id) {
                 return None;
             }
+            self.scan_cancel.lock().unwrap().remove(&section_id);
         }
         let section = self.db.lock().unwrap().sections.iter().find(|s| s.id == section_id).cloned();
         let report = section.map(|section| {
             let ffprobe = self.settings().ffprobe;
-            let report = scanner::scan_section_in(&section, &ffprobe, only.as_deref(), |f| {
+            let stop = || self.scan_cancel.lock().unwrap().contains(&section_id);
+            let report = scanner::scan_section_in(&section, &ffprobe, only.as_deref(), &stop, |f| {
                 let mut db = self.db.lock().unwrap();
                 f(&mut db);
             });

@@ -1792,7 +1792,7 @@ async function pollActivity() {
   const parts = [h('span', { class: 'actlines' }, ...lines)];
   if (busy) {
     // Everything that goes file by file can be stopped (after the file it is on); waiting details are dropped.
-    if (st.job || st.queued > 0) {
+    if (st.job || st.queued > 0 || scanning.length) {
       parts.push(h('button', { class: 'small', onclick: async e => {
         e.target.disabled = true;
         try { await api('POST', '/api/job/cancel'); toast(t('Stopping after the current file…')); } catch (er) { toast(er.message, 6000); }

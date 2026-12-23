@@ -57,12 +57,13 @@ pub fn scan_section<F>(section: &Section, ffprobe: &str, with_db: F) -> ScanRepo
 where
     F: FnMut(&mut dyn FnMut(&mut Db)),
 {
-    scan_section_in(section, ffprobe, None, with_db)
+    scan_section_in(section, ffprobe, None, &|| false, with_db)
 }
 
 /// Like [`scan_section`], but with `only` set just that folder (inside one of the library's folders) is
-/// looked at: files elsewhere are neither added nor taken out.
-pub fn scan_section_in<F>(section: &Section, ffprobe: &str, only: Option<&Path>, mut with_db: F) -> ScanReport
+/// looked at: files elsewhere are neither added nor taken out. Once `stop` says so it ends after the file
+/// it is on: what was read stays, nothing is taken out, and the next scan goes on with the rest.
+pub fn scan_section_in<F>(section: &Section, ffprobe: &str, only: Option<&Path>, stop: &dyn Fn() -> bool, mut with_db: F) -> ScanReport
 where
     F: FnMut(&mut dyn FnMut(&mut Db)),
 {
@@ -76,7 +77,7 @@ where
         let root = PathBuf::from(root);
         if only.is_some_and(|o| !o.starts_with(&root)) { continue; }
         let mut files = vec![];
-        walk(only.unwrap_or(&root), &mut files, 0, section.kind == SectionKind::Music, Some((section.id, found.len())));
+        walk(only.unwrap_or(&root), &mut files, 0, section.kind == SectionKind::Music, Some((section.id, found.len(), stop)));
         // A link to a file outside the libraries would let anyone who can see the library read that file.
         for f in files {
             if f.link && !crate::server::inside_folders(&folders, &f.path) { elog!("{} is a link to a file outside the libraries and is skipped", f.path.display()); continue; }
@@ -84,6 +85,8 @@ where
         }
     }
     let mut report = ScanReport { files_seen: found.len(), ..Default::default() };
+    // (Cancelled while listing: the list is not whole, so nothing may be concluded from what it lacks.)
+    if stop() { return report; }
 
     // Which files are new or changed?
     let mut known: HashMap<String, (u64, u64, u64)> = HashMap::new();
@@ -235,6 +238,8 @@ where
             v
         };
         for (idx, as_extra) in list {
+            // (Nothing is taken out then: a file that is gone may be one of those not read yet, under a new name.)
+            if stop() { return report; }
             let f = &found[idx];
             done_files += 1;
             step(section.id, "reading", done_files, total_files, &f.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default());
@@ -563,6 +568,7 @@ where
             s.scanned_at = now();
         }
     });
+    if stop() { return report; }
     // Pictures and .nfo files next to the videos: where to look is worked out under the lock, the folders
     // and files are read without it.
     let mut spots = vec![];
