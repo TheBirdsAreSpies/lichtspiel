@@ -788,6 +788,9 @@ fn a_bare_number_is_the_episode_s_when_the_files_of_a_folder_differ_in_it() {
         "Deadman Wonderland/[TnF]Deadman_Wonderland_04_H264.mp4", "Deadman Wonderland/[TnF]Deadman_Wonderland_09_H264.mp4",
         "Die Dinos/Staffel 1/Tvs-Die-Dinos-Dd20-Dl-Dvd-X264-101-2.mkv", "Die Dinos/Staffel 1/Tvs-Die-Dinos-Dd20-Dl-Dvd-X264-102-3.mkv",
         "Odyssey/tvs-ody-ded-dl-ithd-x264-101.mkv", "Odyssey/tvs-ody-ded-dl-ithd-x264-112.mkv", "Odyssey/tvs-ody-ded-dl-ithd-x264-201.mkv",
+        "Outer Limits/Outer.Limits.0102.avi", "Outer Limits/Outer.Limits.0118.avi", "Outer Limits/Outer.Limits.0203.avi",
+        // Counted through with four digits, and years.
+        "Pirates/Pirates - 0099.mkv", "Pirates/Pirates - 0102.mkv", "Years/Review 2019.mkv", "Years/Review 2020.mkv",
         // Counted through, in a folder of another season.
         "Long/Season 5/Long - 101.mkv", "Long/Season 5/Long - 102.mkv",
         // One alone, numbers in titles, and what would be an episode that is there.
@@ -811,6 +814,9 @@ fn a_bare_number_is_the_episode_s_when_the_files_of_a_folder_differ_in_it() {
         assert_eq!(of(db, "Deadman Wonderland"), [(1, 4, "Episode 4".to_string()), (1, 9, "Episode 9".into())]);
         assert_eq!(of(db, "Die Dinos"), [(1, 1, "Episode 1".to_string()), (1, 2, "Episode 2".into())]);
         assert_eq!(numbers(db, "Odyssey"), [(1, 1), (1, 12), (2, 1)]);
+        assert_eq!(numbers(db, "Outer Limits"), [(1, 2), (1, 18), (2, 3)]);
+        assert_eq!(numbers(db, "Pirates"), [(1, 99), (1, 102)]);
+        assert_eq!(numbers(db, "Years"), [(1, 0), (1, 0)]);
         assert_eq!(numbers(db, "Long"), [(5, 101), (5, 102)]);
         assert_eq!(numbers(db, "Alone"), [(1, 0)]);
         assert_eq!(numbers(db, "Mixed"), [(1, 0); 4]);

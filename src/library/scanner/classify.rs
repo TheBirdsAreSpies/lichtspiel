@@ -141,14 +141,15 @@ pub(super) fn bare_numbers(section: &Section, files: &[(&Path, &Path)]) -> HashM
             folders.entry(dir).or_default().push((root, p, name));
         }
     }
-    // Numbers of up to three digits with nothing glued to them: (start, end, number).
+    // Numbers of up to three digits with nothing glued to them, or four with a zero first ("0102", no year):
+    // (start, end, number).
     let numbers = |name: &str| -> Vec<(usize, usize, u32)> {
         let b = name.as_bytes();
         let (mut v, mut i) = (vec![], 0);
         while i < b.len() {
             let n = b[i..].iter().take_while(|c| c.is_ascii_digit()).count();
             let apart = |c: Option<&u8>| c.is_none_or(|c| c.is_ascii() && !c.is_ascii_alphanumeric());
-            if (1..=3).contains(&n) && apart(i.checked_sub(1).and_then(|k| b.get(k))) && apart(b.get(i + n)) {
+            if ((1..=3).contains(&n) || (n == 4 && b[i] == b'0')) && apart(i.checked_sub(1).and_then(|k| b.get(k))) && apart(b.get(i + n)) {
                 if let Ok(x) = name[i..i + n].parse() { v.push((i, i + n, x)); }
             }
             i += n.max(1);

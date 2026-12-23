@@ -165,7 +165,7 @@ count as watched, and the next episode is the first one after the file. The numb
 **Without a number:** a file whose name gives no episode number is listed as an episode of its own; such
 files are never taken for versions of one another. A number right after the title (`Alones03e08`) is read too, and one without a season
 (`Show.E02.German`) or without the E (`Show.S04-01`): for the former the season comes from the folder, else it is 1. `S00E01` (also `s0-e1`) is a special, whatever the folder.
-A bare number (`75 - Title`, `Show_04_H264`, `show-x264-102`) counts when most files of the folder are named alike up to
+A bare number (`75 - Title`, `Show_04_H264`, `show-x264-102`, `Show.0102`) counts when most files of the folder are named alike up to
 it and differ in it; `102` is season 1, episode 2 in the folder of season 1, or when no folder names the season and all
 the numbers look like that. If the show has one of these episodes already, the files stay without a number.
 
