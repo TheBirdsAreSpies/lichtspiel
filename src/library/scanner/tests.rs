@@ -777,6 +777,41 @@ fn a_show_folder_with_another_year_is_another_show() {
     assert!(db.items.values().all(|i| i.version_of().is_none()), "an episode of another show is no version");
 }
 
+/// Two folders an older version put into one show, whose folder year it did not keep: whatever year the show has
+/// by now, they come apart, and stay so.
+#[test]
+fn two_show_folders_once_filed_as_one_show_come_apart_whatever_year_it_has() {
+    for (n, year) in [None, Some(1998), Some(2021)].into_iter().enumerate() {
+        let (root, mut db) = library_with(&format!("bebop-{n}"), "show", &["Cowboy Bebop/Season 1/Cowboy.Bebop.REMASTERED.S01E01.German.mkv", "Cowboy Bebop (2021)/Season 1/Cowboy.Bebop.2021.S01E01.German.mkv"], true);
+        let section = db.sections[0].clone();
+        let scan = |db: &mut Db| scan_section(&section, "no-such-ffprobe", |f| f(db));
+        scan(&mut db);
+        let show_of = |db: &Db, name: &str| {
+            let e = db.items.values().find(|i| i.file.as_ref().is_some_and(|f| f.path.contains(name))).unwrap();
+            (e.id, db.items[&e.parent_id.unwrap()].parent_id.unwrap())
+        };
+        let ((old_ep, old), (new_ep, new)) = (show_of(&db, "REMASTERED"), show_of(&db, "Bebop.2021"));
+        assert_ne!(old, new);
+        let season = db.items[&old_ep].parent_id;
+        let gone = db.items[&new_ep].parent_id.unwrap();
+        db.items.get_mut(&new_ep).unwrap().parent_id = season;
+        db.items.get_mut(&new_ep).unwrap().extra.insert("version_of".into(), serde_json::json!(old_ep));
+        db.items.remove(&gone);
+        db.items.remove(&new);
+        let it = db.items.get_mut(&old).unwrap();
+        it.extra.remove("file_year");
+        it.year = year;
+        scan(&mut db);
+        assert_ne!(show_of(&db, "REMASTERED").1, show_of(&db, "Bebop.2021").1, "the show has the year {year:?}");
+        assert!(db.items.values().all(|i| i.version_of().is_none()), "{year:?}");
+        // The show keeps the folder its year belongs to.
+        assert_eq!(show_of(&db, if year == Some(2021) { "Bebop.2021" } else { "REMASTERED" }).1, old, "{year:?}");
+        let r = scan(&mut db);
+        assert!(r.updated.is_empty() && r.removed.is_empty(), "{year:?}: {r:?}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
 /// Makes a test video of `picture` seconds of a test picture and then `credits` seconds of black with a small
 /// white bar (as credits look to `frame_kind`), one key frame a second. None without ffmpeg.
 fn credits_video(path: &Path, picture: u32, credits: u32, chapters: Option<&Path>) -> Option<()> {

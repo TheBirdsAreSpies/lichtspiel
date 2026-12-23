@@ -424,6 +424,26 @@ pub fn show_fits(i: &Item, year: Option<u32>) -> bool {
     }
 }
 
+/// Shows from before the folder's year was kept that hold episodes of several folders told apart by it ("Cowboy
+/// Bebop" and "Cowboy Bebop (2021)"): both would fit for ever. The show gets the year of the folder that goes
+/// with its own year, else that of the folder without one; the scan then moves the other episodes out.
+pub(super) fn settle_folder_years(db: &mut Db, section: &Section) {
+    let open = |i: &Item| i.section_id == section.id && i.kind == ItemKind::Show && !i.extra.contains_key("file_year");
+    let mut years: HashMap<u64, HashSet<Option<u32>>> = HashMap::new();
+    for e in db.items.values().filter(|i| i.section_id == section.id && i.kind == ItemKind::Episode) {
+        let show = e.parent_id.and_then(|s| db.items.get(&s)).and_then(|s| s.parent_id).and_then(|s| db.items.get(&s)).filter(|s| open(s));
+        let (Some(show), Some(f)) = (show, &e.file) else { continue };
+        let path = Path::new(&f.path);
+        let Some(root) = section.paths.iter().map(Path::new).find(|r| path.starts_with(r)) else { continue };
+        if let Some((_, year)) = classify(section, root, path).show { years.entry(show.id).or_default().insert(year); }
+    }
+    for (id, years) in years.into_iter().filter(|(_, y)| y.len() > 1) {
+        let Some(it) = db.items.get_mut(&id) else { continue };
+        let own = it.year.and_then(|own| years.iter().flatten().copied().filter(|y| y.abs_diff(own) <= 1).min_by_key(|y| y.abs_diff(own)));
+        if own.is_some() || years.contains(&None) { it.extra.insert("file_year".into(), Value::from(own)); }
+    }
+}
+
 /// Shows of a library that are one and the same (the same folder name; one was renamed by an online match
 /// before more episodes came, and those made a second): the newer one's seasons and episodes move into the
 /// oldest, it is left empty and goes. Returns the shows that took something in.

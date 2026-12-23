@@ -98,6 +98,7 @@ where
     // Files read by an older probe: only their streams are read again.
     let mut stale: HashSet<String> = HashSet::new();
     with_db(&mut |db: &mut Db| {
+        if section.kind == SectionKind::Show { settle_folder_years(db, section); }
         for it in db.items.values() {
             if it.section_id == section.id {
                 if !it.parts.is_empty() {
