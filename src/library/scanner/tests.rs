@@ -777,6 +777,61 @@ fn a_show_folder_with_another_year_is_another_show() {
     assert!(db.items.values().all(|i| i.version_of().is_none()), "an episode of another show is no version");
 }
 
+#[test]
+fn a_bare_number_is_the_episode_s_when_the_files_of_a_folder_differ_in_it() {
+    let (root, mut db) = library_with("bare-numbers", "show", &[
+        "Animaniacs/75 - Der Hotdog-Mann.avi", "Animaniacs/77 - Der Praesidentensong.avi", "Animaniacs/82 - Wakkos Zweitonmusik.avi",
+        "Deadman Wonderland/[TnF]Deadman_Wonderland_04_H264.mp4", "Deadman Wonderland/[TnF]Deadman_Wonderland_09_H264.mp4",
+        "Die Dinos/Staffel 1/Tvs-Die-Dinos-Dd20-Dl-Dvd-X264-101-2.mkv", "Die Dinos/Staffel 1/Tvs-Die-Dinos-Dd20-Dl-Dvd-X264-102-3.mkv",
+        "Odyssey/tvs-ody-ded-dl-ithd-x264-101.mkv", "Odyssey/tvs-ody-ded-dl-ithd-x264-112.mkv", "Odyssey/tvs-ody-ded-dl-ithd-x264-201.mkv",
+        // Counted through, in a folder of another season.
+        "Long/Season 5/Long - 101.mkv", "Long/Season 5/Long - 102.mkv",
+        // One alone, numbers in titles, and what would be an episode that is there.
+        "Alone/07 - Title.mkv",
+        "Mixed/3 Engel.mkv", "Mixed/7 Zwerge.mkv", "Mixed/Intro.mkv", "Mixed/Outro.mkv",
+        "Bonus/Season 1/Bonus S01E01.mkv", "Bonus/Season 1/Interview 1.mkv", "Bonus/Season 1/Interview 2.mkv",
+    ], true);
+    let section = db.sections[0].clone();
+    let scan = |db: &mut Db| scan_section(&section, "no-such-ffprobe", |f| f(db));
+    let of = |db: &Db, show: &str| {
+        let mut v: Vec<(u32, u32, String)> = db.items.values().filter(|i| i.kind == ItemKind::Episode && i.version_of().is_none()).filter_map(|i| {
+            let season = &db.items[&i.parent_id.unwrap()];
+            (db.items[&season.parent_id.unwrap()].title == show).then(|| (season.index.unwrap(), i.index.unwrap(), i.title.clone()))
+        }).collect();
+        v.sort();
+        v
+    };
+    let numbers = |db: &Db, show: &str| of(db, show).into_iter().map(|e| (e.0, e.1)).collect::<Vec<_>>();
+    let check = |db: &Db| {
+        assert_eq!(of(db, "Animaniacs"), [(1, 75, "Der Hotdog-Mann".to_string()), (1, 77, "Der Praesidentensong".into()), (1, 82, "Wakkos Zweitonmusik".into())]);
+        assert_eq!(of(db, "Deadman Wonderland"), [(1, 4, "Episode 4".to_string()), (1, 9, "Episode 9".into())]);
+        assert_eq!(of(db, "Die Dinos"), [(1, 1, "Episode 1".to_string()), (1, 2, "Episode 2".into())]);
+        assert_eq!(numbers(db, "Odyssey"), [(1, 1), (1, 12), (2, 1)]);
+        assert_eq!(numbers(db, "Long"), [(5, 101), (5, 102)]);
+        assert_eq!(numbers(db, "Alone"), [(1, 0)]);
+        assert_eq!(numbers(db, "Mixed"), [(1, 0); 4]);
+        assert_eq!(numbers(db, "Bonus"), [(1, 0), (1, 0), (1, 1)]);
+    };
+    scan(&mut db);
+    check(&db);
+    // As an older version left them: without a number, versions of the first.
+    let dinos: Vec<u64> = db.items.values().filter(|i| i.file.as_ref().is_some_and(|f| f.path.contains("Dinos"))).map(|i| i.id).collect();
+    for i in &dinos {
+        let it = db.items.get_mut(i).unwrap();
+        it.index = Some(0);
+        if *i != dinos[0] { it.extra.insert("version_of".into(), serde_json::json!(dinos[0])); }
+    }
+    scan(&mut db);
+    check(&db);
+    let r = scan(&mut db);
+    assert!(r.updated.is_empty() && r.added.is_empty() && r.removed.is_empty(), "{r:?}");
+    // A second one comes, seen by a look at its folder only.
+    std::fs::write(root.join("Alone/08 - Other.mkv"), b"x").unwrap();
+    scan_section_in(&section, "no-such-ffprobe", Some(&root.join("Alone")), |f| f(&mut db));
+    assert_eq!(numbers(&db, "Alone"), [(1, 7), (1, 8)]);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 /// Two folders an older version put into one show, whose folder year it did not keep: whatever year the show has
 /// by now, they come apart, and stay so.
 #[test]

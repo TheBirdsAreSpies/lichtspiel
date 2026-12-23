@@ -118,6 +118,95 @@ pub struct Parsed {
     pub music: Option<crate::library::music::MusicInfo>,
 }
 
+/// A number that stands alone in a file's name: the season and episode it means, and where it ends in the name.
+pub(super) type BareNumber = (u32, u32, usize);
+
+/// The episodes whose files only have a number of their own ("75 - Title", "Show_04_H264", "show-x264-102"), by
+/// path. One name alone doesn't tell such a number from one in the title: it counts when most files of the folder
+/// without a proper episode number are named alike up to it and differ in it. "102" is episode 2 of season 1 in
+/// that season's folder, or when all of them are such numbers and no folder names the season. When one would
+/// be an episode the show has already (also "Bonus 1" next to S01E01), all of these files stay without a number.
+pub(super) fn bare_numbers(section: &Section, files: &[(&Path, &Path)]) -> HashMap<PathBuf, BareNumber> {
+    let stem = |p: &Path| p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    let show = |root: &Path, p: &Path| p.strip_prefix(root).ok().and_then(|r| r.components().next()).map(|c| root.join(c.as_os_str())).unwrap_or_default();
+    // The episodes known by a proper number, and the other files by folder.
+    let mut taken: HashSet<(PathBuf, u32, u32)> = HashSet::new();
+    let mut folders: HashMap<&Path, Vec<(&Path, &Path, String)>> = HashMap::new();
+    for (root, p) in files {
+        let name = stem(p);
+        if parse_episode(&name).is_some() {
+            let e = classify(section, root, p);
+            for n in e.episode.unwrap_or(0)..=e.last_episode.or(e.episode).unwrap_or(0) { taken.insert((show(root, p), e.season.unwrap_or(1), n)); }
+        } else if let Some(dir) = p.parent().filter(|d| d != root) {
+            folders.entry(dir).or_default().push((root, p, name));
+        }
+    }
+    // Numbers of up to three digits with nothing glued to them: (start, end, number).
+    let numbers = |name: &str| -> Vec<(usize, usize, u32)> {
+        let b = name.as_bytes();
+        let (mut v, mut i) = (vec![], 0);
+        while i < b.len() {
+            let n = b[i..].iter().take_while(|c| c.is_ascii_digit()).count();
+            let apart = |c: Option<&u8>| c.is_none_or(|c| c.is_ascii() && !c.is_ascii_alphanumeric());
+            if (1..=3).contains(&n) && apart(i.checked_sub(1).and_then(|k| b.get(k))) && apart(b.get(i + n)) {
+                if let Ok(x) = name[i..i + n].parse() { v.push((i, i + n, x)); }
+            }
+            i += n.max(1);
+        }
+        v
+    };
+    type Named<'a> = (&'a Path, &'a Path, BareNumber);
+    let mut groups: Vec<Vec<Named>> = vec![];
+    for (dir, files) in folders {
+        // By the name up to the number.
+        let mut alike: HashMap<String, Vec<(usize, usize, u32)>> = HashMap::new();
+        for (at, (_, _, name)) in files.iter().enumerate() {
+            for (start, end, n) in numbers(name) { alike.entry(name[..start].to_lowercase()).or_default().push((at, end, n)); }
+        }
+        let differ = |g: &Vec<(usize, usize, u32)>| g.iter().map(|x| x.2).collect::<HashSet<_>>().len();
+        // The first such number in the names (a counter may follow: "101-2", "102-3").
+        let Some((_, g)) = alike.into_iter().filter(|(_, g)| g.len() * 2 > files.len() && differ(g) > 1 && differ(g) * 2 >= g.len() && g.iter().all(|x| x.2 > 0))
+            .min_by_key(|(start, _)| start.len()) else { continue };
+        let season = Some(dir).filter(|d| d.parent() != Some(files[0].0)).and_then(|d| d.file_name()).and_then(|d| season_in_folder(&d.to_string_lossy()));
+        let short = match season {
+            Some(s) => s > 0 && g.iter().all(|x| x.2 / 100 == s && x.2 % 100 > 0),
+            None => g.iter().all(|x| x.2 > 100 && (1..=40).contains(&(x.2 % 100))),
+        };
+        groups.push(g.into_iter().map(|(at, end, n)| {
+            let (root, p, _) = &files[at];
+            (*root, *p, if short { (n / 100, n % 100, end) } else { (season.unwrap_or(1), n, end) })
+        }).collect());
+    }
+    // An episode two folders (or a proper number) claim: neither is sure.
+    let mut claims: HashMap<(PathBuf, u32, u32), HashSet<usize>> = HashMap::new();
+    for (at, g) in groups.iter().enumerate() {
+        for (root, p, (s, e, _)) in g { claims.entry((show(root, p), *s, *e)).or_default().insert(at); }
+    }
+    let unsure: HashSet<usize> = claims.iter().filter(|(k, by)| by.len() > 1 || taken.contains(*k)).flat_map(|(_, by)| by.iter().copied()).collect();
+    groups.into_iter().enumerate().filter(|(at, _)| !unsure.contains(at)).flat_map(|(_, g)| g).map(|(_, p, n)| (p.to_path_buf(), n)).collect()
+}
+
+/// The season a folder names: "Season 2", "Staffel 2", also within a release's name ("Show.S02.German.1080p").
+fn season_in_folder(name: &str) -> Option<u32> {
+    season_from_folder(name).or_else(|| name.to_lowercase().split(|c: char| !c.is_alphanumeric())
+        .find_map(|w| w.strip_prefix('s').filter(|d| (1..=2).contains(&d.len())).and_then(|d| d.parse().ok())))
+}
+
+/// [`classify`], with the number of a file that only has a bare one (see [`bare_numbers`]).
+pub(super) fn classify_with(section: &Section, root: &Path, path: &Path, bare: &HashMap<PathBuf, BareNumber>) -> Parsed {
+    let mut p = classify(section, root, path);
+    if let Some((season, episode, end)) = bare.get(path) {
+        let stem = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+        let (title, _) = parse_title_year(&tidy(stem.get(*end..).unwrap_or("")));
+        // What is left may be a counter or the release only ("-2", "_H264").
+        let first = title.split_whitespace().next().unwrap_or("").to_lowercase();
+        let named = title.chars().any(char::is_alphabetic) && !STOP_WORDS.contains(&first.as_str());
+        (p.season, p.episode) = (Some(*season), Some(*episode));
+        p.title = if named { title } else { format!("Episode {episode}") };
+    }
+    p
+}
+
 pub fn classify(section: &Section, root: &Path, path: &Path) -> Parsed {
     let stem = path
         .file_stem()

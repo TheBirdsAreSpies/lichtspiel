@@ -1,7 +1,7 @@
 //! Reading titles, years, editions, parts and season / episode numbers from file and folder names.
 
 /// Words that mark the end of a title in release-style names.
-const STOP_WORDS: &[&str] = &[
+pub(super) const STOP_WORDS: &[&str] = &[
     "2160p", "1080p", "1080i", "720p", "576p", "480p", "4k", "uhd", "hdr", "hdr10", "dv",
     "bluray", "blu-ray", "bdrip", "brrip", "webrip", "web-dl", "webdl", "web", "hdtv", "dvdrip",
     "dvd", "remux", "x264", "x265", "h264", "h265", "hevc", "xvid", "divx", "aac", "ac3", "dts",

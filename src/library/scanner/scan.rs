@@ -190,6 +190,15 @@ where
         main.retain(|i| !later_parts.contains(&key_of(&found[*i])));
     }
 
+    // Files that only have a number of their own. With one folder looked at, the rest of the library counts as known.
+    let bare = if section.kind == SectionKind::Show {
+        let elsewhere: Vec<PathBuf> = only.map(|o| known.keys().map(PathBuf::from).filter(|p| !p.starts_with(o)).collect()).unwrap_or_default();
+        let roots: Vec<&Path> = section.paths.iter().map(Path::new).collect();
+        let files: Vec<(&Path, &Path)> = main.iter().map(|i| (found[*i].root.as_path(), found[*i].path.as_path()))
+            .chain(elsewhere.iter().filter_map(|p| Some((roots.iter().copied().find(|r| p.starts_with(r))?, p.as_path())))).collect();
+        bare_numbers(section, &files)
+    } else { HashMap::new() };
+
     let total_files = main.len() + extras.len();
     let mut done_files = 0usize;
     step(section.id, "reading", 0, total_files, "");
@@ -263,7 +272,7 @@ where
             // show ("Scrubs (2026)" went into "Scrubs" before shows were told apart by year). So is one without
             // a number whose name gives one by now.
             if let (false, SectionKind::Show, None, Some(id)) = (changed, section.kind, &as_extra, existing_id) {
-                let parsed = classify(section, &f.root, &f.path);
+                let parsed = classify_with(section, &f.root, &f.path, &bare);
                 if let Some((_, year)) = parsed.show {
                     with_db(&mut |db: &mut Db| {
                         let up = |i: u64| db.items.get(&i).and_then(|x| x.parent_id);
@@ -307,7 +316,7 @@ where
                 // A file with several episodes (also one read before they were told apart).
                 if section.kind == SectionKind::Show && as_extra.is_none() {
                     let mates = known_mates.get(&key).map(Vec::as_slice).unwrap_or_default();
-                    let parsed = classify(section, &f.root, &f.path);
+                    let parsed = classify_with(section, &f.root, &f.path, &bare);
                     let wanted = parsed.last_episode.map_or(0, |l| l - parsed.episode.unwrap_or(l)) as usize;
                     if wanted != mates.len() || (reread && wanted > 0) {
                         with_db(&mut |db: &mut Db| split_episodes(db, id, mates, &parsed, &mut report));
@@ -349,7 +358,7 @@ where
                 None => match split_episode_part(&stem).map(|p| p.0).or_else(|| split_episode_letter(&stem).map(|p| p.1))
                     .filter(|_| section.kind == SectionKind::Show && !parts_here.is_empty()) {
                     Some(base) => classify(section, &f.root, &dir.join(format!("{base}.{}", ext_of(&f.path)))),
-                    None => classify(section, &f.root, &f.path),
+                    None => classify_with(section, &f.root, &f.path, &bare),
                 },
             };
             // Cover pictures: the album's folder, and the artist's folder one level up.
