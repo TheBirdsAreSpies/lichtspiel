@@ -617,12 +617,15 @@ fn episodes() {
         ("Show S01E04 ü", 4, 4, " ü"),
         ("Mdgp-Alones03e08-720P-23", 8, 8, "-720P-23"),
         ("Mdgp-Alones03e08e09", 8, 9, ""),
+        ("Apokalypse.Aegypten.E02.German.Doku.720P.Hdtv.X264-Dokumania-1", 2, 2, ".German.Doku.720P.Hdtv.X264-Dokumania-1"),
+        ("Show EP05 Name", 5, 5, " Name"),
+        ("Show E01E02", 1, 2, ""),
     ] {
         let e = parse_episode(name).unwrap();
         assert_eq!((e.1, e.4, &name[e.3..]), (first, last, rest), "{name}");
     }
     assert_eq!(parse_episode("Mdgp-Alones03e08-720P-23").map(|e| (e.0, e.2)), Some((3, 10)));
-    for name in ["Guess2e1", "Hash as01e12f9", "Heroes2020e10"] { assert_eq!(parse_episode(name), None, "{name}"); }
+    for name in ["Guess2e1", "Hash as01e12f9", "Heroes2020e10", "Wall-E 2008", "Show E5 Name", "Route66 Me02", "75 - Der Hotdog-Mann"] { assert_eq!(parse_episode(name), None, "{name}"); }
 }
 
 #[cfg(test)]

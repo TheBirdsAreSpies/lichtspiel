@@ -191,7 +191,7 @@ fn last_episode(lb: &[u8], season: u32, first: u32, at: usize) -> (u32, usize) {
     (last, end)
 }
 
-/// Finds season and episode numbers: S01E02, s1e2, 1x02, "Episode 5". Gives the season, the episode,
+/// Finds season and episode numbers: S01E02, s1e2, 1x02, "Episode 5", E02. Gives the season, the episode,
 /// where the numbers start and end in the name, and the last episode in the file (the same one,
 /// except for a file with several: S01E04E06).
 pub fn parse_episode(name: &str) -> Option<(u32, u32, usize, usize, u32)> {
@@ -274,6 +274,17 @@ pub fn parse_episode(name: &str) -> Option<(u32, u32, usize, usize, u32)> {
                 return Some((0, ep, p, start + digits.len(), ep));
             }
         }
+    }
+    // "Show.E02.German", "Show EP02": a word of its own with two or three digits (season from the folder).
+    for i in 0..lb.len() {
+        if lb[i] != b'e' || (i > 0 && !matches!(lb[i - 1], b' ' | b'.' | b'_' | b'-' | b'(' | b'[')) { continue; }
+        let from = i + 1 + usize::from(lb.get(i + 1) == Some(&b'p'));
+        let n = lb[from..].iter().take_while(|c| c.is_ascii_digit()).count();
+        let e1 = from + n;
+        if !(2..=3).contains(&n) || lb.get(e1).is_some_and(|c| c.is_ascii_alphanumeric() && *c != b'e') { continue; }
+        let ep = lower[from..e1].parse().ok()?;
+        let (last, end) = last_episode(lb, 0, ep, e1);
+        return Some((0, ep, i, end, last));
     }
     None
 }
