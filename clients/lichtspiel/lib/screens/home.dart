@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../api.dart';
+import '../widgets/activity.dart';
 import '../widgets/bar.dart';
 import '../widgets/pick.dart';
 import '../widgets/poster.dart';
@@ -50,6 +51,43 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     homeLayoutChanged.addListener(_layoutChanged);
     homeShownAgain.addListener(_layoutChanged);
+    Activity.finished.addListener(_refresh);
+    regularly = Timer.periodic(const Duration(minutes: 3), (_) => _refresh());
+    life = AppLifecycleListener(onShow: _refresh);
+  }
+
+  // New titles come in while the page is open: the rows are read again in place when the server finished
+  // something (the owner's [Activity] knows), when the app comes back to the front, and every few minutes (for
+  // everyone else). At most every 8 seconds; not while the app is out of sight.
+  static const pause = Duration(seconds: 8);
+  late final Timer regularly;
+  late final AppLifecycleListener life;
+  Timer? waiting;
+  DateTime loadedAt = DateTime.now();
+  List<dynamic>? shown; // what [load] brought last
+
+  void _refresh([Duration? wait]) {
+    if (waiting != null) return;
+    final left = wait ?? loadedAt.add(pause).difference(DateTime.now());
+    waiting = Timer(left.isNegative ? Duration.zero : left, _quietly);
+  }
+
+  Future<void> _quietly() async {
+    waiting = null;
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (!mounted || state == AppLifecycleState.hidden || state == AppLifecycleState.paused) return;
+    // Another page or a dialog on top, or a TV's remote on a poster (another title would slip under it): later.
+    final onPoster = onTv && FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<Poster>() != null;
+    if (onPoster || !(ModalRoute.of(context)?.isCurrent ?? true)) return _refresh(pause);
+    final before = data, old = shown;
+    try {
+      // (The banner's random titles stay, else it would start over each time.)
+      final r = await load(random: old?[4] as List<Spot>?);
+      // Loaded anew meanwhile, or nothing new: what is there stays.
+      if (!mounted || !identical(before, data)) return;
+      if (old != null && jsonEncode(old.sublist(0, 4)) == jsonEncode(r.sublist(0, 4))) return;
+      setState(() { data = Future.value(r); });
+    } catch (_) {/* the next round tries again */}
   }
 
   void _layoutChanged() {
@@ -60,6 +98,10 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     homeLayoutChanged.removeListener(_layoutChanged);
     homeShownAgain.removeListener(_layoutChanged);
+    Activity.finished.removeListener(_refresh);
+    regularly.cancel();
+    waiting?.cancel();
+    life.dispose();
     search.dispose();
     super.dispose();
   }
@@ -67,18 +109,21 @@ class _HomeScreenState extends State<HomeScreen> {
   // "Coming soon" from its own address; an older server without it gives an empty row. The account's
   // settings say whether the banner is wanted and what it shows (the web app's "Customize home"); for
   // "at random" a few titles not seen yet come from each movie and TV library.
-  Future<List<dynamic>> load() {
+  Future<List<dynamic>> load({List<Spot>? random}) async {
+    loadedAt = DateTime.now();
     final secs = widget.api.sections();
     final from = widget.api.get('/api/me').then(_bannerFrom).catchError((_) => 'mixed');
-    return Future.wait([
+    final r = await Future.wait<dynamic>([
       widget.api.hubs(),
       secs,
       // (Kids mode: no coming soon.)
       Poster.kids ? Future.value(<Map<String, dynamic>>[]) : widget.api.upcoming().catchError((_) => <Map<String, dynamic>>[]),
       from,
-      Future.wait([from, secs]).then((r) => r[0] == 'random' ? _random(r[1] as List<Map<String, dynamic>>) : <Spot>[]).catchError((_) => <Spot>[]),
+      Future.wait([from, secs]).then((r) => r[0] == 'random' ? (random != null && random.isNotEmpty ? random : _random(r[1] as List<Map<String, dynamic>>)) : <Spot>[]).catchError((_) => <Spot>[]),
       if (onTv) SharedPreferences.getInstance().then((p) => p.getBool(tvTopKey) ?? true).catchError((_) => true) else Future.value(false),
     ]);
+    shown = r;
+    return r;
   }
 
   /// What the banner shows: null for no banner, else "mixed", "new", "watchlist" or "random".

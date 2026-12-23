@@ -411,7 +411,9 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   watchlist, Coming soon, recently added (new episodes shown as their show if you like),
   the movies you watched last, the rows below and more. **Customize home** hides and reorders the rows, turns the banner off
   and chooses what it shows (continue watching and what is new, only what is new, the watchlist, or titles not seen yet at
-  random from the libraries), per person; the app follows the same choice. A title can be taken off Continue Watching without marking it watched (it comes back
+  random from the libraries), per person; the app follows the same choice. New titles come in while the page is open
+  (in the Vue web app and the app: for the owner as soon as the server has them, for everyone every three minutes and
+  when the tab or the app is looked at again; on a TV once the remote is not on a poster). A title can be taken off Continue Watching without marking it watched (it comes back
   when watched again); how many weeks and items it covers, and whether season premieres join
   (a new season brings a show back however long ago you watched it, but only when you had seen it up to that season and
   its first episode came out inside those weeks and after you stopped: by its air date where known, so a scan that adds

@@ -1,6 +1,7 @@
 // Home (views/HomeView.vue): the banner, the server's rows with coming soon among them, customizing.
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { activity } from '../src/activity';
 import { session } from '../src/api';
 import { setLang } from '../src/i18n';
 import { router } from '../src/router';
@@ -134,6 +135,39 @@ describe('home', () => {
     expect(w.text()).toContain('Nothing here yet.');
     w = await open(null, { 'GET /hubs': json({ error: 'Server error' }, 500) });
     expect(w.get('.err').text()).toBe('Server error');
+  });
+
+  it('new titles come in by themselves: something finished, now and then, the tab seen again; not under a dialog', async () => {
+    vi.useFakeTimers();
+    let w: VueWrapper | undefined;
+    try {
+      let hubs: unknown = HUBS;
+      w = await open(null, { 'GET /hubs': () => hubs });
+      const asked = () => calls.filter(c => c.path === '/hubs').length;
+      hubs = { MediaContainer: { Hub: [{ hubIdentifier: 'recentlyAddedMovies', title: 'Recently Added Movies', Metadata: [m(70, 'Brand new')] }] } };
+      activity.finished++; await flushPromises();
+      activity.finished++; await flushPromises();
+      expect(asked()).toBe(1);  // not more often than every 8 seconds
+      await vi.advanceTimersByTimeAsync(8000);
+      expect(asked()).toBe(2);
+      expect(w.text()).toContain('Brand new');
+      await vi.advanceTimersByTimeAsync(3 * 60000);
+      expect(asked()).toBe(3);
+      await vi.advanceTimersByTimeAsync(10000);
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(asked()).toBe(4);
+      const dialog = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'modal' }));
+      activity.finished++; await flushPromises();
+      await vi.advanceTimersByTimeAsync(20000);
+      expect(asked()).toBe(4);
+      dialog.remove();
+      await vi.advanceTimersByTimeAsync(8000);
+      expect(asked()).toBe(5);
+      w.unmount(); w = undefined;
+      await vi.advanceTimersByTimeAsync(10 * 60000);
+      expect(asked()).toBe(5);
+    } finally { w?.unmount(); vi.useRealTimers(); }
   });
 
   it('coming back shows the last rows at once, the fresh ones when they come; not for someone else', async () => {

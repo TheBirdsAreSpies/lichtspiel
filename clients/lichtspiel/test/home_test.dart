@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:lichtspiel/api.dart';
 import 'package:lichtspiel/screens/home.dart';
+import 'package:lichtspiel/widgets/activity.dart';
 import 'package:lichtspiel/widgets/spotlight.dart';
 import 'package:lichtspiel/widgets/states.dart';
 
@@ -219,6 +220,40 @@ void main() {
       expect(asked.where((p) => p == '/hubs'), hasLength(2));
       expect(find.text('Tenet'), findsWidgets);
       expect(find.text('Ronin'), findsNothing);
+    });
+  });
+
+  testWidgets('new titles come in by themselves: when the server finished something, and now and then; not under a dialog', (tester) async {
+    var hubs = allHubs;
+    final asked = <String>[];
+    int times() => asked.where((p) => p == '/hubs').length;
+    Future<void> after(Duration d) async {
+      await tester.pump(d);
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    await show(tester, () => hubs, me: {'prefs': {'homeLayout': '{"banner":false}'}}, asked: asked, then: () async {
+      hubs = [_hub('recentlyAddedMovies', 'Neu hinzugefügt', [_it('4', 'Tenet')])];
+      Activity.finished.value++;
+      Activity.finished.value++;
+      await after(Duration.zero);
+      expect(times(), 1, reason: 'not more often than every 8 seconds');
+      await after(const Duration(seconds: 8));
+      expect(times(), 2);
+      expect(find.text('Tenet'), findsWidgets);
+      expect(find.text('Ronin'), findsNothing);
+      showDialog<void>(context: tester.element(find.byType(HomeScreen)), builder: (_) => const Text('Dialog'));
+      hubs = allHubs;
+      await after(const Duration(minutes: 3));
+      await after(const Duration(seconds: 9));
+      expect(times(), 2, reason: 'waits under a dialog');
+      Navigator.pop(tester.element(find.text('Dialog')));
+      await after(const Duration(seconds: 9));
+      await after(const Duration(seconds: 9));
+      expect(times(), 3);
+      expect(find.text('Ronin'), findsWidgets);
     });
   });
 
