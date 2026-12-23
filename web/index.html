@@ -308,7 +308,7 @@ h2 .h2btn{margin-left:12px;vertical-align:middle;font-weight:400}
 .detail .poster-col>.poster{flex:none}
 .poster-cap{text-align:center;font-size:13px;color:var(--dim)}.poster-cap:empty{display:none}
 .poster-cap a{color:inherit;text-decoration:none}.poster-cap a:hover{color:var(--text)}.seen-cap{position:relative;display:flex;align-items:center;justify-content:center;gap:6px;font-size:14px;font-weight:600;color:var(--text)}.seen-cap svg{width:18px;height:18px;fill:currentColor}
-.ep-nav{float:right;display:flex;align-items:center;gap:4px;margin:-6px 0 0 16px;position:relative;z-index:41}
+.ep-nav{float:right;display:flex;align-items:center;gap:4px;margin:-6px 0 0 16px;position:relative;z-index:4}
 .ep-sep{width:1px;height:22px;background:var(--line);margin:0 8px}
 .kv.tracks{margin-top:14px}.track-pick{display:inline-flex;align-items:center;gap:4px;background:var(--panel2);border:0;border-radius:6px;padding:3px 6px 3px 10px;font:inherit;color:var(--accent);text-align:left}.track-pick svg{width:18px;height:18px;flex:none;fill:currentColor}.track-pick:hover,.track-pick[aria-expanded=true]{background:var(--hover)}
 .cast-size{width:90px;accent-color:var(--dim);margin:0 6px}
@@ -680,6 +680,7 @@ button.dirbtn{padding:6px 10px;font-size:15px;line-height:1;background:var(--pan
 /* Arrow keys between posters (app.js): what gets focus stays clear of the bars on top and at the bottom. */
 #main a.card,#main .card a.t,#main a.person,#main .spot-act>*,#main .stabs button{scroll-margin:96px 48px 80px}
 #main:has(.libhead) .card{scroll-margin-top:240px}
+#main a.person:hover img,#main a.person:hover .initials{outline:2px solid var(--accent);outline-offset:-2px}
 #main a.person:focus-visible{outline:none}
 #main a.person:focus-visible img,#main a.person:focus-visible .initials{outline:3px solid var(--accent);outline-offset:2px}
 .eps .card a.t:focus-visible{outline:none;color:var(--accent)}
@@ -687,7 +688,10 @@ button.dirbtn{padding:6px 10px;font-size:15px;line-height:1;background:var(--pan
 /* Motion (with the rest in app.js, motion()): posters and backdrops fade in once loaded, a poster lifts under
    the mouse, dialogs and messages slide in. None of it when the system asks for less motion. */
 #main > img.hero{opacity:0}
-#main > img.hero.in{opacity:.3}
+#main > img.hero.in{opacity:.5}
+/* Calm behind the text at the left, stronger where there is none; on a narrow screen evenly faint. */
+#main > img.hero:not(.top){-webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,.3) 1050px,#000 1800px),linear-gradient(180deg,#000 45%,rgba(0,0,0,.45));-webkit-mask-composite:source-in;mask-image:linear-gradient(90deg,rgba(0,0,0,.3) 1050px,#000 1800px),linear-gradient(180deg,#000 45%,rgba(0,0,0,.45));mask-composite:intersect}
+@media (max-width:900px){#main > img.hero:not(.top){-webkit-mask-image:none;mask-image:none}#main > img.hero.in:not(.top){opacity:.2}}
 #main > img.hero.top.in{opacity:.22}
 @media (prefers-reduced-motion:no-preference){
   .poster img.fade{opacity:0;transition:opacity .35s ease-out,transform .5s cubic-bezier(.2,.8,.2,1)}

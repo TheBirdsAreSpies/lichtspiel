@@ -297,7 +297,10 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 16
 /* ---------- a title's page */
 /* Its background: behind the whole page, still while it scrolls, dimmed (as in Plex); the page's parts above it. */
 .hero { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .5s; z-index: 0; pointer-events: none; }
-.hero.in { opacity: .3; }
+/* Calm behind the text at the left, stronger where there is none; on a narrow screen evenly faint. */
+.hero:not(.top) { -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,.3) 1050px, #000 1800px), linear-gradient(180deg, #000 45%, rgba(0,0,0,.45)); -webkit-mask-composite: source-in; mask-image: linear-gradient(90deg, rgba(0,0,0,.3) 1050px, #000 1800px), linear-gradient(180deg, #000 45%, rgba(0,0,0,.45)); mask-composite: intersect; }
+.hero.in { opacity: .5; }
+@media (max-width: 900px) { .hero:not(.top) { -webkit-mask-image: none; mask-image: none; } .hero.in:not(.top) { opacity: .2; } }
 /* Or at the top only, scrolling with the page and fading into it (as the page had it first). */
 .hero.top { position: absolute; inset: 0 0 auto 0; height: 520px;
   -webkit-mask-image: linear-gradient(180deg, rgba(0,0,0,.45) 0%, rgba(0,0,0,.2) 55%, transparent 100%); mask-image: linear-gradient(180deg, rgba(0,0,0,.45) 0%, rgba(0,0,0,.2) 55%, transparent 100%); }
@@ -323,7 +326,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 16
 .seen-cap .icon { width: 18px; height: 18px; }
 /* the tools at the right of the line above a title: the background alone, the cast's size, an episode's steps */
 .ep-nav, .ep-steps { display: flex; align-items: center; gap: 4px; }
-.ep-nav { float: right; margin: -6px 0 0 16px; position: relative; z-index: 41; }
+.ep-nav { float: right; margin: -6px 0 0 16px; position: relative; z-index: 10; } /* (above the page, so its menu is; under the top bar) */
 .ep-btn { display: inline-flex; align-items: center; background: none; border: 0; padding: 4px 6px; border-radius: 8px; color: var(--dim); }
 .ep-btn:hover:not([disabled]) { color: var(--text); background: var(--hover); }
 .ep-btn[disabled] { opacity: .35; cursor: default; }
@@ -538,6 +541,7 @@ button.danger:hover { background: rgba(255,90,90,.15); }
 
 /* ---------- a person */
 a.person:hover b { color: var(--accent); }
+a.person:hover img, a.person:hover .initials { outline: 2px solid var(--accent); outline-offset: -2px; }
 .person-head { margin: 0 0 28px; }
 .person-head .poster .initials { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; font-size: 54px; color: var(--dim); }
 .bio { white-space: pre-line; }

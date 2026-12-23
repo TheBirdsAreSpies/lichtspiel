@@ -750,11 +750,19 @@ class _DetailScreenState extends State<DetailScreen> {
   Widget _backdrop(Map<String, dynamic> item) {
     final id = '${item['ratingKey'] ?? item['id'] ?? widget.id}';
     if (!const {'movie', 'show', 'season', 'episode'}.contains(item['type'])) return const SizedBox.shrink();
+    final img = Image.network(api.img('/library/metadata/$id/art'), headers: api.auth, fit: BoxFit.cover, cacheWidth: 1920, errorBuilder: (_, _, _) => const SizedBox.shrink());
+    // Calm behind the text at the left, stronger towards the right; on a phone evenly faint (as the web apps).
     return IgnorePointer(
-      child: Opacity(
-        opacity: .3,
-        child: Image.network(api.img('/library/metadata/$id/art'), headers: api.auth, fit: BoxFit.cover, cacheWidth: 1920, errorBuilder: (_, _, _) => const SizedBox.shrink()),
-      ),
+      child: isNarrow(context)
+          ? Opacity(opacity: .2, child: img)
+          : ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (r) => LinearGradient(
+                colors: [Colors.black.withValues(alpha: .16), Colors.black.withValues(alpha: .16), Colors.black.withValues(alpha: .4)],
+                stops: const [0, .55, 1],
+              ).createShader(r),
+              child: SizedBox.expand(child: img),
+            ),
     );
   }
 
@@ -1125,7 +1133,9 @@ class _DetailScreenState extends State<DetailScreen> {
     final name = '${p['name'] ?? '?'}';
     final src = p['thumb'] != null ? api.img('${p['thumb']}') : '${p['photo'] ?? ''}';
     final initials = name.split(' ').where((w) => w.isNotEmpty).map((w) => w[0]).take(2).join();
-    return InkWell(
+    return _Lit(builder: (lit, onLit) => InkWell(
+      onHover: onLit,
+      onFocusChange: onLit,
       borderRadius: BorderRadius.circular(8),
       onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PersonScreen(api: api, keyId: '${p['key'] ?? 'byname'}', name: name))),
       child: Container(
@@ -1134,8 +1144,11 @@ class _DetailScreenState extends State<DetailScreen> {
       child: Column(children: [
         // (Its size fixed here: a CircleAvatar grows and shrinks over 200 ms, while the row's height follows the
         // slider at once, so a quick pull to small let the card run over the row's bottom.)
-        SizedBox.square(
-          dimension: 76 * castSize,
+        Container(
+          width: 76 * castSize,
+          height: 76 * castSize,
+          // (A ring under the mouse or in focus, as the posters' frame.)
+          foregroundDecoration: lit ? BoxDecoration(shape: BoxShape.circle, border: Border.all(color: context.accent, width: 2)) : null,
           child: CircleAvatar(
             radius: 38 * castSize,
             backgroundColor: context.hair,
@@ -1149,7 +1162,7 @@ class _DetailScreenState extends State<DetailScreen> {
         if (p['role'] != null) Text('${p['role']}', maxLines: 1, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: context.faint)),
       ]),
       ),
-    );
+    ));
   }
 
   /// One episode: its picture with the progress bar and a mark when watched (a watched one is dimmed),
@@ -1272,4 +1285,20 @@ class _LinkState extends State<_Link> {
           Text(widget.text, style: TextStyle(color: hot ? context.accent : null)),
         ]),
       );
+}
+
+/// Something that looks different under the mouse or in focus: [builder] gets whether it is, and what to tell it with.
+class _Lit extends StatefulWidget {
+  final Widget Function(bool lit, ValueChanged<bool> onLit) builder;
+  const _Lit({required this.builder});
+  @override
+  State<_Lit> createState() => _LitState();
+}
+
+class _LitState extends State<_Lit> {
+  bool lit = false;
+  @override
+  Widget build(BuildContext context) => widget.builder(lit, (v) {
+        if (mounted) setState(() => lit = v);
+      });
 }
