@@ -95,6 +95,9 @@ pub struct Db {
     /// Own channels (api::channels).
     #[serde(default)]
     pub channels: Vec<Channel>,
+    /// Guest links (api::share).
+    #[serde(default)]
+    pub shares: Vec<Share>,
     /// What the bell shows each person (api::notices).
     #[serde(default)]
     pub notices: Vec<Notice>,
@@ -123,6 +126,7 @@ impl Default for Db {
             reports: vec![],
             downloads: vec![],
             channels: vec![],
+            shares: vec![],
             notices: vec![],
             ticket_key: random_hex(32),
         };

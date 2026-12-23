@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'edit.dart';
 import 'downloads.dart';
+import '../widgets/guest_link.dart';
 import '../widgets/item_extras.dart';
 import '../widgets/item_activity.dart';
 import '../widgets/online_video.dart';
@@ -1036,6 +1037,7 @@ class _DetailScreenState extends State<DetailScreen> {
           // On another device of yours (the TV): it resumes there where you left off.
           case 'playon': playOnDialog(context, api, versioned(item));
           case 'download': downloadDialog(context, api, [item]);
+          case 'guest': guestLinkDialog(context, api, item);
           case 'offline': keepOfflineDialog(context, api, item);
           case 'playlist': addToPlaylistDialog(context, api, key, item: item);
           case 'history': historyDialog(context, api, item);
@@ -1046,6 +1048,7 @@ class _DetailScreenState extends State<DetailScreen> {
         if (playable && present) PopupMenuItem(value: 'playon', child: Text(tr('Play on …'))),
         if (DownloadRights.allowed && (playable || type == 'show' || type == 'season') && present) PopupMenuItem(value: 'download', child: Text(tr('Download'))),
         if (Offline.of(api).enabled && type == 'show' && present) PopupMenuItem(value: 'offline', child: Text(tr('On the go…'))),
+        if (GuestLinks.allowed && (type == 'movie' || type == 'episode') && present) PopupMenuItem(value: 'guest', child: Text(tr('Guest link…'))),
         if (playable || type == 'episode') PopupMenuItem(value: 'playlist', child: Text(tr('Add to playlist'))),
         PopupMenuItem(value: 'history', child: Text(tr('History'))),
         if (playable) PopupMenuItem(value: 'report', child: Text(tr('Report a problem…'))),

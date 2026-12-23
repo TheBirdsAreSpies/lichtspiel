@@ -1901,6 +1901,79 @@ fn a_movie_night_takes_guests_without_an_account_and_matches_the_first_movie_eve
 }
 
 #[test]
+fn a_guest_link_plays_one_title_without_an_account_so_long_and_so_often_as_allowed() {
+    let l = library("share");
+    {
+        let mut db = l.app.db.lock().unwrap();
+        db.sections[0].paths = vec![l.root.to_string_lossy().to_string()];
+        for id in [10, 32] {
+            let path = l.root.join(format!("{id}.mp4"));
+            std::fs::write(&path, b"0123456789").unwrap();
+            db.items.get_mut(&id).unwrap().file = Some(db::MediaFile { path: path.to_string_lossy().to_string(), container: "mp4".into(), streams: vec![
+                serde_json::from_value(json!({"kind": "video", "index": 0, "codec": "h264", "width": 1280, "height": 720, "bit_depth": 8})).unwrap(),
+                serde_json::from_value(json!({"kind": "audio", "index": 1, "codec": "aac", "channels": 2, "language": "ger"})).unwrap()], ..Default::default() });
+        }
+    }
+    // Admins only, and only what has a video.
+    assert_eq!(l.kid("POST", "/api/shares", json!({"item": 10})).0, 403);
+    assert_eq!(l.kid("GET", "/api/shares", Value::Null).0, 403);
+    assert_eq!(l.admin("POST", "/api/shares", json!({"item": 30})).0, 400, "a show");
+    let (s, v) = l.admin("POST", "/api/shares", json!({"item": 10, "days": 2, "plays": 1, "note": "Oma"}));
+    assert_eq!((s, v["maxPlays"].as_u64(), v["note"].as_str()), (200, Some(1), Some("Oma")), "{v}");
+    let code = v["code"].as_str().unwrap().to_string();
+    assert!(code.len() == 32 && v["link"].as_str().unwrap().ends_with(&format!("/#/watch/{code}")));
+    // The guest sees what it is, without tracks, the note or a file's path; looking does not count.
+    let at = format!("/api/share/{code}");
+    let (s, v) = l.send("", "GET", &at, Value::Null);
+    assert_eq!((s, v["title"].as_str(), v["playsLeft"].as_u64(), v["playing"].as_bool()), (200, Some("Heat"), Some(1), Some(false)), "{v}");
+    assert!(v.get("audio").is_none() && !v.to_string().contains("Oma") && !v.to_string().contains(".mp4"), "{v}");
+    assert_eq!(l.send("", "GET", "/api/share/00000000000000000000000000000000", Value::Null).0, 404);
+    // Nothing plays without a viewing's key.
+    assert_eq!(l.send("", "GET", &format!("{at}/wrong/stream/file"), Value::Null).0, 404);
+    let (s, v) = l.send("", "POST", &format!("{at}/start"), json!({}));
+    assert_eq!((s, v["playsLeft"].as_u64(), v["audio"][0]["language"].as_str()), (200, Some(0), Some("ger")), "{v}");
+    assert!(!v.to_string().contains(".mp4"), "{v}");
+    let key = v["key"].as_str().unwrap().to_string();
+    assert_eq!(l.send("", "GET", &format!("{at}/{key}/stream/decision"), Value::Null).1["method"], "direct");
+    assert_eq!(l.send("", "GET", &format!("{at}/{key}/stream/file"), Value::Null).0, 200);
+    // No download through it, no other title, and the key opens nothing else of the server.
+    let raw = ask(&l.app, &format!("GET {at}/{key}/stream/file?download=1&optimized=1 HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"));
+    assert!(raw.starts_with("HTTP/1.1 200") && !raw.to_lowercase().contains("content-disposition"), "{raw}");
+    assert_eq!(l.send(&key, "GET", "/library/metadata/10", Value::Null).0, 401);
+    assert_eq!(l.send("", "GET", &format!("/library/parts/10/file?ticket={key}"), Value::Null).0, 401);
+    // The same viewing goes on without counting; a new one is refused: started as often as allowed.
+    assert_eq!(l.send("", "POST", &format!("{at}/start"), json!({"key": key})).1["key"].as_str(), Some(key.as_str()));
+    assert_eq!(l.send("", "GET", &format!("{at}?key={key}"), Value::Null).0, 200);
+    assert_eq!(l.send("", "GET", &at, Value::Null).0, 404);
+    assert_eq!(l.send("", "POST", &format!("{at}/start"), json!({})).0, 404);
+    let (_, v) = l.admin("GET", "/api/shares", Value::Null);
+    assert_eq!((v["shares"][0]["plays"].as_u64(), v["shares"][0]["active"].as_bool()), (Some(1), Some(false)), "{v}");
+    // Nobody's watch state changed.
+    assert_eq!(l.app.db.lock().unwrap().view(1, 10).view_count, 0);
+    // Ended by the admin, also for whoever is watching.
+    assert_eq!(l.kid("DELETE", &format!("/api/shares/{code}"), Value::Null).0, 403);
+    assert_eq!(l.admin("DELETE", &format!("/api/shares/{code}"), Value::Null).0, 200);
+    assert_eq!(l.send("", "GET", &format!("{at}/{key}/stream/file"), Value::Null).0, 404);
+    // An episode, as often as they like, until its day.
+    let (_, v) = l.admin("POST", "/api/shares", json!({"item": "32", "plays": 0}));
+    let at = format!("/api/share/{}", v["code"].as_str().unwrap());
+    let (_, v) = l.send("", "GET", &at, Value::Null);
+    assert_eq!((v["title"].as_str(), v["season"].as_u64(), v["episodeTitle"].as_str(), v["playsLeft"].is_null()), (Some("Lost"), Some(1), Some("Pilot"), true), "{v}");
+    for _ in 0..3 { assert_eq!(l.send("", "POST", &format!("{at}/start"), json!({})).0, 200); }
+    // Switched off: no link works; on again they do, until they end.
+    l.app.db.lock().unwrap().settings.guest_links = false;
+    assert_eq!(l.send("", "GET", &at, Value::Null).0, 404);
+    l.app.db.lock().unwrap().settings.guest_links = true;
+    assert_eq!(l.send("", "GET", &at, Value::Null).0, 200);
+    l.app.db.lock().unwrap().shares[0].expires_at = 1;
+    assert_eq!(l.send("", "GET", &at, Value::Null).0, 404);
+    // Its admin is one no more: nor does the link.
+    l.app.db.lock().unwrap().shares[0].expires_at = u64::MAX;
+    l.app.db.lock().unwrap().users[0].admin = false;
+    assert_eq!(l.send("", "GET", &at, Value::Null).0, 404);
+}
+
+#[test]
 fn kids_mode_gives_a_profile_a_simpler_home_and_keeps_it_from_settings_downloads_and_deleting() {
     let l = library("kids");
     {

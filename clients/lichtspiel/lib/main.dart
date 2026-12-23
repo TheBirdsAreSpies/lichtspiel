@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'api.dart';
 import 'i18n.dart';
+import 'widgets/guest_link.dart' show GuestLinks;
 import 'screens/downloads.dart';
 import 'screens/player.dart';
 import 'screens/shell.dart';
@@ -84,6 +85,7 @@ class _LichtspielAppState extends State<LichtspielApp> {
     Poster.admin = false;
     Poster.kids = false;
     DownloadRights.allowed = false;
+    GuestLinks.allowed = false;
   }
 
   Future<void> signOut() async {

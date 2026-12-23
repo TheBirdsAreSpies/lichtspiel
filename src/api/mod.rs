@@ -7,6 +7,7 @@ pub(crate) mod duplicates;
 pub(crate) mod channels;
 pub(crate) mod notices;
 pub(crate) mod movie_night;
+pub(crate) mod share;
 pub(crate) mod dashboard;
 pub(crate) mod related;
 pub(crate) mod mcp;

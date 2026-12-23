@@ -1833,6 +1833,47 @@
   "returns": "The poster (JPEG)",
   "example": "/api/night/K7Q2MX/poster/10?w=300"
  },
+ "GET /api/shares": {
+  "auth": "admin",
+  "returns": {"shares": [{"code": "3f9c0a7b2e5d4c1a8d1e6f2a9b3c7e40", "link": "http://nas:8484/#/watch/3f9c0a7b2e5d4c1a8d1e6f2a9b3c7e40", "qr": "<?xml …", "item": 10, "title": "Heat", "season": null, "episode": null, "episodeTitle": "", "note": "Oma", "createdAt": 1766500000, "expiresAt": 1766759200, "maxPlays": 1, "plays": 0, "active": true}], "publicUrl": true},
+  "example": "/api/shares",
+  "try": true
+ },
+ "POST /api/shares": {
+  "auth": "admin",
+  "body": {"item": 10, "days": 3, "plays": 1, "note": "Oma"},
+  "returns": {"code": "3f9c0a7b2e5d4c1a8d1e6f2a9b3c7e40", "link": "http://nas:8484/#/watch/3f9c0a7b2e5d4c1a8d1e6f2a9b3c7e40", "qr": "<?xml …", "item": 10, "title": "Heat", "season": null, "episode": null, "episodeTitle": "", "note": "Oma", "createdAt": 1766500000, "expiresAt": 1766759200, "maxPlays": 1, "plays": 0, "active": true},
+  "example": "/api/shares"
+ },
+ "DELETE /api/shares/{code}": {
+  "auth": "admin",
+  "returns": {"ok": true},
+  "example": "/api/shares/3f9c0a7b2e5d4c1a8d1e6f2a9b3c7e40"
+ },
+ "GET /api/share/{code}": {
+  "auth": "none",
+  "params": {"key": "The key of a viewing that runs"},
+  "returns": {"title": "Heat", "season": null, "episode": null, "episodeTitle": "", "year": 1995, "summary": "A group of professional bank robbers…", "duration": 10200000, "genres": ["Crime"], "contentRating": "R", "from": "Anna", "expiresAt": 1766759200, "playsLeft": 1, "poster": "/api/share/3f9c0a7b2e5d4c1a8d1e6f2a9b3c7e40/poster", "playing": false},
+  "example": "/api/share/3f9c0a7b2e5d4c1a8d1e6f2a9b3c7e40"
+ },
+ "POST /api/share/{code}/start": {
+  "auth": "none",
+  "body": {"key": "8d1e6f2a9b3c7e403f9c0a7b2e5d4c1a"},
+  "returns": {"title": "Heat", "season": null, "episode": null, "episodeTitle": "", "year": 1995, "summary": "A group of professional bank robbers…", "duration": 10200000, "genres": ["Crime"], "contentRating": "R", "from": "Anna", "expiresAt": 1766759200, "playsLeft": 1, "poster": "/api/share/3f9c0a7b2e5d4c1a8d1e6f2a9b3c7e40/poster", "playing": true, "audio": [{"index": 1, "language": "ger", "codec": "ac3", "channels": 6, "title": ""}], "subtitles": [{"n": "0", "index": 0, "language": "ger", "title": "", "forced": false, "sdh": false, "picture": false}], "parts": [10200000], "height": 1080, "key": "8d1e6f2a9b3c7e403f9c0a7b2e5d4c1a"},
+  "example": "/api/share/3f9c0a7b2e5d4c1a8d1e6f2a9b3c7e40/start"
+ },
+ "GET /api/share/{code}/poster": {
+  "auth": "none",
+  "params": {"w": "Width in pixels"},
+  "returns": "The poster (JPEG)",
+  "example": "/api/share/3f9c0a7b2e5d4c1a8d1e6f2a9b3c7e40/poster?w=400"
+ },
+ "GET /api/share/{code}/{key}/stream/{what}": {
+  "auth": "none",
+  "params": {"offset": "Where to start (seconds)", "quality": "original, 1080p-8, 720p-3 …", "audio": "An audio stream's index", "subtitle": "A picture subtitle to burn in", "part": "A split movie's file (0 = the first)", "videoCodecs": "What the browser plays besides H.264"},
+  "returns": "The video, a WebVTT subtitle, or for decision {method, allowed, start}",
+  "example": "/api/share/3f9c0a7b2e5d4c1a8d1e6f2a9b3c7e40/8d1e6f2a9b3c7e403f9c0a7b2e5d4c1a/stream/decision"
+ },
  "DELETE /api/night/{code}": {
   "auth": "user",
   "returns": {"ok": true},
@@ -4851,6 +4892,7 @@
     "channels_mark_watched": false,
     "kids_mode": true,
     "movie_night": true,
+    "guest_links": true,
     "notifications": true,
     "offline_episodes": true,
     "analyze_loudness": false,
@@ -4999,6 +5041,7 @@
     "channels_mark_watched": false,
     "kids_mode": true,
     "movie_night": true,
+    "guest_links": true,
     "notifications": true,
     "offline_episodes": true,
     "analyze_loudness": false,

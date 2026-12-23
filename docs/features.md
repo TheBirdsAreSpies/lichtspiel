@@ -367,6 +367,19 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   six hours at most, with up to 12 people; the host can end it earlier. Switchable in the server settings
   (*Movie night*, on by default). API: `GET /api/night` (the choices), `POST /api/night`, then
   `GET /api/night/{code}`, `…/join`, `…/vote` (`undo: true` takes a thumb back) without a sign-in.
+- **Guest links** (Vue, app) — one movie or episode for someone **without an account**. An admin opens *Guest
+  link…* in a title's “⋯” menu and chooses how long it works (1, 3, 7 or 30 days), how often it may be started
+  (once, 2 or 5 times, no limit) and a note who it is for; the dialog shows the link with a QR code and lists
+  all links there are, to copy or end. Whoever has the link sees the title with its poster and plot and plays
+  it in the browser, with a small player of its own (sound, subtitles, quality, full screen). Starting it
+  counts; the viewing then lasts 12 hours, and loading the page again in that browser goes on where it was
+  without counting anew. The link opens nothing but this title: no library, no download, and nobody's watched
+  state changes. A guest counts as a person without admin rights for the limits outside the home network; on
+  the dashboard a converted stream runs under the name of the admin who made the link. For watching from
+  outside, the server needs a public address (Server settings → *Address used in invite links*; see
+  [remote-access.md](remote-access.md)). Links ended, used up or past their day answer the same: no longer
+  valid. Switchable in the server settings (*Guest links*, on by default; off, none works). API:
+  `GET`/`POST /api/shares`, `DELETE /api/shares/{code}`; without a sign-in `GET /api/share/{code}`.
 - **Own channels** — programmes that run on their own, like television (*Channels* in the menu; in the app under
   *Sender*). An admin makes one from a **show** (its episodes, without the specials), a **collection** or a
   **genre** (their movies and the episodes of their shows, from all libraries or one), in order (episodes as

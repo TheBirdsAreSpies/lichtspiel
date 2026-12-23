@@ -11,6 +11,7 @@ import AddToDialog from './AddToDialog.vue';
 import TogetherDialog from './TogetherDialog.vue';
 import PlayOnDialog from './PlayOnDialog.vue';
 import DownloadDialog from './DownloadDialog.vue';
+import GuestLinkDialog from './GuestLinkDialog.vue';
 import EditDetails from './EditDetails.vue';
 import ReportDialog from './ReportDialog.vue';
 import { addToQueue } from '../queue';
@@ -88,7 +89,7 @@ async function openAt(el: HTMLElement, toggle = false) {
 }
 defineExpose({ openAt });
 onBeforeUnmount(close);
-type Box = '' | 'edit' | 'addto' | 'together' | 'playon' | 'download' | 'report' | 'share' | 'match' | 'optimize' | 'access' | 'history' | 'info' | 'delete' | 'unmatch';
+type Box = '' | 'edit' | 'addto' | 'together' | 'playon' | 'download' | 'report' | 'share' | 'guest' | 'match' | 'optimize' | 'access' | 'history' | 'info' | 'delete' | 'unmatch';
 const box = ref<Box>('');
 function pick(b: Box | (() => void)) {
   close();
@@ -265,6 +266,7 @@ async function remove() {
       <button v-if="isPlayable(it) || it.type === 'show' || it.type === 'season'" class="menu-row" role="menuitem" @click="pick('together')">{{ t('Watch together') }}</button>
       <button v-if="(isPlayable(it) || it.type === 'show' || it.type === 'season') && it.type !== 'clip' && !it.missing" class="menu-row" role="menuitem" @click="pick('playon')">{{ t('Play on …') }}</button>
       <button class="menu-row" role="menuitem" @click="share">{{ t('Share') }}</button>
+      <button v-if="session.me?.guest_links && (it.type === 'movie' || it.type === 'episode') && !it.missing" class="menu-row" role="menuitem" @click="pick('guest')">{{ t('Guest link…') }}</button>
       <button v-if="it.type !== 'clip' && !it.missing" class="menu-row" role="menuitem" @click="pick(() => addToQueue(it))">{{ t('Add to queue') }}</button>
       <button v-if="cont" class="menu-row" role="menuitem" @click="pick(uncontinue)">{{ t('Remove from Continue Watching') }}</button>
       <button v-if="it.type !== 'clip'" class="menu-row" role="menuitem" @click="pick(watchlist)">{{ it.watchlist ? t('Remove from watchlist') : t('Add to watchlist') }}</button>
@@ -301,6 +303,8 @@ async function remove() {
     <DownloadDialog v-if="box === 'download'" :item="it" @close="box = ''" />
     <EditDetails v-if="box === 'edit'" :id="it.id" @close="box = ''" @saved="emit('changed')" />
     <ReportDialog v-if="box === 'report'" :item="it" @close="box = ''" />
+
+    <GuestLinkDialog v-if="box === 'guest'" :item="it" :name="name" @close="box = ''" />
 
     <Modal v-if="box === 'share'" :title="t('Share “{title}”', { title: name })" @close="box = ''">
       <p class="dim">{{ t('Anyone with an account on this server who may see this library can open it.') }}</p>

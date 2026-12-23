@@ -148,6 +148,9 @@ pub struct Settings {
     /// "Movie night": one signed-in person starts a vote on movies; the others join with a link or QR code and a name, without an account.
     #[serde(default = "yes")]
     pub movie_night: bool,
+    /// "Guest links": an admin can make a link to one movie or episode that someone without an account watches with, for some days and so many times.
+    #[serde(default = "yes")]
+    pub guest_links: bool,
     /// "Notifications": the bell tells each person about new episodes of shows they watch, ready downloads, wishes that came and what plugins report.
     #[serde(default = "yes")]
     pub notifications: bool,
@@ -529,6 +532,7 @@ impl Default for Settings {
             channels_mark_watched: false,
             kids_mode: true,
             movie_night: true,
+            guest_links: true,
             notifications: true,
             offline_episodes: true,
             download_keep_days: keep_days(),

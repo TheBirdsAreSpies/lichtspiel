@@ -31,6 +31,9 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
         ("GET", ["api", "night"]) => crate::api::movie_night::choices(app, ctx, &user),
         ("POST", ["api", "night"]) => crate::api::movie_night::create(app, ctx, &user),
         ("DELETE", ["api", "night", code]) => crate::api::movie_night::end(&user, code),
+        ("GET", ["api", "shares"]) => crate::api::share::list(app, ctx, &user),
+        ("POST", ["api", "shares"]) => crate::api::share::create(app, ctx, &user),
+        ("DELETE", ["api", "shares", code]) => crate::api::share::end(app, &user, code),
         ("GET", ["api", "notifications"]) => crate::api::notices::list(app, &user),
         ("POST", ["api", "notifications", "read"]) => crate::api::notices::read(app, &user, &ctx.body),
         ("DELETE", ["api", "notifications"]) => crate::api::notices::clear(app, &user),
@@ -45,6 +48,7 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
                 // Kids mode as it is now (set for them and switched on).
                 v["kids"] = json!(user.kids_now(&db.settings));
                 v["movie_night"] = json!(db.settings.movie_night);
+                v["guest_links"] = json!(user.admin && db.settings.guest_links);
                 v["notifications"] = json!(db.settings.notifications);
                 v["offline_episodes"] = json!(db.settings.offline_episodes);
             }

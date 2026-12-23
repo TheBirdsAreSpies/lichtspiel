@@ -48,6 +48,8 @@ export interface Me {
   notifications?: boolean,
   /** Movie night (Settings → Server). */
   movie_night?: boolean,
+  /** May make guest links (an admin, where switched on). */
+  guest_links?: boolean,
   /** Kids mode: a simpler app (set by an admin). */
   kids?: boolean,
   /** The profile picture: an emoji, and the address of a picture of one's own (it wins). */

@@ -81,6 +81,11 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, m: &str, segs: &[&str]) -> Optio
             let Some(user) = app.db.lock().unwrap().user(host).cloned() else { return fail(404, "Not found") };
             return crate::api::handlers::thumb(app, &user, iid, ctx.num("w").map(|w| w.min(1000) as u32));
         }
+        // A guest link: one title for someone without an account, with the link's code only.
+        ("GET", ["api", "share", code]) => return crate::api::share::info(app, ctx, code),
+        ("POST", ["api", "share", code, "start"]) => return crate::api::share::start(app, ctx, code),
+        ("GET", ["api", "share", code, "poster"]) => return crate::api::share::poster(app, ctx, code),
+        ("GET", ["api", "share", code, key, "stream", what @ ..]) => return crate::api::share::stream(app, ctx, code, key, what),
         ("POST", ["api", "invites", code, "accept"]) => return invite_accept(app, ctx, code),
         ("POST", ["api", "password", "forgot"]) => return password_forgot(app, ctx),
         ("GET", ["api", "password", "reset", code]) => return password_reset_info(app, code),

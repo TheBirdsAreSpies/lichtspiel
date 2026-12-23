@@ -438,6 +438,8 @@ fn every_route_needs_sign_in_and_every_admin_route_needs_an_admin() {
         // Profile pictures: a home profile's also on the sign-in screen (checked by the handler).
         ("GET", "/api/avatar/{id}"),
         ("GET", "/api/night/{code}"), ("POST", "/api/night/{code}/join"), ("POST", "/api/night/{code}/vote"), ("GET", "/api/night/{code}/poster/{id}"),
+        // A guest link: its code (128 random bits) is the proof, for one title only; the video needs a viewing's key as well.
+        ("GET", "/api/share/{code}"), ("POST", "/api/share/{code}/start"), ("GET", "/api/share/{code}/poster"), ("GET", "/api/share/{code}/{key}/stream/{what}"),
     ];
     for open in OPEN {
         assert!(crate::api::routes::ROUTES.iter().any(|r| (r.0, r.1) == *open), "{open:?} is on the open list but not in ROUTES");

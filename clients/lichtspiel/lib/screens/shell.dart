@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import '../api.dart';
+import '../widgets/guest_link.dart' show GuestLinks;
 import '../widgets/activity.dart';
 import '../widgets/bar.dart';
 import '../widgets/poster.dart';
@@ -81,6 +82,7 @@ class _AppShellState extends State<AppShell> {
         // The bell (Settings → Server → Notifications).
         Notices.of(widget.api).start(m['notifications'] == true);
         MoreScreen.night = m['movie_night'] == true;
+        GuestLinks.allowed = m['guest_links'] == true;
         setState(() {
           Poster.admin = admin = m['admin'] == true;
           Poster.kids = m['kids'] == true;
