@@ -40,7 +40,6 @@ const subs = (c: Copy) => c.subtitles.map(l => (l === '?' ? t('unknown') : langN
 const sizeLine = (c: Copy) => [fmtBytes(c.size), c.bitrate ? t('{n} Mbit/s', { n: fmtNum(c.bitrate / 1000, 1) }) : ''].filter(Boolean).join(' · ');
 const people = (c: Copy) => [c.watchedBy ? t('watched by {n}', { n: c.watchedBy }) : t('not watched'), c.playlists ? t('in {n} playlists', { n: c.playlists }) : ''].filter(Boolean).join(' · ');
 const fileName = (p: string) => p.split(/[\\/]/).pop() || p;
-const folder = (p: string) => p.slice(0, Math.max(0, p.length - fileName(p).length - 1));
 
 // "Keep this one": asked first, with the files that go.
 const asking = ref<{ g: Group, keep: Copy } | null>(null);
@@ -116,7 +115,6 @@ const pickSection = (v: string) => router.replace({ query: v ? { section: v } : 
             <tr><td class="dim">{{ t('Size') }}</td><td v-for="c in g.copies" :key="c.id" :class="{ best: c.best }">{{ sizeLine(c) }}</td></tr>
             <tr><td class="dim">{{ t('Length') }}</td><td v-for="c in g.copies" :key="c.id" :class="{ best: c.best }">{{ fmtDur(c.duration) || '–' }}</td></tr>
             <tr><td class="dim">{{ t('File') }}</td><td v-for="c in g.copies" :key="c.id" :class="{ best: c.best }" class="dup-file" :title="c.path">{{ fileName(c.path) }}<div class="dim">{{ (c.container || '').toUpperCase() }}<template v-if="c.parts > 1"> · {{ t('{n} parts', { n: c.parts }) }}</template><template v-if="c.versionOf"> · {{ t('merged version') }}</template></div></td></tr>
-            <tr><td class="dim">{{ t('Folder') }}</td><td v-for="c in g.copies" :key="c.id" :class="{ best: c.best }" class="dup-file">{{ folder(c.path) || '–' }}</td></tr>
             <tr><td class="dim">{{ t('Added') }}</td><td v-for="c in g.copies" :key="c.id" :class="{ best: c.best }">{{ fmtDate(c.addedAt) }}</td></tr>
             <tr><td class="dim">{{ t('Watched') }}</td><td v-for="c in g.copies" :key="c.id" :class="{ best: c.best }">{{ people(c) }}</td></tr>
             <tr><td></td><td v-for="c in g.copies" :key="c.id" :class="{ best: c.best }">
