@@ -346,16 +346,27 @@ class _PosterState extends State<Poster> {
                     BusyOverlay(item: item),
                     if (missing) Center(child: Tooltip(message: tr("File missing – in the library's trash"), child: Icon(Icons.delete, size: 56, color: Colors.redAccent, shadows: [Shadow(blurRadius: 6, color: Colors.black87)]))),
                     if (unseen > 0)
-                      Positioned(top: 6, right: 6, child: Container(padding: const EdgeInsets.symmetric(horizontal: 7), decoration: BoxDecoration(color: context.accent, borderRadius: BorderRadius.circular(10)), child: Text('$unseen', style: TextStyle(color: context.onAccent, fontSize: 12, fontWeight: FontWeight.w700))))
+                      // Dark like the tick of a watched one, so it does not outshine the picture.
+                      Positioned(
+                        top: 6,
+                        right: 6,
+                        child: Container(
+                          height: 28,
+                          constraints: const BoxConstraints(minWidth: 28),
+                          padding: const EdgeInsets.symmetric(horizontal: 9),
+                          decoration: BoxDecoration(color: const Color(0xB80E1013), borderRadius: BorderRadius.circular(14)),
+                          child: Center(widthFactor: 1, child: Text('$unseen', style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600))),
+                        ),
+                      )
                     else if (watched)
                       Positioned(
                         top: 6,
                         right: 6,
                         child: Container(
-                          width: 24,
-                          height: 24,
-                          decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xB80E1013), border: Border.all(color: context.accent, width: 1.5)),
-                          child: Icon(Icons.check, size: 15, color: context.accent),
+                          width: 28,
+                          height: 28,
+                          decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xB80E1013)),
+                          child: const Icon(Icons.check, size: 20, color: Colors.white),
                         ),
                       ),
                     if (focused && !widget.picked) Positioned.fill(child: DecoratedBox(decoration: BoxDecoration(border: Border.all(color: context.accent, width: 3), borderRadius: BorderRadius.circular(6)))),
@@ -367,10 +378,10 @@ class _PosterState extends State<Poster> {
                         child: GestureDetector(
                           onTap: widget.onPick,
                           child: Container(
-                            width: 24,
-                            height: 24,
+                            width: 28,
+                            height: 28,
                             decoration: BoxDecoration(shape: BoxShape.circle, color: widget.picked ? context.accent : Colors.black54, border: Border.all(color: widget.picked ? context.accent : Colors.white70, width: 1.5)),
-                            child: widget.picked ? Icon(Icons.check, size: 16, color: context.onAccent) : null,
+                            child: widget.picked ? Icon(Icons.check, size: 19, color: context.onAccent) : null,
                           ),
                         ),
                       ),

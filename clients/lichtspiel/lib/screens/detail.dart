@@ -1179,8 +1179,8 @@ class _DetailScreenState extends State<DetailScreen> {
                       child: Container(
                         width: 20,
                         height: 20,
-                        decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xB80E1013), border: Border.all(color: context.accent, width: 1.5)),
-                        child: Icon(Icons.check, size: 13, color: context.accent),
+                        decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xB80E1013)),
+                        child: const Icon(Icons.check, size: 14, color: Colors.white),
                       ),
                     ),
                   if (off > 0 && dur > 0) Positioned(left: 0, right: 0, bottom: 0, child: LinearProgressIndicator(value: (off / dur).clamp(0, 1).toDouble(), minHeight: 3)),

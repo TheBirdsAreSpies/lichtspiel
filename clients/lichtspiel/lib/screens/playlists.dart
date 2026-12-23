@@ -738,10 +738,10 @@ class _GroupsScreenState extends State<GroupsScreen> {
                             child: Tooltip(
                               message: tr('Watched'),
                               child: Container(
-                                width: 24,
-                                height: 24,
-                                decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xB80E1013), border: Border.all(color: context.accent, width: 1.5)),
-                                child: Icon(Icons.check, size: 15, color: context.accent),
+                                width: 28,
+                                height: 28,
+                                decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xB80E1013)),
+                                child: const Icon(Icons.check, size: 20, color: Colors.white),
                               ),
                             ),
                           )
@@ -750,9 +750,11 @@ class _GroupsScreenState extends State<GroupsScreen> {
                             top: 6,
                             right: 6,
                             child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 7),
-                              decoration: BoxDecoration(color: context.accent, borderRadius: BorderRadius.circular(10)),
-                              child: Text('${hideSeen ? left(d) : n}', style: TextStyle(color: context.onAccent, fontSize: 12, fontWeight: FontWeight.w700)),
+                              height: 28,
+                              constraints: const BoxConstraints(minWidth: 28),
+                              padding: const EdgeInsets.symmetric(horizontal: 9),
+                              decoration: BoxDecoration(color: const Color(0xB80E1013), borderRadius: BorderRadius.circular(14)),
+                              child: Center(widthFactor: 1, child: Text('${hideSeen ? left(d) : n}', style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600))),
                             ),
                           ),
                         if (coll && !all && seen(d) > 0) Positioned(left: 0, right: 0, bottom: 0, child: LinearProgressIndicator(value: (seen(d) / n).clamp(0, 1).toDouble(), minHeight: 3)),
