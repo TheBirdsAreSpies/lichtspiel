@@ -12,6 +12,7 @@ impl Db {
     pub fn upgrade(&mut self) {
         if self.ticket_key.is_empty() { self.ticket_key = random_hex(32); }
         self.hash_old_tokens();
+        self.settings.settle_behaviours();
     }
 
     /// Credits markers of an item: set by hand (extra.credits_ms), else from

@@ -243,13 +243,13 @@ pub fn measure_loudness(ffmpeg: &str, path: &str) -> Result<f64, String> {
     parse_loudness(&String::from_utf8_lossy(&out.stderr)).ok_or_else(|| "no loudness in the output of ffmpeg".to_string())
 }
 
-/// Measures up to `max` videos that have not been measured yet; returns how many were done.
-pub fn analyze_loudness(app: &App, max: usize) -> usize {
+/// Measures up to `max` videos added since `since` that have not been measured yet; returns how many were done.
+pub fn analyze_loudness(app: &App, max: usize, since: u64) -> usize {
     let ffmpeg = app.settings().ffmpeg;
     let todo: Vec<(u64, String)> = {
         let db = app.db.lock().unwrap();
         db.items.values()
-            .filter(|i| i.kind.playable() && !i.extra.contains_key("loudness_lufs") && !i.extra.contains_key("loudness_failed"))
+            .filter(|i| i.added_at >= since && i.kind.playable() && !i.extra.contains_key("loudness_lufs") && !i.extra.contains_key("loudness_failed"))
             .filter_map(|i| i.file.as_ref().filter(|f| i.parts.is_empty() && std::path::Path::new(&f.path).is_file()).map(|f| (i.id, f.path.clone())))
             .take(max).collect()
     };
@@ -285,15 +285,15 @@ pub fn deep_analysis(app: &App, max: usize) -> usize {
 }
 
 /// Makes the seek-bar pictures (one every 10 s) and the chapter pictures of single-file videos ahead
-/// of time, so they show at once. Returns how many videos were done.
-pub fn make_thumbnails(app: &App, max: usize) -> usize {
+/// of time, so they show at once; of videos added since `since`. Returns how many videos were done.
+pub fn make_thumbnails(app: &App, max: usize, since: u64) -> usize {
     let (ffmpeg, ffprobe) = { let s = app.settings(); (s.ffmpeg, s.ffprobe) };
     let dir = app.data_dir.join("cache").join("frames");
     let _ = std::fs::create_dir_all(&dir);
     let todo: Vec<(u64, String)> = {
         let db = app.db.lock().unwrap();
         db.items.values()
-            .filter(|i| i.kind.playable() && i.kind != crate::data::db::ItemKind::Track && !i.extra.contains_key("thumbnails_done"))
+            .filter(|i| i.added_at >= since && i.kind.playable() && i.kind != crate::data::db::ItemKind::Track && !i.extra.contains_key("thumbnails_done"))
             .filter_map(|i| i.file.as_ref().filter(|f| i.parts.is_empty() && Path::new(&f.path).is_file()).map(|f| (i.id, f.path.clone())))
             .take(max).collect()
     };
@@ -506,9 +506,26 @@ pub fn sync_item_subtitles(app: &std::sync::Arc<App>, id: u64) -> usize {
     moved
 }
 
-/// Synchronizes the subtitle files of up to `max` videos that have unchecked ones. Returns how many videos were done.
-pub fn sync_new_subtitles(app: &std::sync::Arc<App>, max: usize) -> usize {
-    let todo: Vec<u64> = app.db.lock().unwrap().items.values().filter(|i| subs_waiting(i)).map(|i| i.id).take(max).collect();
+/// Loudness, preview pictures and subtitle timing, a few videos at a time. In the maintenance window (`new_only`
+/// off) all that wait, unless set to "never"; outside it, where set to "when media is added", the videos added in
+/// the last two days. Returns how many videos were done.
+pub fn analyze_media(app: &std::sync::Arc<App>, new_only: bool) -> usize {
+    // One round at a time, so the window and a new video do not read the same file twice.
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let s = app.settings();
+    let since = if new_only { crate::data::db::now().saturating_sub(2 * 86400) } else { 0 };
+    let on = |when: &str| if new_only { when == "asap" } else { when != "never" };
+    let mut n = 0;
+    if on(&s.loudness_behaviour) { n += analyze_loudness(app, 5, since); }
+    if on(&s.thumbnails_behaviour) { n += make_thumbnails(app, 2, since); }
+    if on(&s.subtitle_sync_behaviour) { n += sync_new_subtitles(app, 1, since); }
+    n
+}
+
+/// Synchronizes the subtitle files of up to `max` videos added since `since` that have unchecked ones. Returns how many videos were done.
+pub fn sync_new_subtitles(app: &std::sync::Arc<App>, max: usize, since: u64) -> usize {
+    let todo: Vec<u64> = app.db.lock().unwrap().items.values().filter(|i| i.added_at >= since && subs_waiting(i)).map(|i| i.id).take(max).collect();
     for id in &todo { sync_item_subtitles(app, *id); }
     todo.len()
 }
@@ -549,11 +566,9 @@ pub fn tick(app: &std::sync::Arc<App>) {
         let todo = app.intros_pending();
         if todo.is_empty() || app.detect_intros(todo, false, false).is_ok() { ran.push("intros"); }
     }
-    if s.analyze_loudness { analyze_loudness(app, 5); }
+    analyze_media(app, false);
     if s.deep_analysis { deep_analysis(app, 1); }
-    if s.generate_thumbnails { make_thumbnails(app, 2); }
     if s.theme_from_intros { make_intro_themes(app, 3); }
-    if s.sync_subtitles { sync_new_subtitles(app, 1); }
     if !ran.is_empty() {
         { let mut db = app.db.lock().unwrap(); for k in ran { db.settings.maintenance_last.insert(k.to_string(), now); } }
         app.save();
@@ -954,7 +969,8 @@ mod tick_tests {
         let hour = ((now() / 3600) % 24) as u32;
         (s.maintenance_start_hour, s.maintenance_end_hour) = if closed { ((hour + 2) % 24, (hour + 3) % 24) } else { (0, 0) };
         (s.backup_enabled, s.optimize_weekly, s.cleanup_weekly, s.refresh_metadata, s.refresh_details) = (false, false, false, false, false);
-        (s.analyze_loudness, s.deep_analysis, s.generate_thumbnails, s.theme_from_intros, s.sync_subtitles) = (false, false, false, false, false);
+        (s.deep_analysis, s.theme_from_intros) = (false, false);
+        for b in [&mut s.loudness_behaviour, &mut s.thumbnails_behaviour, &mut s.subtitle_sync_behaviour] { *b = "never".into(); }
         (s.credits_markers_behaviour, s.intro_markers_behaviour) = ("never".into(), "never".into());
         s.maintenance_last.clear();
         drop(db);
@@ -1178,9 +1194,9 @@ mod troubleshooting_tests {
             f.external_subtitles = vec![path.with_extension("de.srt").to_string_lossy().to_string()];
             db.items.get_mut(&1).unwrap().extra.insert("subsync".into(), json!({"x0": {"offset_ms": 500}}));
         }
-        let loud = (analyze_loudness(&app, 5), analyze_loudness(&app, 5));
-        let thumbs = (make_thumbnails(&app, 5), make_thumbnails(&app, 5));
-        let subs = (sync_new_subtitles(&app, 5), sync_new_subtitles(&app, 5));
+        let loud = (analyze_loudness(&app, 5, 0), analyze_loudness(&app, 5, 0));
+        let thumbs = (make_thumbnails(&app, 5, 0), make_thumbnails(&app, 5, 0));
+        let subs = (sync_new_subtitles(&app, 5, 0), sync_new_subtitles(&app, 5, 0));
         let deep = deep_analysis(&app, 5);
         let it = app.db.lock().unwrap().items[&1].clone();
         let _ = std::fs::remove_dir_all(&root);
@@ -1192,6 +1208,31 @@ mod troubleshooting_tests {
         assert!(it.extra["subsync_checked"].get(path.with_extension("de.srt").to_string_lossy().as_ref()).is_some());
         assert_eq!(it.extra["subsync"], json!({"x0": {"offset_ms": 500}}), "a timing set before stays");
         assert!(deep <= 1);
+    }
+
+    /// "Never", "as a scheduled task" and "when media is added": new videos right away, the others in the window.
+    #[test]
+    fn new_videos_are_analyzed_right_away_only_when_chosen_and_old_ones_in_the_window() {
+        let (app, root, _) = app_with_movie("maint-when", b"x");
+        let set = |when: &str, added: u64| {
+            let mut db = app.db.lock().unwrap();
+            db.settings.ffmpeg = root.join("no-ffmpeg").to_string_lossy().to_string();
+            db.settings.loudness_behaviour = when.into();
+            (db.settings.thumbnails_behaviour, db.settings.subtitle_sync_behaviour) = ("never".into(), "never".into());
+            let it = db.items.get_mut(&1).unwrap();
+            it.added_at = added;
+            it.extra.remove("loudness_failed");
+        };
+        let t = crate::data::db::now();
+        let mut got = vec![];
+        for (when, added) in [("never", t), ("scheduled", t), ("asap", t), ("asap", t - 30 * 86400)] {
+            set(when, added);
+            let new = analyze_media(&app, true);
+            set(when, added);
+            got.push((new, analyze_media(&app, false)));
+        }
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(got, [(0, 0), (0, 1), (1, 1), (0, 1)]);
     }
 
     /// Theme music on demand: refused while it is switched off, nothing to do without a show waiting.
@@ -1222,13 +1263,13 @@ mod troubleshooting_tests {
             let mut db = app.db.lock().unwrap();
             (db.settings.ffmpeg, db.settings.ffprobe) = ("ffmpeg".into(), "ffprobe".into());
         }
-        let done = make_thumbnails(&app, 2);
+        let done = make_thumbnails(&app, 2, 0);
         let frames: Vec<String> = {
             let mut v: Vec<String> = std::fs::read_dir(app.data_dir.join("cache/frames")).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
             v.sort();
             v
         };
-        let measured = analyze_loudness(&app, 2);
+        let measured = analyze_loudness(&app, 2, 0);
         let it = app.db.lock().unwrap().items[&1].clone();
         let _ = std::fs::remove_dir_all(&root);
         let _ = std::fs::remove_dir_all(&dir);

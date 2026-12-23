@@ -1451,17 +1451,17 @@ async function settingsPage(tab, qs) {
       sel('credits_markers_behaviour', t('Generate credits video markers'), r.credits_marker_choices.map(c => [c.value, t(c.label)]), t('Detects movie and episode end credits: from chapters named "Credits" in the file, otherwise by looking at the end of the video. Can also be switched off per library; the Libraries page has a "Detect credits" button to run it now.')),
       sel('intro_markers_behaviour', t('Generate intro video markers'), r.credits_marker_choices.map(c => [c.value, t(c.label)]), t('Detects show intros, showing the "Skip intro" button in the player: the first 10 minutes of sound of every episode in a season are compared, and the part most episodes share is the intro. Can also be switched off per TV library; the Libraries page has a "Detect intros" button to run it now. Needs ffmpeg.')),
       chk('credits_from_picture', t('Look at the picture to find credits'), t('When a file has no "Credits" chapter, the last part of the video is checked for the typical credits look (dark screen with text). Needs ffmpeg.')),
+      sel('loudness_behaviour', t('Measure the loudness of videos'), r.credits_marker_choices.map(c => [c.value, t(c.label)]), t('For “Level the volume”. 5 videos per minute inside the maintenance window until all are measured; when media is added, new videos also right away. Needs ffmpeg.')),
+      sel('subtitle_sync_behaviour', t('Synchronize subtitle files with the sound'), r.credits_marker_choices.map(c => [c.value, t(c.label)]), t('Listens to the sound of a video once and moves the lines of each subtitle file next to it onto the speech, also when the file was made for another frame rate. Only moves a file when it is sure, never one whose timing was set by hand. One video per minute inside the maintenance window; when media is added, those of new videos also right away. Files a plugin downloads are always done right away. Needs ffmpeg.')),
+      sel('thumbnails_behaviour', t('Create preview pictures'), r.credits_marker_choices.map(c => [c.value, t(c.label)]), t('Makes the pictures on the seek bar and the chapter pictures ahead of time, 2 videos per minute inside the maintenance window; when media is added, new videos also right away. Needs ffmpeg.')),
       chk('backup_enabled', t('Back up the library file every 3 days'), t('Back up now and restore a backup: Maintenance.')),
       inp('backup_dir', t('Backup folder'), 'text', t('Empty = the “backups” folder in the data folder.')),
       inp('backups_keep', t('Backups to keep'), 'number'),
       inp('db_cache_mb', t('Database cache (MB)'), 'number', t('Memory the library file may keep ready. More makes big libraries faster. Applies right away.')),
       chk('optimize_weekly', t('Optimize the library file every week')),
       chk('cleanup_weekly', t('Remove old cache files and leftover conversions every week')),
-      chk('analyze_loudness', t('Measure the loudness of videos'), t('Looks at 5 videos per minute inside the maintenance window until all are measured. Needs ffmpeg.')),
       chk('deep_analysis', t('Run deep analysis'), t('The bitrate of a file is only its average. Deep analysis reads the whole file to find out how fast a connection really has to be for it to play without stopping, also in its busiest scenes; with a speed limit, this decides whether a video is sent as it is or converted. One video at a time inside the maintenance window, and it reads every file completely, so disks stay busy for a long time. Needs ffprobe.')),
       chk('theme_from_intros', t('Theme music from show intros'), t('Cuts the intro of one episode per show once, 3 shows per minute inside the maintenance window, and plays it as the show’s theme music. Needs found intros; a theme.mp3 in the show’s folder comes first. Needs ffmpeg.')),
-      chk('sync_subtitles', t('Synchronize subtitle files with the sound'), t('Listens to the sound of a video once and moves the lines of each subtitle file next to it onto the speech, also when the file was made for another frame rate. Only moves a file when it is sure, never one whose timing was set by hand. One video per minute inside the maintenance window; files a plugin downloads are done right away. Needs ffmpeg.')),
-      chk('generate_thumbnails', t('Create preview pictures'), t('Makes the pictures on the seek bar and the chapter pictures ahead of time, 2 videos per minute inside the maintenance window. Needs ffmpeg.')),
       chk('refresh_metadata', t('Read all libraries again every 3 days')),
       chk('refresh_details', t('Download the online details of movies and shows again'), t('Ratings, plot, pictures (also the logo) and new episodes stay up to date: titles out in the last year and shows still running once a week, all others every 90 days, at most 200 a night inside the maintenance window. What was changed or chosen by hand stays.')),
     ],
@@ -1500,7 +1500,7 @@ async function settingsPage(tab, qs) {
     ],
   };
   // Without ffmpeg these do nothing: they are switched off and say why.
-  if (!tc.ffmpeg_found) for (const k of ['credits_from_picture', 'analyze_loudness', 'deep_analysis', 'generate_thumbnails', 'theme_from_intros', 'sync_subtitles', 'boost_dialogue', 'transcoder_quality', 'hw_accel', 'hw_device', 'hw_constant_quality', 'hdr_tone_mapping', 'h264_preset', 'h264_minimum_crf',
+  if (!tc.ffmpeg_found) for (const k of ['credits_from_picture', 'loudness_behaviour', 'deep_analysis', 'thumbnails_behaviour', 'theme_from_intros', 'subtitle_sync_behaviour', 'boost_dialogue', 'transcoder_quality', 'hw_accel', 'hw_device', 'hw_constant_quality', 'hdr_tone_mapping', 'h264_preset', 'h264_minimum_crf',
     'max_transcodes', 'max_gpu_transcodes', 'max_cpu_transcodes', 'hls_segment_seconds', 'segmented_transcoder_timeout_seconds']) {
     const el = f[k]; if (!el) continue;
     el.disabled = true; el.title = t('Needs ffmpeg');

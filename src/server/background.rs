@@ -315,6 +315,10 @@ fn detection_round(a: &Arc<App>, told_paused: &mut bool, imdb_retry: &mut Instan
             return;
         }
     }
+    // Loudness, preview pictures and subtitle timing of new videos, where set to "when media is added".
+    if idle && !paused {
+        crate::admin::maintenance::analyze_media(a, true);
+    }
     // Review scores Wikidata could not give when the details were fetched.
     if idle {
         a.retry_review_scores();

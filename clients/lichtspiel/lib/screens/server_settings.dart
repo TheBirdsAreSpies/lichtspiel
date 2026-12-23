@@ -80,7 +80,7 @@ class _ServerSettingsScreenState extends State<ServerSettingsScreen> {
 
   Map<String, (String, List<_F>)> get panels {
     final scan = _lst('scan_intervals', (e) => e['minutes'], (e) => '${e['label']}');
-    final marks = _lst('credits_marker_choices', (e) => e['value'], (e) => '${e['label']}');
+    final marks = _lst('credits_marker_choices', (e) => e['value'], (e) => tr('${e['label']}'));
     final playedAt = _lst('played_at_choices', (e) => e['value'], (e) => '${e['label']}');
     final thresholds = _lst('played_thresholds', (e) => e, (e) => '$e %');
     final langs = _lst('languages', (e) => e['code'], (e) => '${e['name']}');
@@ -168,15 +168,20 @@ class _ServerSettingsScreenState extends State<ServerSettingsScreen> {
         _F('credits_markers_behaviour', tr('Make credits markers'), _T.pick, options: marks),
         _F('intro_markers_behaviour', tr('Make intro markers'), _T.pick, options: marks),
         _F('credits_from_picture', tr('Detect credits in the picture'), _T.flag, help: tr('Needs ffmpeg.')),
+        // (A server from before the choice only knows on and off.)
+        for (final (choice, flag, label) in [
+          ('loudness_behaviour', 'analyze_loudness', tr('Measure the loudness of the videos')),
+          ('thumbnails_behaviour', 'generate_thumbnails', tr('Make preview pictures')),
+          ('subtitle_sync_behaviour', 'sync_subtitles', tr('Synchronize subtitle files with the sound')),
+        ])
+          s.containsKey(choice) ? _F(choice, label, _T.pick, options: marks, help: tr('Needs ffmpeg.')) : _F(flag, label, _T.flag, help: tr('Needs ffmpeg.')),
         _F('backup_enabled', tr('Back up the library file every 3 days'), _T.flag),
         _F('backup_dir', tr('Backup folder'), _T.text, help: tr('Empty = the folder “backups” in the data folder.')),
         _F('backups_keep', tr('Backups to keep'), _T.number),
         _F('db_cache_mb', tr('Database cache (MB)'), _T.number),
         _F('optimize_weekly', tr('Optimize the library file every week'), _T.flag),
         _F('cleanup_weekly', tr('Remove old cache files every week'), _T.flag),
-        _F('analyze_loudness', tr('Measure the loudness of the videos'), _T.flag, help: tr('Needs ffmpeg.')),
         _F('deep_analysis', tr('Deep analysis'), _T.flag, help: tr('Reads every file in full – the disks stay busy for a long time. Needs ffprobe.')),
-        _F('generate_thumbnails', tr('Make preview pictures'), _T.flag, help: tr('Needs ffmpeg.')),
         _F('theme_from_intros', tr('Theme music from show intros'), _T.flag, help: tr('Once per show in the maintenance window. A theme.mp3 in the folder comes first. Needs ffmpeg.')),
         _F('refresh_metadata', tr('Read all libraries again every 3 days'), _T.flag),
         _F('refresh_details', tr('Download the online details of movies and shows again'), _T.flag, help: tr('New titles and running shows weekly, the others every 90 days. What was changed by hand stays.')),

@@ -17,10 +17,12 @@ Map<String, Object?> _settings() => {
       'settings': {
         'server_name': 'Kino', 'port': 8484, 'max_remote_plays': 0, 'paused_stop_minutes': 7, 'sort_ignore_articles': true,
         'relay_secret': 'geheim123', 'scan_interval_minutes': 60, 'http_redirect_port': 0, 'music_details': true,
+        'loudness_behaviour': 'never', 'credits_markers_behaviour': 'asap', 'intro_markers_behaviour': 'asap',
       },
       'port_in_use': 8484,
       'data_dir': '/data',
       'lan_url': 'http://192.168.1.5:8484',
+      'credits_marker_choices': [{'value': 'never', 'label': 'never'}, {'value': 'scheduled', 'label': 'as a scheduled task'}, {'value': 'asap', 'label': 'as a scheduled task and when media is added'}],
       'scan_intervals': [{'minutes': 60, 'label': 'stündlich'}, {'minutes': 1440, 'label': 'täglich'}],
     };
 
@@ -97,6 +99,20 @@ void main() {
       await save(tester);
       expect(find.text('Gespeichert · Details für 12 Titel werden neu geladen · Neustart nötig für: port'), findsOneWidget);
     }, answer: {'refetching': 12, 'restart_needed': 'Neustart nötig für: port'});
+  });
+
+  testWidgets('when the loudness is measured is a choice; with an older server on or off', (tester) async {
+    final sent = <Map<String, dynamic>>[];
+    await show(tester, sent, () async {
+      await tab(tester, 'Geplante Aufgaben');
+      expect(find.widgetWithText(CheckboxListTile, 'Vorschaubilder erzeugen'), findsOneWidget);
+      await tester.tap(find.text('nie'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('als geplante Aufgabe').last);
+      await tester.pumpAndSettle();
+      await save(tester);
+      expect(sent.last['loudness_behaviour'], 'scheduled');
+    });
   });
 
   testWidgets('a tick, a choice, and a choice the list does not know is kept and shown', (tester) async {

@@ -19,6 +19,7 @@ fn settings_only_for_an_admin_and_a_wrong_one_changes_nothing() {
         (json!({"h264_minimum_crf": 0}), "h264_minimum_crf"),
         (json!({"played_at_behaviour": 4}), "played_at_behaviour"),
         (json!({"credits_markers_behaviour": "sometimes"}), "credits_markers_behaviour"),
+        (json!({"loudness_behaviour": "sometimes"}), "loudness_behaviour"),
         (json!({"transcoder_quality": "best"}), "transcoder_quality"),
         (json!({"port": 0}), "port"),
         (json!({"bind_address": "my card"}), "network card address"),
@@ -41,6 +42,19 @@ fn settings_only_for_an_admin_and_a_wrong_one_changes_nothing() {
     assert_eq!(s, 200, "{v}");
     assert_eq!(v["settings"]["server_name"], "Kino");
     assert!(v["settings"].get("no_such_setting").is_none());
+    // When the loudness is measured; the switch older apps know follows, and the other way round.
+    let both = |b: Value| { let (s, v) = l.admin("PUT", "/api/settings", b); assert_eq!(s, 200, "{v}"); (v["settings"]["loudness_behaviour"].clone(), v["settings"]["analyze_loudness"].clone()) };
+    assert_eq!(both(json!({"loudness_behaviour": "asap"})), (json!("asap"), json!(true)));
+    assert_eq!(both(json!({"analyze_loudness": true})), (json!("asap"), json!(true)), "still on: the choice stays");
+    assert_eq!(both(json!({"analyze_loudness": false})), (json!("never"), json!(false)));
+    assert_eq!(both(json!({"analyze_loudness": true})), (json!("scheduled"), json!(true)));
+    // Settings saved before there was the choice.
+    let mut old = serde_json::to_value(crate::data::db::Settings::default()).unwrap();
+    for k in ["loudness_behaviour", "thumbnails_behaviour", "subtitle_sync_behaviour"] { old.as_object_mut().unwrap().remove(k); }
+    old["generate_thumbnails"] = json!(true);
+    let mut old: crate::data::db::Settings = serde_json::from_value(old).unwrap();
+    old.settle_behaviours();
+    assert_eq!((old.loudness_behaviour.as_str(), old.thumbnails_behaviour.as_str(), old.subtitle_sync_behaviour.as_str()), ("never", "scheduled", "scheduled"));
 }
 
 #[test]

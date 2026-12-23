@@ -27,7 +27,8 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
                 }
             }
             match serde_json::from_value::<db::Settings>(cur) {
-                Ok(s) => {
+                Ok(mut s) => {
+                    if let Err(e) = s.follow_behaviours(&ctx.body) { return fail(400, &e); }
                     if !["auto", "none", "vaapi", "qsv", "nvenc"].contains(&s.hw_accel.as_str()) { return fail(400, "hw_accel must be auto, none, vaapi, qsv or nvenc"); }
                     if !transcode::X264_PRESETS.contains(&s.h264_preset.as_str()) { return fail(400, "h264_preset must be one of the x264 presets"); }
                     if !(1..=51).contains(&s.h264_minimum_crf) { return fail(400, "h264_minimum_crf must be 1-51"); }

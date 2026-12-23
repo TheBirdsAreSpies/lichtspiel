@@ -139,9 +139,9 @@ It only applies a result it is sure of; the file itself is never changed, the se
 lines moved, to the web app and the app alike.
 
 - **By itself:** every subtitle file next to a video (or in `<data>/subtitles/`) is listened to
-  once, one video per minute inside the maintenance window, and a file the **Subtitles** plugin
-  downloads right away. A file less than 0.2 s off is left alone, and so is one whose timing was
-  set before. Switch it off under **Settings → Scheduled tasks → Synchronize subtitle files with
+  once, one video per minute inside the maintenance window (with "as a scheduled task and when media is
+  added" those of new videos right away), and a file the **Subtitles** plugin downloads right away. A file less than 0.2 s off is left alone, and so is one whose timing was
+  set before. Choose when, or "never", under **Settings → Scheduled tasks → Synchronize subtitle files with
   the sound**. The log says which files were moved and by how much.
 - **By hand (admins):** in the player's subtitle menu, *Synchronize with the sound*, *Earlier /
   Later by 0.5 s* and *Reset timing* (API: `POST /library/parts/{id}/subtitles/{n}/sync`,

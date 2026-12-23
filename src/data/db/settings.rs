@@ -295,14 +295,20 @@ pub struct Settings {
     /// On the home page, new episodes are shown as their show (once per show).
     #[serde(default)]
     pub group_recent_episodes: bool,
-    /// Measure how loud each video is (during maintenance) so the player can level the volume.
+    /// Measure how loud each video is so the player can level the volume. (This switch and the two below
+    /// follow their `_behaviour`: older apps and an older server only know them.)
     #[serde(default)]
     pub analyze_loudness: bool,
+    /// When: "never", "scheduled" or "asap", as for the credits; empty until `settle_behaviours`.
+    #[serde(default)]
+    pub loudness_behaviour: String,
     /// "Deep analysis" as a scheduled task (off by default).
     #[serde(default)]
     pub deep_analysis: bool,
     #[serde(default)]
     pub generate_thumbnails: bool,
+    #[serde(default)]
+    pub thumbnails_behaviour: String,
     /// Theme music for shows cut from the intro of one episode (during maintenance, once per show).
     #[serde(default = "yes")]
     pub theme_from_intros: bool,
@@ -310,6 +316,8 @@ pub struct Settings {
     /// and right after a plugin saved one).
     #[serde(default = "yes")]
     pub sync_subtitles: bool,
+    #[serde(default)]
+    pub subtitle_sync_behaviour: String,
     /// Plugins get `disk.low` when a library's disk (or the data folder's) has less than this many
     /// percent free; 0 = never.
     #[serde(default = "disk_warn_percent")]
@@ -405,6 +413,36 @@ pub const CREDITS_MARKER_CHOICES: &[(&str, &str)] = &[
     ("scheduled", "as a scheduled task"),
     ("asap", "as a scheduled task and when media is added"),
 ];
+
+impl Settings {
+    /// The analyses with a switch from before there was a choice of when: (switch, its value, choice, its value).
+    fn switched(&mut self) -> [(&'static str, &mut bool, &'static str, &mut String); 3] {
+        [("analyze_loudness", &mut self.analyze_loudness, "loudness_behaviour", &mut self.loudness_behaviour),
+            ("generate_thumbnails", &mut self.generate_thumbnails, "thumbnails_behaviour", &mut self.thumbnails_behaviour),
+            ("sync_subtitles", &mut self.sync_subtitles, "subtitle_sync_behaviour", &mut self.subtitle_sync_behaviour)]
+    }
+
+    /// Settings from before the choices: on was "as a scheduled task".
+    pub fn settle_behaviours(&mut self) {
+        for (_, on, _, when) in self.switched() {
+            if when.is_empty() { *when = if *on { "scheduled" } else { "never" }.into(); }
+        }
+    }
+
+    /// After a change that names these keys: the switch follows the choice; from an older app, which only
+    /// knows the switch, the choice follows it.
+    pub fn follow_behaviours(&mut self, changed: &Value) -> Result<(), String> {
+        for (switch, on, choice, when) in self.switched() {
+            if changed.get(choice).is_some() {
+                if !CREDITS_MARKER_CHOICES.iter().any(|c| c.0 == when.as_str()) { return Err(format!("{choice} must be never, scheduled or asap")); }
+                *on = when != "never";
+            } else if changed.get(switch).is_some() && *on != (when != "never") {
+                *when = if *on { "scheduled" } else { "never" }.into();
+            }
+        }
+        Ok(())
+    }
+}
 
 fn played_at() -> u32 {
     3
@@ -582,12 +620,15 @@ impl Default for Settings {
             trailers_english: true,
             theme_from_intros: true,
             sync_subtitles: true,
+            subtitle_sync_behaviour: "scheduled".into(),
             disk_warn_percent: disk_warn_percent(),
             trailers_red_band: false,
             group_recent_episodes: false,
             analyze_loudness: false,
+            loudness_behaviour: "never".into(),
             deep_analysis: false,
             generate_thumbnails: false,
+            thumbnails_behaviour: "never".into(),
             boost_dialogue: true,
             remote_max_mbps: 0,
             preroll_paths: String::new(),
