@@ -769,6 +769,10 @@ impl App {
         if let Err(e) = &r {
             elog!("details for item {id}: {e}");
         }
+        // (The nightly refresh takes a title that failed after the others next time.)
+        if let Some(it) = self.db.lock().unwrap().items.get_mut(&id) {
+            if r.is_err() { it.extra.insert(DETAILS_TRIED.into(), json!(now())); } else if it.extra.contains_key(DETAILS_TRIED) { it.extra.remove(DETAILS_TRIED); }
+        }
         // Local information from plugins (e.g. .nfo files) wins over online details.
         let leaves = {
             let db = self.db.lock().unwrap();

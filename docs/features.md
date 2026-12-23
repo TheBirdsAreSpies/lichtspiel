@@ -517,7 +517,8 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   timing, seek-bar and chapter pictures made ahead of time (loudness, pictures and subtitle timing,
   like credits and intros: never, as a scheduled task, or also right away when media is added), reading all libraries again (every
   3 days, or every 1 to 30 days) and downloading the online details again (like Plex's periodic refresh: titles out in the
-  last year and shows still running weekly, all others every 90 days, at most 200 a night; what was
+  last year and shows still running weekly, all others every 90 days, at most 200 a night, all three
+  to be chosen; the longest waiting first, one that failed after the others; what was
   changed or chosen by hand stays). With TMDB the title's **logo** comes along (in the details'
   language, else English or without words) and shows above the name on the title page, instead of it in the
   spotlight and in the player's top bar (a show's logo also for its episodes and seasons). **Maintenance** also has the server log (kept in `server.log`, to read and download), a

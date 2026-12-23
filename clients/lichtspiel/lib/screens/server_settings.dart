@@ -81,6 +81,7 @@ class _ServerSettingsScreenState extends State<ServerSettingsScreen> {
   Map<String, (String, List<_F>)> get panels {
     final scan = _lst('scan_intervals', (e) => e['minutes'], (e) => '${e['label']}');
     final marks = _lst('credits_marker_choices', (e) => e['value'], (e) => tr('${e['label']}'));
+    List<(dynamic, String)> days(List<int> n) => _nums(n, (n) => n == 1 ? tr('Every day') : tr('Every {n} days', {'n': n}), zero: false);
     final playedAt = _lst('played_at_choices', (e) => e['value'], (e) => '${e['label']}');
     final thresholds = _lst('played_thresholds', (e) => e, (e) => '$e %');
     final langs = _lst('languages', (e) => e['code'], (e) => '${e['name']}');
@@ -185,8 +186,13 @@ class _ServerSettingsScreenState extends State<ServerSettingsScreen> {
         _F('theme_from_intros', tr('Theme music from show intros'), _T.flag, help: tr('Once per show in the maintenance window. A theme.mp3 in the folder comes first. Needs ffmpeg.')),
         _F('refresh_metadata', tr('Read all libraries again regularly'), _T.flag),
         if (s.containsKey('refresh_metadata_days'))
-          _F('refresh_metadata_days', tr('How often the libraries are read again'), _T.pick, options: _nums([1, 3, 7, 14, 30], (n) => n == 1 ? tr('Every day') : tr('Every {n} days', {'n': n}), zero: false)),
-        _F('refresh_details', tr('Download the online details of movies and shows again'), _T.flag, help: tr('New titles and running shows weekly, the others every 90 days. What was changed by hand stays.')),
+          _F('refresh_metadata_days', tr('How often the libraries are read again'), _T.pick, options: days([1, 3, 7, 14, 30])),
+        _F('refresh_details', tr('Download the online details of movies and shows again'), _T.flag, help: tr('The titles waiting longest come first. What was changed by hand stays.')),
+        if (s.containsKey('refresh_details_max')) ...[
+          _F('refresh_details_new_days', tr('New titles and running shows again'), _T.pick, options: days([1, 3, 7, 14, 30])),
+          _F('refresh_details_old_days', tr('All other titles again'), _T.pick, options: days([30, 60, 90, 180, 365])),
+          _F('refresh_details_max', tr('At most per night'), _T.pick, options: _nums([50, 100, 200, 500, 1000], (n) => tr('{n} titles', {'n': n}), zero: false)),
+        ],
       ]),
       'transcoder': (tr('Transcoder'), [
         _F('transcoder_quality', tr('Transcoder quality'), _T.pick, options: [('automatic', tr('Automatic')), ('speed', tr('Faster')), ('quality', tr('Better quality')), ('max', tr('Maximum (the processor glows)'))]),

@@ -22,6 +22,8 @@ fn settings_only_for_an_admin_and_a_wrong_one_changes_nothing() {
         (json!({"loudness_behaviour": "sometimes"}), "loudness_behaviour"),
         (json!({"transcoder_quality": "best"}), "transcoder_quality"),
         (json!({"refresh_metadata_days": 0}), "refresh_metadata_days"),
+        (json!({"refresh_details_old_days": 0}), "refresh_details_old_days"),
+        (json!({"refresh_details_max": 0}), "refresh_details_max"),
         (json!({"port": 0}), "port"),
         (json!({"bind_address": "my card"}), "network card address"),
         (json!({"relay_server": "relay.example.com", "relay_secret": "short"}), "relay"),

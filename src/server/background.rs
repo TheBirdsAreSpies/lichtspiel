@@ -30,13 +30,16 @@ pub fn details_retry_list(db: &Db) -> Vec<u64> {
 }
 
 
-/// How many titles the nightly refresh of the details takes at most (TMDB is asked gently).
-pub const DETAILS_REFRESH_MAX: usize = 200;
+/// When downloading a title's details last failed (unix seconds, in `extra`).
+pub const DETAILS_TRIED: &str = "details_tried_at";
 
 /// Matched movies and shows whose online details are due again (Settings → Scheduled tasks): new ones
-/// (out in the last year, or a show still running) after a week, all others after 90 days; the longest
-/// waiting first, at most DETAILS_REFRESH_MAX. Titles taken apart from their match by hand are left alone.
+/// (out in the last year, or a show still running) after a week, all others after 90 days, at most 200 (all
+/// three as set). The longest waiting come first; one that failed counts from its last try, so titles that
+/// never work do not take the places of the others every night. Titles taken apart from their match by hand
+/// are left alone.
 pub fn details_refresh_list(db: &Db, t: u64) -> Vec<u64> {
+    let s = &db.settings;
     let year_ago = t.saturating_sub(365 * 86400);
     let this_year = 1970 + (t / 31_557_600) as u32;
     let mut due: Vec<(u64, u64)> = db.items.values()
@@ -47,11 +50,12 @@ pub fn details_refresh_list(db: &Db, t: u64) -> Vec<u64> {
             let out = i.extra.get("originally_available").and_then(|v| v.as_str()).and_then(crate::library::query::date_to_unix).map(|s| s as u64);
             let new = out.map_or(i.year.is_some_and(|y| y + 1 >= this_year), |o| o >= year_ago)
                 || (i.kind == ItemKind::Show && i.extra.get("show_status").and_then(|v| v.as_str()).is_some_and(|s| s != "Ended" && s != "Canceled"));
-            let every = if new { 7 } else { 90 } * 86400;
-            (t.saturating_sub(at) >= every).then_some((at, i.id))
+            let every = if new { s.refresh_details_new_days } else { s.refresh_details_old_days } as u64 * 86400;
+            let tried = i.extra.get(DETAILS_TRIED).and_then(|v| v.as_u64()).unwrap_or(0);
+            (t.saturating_sub(at) >= every).then_some((at.max(tried), i.id))
         }).collect();
     due.sort();
-    due.into_iter().take(DETAILS_REFRESH_MAX).map(|(_, id)| id).collect()
+    due.into_iter().take(s.refresh_details_max as usize).map(|(_, id)| id).collect()
 }
 
 /// Matched movies and shows whose poster could not be downloaded: tried again after 1 hour, then 4, 16 and
@@ -389,10 +393,25 @@ mod tests {
         ] {
             app.db.lock().unwrap().items.insert(id, item(id, kind, extra));
         }
-        let list = details_refresh_list(&app.db.lock().unwrap(), t);
-        let _ = std::fs::remove_dir_all(&root);
+        let list = || details_refresh_list(&app.db.lock().unwrap(), t);
         // The longest waiting first.
-        assert_eq!(list, vec![4, 5, 1]);
+        let first = list();
+        // The one in front failed last night: the others come before it, also with few places.
+        app.db.lock().unwrap().items.get_mut(&4).unwrap().extra.insert(DETAILS_TRIED.into(), json!(t - day));
+        let after_failure = list();
+        app.db.lock().unwrap().settings.refresh_details_max = 2;
+        let two = list();
+        // Other times: new ones after 14 days, old ones after 30.
+        {
+            let s = &mut app.db.lock().unwrap().settings;
+            (s.refresh_details_new_days, s.refresh_details_old_days, s.refresh_details_max) = (14, 30, 200);
+        }
+        let other = list();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(first, vec![4, 5, 1]);
+        assert_eq!(after_failure, vec![5, 1, 4]);
+        assert_eq!(two, vec![5, 1]);
+        assert_eq!(other, vec![3, 4]);
     }
 
     #[cfg(unix)]

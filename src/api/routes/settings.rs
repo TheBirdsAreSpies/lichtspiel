@@ -37,6 +37,8 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
                     if !db::CREDITS_MARKER_CHOICES.iter().any(|c| c.0 == s.intro_markers_behaviour) { return fail(400, "intro_markers_behaviour must be never, scheduled or asap"); }
                     if !["automatic", "speed", "quality", "max"].contains(&s.transcoder_quality.as_str()) { return fail(400, "transcoder_quality must be automatic, speed, quality or max"); }
                     if !(1..=365).contains(&s.refresh_metadata_days) { return fail(400, "refresh_metadata_days must be 1-365"); }
+                    if !(1..=365).contains(&s.refresh_details_new_days) || !(1..=365).contains(&s.refresh_details_old_days) { return fail(400, "refresh_details_new_days and refresh_details_old_days must be 1-365"); }
+                    if !(1..=5000).contains(&s.refresh_details_max) { return fail(400, "refresh_details_max must be 1-5000"); }
                     if s.port == 0 { return fail(400, "port must be 1-65535"); }
                     if let Err(e) = crate::server::check_network_list(&s.lan_networks) { return fail(400, &e); }
                     if !s.bind_address.trim().is_empty() && s.bind_address.trim().parse::<std::net::IpAddr>().is_err() { return fail(400, "network card address must be empty or an IP address such as 192.168.1.10"); }

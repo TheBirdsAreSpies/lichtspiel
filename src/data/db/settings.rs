@@ -243,6 +243,13 @@ pub struct Settings {
     /// (see `details_refresh_list`): ratings, plot, pictures and new episodes stay up to date.
     #[serde(default = "yes")]
     pub refresh_details: bool,
+    /// After how many days: titles out in the last year and running shows; all others; and how many a night at most.
+    #[serde(default = "details_new_days")]
+    pub refresh_details_new_days: u32,
+    #[serde(default = "details_old_days")]
+    pub refresh_details_old_days: u32,
+    #[serde(default = "details_max")]
+    pub refresh_details_max: u32,
     /// Show online trailers (from TMDB / Wikidata) on movie and show pages.
     #[serde(default = "yes")]
     pub trailers_online: bool,
@@ -446,6 +453,18 @@ impl Settings {
     }
 }
 
+fn details_new_days() -> u32 {
+    7
+}
+
+fn details_old_days() -> u32 {
+    90
+}
+
+fn details_max() -> u32 {
+    200
+}
+
 fn refresh_days() -> u32 {
     3
 }
@@ -610,6 +629,9 @@ impl Default for Settings {
             refresh_metadata: true,
             refresh_metadata_days: refresh_days(),
             refresh_details: true,
+            refresh_details_new_days: details_new_days(),
+            refresh_details_old_days: details_old_days(),
+            refresh_details_max: details_max(),
             trailers_online: true,
             meta_cast: true,
             meta_artwork: true,
