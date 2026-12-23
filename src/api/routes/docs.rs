@@ -258,7 +258,7 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
     ("POST", "/api/nfo/write", "Admin: write the details of every movie and show (with their episodes) into .nfo files next to the videos (in the background; files other programs wrote are left alone)"),
     ("POST", "/api/imdb-ratings/refresh", "Admin: download IMDb's ratings file now and update every rating (in the background; progress in /api/metadata/status)"),
     ("GET", "/api/import/old-server", "Admin: is the old server's data found here, is an import running, and the last import's report"),
-    ("GET", "/api/import/old-server/preview", "Admin: what the old server's database holds ?db=folder or file: libraries with suggested folders here, accounts, counts"),
+    ("GET", "/api/import/old-server/preview", "Admin: what the old server's database holds ?db=folder or file: libraries with suggested folders here, accounts, counts; 202 {reading: true} while a large one is still being read: ask again"),
     ("GET", "/api/trakt", "Your Trakt connection: whether the server has a Trakt app, whether you are connected (and as whom), what the last sync did; admins also get the Client ID and the settings"),
     ("PUT", "/api/trakt", "Admin: change {client_id, client_secret, scrobble, send_marked_watched, sync_enabled, sync_watched, sync_ratings, sync_watchlist, interval_minutes}"),
     ("POST", "/api/trakt/connect", "Start connecting your Trakt account → {code, url, expires_in, interval}: type the code in at the address"),

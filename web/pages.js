@@ -514,8 +514,17 @@ async function importPanel() {
   showLast(st.last);
   const look = async () => {
     out.replaceChildren(h('p', { class: 'dim' }, t('Reading the old database (a copy; the old server is not changed)…')));
+    const path = '/api/import/old-server/preview?db=' + encodeURIComponent(where.value);
     let pv, users;
-    try { [pv, users] = await Promise.all([GET('/api/import/old-server/preview?db=' + encodeURIComponent(where.value)), GET('/api/users')]); }
+    try {
+      [pv, users] = await Promise.all([GET(path), GET('/api/users')]);
+      // A large database takes minutes: the server says so, and is asked again.
+      while (pv.reading) {
+        await new Promise(r => setTimeout(r, 1000));
+        if (!out.isConnected) return;
+        pv = await GET(path);
+      }
+    }
     catch (e) { return out.replaceChildren(h('p', { class: 'err' }, e.message)); }
     const maps = [];
     const libs = pv.libraries.map(l => h('div', { style: 'margin:10px 0' },

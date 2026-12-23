@@ -17,6 +17,8 @@ interface Report {
 }
 interface State { detected?: string, running?: boolean, last?: Report | null }
 interface Preview {
+  /** Still being read (a large database takes minutes): ask again. */
+  reading?: boolean,
   db: string, warnings: string[],
   libraries: { name: string, type: string, imported: boolean, folders: { old: string, suggested?: string }[] }[],
   accounts: { id: number | string, name: string, owner?: boolean, watched: number, suggested_user?: number }[],
@@ -52,7 +54,14 @@ onBeforeUnmount(() => { gone = true; });
 async function look() {
   looking.value = true; error.value = ''; pv.value = null;
   try {
-    const [p, u] = await Promise.all([get<Preview>('/api/import/old-server/preview?db=' + encodeURIComponent(where.value)), get<{ users: User[] }>('/api/users')]);
+    const path = '/api/import/old-server/preview?db=' + encodeURIComponent(where.value);
+    const [first, u] = await Promise.all([get<Preview>(path), get<{ users: User[] }>('/api/users')]);
+    let p = first;
+    while (p.reading) {
+      await new Promise(r => setTimeout(r, 1000));
+      if (gone) return;
+      p = await get<Preview>(path);
+    }
     users.value = u.users;
     maps.value = p.libraries.filter(l => l.imported).flatMap(l => l.folders.map(f => ({ from: f.old, to: f.suggested || f.old })));
     const acc: Record<string, number> = {};

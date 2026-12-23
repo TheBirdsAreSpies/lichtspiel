@@ -5,8 +5,11 @@ use super::*;
 /// What the old database holds, with suggested folders and account matches.
 pub fn preview(app: &App, src: &Path) -> Result<Value, String> {
     let old = read(src, &app.data_dir.join("cache").join("old-server"))?;
-    let db = app.db.lock().unwrap();
-    let ours: Vec<String> = db.sections.iter().flat_map(|s| s.paths.clone()).collect();
+    // Taken out of the lock: looking for the folders can take long on a sleeping disk or a network share.
+    let (ours, users): (Vec<String>, Vec<(u64, String)>) = {
+        let db = app.db.lock().unwrap();
+        (db.sections.iter().flat_map(|s| s.paths.clone()).collect(), db.users.iter().map(|u| (u.id, u.username.clone())).collect())
+    };
     let count = |k: i64| old.items.values().filter(|i| i.kind == k).count();
     let watched_by = |a: i64| old.settings.iter().filter(|s| s.account == a && s.views > 0).count();
     Ok(json!({
@@ -17,7 +20,7 @@ pub fn preview(app: &App, src: &Path) -> Result<Value, String> {
             "folders": s.paths.iter().map(|p| json!({"old": p, "suggested": suggest(p, &ours), "exists_here": Path::new(p).is_dir()})).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
         "accounts": old.accounts.iter().filter(|(_, n)| !n.trim().is_empty() || true).map(|(id, name)| {
-            let matched = if *id == 1 { None } else { db.users.iter().find(|u| u.username.eq_ignore_ascii_case(name.trim())).map(|u| u.id) };
+            let matched = if *id == 1 { None } else { users.iter().find(|(_, n)| n.eq_ignore_ascii_case(name.trim())).map(|(id, _)| *id) };
             json!({"id": id, "name": if name.trim().is_empty() { format!("account {id}") } else { name.clone() }, "owner": *id == 1,
                 "watched": watched_by(*id), "suggested_user": matched})
         }).filter(|a| a["owner"] == true || a["watched"].as_u64().unwrap_or(0) > 0 || a["suggested_user"].is_number()).collect::<Vec<_>>(),
@@ -29,6 +32,48 @@ pub fn preview(app: &App, src: &Path) -> Result<Value, String> {
             "credits_markers": old.markers.iter().filter(|m| m.1 == "credits").count()},
         "warnings": old.warnings,
     }))
+}
+
+/// A look inside an old database, taken in the background: copying and reading a large one can take
+/// minutes, longer than a reverse proxy waits for an answer (it then says 504).
+pub struct Look {
+    src: PathBuf,
+    /// The answer and when it was there.
+    done: Mutex<Option<(Instant, Result<Value, String>)>>,
+    ready: Condvar,
+}
+
+/// How long an answer nobody fetched is still given out; after that the database is looked at again.
+const LOOK_KEPT: Duration = Duration::from_secs(60);
+
+/// The preview of `src`, waited for at most `wait`. None: still reading, ask again (the same look goes on).
+pub fn look(app: &Arc<App>, src: &Path, wait: Duration) -> Option<Result<Value, String>> {
+    let look = {
+        let mut slot = app.old_look.lock().unwrap();
+        let usable = slot.as_ref().filter(|l| l.src == src && l.done.lock().unwrap().as_ref().is_none_or(|(at, _)| at.elapsed() < LOOK_KEPT)).cloned();
+        match usable {
+            Some(l) => l,
+            None => {
+                let l = Arc::new(Look { src: src.to_path_buf(), done: Mutex::new(None), ready: Condvar::new() });
+                *slot = Some(l.clone());
+                let (a, mine) = (app.clone(), l.clone());
+                std::thread::spawn(move || {
+                    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| preview(&a, &mine.src)))
+                        .unwrap_or_else(|_| Err("The old database could not be read".into()));
+                    *mine.done.lock().unwrap() = Some((Instant::now(), r));
+                    mine.ready.notify_all();
+                });
+                l
+            }
+        }
+    };
+    let (done, _) = look.ready.wait_timeout_while(look.done.lock().unwrap(), wait, |d| d.is_none()).unwrap();
+    let answer = done.as_ref().map(|(_, r)| r.clone())?;
+    drop(done);
+    // Given out: the next look reads again.
+    let mut slot = app.old_look.lock().unwrap();
+    if slot.as_ref().is_some_and(|l| Arc::ptr_eq(l, &look)) { *slot = None; }
+    Some(answer)
 }
 
 

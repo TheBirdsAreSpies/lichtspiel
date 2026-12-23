@@ -41,6 +41,7 @@ file next to `docker-compose.yml`, see there; or set `LICHTSPIEL_OLD_SERVER`).
 The old database is only read, from a copy; nothing of the old server is changed.
 
 1. Press **Look inside**: you see the old libraries with their folders and the old accounts.
+   A large database can take a few minutes to copy and read; leave the page open meanwhile.
 2. If the files are now at another place (e.g. `D:\Movies` on the old PC, `/media/Movies`
    in Docker), type the new folder next to each old one.
 3. Choose which of your users each old account becomes (same names are matched by

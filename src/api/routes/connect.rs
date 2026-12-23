@@ -37,9 +37,11 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
                 None => crate::data::migrate::detect(),
             };
             let Some(src) = src else { return fail(404, &format!("No {} found there. Enter the old server's data folder or the file itself.", crate::data::migrate::DB_NAME)) };
-            match crate::data::migrate::preview(app, &src) {
-                Ok(v) => ok(v),
-                Err(e) => fail(400, &e),
+            // Answered well before a reverse proxy gives up (often 60 s); the page asks again until it is read.
+            match crate::data::migrate::look(app, &src, std::time::Duration::from_secs(15)) {
+                Some(Ok(v)) => ok(v),
+                Some(Err(e)) => fail(400, &e),
+                None => js(202, json!({"reading": true})),
             }
         }
         ("POST", ["api", "import", "old-server"]) => {

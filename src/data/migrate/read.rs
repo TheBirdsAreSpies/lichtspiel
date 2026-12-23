@@ -287,6 +287,9 @@ pub(super) fn path_tail(k: &str, n: usize) -> String {
 }
 
 pub fn read(src: &Path, work: &Path) -> Result<Old, String> {
+    // One at a time: a look inside and an import share the copy, and must not replace it under each other.
+    static READING: Mutex<()> = Mutex::new(());
+    let _one = READING.lock().unwrap_or_else(|e| e.into_inner());
     let c = open_copy(src, work)?;
     let mut old = Old::default();
     let w = &mut old.warnings;

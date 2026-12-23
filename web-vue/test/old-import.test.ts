@@ -66,6 +66,20 @@ describe('import from the old server', () => {
     expect(toastState.text).toBe('Import finished');
   });
 
+  it('a large database: asked again until it is read', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    let asked = 0;
+    const w = await open({ 'GET /api/import/old-server/preview': () => (++asked < 3 ? json({ reading: true }, 202) : PREVIEW) });
+    await button(w, 'Look inside').trigger('click');
+    await flushPromises();
+    expect(w.find('.map').exists()).toBe(false);
+    expect(button(w, 'Look inside').attributes('disabled')).toBeDefined();
+    for (let i = 0; i < 2; i++) { await vi.advanceTimersByTimeAsync(1000); await flushPromises(); }
+    expect(asked).toBe(3);
+    expect(w.findAll('.map').length).toBeGreaterThan(0);
+    expect(button(w, 'Look inside').attributes('disabled')).toBeUndefined();
+  });
+
   it('a folder that is no old server says why', async () => {
     const w = await open({ 'GET /api/import/old-server/preview': json({ error: 'No library database there' }, 400) });
     await w.get('#imp-db').setValue('/tmp');

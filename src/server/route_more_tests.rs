@@ -230,6 +230,18 @@ fn the_import_from_the_old_server_shows_what_it_would_take_runs_once_at_a_time_a
     let (s, v) = l.admin("GET", &format!("/api/import/old-server/preview?db={}", enc(&old.to_string_lossy())), Value::Null);
     assert_eq!(s, 200, "{v}");
     assert!(v.to_string().contains("Old films") && v.to_string().contains("friend"), "{v}");
+    // A look that takes longer than the wait goes on in the background; asked again, its answer is there.
+    let wait = std::time::Duration::from_secs(20);
+    {
+        let _slow = l.app.db.lock().unwrap();
+        assert!(crate::data::migrate::look(&l.app, &old, std::time::Duration::from_millis(50)).is_none());
+        let first = l.app.old_look.lock().unwrap().clone().unwrap();
+        assert!(crate::data::migrate::look(&l.app, &old, std::time::Duration::from_millis(50)).is_none());
+        assert!(Arc::ptr_eq(&first, l.app.old_look.lock().unwrap().as_ref().unwrap()), "the same look, not a second one");
+    }
+    let v = crate::data::migrate::look(&l.app, &old, wait).unwrap().unwrap();
+    assert!(v.to_string().contains("Old films"), "{v}");
+    assert!(l.app.old_look.lock().unwrap().is_none(), "given out once");
     // A file that is no database of the old server.
     let junk = l.root.join("junk.db");
     std::fs::write(&junk, b"not sqlite at all, just bytes").unwrap();

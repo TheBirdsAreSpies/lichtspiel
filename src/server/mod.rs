@@ -160,6 +160,8 @@ pub struct App {
     pub meta_progress: Mutex<MetaProgress>,
     /// Background jobs other than details (credits detection): (label, done, total).
     pub job: Mutex<Option<(String, usize, usize)>>,
+    /// The look inside the old server's database that is being taken, or was just taken (data/migrate).
+    pub old_look: Mutex<Option<Arc<crate::data::migrate::Look>>>,
     /// Set by "Cancel": the running job stops after the file it is working on.
     pub job_cancel: AtomicBool,
     /// The running credits or intro detection was started by the server itself (not by a button).
@@ -286,6 +288,7 @@ impl App {
             meta_busy: Mutex::new(Vec::new()),
             meta_progress: Mutex::new(MetaProgress::default()),
             job: Mutex::new(None),
+            old_look: Mutex::new(None),
             job_cancel: AtomicBool::new(false),
             job_auto: AtomicBool::new(false),
             auto_paused: AtomicBool::new(false),
