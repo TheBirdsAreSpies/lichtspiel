@@ -57,7 +57,7 @@ describe('the page', () => {
     const w = await open('transcoder', { 'GET /api/transcoder': { ...TC, ffmpeg_found: false, hardware_encoders: [], devices: [] } });
     expect(w.text()).toContain('ffmpeg was not found.');
     expect(field(w, 'hw_device').element.tagName).toBe('INPUT');
-    const w2 = await open('library', { 'GET /api/transcoder': { ...TC, ffmpeg_found: false } });
+    const w2 = await open('tasks', { 'GET /api/transcoder': { ...TC, ffmpeg_found: false } });
     const box = w2.findAll('label.check').find(l => l.text().includes('credits') && l.find('input').attributes('disabled') !== undefined);
     expect(box).toBeDefined();
   });

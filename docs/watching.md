@@ -13,9 +13,9 @@ the end credits**. The credits are found in two ways:
    20 seconds. Only key frames are read, so a file takes seconds, not minutes. (Credits shown over moving
    pictures can be missed.)
 
-Credits detection runs by itself: with **Settings → Generate credits video markers** on "as a
+Credits detection runs by itself: with **Settings → Scheduled tasks → Generate credits video markers** on "as a
 scheduled task and when media is added" (the default) new files are checked within a minute;
-on "as a scheduled task" once a day. To run it now, press **Detect credits** next to a library
+on "as a scheduled task" once a day, started inside the maintenance window. To run it now, press **Detect credits** next to a library
 on the **Libraries** page, or **Credits… → Detect credits again** on a movie or episode (API:
 `POST /library/sections/{id}/credits`, `POST /library/metadata/{id}/credits`). The button of a
 library takes only the videos not looked at yet; that of one movie, show or episode looks at all of
@@ -54,7 +54,7 @@ the button shows for 10 seconds when the intro begins, also when the other contr
 out; then it goes with them, and moving the mouse or tapping brings it back while the intro runs.
 
 It needs at least two episodes of a season, and runs by itself like credits detection
-(**Settings → Generate intro video markers**, default "as a scheduled task and when media is
+(**Settings → Scheduled tasks → Generate intro video markers**, default "as a scheduled task and when media is
 added"). To run it now, press **Detect intros** next to a TV library on the **Libraries** page
 (API: `POST /library/sections/{id}/intros`, `POST /library/metadata/{id}/intros` for one show,
 season or episode). The library's button takes only the seasons with an episode not looked at yet
