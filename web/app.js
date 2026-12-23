@@ -1139,7 +1139,8 @@ function seasonTabs(showId, seasons, at, firstEps, changed, picked = (/** @type 
   // chosen tab clicked again, which its "⋯" hints at (it moves along with the choice).
   const more = h('span', { class: 'more', title: t('More'), 'aria-hidden': 'true' }, '⋯');
   const tabs = seasons.length > 1 ? h('div', { class: 'stabs', role: 'tablist' }, seasons.map((s, k) => {
-    const left = s.leafCount ? s.leafCount - (s.viewedLeafCount || 0) : 0;
+    // How many episodes it has; begun, how many of them are seen; all seen, a tick.
+    const all = s.leafCount || 0, seen = s.viewedLeafCount || 0, begun = seen > 0 && seen < all;
     const tab = h('button', { type: 'button', role: 'tab', class: k === at ? 'on' : '', 'aria-selected': String(k === at), 'aria-haspopup': 'menu',
       oncontextmenu: ev => { ev.preventDefault(); menu(s, tab); }, onclick: async ev => {
       const b = ev.currentTarget;
@@ -1160,7 +1161,7 @@ function seasonTabs(showId, seasons, at, firstEps, changed, picked = (/** @type 
       box.classList.remove('loading');
       box.replaceChildren(episodeCards(eps, changed));
       if (!calm()) [...box.querySelectorAll('.card')].slice(0, 12).forEach((c, i) => fadeIn(c, i * 35, 'translateY(10px)'));
-    } }, seasonTitle(s.title), left && left < s.leafCount ? h('small', {}, left) : null, k === at ? more : null);
+    } }, seasonTitle(s.title), all ? h('small', { class: begun ? '' : 'quiet', title: t('{seen}/{all} watched', { seen, all }) }, begun ? `${seen}/${all}` : seen ? `✓ ${all}` : all) : null, k === at ? more : null);
     longPress(tab, () => menu(s, tab));
     return tab;
   })) : null;

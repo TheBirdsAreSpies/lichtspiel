@@ -54,9 +54,9 @@ beforeEach(() => {
 afterEach(() => { w?.unmount(); w = null; vi.useRealTimers(); document.body.innerHTML = ''; });
 
 describe("a title's page, the rest", () => {
-  it('the season tabs: how many are left, the season\'s poster, its page, the show\'s poster back, the menu on a second click', async () => {
+  it('the season tabs: how many are seen, the season\'s poster, its page, the show\'s poster back, the menu on a second click', async () => {
     const w = await open('30', SHOW);
-    expect(tabs(w).map(b => b.text())).toEqual(['Season 12⋯', 'Season 2']);
+    expect(tabs(w).map(b => b.text())).toEqual(['Season 11/3⋯', 'Season 22']);
     // Up next under the poster: the one begun.
     expect(w.get('.poster-cap').text()).toBe('Current — S1 · E2');
     expect(w.get('.poster-cap').attributes('href')).toContain('/item/411');

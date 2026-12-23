@@ -14,8 +14,9 @@ import { playIdFor } from '../versions';
 // pickable: a circle on the poster selects it (so do Ctrl and Shift with a click, and on a touch screen a tap
 // while something is selected); the page keeps what is selected and says so with picked.
 // plain: without the pencil and the "⋯" (a poster inside a box).
+// note: the line under the title instead of the usual one (a season's count on its show's page).
 // caption: what the library is sorted by; the line under the title says that value (the score, the length …).
-const props = defineProps<{ item: Item, wide?: boolean, pickable?: boolean, picked?: boolean, picking?: boolean, plain?: boolean, cont?: boolean, caption?: string }>();
+const props = defineProps<{ item: Item, wide?: boolean, pickable?: boolean, picked?: boolean, picking?: boolean, plain?: boolean, cont?: boolean, caption?: string, note?: string }>();
 const emit = defineEmits<{ pick: [e: MouseEvent], changed: [id: number], removed: [id: number] }>();
 // After its menu changed something (watched, watchlist, edited): the title as the server has it now.
 const fresh = ref<Item | null>(null);
@@ -75,7 +76,7 @@ async function playNext() {
     </div>
     <div class="t" :title="lines[0]">{{ lines[0] }}</div>
     <div v-if="cap" class="s" :title="cap.tip"><!-- (The mark is fixed SVG from scoreMarks.ts, not text from the server.) --><span v-if="cap.mark" class="cap-mark" :title="cap.src" v-html="cap.mark"></span><b v-else-if="cap.src" class="src">{{ cap.src }}</b> {{ cap.text }}</div>
-    <div v-else class="s">{{ lines[1] }}</div>
+    <div v-else class="s">{{ note ?? lines[1] }}</div>
     <EditDetails v-if="editing" :id="it.id" @close="editing = false" @saved="changed" />
   </RouterLink>
 </template>

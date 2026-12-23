@@ -64,6 +64,8 @@ describe("a title's page", () => {
     let w = await open('30', routes);
     expect(seasons(w).find(s => s[1])?.[0]).toContain('Season 2');
     expect(shownEps(w)).toEqual(['E420', 'E421', 'E422']);
+    // Nothing seen: how many there are; all seen: with a tick.
+    expect(w.findAll('.stabs:not(.parts) button small').map(x => x.text())).toEqual(['2', '✓ 2', '2']);
     await w.findAll('.stabs:not(.parts) button')[1].trigger('click');
     await flushPromises();
     expect(shownEps(w)).toEqual(['E410', 'E411']);
@@ -71,6 +73,13 @@ describe("a title's page", () => {
     // Back on the show: the season chosen.
     w = await open('30', routes);
     expect(seasons(w).find(s => s[1])?.[0]).toContain('Season 1');
+    w.unmount();
+    // As posters (Settings → Account): each opens its own page, with its count under it; no episodes here.
+    session.me = { id: 1, username: 'anna', admin: false, prefs: { seasonView: 'posters' } } as never;
+    w = await open('30', routes);
+    expect(seasons(w)).toEqual([]);
+    expect(shownEps(w)).toEqual([]);
+    expect(w.findAll('.season-grid a.card').map(c => [c.attributes('href'), c.get('.s').text()])).toEqual([['#/item/40', '2'], ['#/item/41', '✓ 2'], ['#/item/42', '2']]);
   });
 
   it('a long season in parts (when asked for), opening on the part with the next episode', async () => {

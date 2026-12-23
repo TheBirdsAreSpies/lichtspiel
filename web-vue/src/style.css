@@ -941,10 +941,13 @@ code.m-delete { color: #e5534b; }
 .stabs button small { font-size: 11px; font-weight: 700; background: var(--accent); color: var(--accent-text); border-radius: 9px; padding: 0 6px; line-height: 16px; }
 .stabs button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
 .stabs button.on small { background: var(--accent-text); color: var(--accent); }
+.stabs button small { font-variant-numeric: tabular-nums; }
+.stabs button small.quiet, .stabs button.on small.quiet { background: none; color: inherit; opacity: .7; padding: 0; font-weight: 500; }
 .stabs .more { margin-right: -6px; opacity: .85; font-weight: 700; letter-spacing: 1px; }
 .stabs button { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 @media (min-width: 761px) { .stabs { flex-wrap: wrap; overflow: visible; } }
 /* a long season's parts (1–25, 26–50 …): quieter than the seasons above them */
+.season-grid { margin-bottom: 18px; }
 .stabs.parts { gap: 6px; scroll-margin-top: calc(var(--top) + 62px); }
 .stabs.parts button { padding: 4px 13px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .stabs.parts button.on { background: var(--panel2); border-color: var(--accent); color: var(--text); }

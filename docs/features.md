@@ -53,7 +53,9 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   unwatched one of the series is offered. A film series becomes a collection once enough of it is
   there (**Settings → Library settings**). A show's page has its seasons as tabs with the episodes
   as cards (the chosen tab clicked again, a right click on a tab or a held finger opens the season's
-  menu: watched, edit, download …, and "Open season" for the season's own page); an episode whose
+  menu: watched, edit, download …, and "Open season" for the season's own page; each tab says how
+  many episodes there are, `5/24` when begun and `✓ 24` when all are watched); in the Vue web app
+  **Settings → Account → Seasons of a show** shows the seasons as posters instead; an episode whose
   file is gone is marked. A chosen tab puts its season's cover in the poster's place (a click on it
   opens the season, "×" brings back the show's), and under the poster "Current — S1 · E3" names the
   episode up next and links to it.

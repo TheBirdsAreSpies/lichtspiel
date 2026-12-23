@@ -30,6 +30,7 @@ import StarRating from '../components/StarRating.vue';
 import Modal from '../components/Modal.vue';
 import { startTheme, stopTheme } from '../theme';
 import Icon from '../components/Icon.vue';
+import PosterCard from '../components/PosterCard.vue';
 import PosterRow from '../components/PosterRow.vue';
 import PickBar from '../components/PickBar.vue';
 import EpisodeNav from '../components/EpisodeNav.vue';
@@ -42,6 +43,8 @@ const router = useRouter();
 const it = ref<Item | null>(null);
 const kids = ref<Item[]>([]);
 const season = ref<Item | null>(null);
+// A show's seasons as posters instead of tabs (Settings → Account → Seasons of a show); a single one shows its episodes.
+const asPosters = computed(() => it.value?.type === 'show' && kids.value.length > 1 && pref('seasonView', 'pills') === 'posters');
 const episodes = ref<Item[]>([]);
 const top = ref<Item | null>(null);
 const related = ref<Hub[]>([]);
@@ -84,7 +87,8 @@ async function load() {
     startTheme(String(item.id));
     if (item.Media?.length && !item.missing) loadChapters(item.id);
     // A show opens on the season last chosen there, else on the first with something left to watch.
-    if (item.type === 'show' && k.length && !season.value) season.value = k.find(s => s.id === SEASON_PICK.get(String(item.id))) || k.find(s => !isWatched(s) && (s.index || 0) > 0) || k.find(s => (s.index || 0) > 0) || k[0];
+    // (As posters the seasons have their episodes on their own pages.)
+    if (item.type === 'show' && k.length && !asPosters.value && !season.value) season.value = k.find(s => s.id === SEASON_PICK.get(String(item.id))) || k.find(s => !isWatched(s) && (s.index || 0) > 0) || k.find(s => (s.index || 0) > 0) || k[0];
     if (item.type === 'movie' || item.type === 'show') {
       get(`/library/metadata/${item.id}/related?count=20`).then(j => { related.value = list<Hub>(j, 'Hub'); }).catch(() => {});
     }
@@ -215,6 +219,9 @@ async function pickPart(i: number, scroll = false) {
   if (scroll) partBox.value?.scrollIntoView({ block: 'start', behavior: 'instant' });
   if (epsBox.value) cardsIn(epsBox.value);
 }
+// A season's tab: how many episodes it has; begun, how many of them are seen; all seen, a tick.
+const begun = (s: Item) => (s.viewedLeafCount || 0) > 0 && !isWatched(s);
+const seasonCount = (s: Item) => (!s.leafCount ? '' : begun(s) ? `${s.viewedLeafCount}/${s.leafCount}` : isWatched(s) ? `✓ ${s.leafCount}` : String(s.leafCount));
 // Watched or not changed: the seasons are asked again.
 watch(kids, () => seasonEps.clear());
 
@@ -494,14 +501,17 @@ const initials = (n?: string) => (n || '?').split(' ').map(w => w[0]).slice(0, 2
         <!-- Several seasons: tabs as pills, the one shown filled; only one: the heading says whose episodes these are. -->
         <h2 v-if="kids.length > 1" class="gap-top">{{ t('Seasons') }}</h2>
         <h2 v-else class="gap-top">{{ t('Episodes') }} <span class="dim normal">· {{ seasonTitle(kids[0].title) }}</span></h2>
-        <div v-if="kids.length > 1" class="stabs" role="tablist">
+        <div v-if="asPosters" class="grid season-grid">
+          <PosterCard v-for="s in kids" :key="s.id" :item="s" :note="seasonCount(s)" @changed="reload" @removed="reload" />
+        </div>
+        <div v-else-if="kids.length > 1" class="stabs" role="tablist">
           <button v-for="s in kids" :key="s.id" type="button" role="tab" :aria-selected="!!season && season.id === s.id" :class="{ on: season && season.id === s.id }" aria-haspopup="menu"
             @click="tabClick($event, s)" @contextmenu.prevent="tabContext($event, s)" @pointerdown="tabDown($event, s)" @pointermove="tabMove" @pointerup="tabUp" @pointercancel="tabUp" @pointerleave="tabUp">
-            {{ seasonTitle(s.title) }}<small v-if="s.leafCount && (s.viewedLeafCount || 0) > 0 && (s.viewedLeafCount || 0) < s.leafCount" :title="t('{n} not seen', { n: s.leafCount - (s.viewedLeafCount || 0) })">{{ s.leafCount - (s.viewedLeafCount || 0) }}</small>
+            {{ seasonTitle(s.title) }}<small v-if="s.leafCount" :class="{ quiet: !begun(s) }" :title="t('{seen}/{all} watched', { seen: s.viewedLeafCount || 0, all: s.leafCount })">{{ seasonCount(s) }}</small>
             <span v-if="season && season.id === s.id" class="more" :title="t('More')" aria-hidden="true">⋯</span>
           </button>
         </div>
-        <ItemMenu v-if="kids.length > 1" ref="tabMenu" :item="menuSeason" bare @changed="reload" @removed="reload" />
+        <ItemMenu v-if="kids.length > 1 && !asPosters" ref="tabMenu" :item="menuSeason" bare @changed="reload" @removed="reload" />
       </template>
       <h2 v-else-if="it.type === 'season' && kids.length" class="gap-top">{{ t('Episodes') }}</h2>
       <!-- The episodes as cards: the still (a click plays), the name, "Episode 1 · 24 min", the plot. -->
