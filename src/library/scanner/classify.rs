@@ -186,15 +186,33 @@ pub(super) fn bare_numbers(section: &Section, files: &[(&Path, &Path)]) -> HashM
     groups.into_iter().enumerate().filter(|(at, _)| !unsure.contains(at)).flat_map(|(_, g)| g).map(|(_, p, n)| (p.to_path_buf(), n)).collect()
 }
 
+/// Files whose "S01E07-10" does not mean the episodes 7 to 10: the number after the dash is a counter (HandBrake
+/// appends one), as another file of the folder is "S01E08-11", and episodes are not in two files each.
+pub(super) fn counted_files(files: &[(&Path, &Path)]) -> HashSet<PathBuf> {
+    let mut folders: HashMap<(&Path, u32), Vec<(u32, u32, &Path)>> = HashMap::new();
+    for (_, p) in files {
+        let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+        let (Some(dir), Some((season, first, _, end, last))) = (p.parent(), parse_episode(&stem)) else { continue };
+        // Only a bare number after the dash: "S01E07-E10" says what it means.
+        if last > first && stem[..end].trim_end_matches(|c: char| c.is_ascii_digit()).ends_with('-') {
+            folders.entry((dir, season)).or_default().push((first, last, p));
+        }
+    }
+    folders.into_values().filter(|f| f.iter().any(|a| f.iter().any(|b| a.0 < b.0 && b.0 <= a.1)))
+        .flatten().map(|f| f.2.to_path_buf()).collect()
+}
+
 /// The season a folder names: "Season 2", "Staffel 2", also within a release's name ("Show.S02.German.1080p").
 fn season_in_folder(name: &str) -> Option<u32> {
     season_from_folder(name).or_else(|| name.to_lowercase().split(|c: char| !c.is_alphanumeric())
         .find_map(|w| w.strip_prefix('s').filter(|d| (1..=2).contains(&d.len())).and_then(|d| d.parse().ok())))
 }
 
-/// [`classify`], with the number of a file that only has a bare one (see [`bare_numbers`]).
-pub(super) fn classify_with(section: &Section, root: &Path, path: &Path, bare: &HashMap<PathBuf, BareNumber>) -> Parsed {
+/// [`classify`], with the number of a file that only has a bare one (see [`bare_numbers`]) and without the further
+/// episodes of one that only seems to have them (see [`counted_files`]).
+pub(super) fn classify_with(section: &Section, root: &Path, path: &Path, bare: &HashMap<PathBuf, BareNumber>, counted: &HashSet<PathBuf>) -> Parsed {
     let mut p = classify(section, root, path);
+    if counted.contains(path) { p.last_episode = None; }
     if let Some((season, episode, end)) = bare.get(path) {
         let stem = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
         let (title, _) = parse_title_year(&tidy(stem.get(*end..).unwrap_or("")));

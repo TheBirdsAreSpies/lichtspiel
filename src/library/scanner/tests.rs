@@ -836,6 +836,45 @@ fn a_bare_number_is_the_episode_s_when_the_files_of_a_folder_differ_in_it() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+#[test]
+fn a_counter_after_the_episode_is_no_range_when_the_files_would_share_episodes() {
+    assert_eq!(parse_episode("4Sf-Easy-1080P-S03e01-17").map(|e| (e.0, e.1, e.4)), Some((3, 1, 1)));
+    let (root, mut db) = library_with("counter", "show", &["Alone/Owg-Alone.S01e07-10.mkv", "Real/Real S01E01-02.mkv", "Real/Real S01E03-04.mkv"], true);
+    let section = db.sections[0].clone();
+    let scan = |db: &mut Db| scan_section(&section, "no-such-ffprobe", |f| f(db));
+    let numbers = |db: &Db, show: &str| {
+        let mut v: Vec<u32> = db.items.values().filter(|i| i.kind == ItemKind::Episode && i.version_of().is_none() && i.file.as_ref().is_some_and(|f| f.path.contains(show))).map(|i| i.index.unwrap()).collect();
+        v.sort();
+        v
+    };
+    scan(&mut db);
+    // One alone could be 7 to 10.
+    assert_eq!((numbers(&db, "Alone"), numbers(&db, "Real")), (vec![7, 8, 9, 10], vec![1, 2, 3, 4]));
+    // As an older version read the next ones: ranges too, with versions of each other. (Read in folders of their
+    // own, where that still happens, then moved together behind the scanner's back.)
+    let names = ["S01e08-11", "S01e09-12"].map(|f| format!("Owg-Alone.{f}.mkv"));
+    for n in &names {
+        std::fs::create_dir_all(root.join("Alone").join(&n[..n.len() - 4])).unwrap();
+        std::fs::write(root.join("Alone").join(&n[..n.len() - 4]).join(n), b"x").unwrap();
+    }
+    scan(&mut db);
+    assert_eq!(numbers(&db, "Alone"), (7..=12).collect::<Vec<_>>());
+    assert!(db.items.values().filter(|i| i.version_of().is_some()).count() > 3);
+    for n in &names {
+        let (from, to) = (root.join("Alone").join(&n[..n.len() - 4]).join(n), root.join("Alone").join(n));
+        std::fs::rename(&from, &to).unwrap();
+        for i in db.items.values_mut() {
+            if let Some(f) = i.file.as_mut().filter(|f| Path::new(&f.path) == from) { f.path = to.to_string_lossy().to_string(); }
+        }
+    }
+    scan(&mut db);
+    assert_eq!((numbers(&db, "Alone"), numbers(&db, "Real")), (vec![7, 8, 9], vec![1, 2, 3, 4]));
+    assert!(db.items.values().filter(|i| i.file.as_ref().is_some_and(|f| f.path.contains("Alone"))).all(|i| i.file_episodes().is_none() && i.version_of().is_none()));
+    let r = scan(&mut db);
+    assert!(r.updated.is_empty() && r.added.is_empty() && r.removed.is_empty(), "{r:?}");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 /// Two folders an older version put into one show, whose folder year it did not keep: whatever year the show has
 /// by now, they come apart, and stay so.
 #[test]

@@ -159,7 +159,8 @@ Movies are read the way Plex's naming guide describes:
 **Several episodes in one file:** each episode is listed on its own, with its own name, plot and
 picture. Playing any of them plays the whole file (it is not cut). Watched to its end, all of them
 count as watched, and the next episode is the first one after the file. The numbers are a range:
-`S01E04E06` is 4, 5 and 6. Deleting one of them deletes the file, so the others go too.
+`S01E04E06` is 4, 5 and 6. In a folder with `S01E07-10` and `S01E08-11` the number after the dash is a counter
+(HandBrake appends one), not the last episode. Deleting one of them deletes the file, so the others go too.
 
 **Without a number:** a file whose name gives no episode number is listed as an episode of its own; such
 files are never taken for versions of one another. A number right after the title (`Alones03e08`) is read too, and one without a season
