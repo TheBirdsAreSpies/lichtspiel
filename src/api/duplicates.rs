@@ -62,7 +62,7 @@ fn copy_json(db: &Db, it: &Item, best: bool) -> Value {
         "id": it.id, "versionOf": it.version_of(), "title": it.title, "year": it.year, "edition": item_edition(it),
         "path": f.map(|f| f.path.clone()).unwrap_or_default(), "parts": it.all_files().len(),
         "size": it.all_files().iter().map(|p| p.size).sum::<u64>(), "bitrate": f.map(|f| f.bitrate / 1000).unwrap_or(0),
-        "duration": f.map(|f| f.duration_ms).unwrap_or(0), "container": f.map(|f| f.container.clone()).unwrap_or_default(),
+        "duration": it.all_files().iter().map(|p| p.duration_ms).sum::<u64>(), "container": f.map(|f| f.container.clone()).unwrap_or_default(),
         "videoCodec": v.map(|v| v.codec.clone()).unwrap_or_default(), "width": v.map(|v| v.width).unwrap_or(0), "height": v.map(|v| v.height).unwrap_or(0),
         "resolution": v.map(|v| resolution_name(v.width, v.height)).unwrap_or(""), "bitDepth": v.map(|v| v.bit_depth).unwrap_or(0), "hdr": hdr,
         "audio": audio, "subtitles": subtitle_languages(it), "addedAt": it.added_at, "probed": f.is_some_and(|f| f.probed),

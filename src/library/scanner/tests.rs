@@ -912,6 +912,50 @@ fn a_counter_after_the_episode_is_no_range_when_the_files_would_share_episodes()
 }
 
 #[test]
+fn a_counter_is_no_range_next_to_a_file_of_one_of_its_episodes() {
+    let (root, mut db) = library_with("counter-single", "show", &["Alone/Owg-Alone.S01e07-10.mkv", "Real/Real S01E01-02.mkv", "Real/Other.Rip.S01E02.mkv"], true);
+    let section = db.sections[0].clone();
+    let scan = |db: &mut Db| scan_section(&section, "no-such-ffprobe", |f| f(db));
+    let numbers = |db: &Db, show: &str| {
+        let mut v: Vec<(u32, bool)> = db.items.values().filter(|i| i.kind == ItemKind::Episode && i.file.as_ref().is_some_and(|f| f.path.contains(show))).map(|i| (i.index.unwrap(), i.version_of().is_some())).collect();
+        v.sort();
+        v
+    };
+    scan(&mut db);
+    assert_eq!(numbers(&db, "Alone").len(), 4, "alone it could be 7 to 10");
+    // The range was read first, and episode 8 went to it as a version (as an older version left it).
+    let range = db.items.values().find(|i| i.index == Some(8)).unwrap().id;
+    std::fs::write(root.join("Alone/Owg-Alone.S01e08.mkv"), b"x").unwrap();
+    scan(&mut db);
+    assert!(!db.items.contains_key(&range));
+    assert_eq!(numbers(&db, "Alone"), [(7, false), (8, false)]);
+    assert!(crate::library::query::duplicate_groups(&db).iter().all(|g| g.iter().all(|i| !db.items[i].file.as_ref().unwrap().path.contains("Alone"))));
+    // Named otherwise it is another copy of the second half.
+    assert_eq!(numbers(&db, "Real").len(), 3);
+    let r = scan(&mut db);
+    assert!(r.updated.is_empty() && r.added.is_empty() && r.removed.is_empty(), "{r:?}");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_file_of_several_episodes_renamed_to_one_is_no_copy_of_the_others_any_more() {
+    for auto in [true, false] {
+        let (root, mut db) = library_with(&format!("renamed-range-{auto}"), "show", &["Alone/Other.S01E08.mkv"], auto);
+        let section = db.sections[0].clone();
+        let scan = |db: &mut Db| scan_section(&section, "no-such-ffprobe", |f| f(db));
+        scan(&mut db);
+        std::fs::write(root.join("Alone/Owg-Alone.S01e07-10.mkv"), b"xy").unwrap();
+        scan(&mut db);
+        assert_eq!(crate::library::query::duplicate_groups(&db).len(), 1, "8 is in both");
+        std::fs::rename(root.join("Alone/Owg-Alone.S01e07-10.mkv"), root.join("Alone/Owg-Alone.S01E07.mkv")).unwrap();
+        scan(&mut db);
+        let left: Vec<_> = db.items.values().filter(|i| i.kind == ItemKind::Episode).map(|i| (i.index, i.file.as_ref().unwrap().path.contains("e07-10"), i.extra.contains_key(MISSING), i.version_of().is_some())).collect();
+        assert!(crate::library::query::duplicate_groups(&db).is_empty(), "auto {auto}: {left:?}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
+#[test]
 fn a_special_once_filed_in_season_1_leaves_it_and_the_episode_there_whichever_was_the_title() {
     for main in 0..2 {
         let names = ["Kickers.S00E05.OVA.German.mkv", "Kickers.S01E05.German.mkv"];

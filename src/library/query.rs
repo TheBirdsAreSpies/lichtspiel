@@ -231,12 +231,14 @@ pub fn duplicate_groups(db: &Db) -> Vec<Vec<u64>> {
 /// [`duplicate_groups`], with `all` also the groups marked "keep them all".
 pub fn copy_groups(db: &Db, all: bool) -> Vec<Vec<u64>> {
     use std::collections::{BTreeMap, BTreeSet, HashMap};
+    // (A copy whose file is gone, kept in the trash, is none.)
+    let there = |i: &Item| i.file.is_some() && !i.extra.contains_key(crate::library::scanner::MISSING);
     let mut versions: HashMap<u64, Vec<u64>> = HashMap::new();
-    for i in db.items.values().filter(|i| i.file.is_some() && !i.is_extra()) {
+    for i in db.items.values().filter(|i| there(i) && !i.is_extra()) {
         if let Some(p) = i.version_of().filter(|p| db.items.contains_key(p)) { versions.entry(p).or_default().push(i.id); }
     }
     let mut groups: BTreeMap<(u64, String), BTreeSet<u64>> = BTreeMap::new();
-    for i in db.items.values().filter(|i| i.file.is_some() && !i.hidden() && item_edition(i).is_empty()) {
+    for i in db.items.values().filter(|i| there(i) && !i.hidden() && item_edition(i).is_empty()) {
         let k = match i.kind {
             // (Not known to be the same one.)
             ItemKind::Episode if crate::library::scanner::unnumbered(i) => continue,
@@ -262,7 +264,8 @@ pub fn copy_groups(db: &Db, all: bool) -> Vec<Vec<u64>> {
     let mut mains: Vec<u64> = versions.keys().copied().filter(|m| !taken.contains(m)).collect();
     mains.sort_unstable();
     for m in mains {
-        out.push(with_versions(&BTreeSet::from([m])).into_iter().collect());
+        let g: Vec<u64> = with_versions(&BTreeSet::from([m])).into_iter().filter(|i| db.items.get(i).is_some_and(there)).collect();
+        if g.len() > 1 { out.push(g); }
     }
     out.retain(|g| all || g.iter().any(|i| db.items.get(i).is_some_and(|x| x.extra.get("dup_ok").and_then(|v| v.as_bool()) != Some(true))));
     out

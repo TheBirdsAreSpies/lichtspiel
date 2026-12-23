@@ -188,19 +188,25 @@ pub(super) fn bare_numbers(section: &Section, files: &[(&Path, &Path)]) -> HashM
 }
 
 /// Files whose "S01E07-10" does not mean the episodes 7 to 10: the number after the dash is a counter (HandBrake
-/// appends one), as another file of the folder is "S01E08-11", and episodes are not in two files each.
+/// appends one), as another file of the folder is "S01E08-11", and episodes are not in two files each. Nor when the
+/// folder has a "S01E08" named alike up to the number: that file's episode would be in the other one, too.
 pub(super) fn counted_files(files: &[(&Path, &Path)]) -> HashSet<PathBuf> {
-    let mut folders: HashMap<(&Path, u32), Vec<(u32, u32, &Path)>> = HashMap::new();
+    let mut folders: HashMap<(&Path, u32), Vec<(u32, u32, &Path, String)>> = HashMap::new();
+    // The files with one episode: folder, season, the name up to the number -> episodes.
+    let mut single: HashMap<(&Path, u32, String), Vec<u32>> = HashMap::new();
     for (_, p) in files {
         let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-        let (Some(dir), Some((season, first, _, end, last))) = (p.parent(), parse_episode(&stem)) else { continue };
+        let (Some(dir), Some((season, first, start, end, last))) = (p.parent(), parse_episode(&stem)) else { continue };
         // Only a bare number after the dash: "S01E07-E10" says what it means.
         if last > first && stem[..end].trim_end_matches(|c: char| c.is_ascii_digit()).ends_with('-') {
-            folders.entry((dir, season)).or_default().push((first, last, p));
+            folders.entry((dir, season)).or_default().push((first, last, p, stem[..start].to_lowercase()));
+        } else if last == first {
+            single.entry((dir, season, stem[..start].to_lowercase())).or_default().push(first);
         }
     }
-    folders.into_values().filter(|f| f.iter().any(|a| f.iter().any(|b| a.0 < b.0 && b.0 <= a.1)))
-        .flatten().map(|f| f.2.to_path_buf()).collect()
+    folders.into_iter().filter(|((dir, season), f)| f.iter().any(|a| f.iter().any(|b| a.0 < b.0 && b.0 <= a.1)
+            || single.get(&(*dir, *season, a.3.clone())).is_some_and(|s| s.iter().any(|n| a.0 < *n && *n <= a.1))))
+        .flat_map(|(_, f)| f).map(|f| f.2.to_path_buf()).collect()
 }
 
 /// The season a folder names: "Season 2", "Staffel 2", also within a release's name ("Show.S02.German.1080p").
