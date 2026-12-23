@@ -9,10 +9,12 @@ import { api, get, picture, session, type Item } from '../api';
 import { fmtClock } from '../format';
 import { t } from '../i18n';
 import { toast } from '../toast';
+import { airQuery } from '../onAir';
 import Modal from '../components/Modal.vue';
+import Skeleton from '../components/Skeleton.vue';
 
 interface Slot { start: number, end: number, offset: number, item: Item }
-interface Channel { id: number, name: string, source: 'show' | 'collection' | 'genre', value: string, section: number | null, shuffle: boolean, label: string, now: Slot | null, next: Slot | null, guide?: Slot[] }
+interface Channel { id: number, name: string, source: 'show' | 'collection' | 'genre', value: string, section: number | null, shuffle: boolean, pause?: number, label: string, now: Slot | null, next: Slot | null, guide?: Slot[] }
 
 const router = useRouter();
 const channels = ref<Channel[] | null>(null);
@@ -29,11 +31,14 @@ const error = ref('');
 let skew = 0;
 const tick = ref(Date.now());
 let timer = 0;
+const loading = ref(false);
 async function load() {
+  loading.value = true;
   try {
     const r = await get<{ channels: Channel[], now: number, can_edit: boolean }>('/api/channels' + (view.value === 'guide' ? '?hours=' + GUIDE_HOURS : ''));
     skew = r.now - Date.now(); channels.value = r.channels; canEdit.value = r.can_edit; error.value = '';
-  } catch (e) { error.value = (e as Error).message; channels.value = []; }
+  } catch (e) { error.value = (e as Error).message; channels.value = channels.value || []; }
+  loading.value = false;
 }
 onMounted(() => {
   load();
@@ -64,10 +69,10 @@ const what = (c: Channel) => `${SOURCES.value[c.source]}: ${c.label}${c.shuffle 
 // Switching on: what is on right now, from where it is.
 async function watchNow(c: Channel) {
   try {
-    const r = await get<{ channel: Channel }>(`/api/channels/${c.id}?hours=1`);
+    const r = await get<{ channel: Channel, now: number }>(`/api/channels/${c.id}?hours=1`);
     const now = r.channel.now;
     if (!now) { toast(t('Nothing is on here for you')); return; }
-    router.push({ name: 'play', params: { id: String(now.item.id) }, query: { channel: String(c.id), t: String(Math.floor(now.offset / 1000)) } });
+    router.push({ name: 'play', params: { id: String(now.item.id) }, query: { channel: String(c.id), t: String(Math.floor(now.offset / 1000)), ...airQuery(now, r.now) } });
   } catch (e) { toast((e as Error).message, 5000); }
 }
 
@@ -78,8 +83,15 @@ const guideFrom = computed(() => { const d = new Date(tick.value); d.setMinutes(
 const guideWidth = (GUIDE_HOURS * 60) * PX;
 const x = (ms: number) => Math.min(guideWidth, Math.max(0, ((ms - guideFrom.value) / 60000) * PX));
 const hours = computed(() => Array.from({ length: GUIDE_HOURS * 2 }, (_, i) => guideFrom.value + i * HALF));
-const blocks = (c: Channel) => (c.guide || []).filter(s => s.end > guideFrom.value && x(s.end) - x(s.start) > 2);
+// (Until the hours are loaded at least what is on now and next.)
+const hoursOf = (c: Channel) => c.guide || [c.now, c.next].filter(s => !!s);
+const blocks = (c: Channel) => hoursOf(c).filter(s => s.end > guideFrom.value && x(s.end) - x(s.start) > 2);
 const isOn = (s: Slot) => s.start <= serverNow() && s.end > serverNow();
+// The break before a slot (after the one before it, or going on right now): from when; 0 when there is none.
+function breakFrom(list: Slot[], i: number) {
+  const from = i ? list[i - 1].end : serverNow();
+  return list[i].start - from > 20000 || (!i && list[i].start > from) ? from : 0;
+}
 const tipOf = (s: Slot) => `${clock(s.start)}–${clock(s.end)} · ${fullName(s.item)}`;
 function openSlot(c: Channel, s: Slot) {
   if (isOn(s)) watchNow(c); else router.push({ name: 'item', params: { id: String(s.item.id) } });
@@ -93,7 +105,7 @@ async function openGuide(c: Channel) {
 
 // ---- making and changing a channel (admins)
 interface Sources { shows: { id: number, title: string, year?: number, section: number }[], collections: string[], genres: string[] }
-const editing = ref<{ id: number | null, name: string, source: Channel['source'], value: string, section: string, shuffle: boolean, error: string } | null>(null);
+const editing = ref<{ id: number | null, name: string, source: Channel['source'], value: string, section: string, shuffle: boolean, pause: number, error: string } | null>(null);
 const sources = ref<Sources | null>(null);
 const libraries = computed(() => session.sections.filter(s => ['movie', 'show', 'other'].includes(s.type)));
 async function loadSources() {
@@ -102,8 +114,8 @@ async function loadSources() {
   try { sources.value = await get<Sources>('/api/channels/sources' + (e.section && e.source !== 'show' ? '?section=' + e.section : '')); } catch (err) { e.error = (err as Error).message; }
 }
 function edit(c?: Channel) {
-  editing.value = c ? { id: c.id, name: c.name, source: c.source, value: c.value, section: c.section ? String(c.section) : '', shuffle: c.shuffle, error: '' }
-    : { id: null, name: '', source: 'show', value: '', section: '', shuffle: false, error: '' };
+  editing.value = c ? { id: c.id, name: c.name, source: c.source, value: c.value, section: c.section ? String(c.section) : '', shuffle: c.shuffle, pause: c.pause || 0, error: '' }
+    : { id: null, name: '', source: 'show', value: '', section: '', shuffle: false, pause: 0, error: '' };
   loadSources();
 }
 const choices = computed<{ value: string, label: string }[]>(() => {
@@ -123,7 +135,7 @@ function setValue(v: string) {
 async function save() {
   const e = editing.value; if (!e) return;
   if (!e.value) { e.error = t('Choose what it shows'); return; }
-  const body = { name: e.name.trim(), source: e.source, value: e.value, section: e.source !== 'show' && e.section ? Number(e.section) : null, shuffle: e.shuffle };
+  const body = { name: e.name.trim(), source: e.source, value: e.value, section: e.source !== 'show' && e.section ? Number(e.section) : null, shuffle: e.shuffle, pause: e.source === 'show' ? 0 : e.pause };
   try {
     await api(e.id ? 'PATCH' : 'POST', e.id ? `/api/channels/${e.id}` : '/api/channels', body);
     toast(e.id ? t('Saved') : t('“{name}” is on air', { name: body.name }));
@@ -175,9 +187,9 @@ async function remove() {
       <button :class="{ on: view === 'guide' }" :aria-pressed="view === 'guide'" @click="setView('guide')">{{ t('TV guide') }}</button>
     </div>
     <p v-if="error" class="err">{{ error }}</p>
-    <div v-if="!channels" class="skel line"></div>
+    <Skeleton v-if="!channels" kind="cards" :n="6" />
     <p v-else-if="!channels.length && !error" class="empty">{{ canEdit ? t('No channels yet. Make one from a show, a collection or a genre, or take the suggestions.') : t('No channels yet.') }}</p>
-    <div v-if="view === 'guide' && channels && channels.length" class="panel epg" tabindex="0" role="region" :aria-label="t('TV guide')">
+    <div v-if="view === 'guide' && channels && channels.length" class="panel epg" :class="{ busy: loading && !channels.some(c => c.guide) }" tabindex="0" role="region" :aria-label="t('TV guide')">
       <div class="epg-row epg-head">
         <div class="epg-name"></div>
         <div class="epg-line" :style="{ width: guideWidth + 'px' }"><span v-for="h in hours" :key="h" :style="{ left: x(h) + 'px' }">{{ clock(h) }}</span></div>
@@ -188,6 +200,9 @@ async function remove() {
           <button v-for="s in blocks(c)" :key="s.start" class="epg-slot" :class="{ on: isOn(s) }" :title="tipOf(s)" :style="{ left: x(s.start) + 'px', width: x(s.end) - x(s.start) - 3 + 'px' }" @click="openSlot(c, s)">
             <span><img v-if="x(s.end) - x(s.start) > 140 && poster(s.item)" :src="poster(s.item)" alt="" loading="lazy" @error="($event.target as HTMLElement).remove()"><span><b>{{ titleOf(s.item) }}</b><small>{{ clock(s.start) }}<template v-if="lineOf(s.item)"> · {{ lineOf(s.item) }}</template></small></span></span>
           </button>
+          <template v-for="(s, i) in hoursOf(c)" :key="'b' + s.start">
+            <span v-if="breakFrom(hoursOf(c), i)" class="epg-break" :title="t('Break')" :style="{ left: x(breakFrom(hoursOf(c), i)) + 'px', width: Math.max(0, x(s.start) - x(breakFrom(hoursOf(c), i)) - 3) + 'px' }"><template v-if="s.start - breakFrom(hoursOf(c), i) > 8 * 60000">{{ t('Break') }}</template></span>
+          </template>
           <span v-if="!c.now" class="epg-none dim small">{{ t('Nothing is on here for you') }}</span>
           <i class="epg-now" :style="{ left: x(serverNow()) + 'px' }"></i>
         </div>
@@ -202,8 +217,11 @@ async function remove() {
             <template v-if="c.now">
               <div class="ch-now">{{ titleOf(c.now.item) }}</div>
               <div v-if="lineOf(c.now.item)" class="dim small">{{ lineOf(c.now.item) }}</div>
-              <div class="ch-bar"><span :style="{ width: share(c.now) + '%' }"></span></div>
-              <div class="dim small">{{ clock(c.now.start) }}–{{ clock(c.now.end) }}</div>
+              <div v-if="c.now.start > serverNow()" class="small">{{ t('Break · on again at {time}', { time: clock(c.now.start) }) }}</div>
+              <template v-else>
+                <div class="ch-bar"><span :style="{ width: share(c.now) + '%' }"></span></div>
+                <div class="dim small">{{ clock(c.now.start) }}–{{ clock(c.now.end) }}</div>
+              </template>
             </template>
             <div v-else class="dim">{{ t('Nothing is on here for you') }}</div>
           </div>
@@ -224,13 +242,16 @@ async function remove() {
 
     <Modal v-if="guide" :title="t('Programme of {name}', { name: guide.name })" @close="guide = null">
       <ol class="ch-guide">
-        <li v-for="(s, i) in guide.guide || []" :key="s.start" :class="{ on: i === 0 }">
+        <template v-for="(s, i) in guide.guide || []" :key="s.start">
+        <li v-if="breakFrom(guide.guide!, i)" class="ch-pause"><span class="ch-time">{{ clock(breakFrom(guide.guide!, i)) }}</span>{{ t('Break') }}</li>
+        <li :class="{ on: isOn(s) }">
           <span class="ch-time">{{ clock(s.start) }}</span>
           <img :src="scene(s.item)" alt="" loading="lazy" @error="sceneFailed($event, s.item)">
           <span class="ch-what"><b>{{ titleOf(s.item) }}</b><small v-if="lineOf(s.item)">{{ lineOf(s.item) }}</small>
-            <small>{{ t('until {time}', { time: clock(s.end) }) }}</small><span v-if="i === 0" class="ch-bar"><span :style="{ width: share(s) + '%' }"></span></span></span>
-          <span v-if="i === 0" class="ch-live">{{ t('Now') }}</span>
+            <small>{{ t('until {time}', { time: clock(s.end) }) }}</small><span v-if="isOn(s)" class="ch-bar"><span :style="{ width: share(s) + '%' }"></span></span></span>
+          <span v-if="isOn(s)" class="ch-live">{{ t('Now') }}</span>
         </li>
+        </template>
       </ol>
       <template #actions><button class="primary" @click="watchNow(guide); guide = null">{{ t('Switch on') }}</button><button @click="guide = null">{{ t('Close') }}</button></template>
     </Modal>
@@ -254,6 +275,12 @@ async function remove() {
           <select :value="editing.value" :disabled="!sources" @change="setValue(($event.target as HTMLSelectElement).value)">
             <option value="" disabled>{{ sources ? t('Choose…') : t('Loading…') }}</option>
             <option v-for="o in choices" :key="o.value" :value="o.value">{{ o.label }}</option>
+          </select>
+        </label>
+        <label v-if="editing.source !== 'show'">{{ t('Break after each movie') }}
+          <select v-model.number="editing.pause">
+            <option :value="0">{{ t('No break') }}</option>
+            <option v-for="n in [3, 5, 10]" :key="n" :value="n">{{ t('{n} minutes', { n }) }}</option>
           </select>
         </label>
         <label>{{ t('Name') }}<input v-model="editing.name" maxlength="60"></label>

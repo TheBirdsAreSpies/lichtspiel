@@ -454,7 +454,9 @@ async function plexSyncPanel() {
         a.matches ? [h('div', {}, t('Matches from Plex')), h('div', {}, t('{n} items', { n: a.matches }))] : null,
         a.markers ? [h('div', {}, t('Markers from Plex')), h('div', {}, t('{n} items', { n: a.markers }))] : null,
         a.playlists ? [h('div', {}, t('Playlists from Plex')), h('div', { class: a.playlists.error ? 'err' : '' }, a.playlists.error ? t(a.playlists.error)
-          : t('{c} new, {u} updated, {r} removed', { c: a.playlists.created, u: a.playlists.updated, r: a.playlists.removed }) + (a.playlists.smart_skipped ? ' · ' + t('{n} smart ones not taken (their rules are Plex’s own)', { n: a.playlists.smart_skipped }) : ''))] : null) : null,
+          : t('{c} new, {u} updated, {r} removed', { c: a.playlists.created, u: a.playlists.updated, r: a.playlists.removed }) + (a.playlists.smart_skipped ? ' · ' + t('{n} smart ones not taken (their rules are Plex’s own)', { n: a.playlists.smart_skipped }) : ''))] : null,
+        a.watchlist ? [h('div', {}, t('Watchlist')), h('div', { class: a.watchlist.error ? 'err' : '' }, a.watchlist.error ? t(a.watchlist.error)
+          : t('here: {a} added, {r} removed · on Plex: {pa} added, {pr} removed', { a: a.watchlist.added, r: a.watchlist.removed, pa: a.watchlist.plex_added, pr: a.watchlist.plex_removed }) + (a.watchlist.elsewhere ? ' · ' + t('{n} titles of the Plex list are not in the library', { n: a.watchlist.elsewhere }) : ''))] : null) : null,
       a.not_found ? h('details', { style: 'margin-top:6px' }, h('summary', { class: 'dim' }, t('{n} files were not found here — check the folder translation', { n: a.not_found })),
         h('pre', { style: 'white-space:pre-wrap;font-size:12px' }, (a.not_found_examples || []).join('\n'))) : null))));
   showLast(st.last, st.running);
@@ -475,7 +477,7 @@ async function plexSyncPanel() {
       t('One X-Plex-Token per person. Find it in Plex Web: ⋯ on any movie → Get info → View XML; the address ends in X-Plex-Token=….'), true),
     formRow(t('Folder translation'), h('div', {}, mapBox, h('button', { class: 'small', style: 'margin-top:6px', onclick: () => addMap('', '') }, t('Add a translation'))),
       t('Only needed when Plex sees the videos under other paths than this server (e.g. /data/Filme there, /media/Filme here). Test connection lists the folders of Plex, choose the matching folder here for each.'), true),
-    formRow(t('Sync'), h('div', { class: 'checks' }, box('watched', t('Watched')), box('resume', t('Resume points')), box('ratings', t('Ratings')), box('markers', t('Intro and credits markers (from Plex)')), box('matches', t('Online match of titles (from Plex)')), box('playlists', t('Playlists (from Plex)')))),
+    formRow(t('Sync'), h('div', { class: 'checks' }, box('watched', t('Watched')), box('resume', t('Resume points')), box('ratings', t('Ratings')), box('markers', t('Intro and credits markers (from Plex)')), box('matches', t('Online match of titles (from Plex)')), box('playlists', t('Playlists (from Plex)')), box('watchlist', t('Watchlist')))),
     formRow(t('Direction'), dir, t('With one direction only, the master side is copied as it is: a video unwatched on the master becomes unwatched on the other side too, and nothing is ever sent the other way.')),
     formRow(t('Automatically'), h('label', { style: 'display:flex;gap:8px;align-items:center;margin:0' }, on, h('span', { class: 'nowrap' }, t('every')), every, h('span', { class: 'nowrap' }, t('minutes')))),
     h('div', { class: 'actions' },

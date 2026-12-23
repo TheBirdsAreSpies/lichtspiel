@@ -8,6 +8,7 @@ import { fmtDur, fmtNum, hour12 } from '../format';
 import { lang, t } from '../i18n';
 import BarChart, { type Bucket } from '../components/BarChart.vue';
 import HeatChart from '../components/HeatChart.vue';
+import Skeleton from '../components/Skeleton.vue';
 
 type Kind = 'movie' | 'episode' | 'other';
 interface Ranked { id: number, title?: string, year?: number, thumb?: string, plays: number, minutes: number, show?: string, season?: number, episode?: number }
@@ -192,7 +193,7 @@ const pctFmt = (v: number, full?: boolean) => fmtNum(v, v && v < 10 ? 1 : 0) + (
       </div>
     </div>
     <p v-if="error" class="err">{{ error }}</p>
-    <div v-else-if="!r || !view" class="skel line"></div>
+    <Skeleton v-else-if="!r || !view" kind="cards" :n="6" />
     <template v-else>
       <div class="tiles fit">
         <div class="tile wide"><div class="dim lbl">{{ t('Watched') }}</div><div class="val">{{ watchedFor(r.minutes) }}</div><div class="dim note">{{ watchedNote(r.minutes, r.size) }}</div>
@@ -356,7 +357,7 @@ const pctFmt = (v: number, full?: boolean) => fmtNum(v, v && v < 10 ? 1 : 0) + (
     <div v-if="admin" class="panel">
       <div class="ch-title"><b>{{ t('Load on the server by time of day') }}</b><span class="dim">{{ t('Average of the last 30 days') }}</span></div>
       <p v-if="loadError" class="dim">{{ loadError }}</p>
-      <div v-else-if="load30 === null" class="skel line"></div>
+      <Skeleton v-else-if="load30 === null" kind="cards" :n="6" />
       <p v-else-if="!load30.length" class="dim">{{ t('Nothing measured yet.') }}</p>
       <BarChart v-else :buckets="load30" :keys="LOAD_KEYS" :fmt="pctFmt" :height="180" />
     </div>

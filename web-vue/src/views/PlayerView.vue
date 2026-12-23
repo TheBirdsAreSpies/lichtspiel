@@ -21,6 +21,7 @@ import { chapterName, fmtClock, fmtNum, fmtTime, resumeAt } from '../format';
 import { t } from '../i18n';
 import Icon from '../components/Icon.vue';
 import { toast } from '../toast';
+import { airQuery } from '../onAir';
 import { nextInQueue, queue, sameFile, saveQueue, upQueue, watching } from '../queue';
 import { tg, tgLeave, tgSend, type Room } from '../together';
 import Modal from '../components/Modal.vue';
@@ -94,6 +95,19 @@ const catchUp = route.query.until && route.query.then ? { until: Number(route.qu
 let timer = 0;
 let idleTimer = 0;
 let loadSeq = 0;
+// The break before this title on a channel: seconds left, null = none.
+const airAt = onChannel ? Number(route.query.air) || 0 : 0;
+const breakLeft = ref<number | null>(airAt > Date.now() ? Math.ceil((airAt - Date.now()) / 1000) : null);
+let breakTimer = 0, breakOver = () => {};
+function waitForAir() {
+  return new Promise<void>(ok => {
+    breakOver = () => { clearInterval(breakTimer); breakLeft.value = null; ok(); };
+    breakTimer = window.setInterval(() => {
+      const left = Math.ceil((airAt - Date.now()) / 1000);
+      if (left <= 0) breakOver(); else breakLeft.value = left;
+    }, 500);
+  });
+}
 
 const PICTURE_SUBS = ['pgs', 'dvd_sub', 'dvb_sub', 'xsub', 'vobsub', 'hdmv'];
 const media = computed(() => (it.value && it.value.Media && it.value.Media[0]) || null);
@@ -685,9 +699,9 @@ async function onAir() {
   if (!done) { done = true; await report('stopped', Math.floor(duration.value * 1000)); }
   if (sleep.value && sleep.value.end) { sleep.value = null; close(); toast(t('Sleep timer: stopped after this title. Good night!'), 8000); return; }
   try {
-    const r = await get<{ channel: { now: { offset: number, item: Item } | null } }>(`/api/channels/${onChannel}?hours=1`);
+    const r = await get<{ now: number, channel: { now: { start: number, offset: number, item: Item } | null } }>(`/api/channels/${onChannel}?hours=1`);
     const now = r.channel.now;
-    if (now && !gone) { goPlay(now.item.id, { channel: onChannel, t: String(Math.floor(now.offset / 1000)) }); return; }
+    if (now && !gone) { goPlay(now.item.id, { channel: onChannel, t: String(Math.floor(now.offset / 1000)), ...airQuery(now, r.now) }); return; }
   } catch { /* the channel is gone */ }
   close();
 }
@@ -781,6 +795,7 @@ function key(e: KeyboardEvent) {
   if (playing.small || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).tagName === 'INPUT' && (e.target as HTMLInputElement).type !== 'range') return;
   const v = video.value; if (!v) return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (breakLeft.value !== null) { if (k === 'Escape' && !document.fullscreenElement) close(); return; }
   if (k === 'Escape') {
     if (showKeys.value) showKeys.value = false;
     else if (document.fullscreenElement) return; // the browser leaves full screen
@@ -852,6 +867,8 @@ onMounted(async () => {
     chooseTracks();
     loadLyrics(it.value); mediaSession(it.value);
     if (it.value.type === 'movie' && !(Number(route.query.t) > 0) && !tg.code && !cast.on && !catchUp && !onChannel) { waiting.value = false; await playPrerolls(); waiting.value = true; }
+    // (Left during the break: nothing of this title was played, nothing to report.)
+    if (breakLeft.value !== null) { waiting.value = false; done = true; await waitForAir(); done = gone; waiting.value = true; }
     if (gone) return;
     await load(Number(route.query.t) || 0);
     if (route.query.paused) { if (cast.on) castPause(); else v.pause(); }
@@ -876,7 +893,7 @@ onMounted(async () => {
   } catch (e) { error.value = (e as Error).message; waiting.value = false; }
 });
 onBeforeUnmount(() => {
-  gone = true; preEnd(false);
+  gone = true; preEnd(false); breakOver();
   clearInterval(timer); clearTimeout(idleTimer); clearTimeout(noticeTimer); clearTimeout(freshTimer); clearInterval(countdown); clearTimeout(stillTimer);
   for (const ev of INPUT) document.removeEventListener(ev, someone, { capture: true });
   for (const ev of INPUT) document.removeEventListener(ev, sleepWake, { capture: true });
@@ -926,6 +943,13 @@ const clock = computed(() => { void sleepTick.value; return fmtClock(new Date())
       <video ref="preVideo" :key="pre.url" :src="pre.url" playsinline @ended="preEnd(true)" @error="preEnd(true)"></video>
       <button v-if="pre.several" class="p-pre-next" @click.stop="preEnd(true)">{{ t('Next video') }}</button>
       <button class="primary p-pre-skip" @click.stop="preEnd(false)">{{ pre.several ? t('Skip all') : t('Skip') }}</button>
+    </div>
+    <div v-if="breakLeft !== null && it" class="p-break" :style="{ backgroundImage: `url('${picture(`/library/metadata/${it.type === 'episode' ? it.grandparentRatingKey : it.id}/art?v=${it.updatedAt || 0}`)}')` }" @click.stop>
+      <h2>{{ t('Break') }}</h2>
+      <div class="left" role="timer">{{ fmtTime(breakLeft) }}</div>
+      <div>{{ t('Going on at {time} with', { time: fmtClock(new Date(airAt)) }) }}</div>
+      <div class="what">{{ title }}</div>
+      <button @click="close">{{ t('Close') }}</button>
     </div>
     <div v-if="cast.on" class="p-cast" @click="toggle"><Icon name="cast" /><div>{{ t('Playing on {device}', { device: cast.device }) }}</div></div>
     <div v-if="waiting && !error" class="spinner" aria-hidden="true"></div>

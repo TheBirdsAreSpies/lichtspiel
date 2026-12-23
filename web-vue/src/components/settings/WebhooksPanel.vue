@@ -5,6 +5,7 @@ import { ref } from 'vue';
 import { api, get } from '../../api';
 import { t } from '../../i18n';
 import { toast } from '../../toast';
+import Skeleton from '../Skeleton.vue';
 
 interface Plugin { id: string, enabled: boolean, settings?: { urls?: string[], events?: string[], discord_style?: boolean } }
 const EVENTS: [string, string][] = [['library.item.added', 'New movies and episodes'], ['playback.started', 'Playback started'], ['playback.watched', 'Playback finished'],
@@ -66,5 +67,5 @@ async function test() {
       <button @click="test">{{ t('Send a test message') }}</button>
     </div>
   </section>
-  <div v-else class="skel line"></div>
+  <Skeleton v-else :n="3" />
 </template>

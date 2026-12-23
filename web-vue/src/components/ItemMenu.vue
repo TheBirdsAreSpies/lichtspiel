@@ -21,6 +21,7 @@ import Icon from './Icon.vue';
 import Modal from './Modal.vue';
 import AccessDialog from './AccessDialog.vue';
 import { codecsQuery } from '../codecs';
+import Skeleton from './Skeleton.vue';
 
 // card: the menu of a poster (its small "⋯", the menu put on the page so the card does not cut it off),
 // with what the title's page has as buttons first: select, watchlist, add to …, watched or not.
@@ -396,7 +397,7 @@ async function remove() {
     <AccessDialog v-if="box === 'access' && it.librarySectionID" :section="Number(it.librarySectionID)" for-item @close="box = ''" />
 
     <Modal v-if="box === 'history'" :title="t('Play history: {title}', { title: it.title })" @close="box = ''">
-      <div v-if="history === null" class="skel line"></div>
+      <Skeleton v-if="history === null" :n="3" />
       <div v-else-if="history.length" class="table-wrap">
         <table class="table">
           <tbody><tr><th>{{ t('When') }}</th><th v-if="admin">{{ t('Who') }}</th><th v-if="!isPlayable(it)">{{ t('Episode') }}</th><th></th></tr>

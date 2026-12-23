@@ -11,6 +11,7 @@ import { toast } from '../toast';
 import AskDialog from '../components/AskDialog.vue';
 import ApiRoute, { type ApiRouteInfo } from '../components/ApiRoute.vue';
 import Modal from '../components/Modal.vue';
+import Skeleton from '../components/Skeleton.vue';
 
 defineProps<{ embedded?: boolean }>();
 interface Docs { auth: string, groups: { name: string, routes: ApiRouteInfo[] }[] }
@@ -98,7 +99,7 @@ const example = computed(() => `curl -H "X-Token: <token>" ${location.origin}/li
         </span>
       </p>
       <p class="dim">{{ t('Example: ') }}<code>{{ example }}</code></p>
-      <div v-if="tokens === null" class="skel line"></div>
+      <Skeleton v-if="tokens === null" :n="6" />
       <div v-else class="table-wrap">
         <table class="table backups tokens">
           <tbody><tr v-for="k in tokens" :key="k.id">
@@ -122,7 +123,7 @@ const example = computed(() => `curl -H "X-Token: <token>" ${location.origin}/li
       <button class="small" @click="setAll(true)">{{ t('Open all') }}</button>
       <button class="small" @click="setAll(false)">{{ t('Close all') }}</button>
     </div>
-    <div v-if="!docs && !error" class="skel line"></div>
+    <Skeleton v-if="!docs && !error" :n="6" />
     <details v-for="g in groups" :key="g.name" class="panel apigroup" :open="isOpen(g.name)" @toggle="toggled(g.name, $event)">
       <summary><b>{{ g.name }}</b><span class="dim"> · {{ g.total }}</span></summary>
       <div class="table-wrap">

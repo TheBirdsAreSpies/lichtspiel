@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../api.dart';
+import '../widgets/account.dart';
 import '../widgets/bar.dart';
 import '../widgets/fresh.dart';
 import '../widgets/moving_row.dart';
@@ -186,6 +187,7 @@ class _HomeScreenState extends State<HomeScreen> with Picking<HomeScreen> {
           NoticeBell(api: api),
           if (narrow) searchButton(context, api) else SizedBox(width: 300, child: field),
           if (!narrow) IconButton(tooltip: tr('Refresh'), icon: const Icon(Icons.refresh), onPressed: reload),
+          AccountButton(api: api),
         ],
       ),
       body: FutureBuilder<List<dynamic>>(

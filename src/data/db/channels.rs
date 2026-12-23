@@ -15,6 +15,9 @@ pub struct Channel {
     /// In a new order each time round, instead of in order (the episodes, the movies by year).
     #[serde(default)]
     pub shuffle: bool,
+    /// Minutes of break after each movie (0 = none).
+    #[serde(default)]
+    pub pause: u64,
     /// When the programme began (s): where it stands now is counted from here.
     pub started_at: u64,
 }

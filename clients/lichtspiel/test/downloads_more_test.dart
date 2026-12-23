@@ -127,7 +127,7 @@ void main() {
         body.add(List.filled(100, 1));
         await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
         await tester.pump();
-        expect(find.text('Wird geladen…'), findsOneWidget);
+        expect(find.text('Wird geladen …'), findsOneWidget);
         expect(find.text('25 %'), findsOneWidget);
         expect(files(), ['a.mkv.part']);
         await body.close();

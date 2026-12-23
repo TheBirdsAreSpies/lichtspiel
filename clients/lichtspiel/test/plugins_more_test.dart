@@ -317,7 +317,7 @@ void main() {
           await settle(tester);
           expect(find.text('AB12CD'), findsOneWidget);
           expect(find.text('Gib diesen Code ein:'), findsOneWidget);
-          expect(find.text('Wartet, bis der Code eingegeben wurde…'), findsOneWidget);
+          expect(find.text('Wartet, bis der Code eingegeben wurde …'), findsOneWidget);
           expect(find.descendant(of: find.byType(AlertDialog), matching: find.text('Verbinden')), findsOneWidget, reason: 'the button\'s label as title');
           await tester.tap(find.text('https://trakt.tv/activate'));
           await settle(tester);

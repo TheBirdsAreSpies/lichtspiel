@@ -7,6 +7,7 @@ import { t } from '../i18n';
 import { PROBLEMS } from '../reports';
 import { toast } from '../toast';
 import Modal from '../components/Modal.vue';
+import Skeleton from '../components/Skeleton.vue';
 
 interface Report {
   id: number, kind: string, note?: string, user?: string, at: number, resolved?: boolean,
@@ -35,7 +36,7 @@ async function remove() {
   <div>
     <h1>{{ t('Reported problems') }}</h1>
     <p v-if="error" class="err">{{ error }}</p>
-    <div v-if="!reports && !error" class="skel line"></div>
+    <Skeleton v-if="!reports && !error" :n="6" />
     <p v-else-if="reports && !reports.length" class="empty">{{ t('No problems reported.') }}</p>
     <div v-else-if="reports" class="table-wrap panel">
       <table class="table">

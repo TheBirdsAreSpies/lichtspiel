@@ -7,6 +7,7 @@ import { api, get, list, type Item } from '../api';
 import { t } from '../i18n';
 import { toast } from '../toast';
 import Modal from './Modal.vue';
+import Skeleton from './Skeleton.vue';
 
 const props = defineProps<{ ids: number[] }>();
 const emit = defineEmits<{ close: [], saved: [] }>();
@@ -98,7 +99,7 @@ async function save() {
 <template>
   <Modal :title="t('Edit {n} titles', { n: ids.length })" wide @close="emit('close')">
     <p class="dim">{{ t('Only what you change is saved. A field that differs between the titles says “Mixed”.') }}</p>
-    <div v-if="!its" class="skel line"></div>
+    <Skeleton v-if="!its" :n="3" />
     <template v-else>
       <div class="tabs flat">
         <button v-for="([name], i) in fields" :key="name" :class="{ on: tab === i }" @click="tab = i">{{ t(name) }}</button>

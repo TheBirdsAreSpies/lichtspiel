@@ -30,6 +30,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 STATE = os.path.join(HERE, "wishes.json")
 LOCK = os.path.join(HERE, ".wishes.lock")
 TIMEOUT = 15
+PANEL_TIMEOUT = 4  # Radarr and Sonarr while someone waits for the page
+LOOK_AGAIN = 600  # seconds until the whole library is looked through again for open wishes, or a Radarr that did not answer is asked again
 KEEP_DAYS = 30
 
 WORDS = {
@@ -221,7 +223,7 @@ def configured(settings, kind):
     return bool((settings.get(pre + "_url") or "").strip() and (settings.get(pre + "_api_key") or "").strip())
 
 
-def arr(settings, kind, method, path, params=None, body=None):
+def arr(settings, kind, method, path, params=None, body=None, timeout=TIMEOUT):
     pre, name = APPS[kind]
     base = settings[pre + "_url"].strip().rstrip("/")
     if urllib.parse.urlsplit(base).scheme not in ("http", "https"):
@@ -235,7 +237,7 @@ def arr(settings, kind, method, path, params=None, body=None):
         data = json.dumps(body).encode()
         headers["Content-Type"] = "application/json"
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=headers, method=method), timeout=TIMEOUT) as r:
+        with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=headers, method=method), timeout=timeout) as r:
             raw = r.read()
             return json.loads(raw) if raw else None
     except urllib.error.HTTPError as e:
@@ -591,23 +593,38 @@ def add_to_arr(settings, kind, found):
     return arr(settings, kind, "POST", "/series", body=body)["id"]
 
 
+def lately(what):
+    """Whether [what] was noted (remember) less than ten minutes ago."""
+    try:
+        return 0 <= time.time() - os.path.getmtime(STATE + "." + what) < LOOK_AGAIN
+    except OSError:
+        return False
+
+
+def remember(what):
+    with open(STATE + "." + what, "w"):
+        pass
+    os.utime(STATE + "." + what)
+
+
 def refresh_states(settings, wishes):
     """Asks Radarr / Sonarr how the open wishes stand (downloading, downloaded)."""
     for kind in ("movie", "show"):
         open_ = [w for w in wishes if w["kind"] == kind and w.get("arr_id") and w.get("status") in ("wished", "downloading", "downloaded")]
-        if not open_ or not configured(settings, kind):
+        # (Switched off, with its address still in the settings: not waited for each time the page opens.)
+        if not open_ or not configured(settings, kind) or lately("down-" + kind):
             continue
         try:
-            queue = arr(settings, kind, "GET", "/queue", {"pageSize": 500}) or {}
+            queue = arr(settings, kind, "GET", "/queue", {"pageSize": 500}, timeout=PANEL_TIMEOUT) or {}
             records = queue.get("records") or [] if isinstance(queue, dict) else []
             for w in open_:
                 if kind == "movie":
-                    m = arr(settings, kind, "GET", "/movie/%s" % w["arr_id"]) or {}
+                    m = arr(settings, kind, "GET", "/movie/%s" % w["arr_id"], timeout=PANEL_TIMEOUT) or {}
                     if m.get("hasFile"):
                         w["status"], w["progress"] = "downloaded", None
                         continue
                 else:
-                    st = (arr(settings, kind, "GET", "/series/%s" % w["arr_id"]) or {}).get("statistics") or {}
+                    st = (arr(settings, kind, "GET", "/series/%s" % w["arr_id"], timeout=PANEL_TIMEOUT) or {}).get("statistics") or {}
                     w["episodes"] = [st.get("episodeFileCount") or 0, st.get("episodeCount") or 0]
                     if st.get("episodeFileCount"):
                         w["status"] = "downloaded"
@@ -620,6 +637,7 @@ def refresh_states(settings, wishes):
                     w["progress"] = int(round(100 * (size - left) / size)) if size else None
         except ArrError as e:
             log("%s: %s" % (APPS[kind][1], e))
+            remember("down-" + kind)
 
 
 # ---------- the panel
@@ -674,6 +692,20 @@ def mark_here(wishes, library):
     for w in wishes:
         if w.get("status") != "here" and library.has_wish(w):
             w["status"], w["here_at"], w["progress"] = "here", int(time.time()), None
+
+
+def library_for_panel(server):
+    """The library, for open wishes only and at most every ten minutes: the list of every movie and episode is long, and
+    what is added says so by itself (library.item.added)."""
+    if not any(w.get("status") != "here" for w in load()):
+        return None
+    if lately("looked"):
+        return None
+    listing = fetch_library(server)
+    if listing is None:
+        return None
+    remember("looked")
+    return Library(listing)
 
 
 def panel(lang, settings, user, admin, library=None):
@@ -879,7 +911,7 @@ def main():
     args = body.get("args") if isinstance(body.get("args"), dict) else {}
     try:
         if action == "panel":
-            out = panel(lang, settings, user, admin, Library(fetch_library(server)))
+            out = panel(lang, settings, user, admin, library_for_panel(server))
         elif action == "search":
             query = str(body.get("query") or "").strip()[:200]
             if not may_wish(settings, admin):

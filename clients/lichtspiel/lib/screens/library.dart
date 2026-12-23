@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../api.dart';
+import '../widgets/account.dart';
 import '../widgets/fresh.dart';
 import '../widgets/moving_row.dart' show MovingRow;
 import '../widgets/pick.dart';
@@ -825,7 +826,7 @@ class _LibraryScreenState extends State<LibraryScreen> with SingleTickerProvider
                       icon: Icon(onHome! ? Icons.home : Icons.add_home_outlined),
                     ),
                 ]
-              : barActions(context, labels: true, [recommended, ...places])),
+              : [...barActions(context, labels: true, [recommended, ...places]), AccountButton(api: widget.api)]),
       bottomNavigationBar: selectionBar(),
       body: Column(children: [
         if (!onTv || !showGrid) head,

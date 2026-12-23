@@ -354,6 +354,31 @@ void main() {
     await close(tester, s);
   });
 
+  testWidgets('the break on a channel: a countdown with what comes then; left in it, nothing is reported', (tester) async {
+    final s = server();
+    bigWindow(tester, size: const Size(1280, 800));
+    await s.run(() async {
+      await tester.pumpWidget(MaterialApp(
+        home: Builder(
+          builder: (c) => TextButton(
+            onPressed: () => Navigator.push(c, MaterialPageRoute(builder: (_) => PlayerScreen(api: api, item: const {'ratingKey': '1', 'viewOffset': 0}, channel: '3', airAt: DateTime.now().add(const Duration(minutes: 5))))),
+            child: const Text('los'),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('los'));
+      await settle(tester, 6);
+    });
+    expect(find.text('Pause'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^(5:00|4:5\d)$')), findsOneWidget);
+    expect(find.textContaining('geht es weiter mit'), findsOneWidget);
+    expect(mpv.calls.where((c) => c.startsWith('open')), isEmpty);
+    await tap(tester, s, find.text('Schließen'));
+    await s.run(() => settle(tester, 20));
+    expect(find.text('Pause'), findsNothing);
+    expect(s.sent.where((x) => x.contains('timeline')), isEmpty);
+  });
+
   testWidgets('the sound: a track of the file, remembered for the show', (tester) async {
     final s = server();
     await open(tester, s);

@@ -278,6 +278,27 @@ class WishTest(unittest.TestCase):
         self.assertEqual({i["status"] for i in items}, {"in der Mediathek"})
         self.assertEqual({i["status_kind"] for i in items}, {"default"})
 
+    def test_the_panel_reads_the_whole_library_only_for_open_wishes_and_not_every_time(self):
+        with mock.patch.object(main, "fetch_library", return_value={"items": []}) as fetch:
+            self.call("panel")
+            self.assertEqual(fetch.call_count, 0)  # no wishes
+            self.call("wish", args={"kind": "movie", "id": 603})
+            fetch.reset_mock()
+            self.call("panel")
+            self.call("panel")
+            self.assertEqual(fetch.call_count, 1)
+            os.utime(main.STATE + ".looked", (1, 1))  # long ago
+            self.call("panel")
+            self.assertEqual(fetch.call_count, 2)
+
+    def test_a_radarr_that_is_off_is_not_waited_for_each_time(self):
+        self.call("wish", args={"kind": "movie", "id": 603})
+        with mock.patch.object(main, "arr", side_effect=main.ArrError("refused")) as arr:
+            self.call("panel")
+            self.assertEqual(arr.call_count, 1)
+            self.assertEqual(self.call("panel")["items"][0]["title"], "The Matrix")
+            self.assertEqual(arr.call_count, 1)
+
     def test_what_the_library_has_cannot_be_wished_for(self):
         only = {"tmdb_api_key": "tk"}
         self.call("wish", args={"kind": "show", "id": "tmdb:95396"}, settings=only)

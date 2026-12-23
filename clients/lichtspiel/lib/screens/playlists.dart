@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../api.dart';
+import '../widgets/account.dart';
 import '../widgets/bar.dart';
 import '../widgets/pick.dart';
 import '../widgets/poster.dart';
@@ -226,7 +227,7 @@ class _PlaylistsScreenState extends State<PlaylistsScreen> {
           await Navigator.push(context, MaterialPageRoute(builder: (_) => PlaylistScreen(api: widget.api, id: id)));
           reload();
         }),
-      ])]),
+      ]), AccountButton(api: widget.api)]),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),

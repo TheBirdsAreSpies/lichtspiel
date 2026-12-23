@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../api.dart';
+import '../widgets/account.dart';
 import '../theme.dart';
 import 'dashboard.dart';
 import 'home.dart';
@@ -293,7 +294,7 @@ class _StatsScreenState extends State<StatsScreen> {
   Widget build(BuildContext context) {
     // (A TV: ▼ scrolls through the charts, which have nothing to focus, instead of slipping into the menu.)
     return TvScroll(controller: _scroll, child: Scaffold(
-      appBar: AppBar(title: Text(tr('Statistics'))),
+      appBar: AppBar(title: Text(tr('Statistics')), actions: [AccountButton(api: widget.api)]),
       body: RefreshIndicator(
         onRefresh: load,
         child: ListView(controller: _scroll, padding: const EdgeInsets.all(12), children: [

@@ -137,7 +137,7 @@ void main() {
       // (Not the owner: none of the owner's entries in the menu.)
       await _tap(tester, server, _more);
       expect(find.text('Metadaten aktualisieren'), findsNothing);
-      expect(find.text('Zu einem Titel zusammenführen…'), findsNothing);
+      expect(find.text('Zu einem Titel zusammenführen …'), findsNothing);
       await tester.tapAt(const Offset(5, 5));
       await settle(tester, 4);
       await _tap(tester, server, find.text('Auswahl aufheben'));
@@ -151,7 +151,7 @@ void main() {
       await _pick(tester, server, 'Heat', first: true);
       await _pick(tester, server, 'Heat 4K');
       await _tap(tester, server, _more);
-      await _tap(tester, server, find.text('Zu einem Titel zusammenführen…'));
+      await _tap(tester, server, find.text('Zu einem Titel zusammenführen …'));
       expect(find.text('Hauptversion:'), findsOneWidget);
       await _tap(tester, server, find.text('Heat 4K (1995)'));
       server.sent.clear();
@@ -168,7 +168,7 @@ void main() {
       await _pick(tester, server, 'Heat', first: true);
       await _pick(tester, server, 'Ronin');
       await _tap(tester, server, _more);
-      await _tap(tester, server, find.text('Zu einem Titel zusammenführen…'));
+      await _tap(tester, server, find.text('Zu einem Titel zusammenführen …'));
       server.sent.clear();
       await _tap(tester, server, find.text('Abbrechen'));
       expect(server.sent, isEmpty);

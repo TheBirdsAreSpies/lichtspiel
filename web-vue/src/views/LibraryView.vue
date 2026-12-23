@@ -25,6 +25,7 @@ import RandomPick from '../components/RandomPick.vue';
 import PickBar from '../components/PickBar.vue';
 import ShortDialog from '../components/ShortDialog.vue';
 import { usePaged } from '../paged';
+import Skeleton from '../components/Skeleton.vue';
 
 const props = defineProps<{ id: string }>();
 const PAGE = 60;
@@ -540,7 +541,7 @@ const unseen = (g: Group) => (left(g) > 0 ? t('{n} of {total} not seen', { n: le
         <p v-else class="empty">{{ t('Nothing to recommend yet. Rows appear once the library has titles.') }}</p>
       </template>
       <template v-else-if="tab === 'playlists'">
-        <div v-if="pls === null" class="skel line"></div>
+        <Skeleton v-if="pls === null" :n="6" />
         <div v-else-if="pls.length" class="list">
           <div v-for="pl in pls" :key="pl.id" class="li">
             <RouterLink :to="'/playlist/' + pl.id" class="li-thumb tall">

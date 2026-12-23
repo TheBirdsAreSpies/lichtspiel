@@ -22,6 +22,7 @@ import FilterButton from '../components/FilterButton.vue';
 import ShortDialog from '../components/ShortDialog.vue';
 import PickBar from '../components/PickBar.vue';
 import { usePaged } from '../paged';
+import Skeleton from '../components/Skeleton.vue';
 
 const props = defineProps<{ id: string }>();
 const route = useRoute();
@@ -264,7 +265,7 @@ const rowInfo = (it: Item) => [it.type === 'track' ? it.parentTitle : null, it.y
           <span class="iconbtn round"></span>
         </div>
         </template>
-        <div v-if="loading" class="skel line"></div>
+        <Skeleton v-if="loading" :n="6" />
       </div>
       <p v-if="total === 0" class="empty">{{ manual && !(type || route.query.q || filtered) ? t('Empty. Open a movie or episode and use "Add to playlist".') : t('Nothing matches these rules right now.') }}</p>
       <PickBar v-if="pickedItems.length" :items="pickedItems" :changed="refresh" :take-out="manual && editable ? takeOut : undefined" @clear="clearPicks" @all="pickAll" />

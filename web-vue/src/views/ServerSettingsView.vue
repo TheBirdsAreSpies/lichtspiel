@@ -13,6 +13,7 @@ import MaintenancePanel from '../components/MaintenancePanel.vue';
 import PluginHits from '../components/PluginHits.vue';
 import { pluginMatches } from '../plugins';
 import ApiView from './ApiView.vue';
+import Skeleton from '../components/Skeleton.vue';
 
 const props = defineProps<{ tab?: string }>();
 const tab = computed(() => (TABS.some(([k]) => k === props.tab) ? props.tab! : 'general'));
@@ -191,7 +192,7 @@ const where = computed(() => {
       <!-- (Not in the Docker image: there it is always /config inside the container, not the folder on the disk.) -->
       <p v-if="tab === 'general' && !query.trim() && r.data_dir !== '/config'" class="dim">{{ t('Data folder on the server: ') }}<code>{{ r.data_dir }}</code></p>
     </template>
-    <div v-else-if="!error" class="skel line"></div>
+    <Skeleton v-else-if="!error" :n="6" />
     <AskDialog v-if="mailAsk" :title="t('Send the test mail to')" :value="session.me?.email || ''" :ok="t('Send')" @done="testMail" />
   </div>
 </template>

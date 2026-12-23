@@ -90,6 +90,23 @@ describe('the channels', () => {
     expect((await open()).find('.epg').exists()).toBe(true);
     localStorage.removeItem('channelView');
   });
+  it('in the break after a movie: when it goes on; switching on hands the player the moment', async () => {
+    const next = slot(NOW + 5 * 60_000, 100, { id: 7, ratingKey: '7', type: 'movie', title: 'Heat', year: 1995 });
+    const film = { ...EMPTY, id: 3, name: 'Kino', pause: 10, now: next, next: null };
+    const w = await open({ 'GET /api/channels': { channels: [film], now: NOW, can_edit: false }, 'GET /api/channels/3': { channel: { ...film, guide: [next] }, now: NOW } });
+    expect(w.get('.ch').text()).toContain('Break · on again at');
+    expect(w.find('.ch-bar').exists()).toBe(false);
+    const push = vi.spyOn(router, 'push').mockResolvedValue(undefined);
+    await w.get('.ch-main').trigger('click');
+    await flushPromises();
+    const q = (push.mock.lastCall![0] as unknown as { query: Record<string, string> }).query;
+    expect([q.t, q.channel]).toEqual(['0', '3']);
+    expect(Math.abs(Number(q.air) - (NOW + 5 * 60_000))).toBeLessThan(5000);
+    push.mockRestore();
+    await button(w, 'Programme').trigger('click');
+    await flushPromises();
+    expect(w.findAll('.ch-guide li').map(l => l.classes().join())).toEqual(['ch-pause', '']);
+  });
   it('someone who is no admin cannot change them', async () => {
     const w = await open({}, false);
     expect(w.text()).not.toContain('New channel');
@@ -113,7 +130,7 @@ describe('making one', () => {
     await w.get('.modal input[type=checkbox]').setValue(true);
     await button(w, 'Save').trigger('click');
     await flushPromises();
-    expect(sent('POST', '/api/channels')).toEqual([{ name: 'Krimi', source: 'genre', value: 'Krimi', section: 1, shuffle: true }]);
+    expect(sent('POST', '/api/channels')).toEqual([{ name: 'Krimi', source: 'genre', value: 'Krimi', section: 1, shuffle: true, pause: 0 }]);
   });
   it('nothing chosen: said; the server refusing: its message', async () => {
     const w = await open({ 'POST /api/channels': () => new Response(JSON.stringify({ error: 'There is nothing to show for this' }), { status: 400 }) });
@@ -124,7 +141,7 @@ describe('making one', () => {
     await w.findAll('.form-grid select')[1].setValue('30');
     await button(w, 'Save').trigger('click');
     await flushPromises();
-    expect(sent('POST', '/api/channels')).toEqual([{ name: 'Lost', source: 'show', value: '30', section: null, shuffle: false }]);
+    expect(sent('POST', '/api/channels')).toEqual([{ name: 'Lost', source: 'show', value: '30', section: null, shuffle: false, pause: 0 }]);
     expect(w.text()).toContain('There is nothing to show for this');
   });
   it('changed and removed', async () => {
@@ -134,7 +151,7 @@ describe('making one', () => {
     await w.get('.form-grid input').setValue('Lost am Abend');
     await button(w, 'Save').trigger('click');
     await flushPromises();
-    expect(sent('PATCH', '/api/channels/1')).toEqual([{ name: 'Lost am Abend', source: 'show', value: '30', section: null, shuffle: false }]);
+    expect(sent('PATCH', '/api/channels/1')).toEqual([{ name: 'Lost am Abend', source: 'show', value: '30', section: null, shuffle: false, pause: 0 }]);
     await w.findAll('.ch')[1].findAll('button').find(b => b.text() === 'Remove')!.trigger('click');
     await button(w, 'Remove').trigger('click');
     await flushPromises();

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../api.dart';
+import '../widgets/account.dart';
 import '../i18n.dart';
 import '../theme.dart';
 import 'detail.dart';
@@ -25,6 +26,12 @@ String hm(num ms, [int skew = 0]) {
   return '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 }
 
+/// In the break after a movie the title the server gives comes only then: when, by this device's clock (else null).
+DateTime? airTime(Map slot, Object? serverNow) {
+  final wait = ((slot['start'] ?? 0) as num) - ((serverNow ?? 0) as num);
+  return serverNow != null && wait > 0 ? DateTime.now().add(Duration(milliseconds: wait.toInt())) : null;
+}
+
 /// "Lost · S1E2 · Tabula Rasa", "Heat".
 String slotTitle(Map item) => item['type'] == 'episode'
     ? [item['grandparentTitle'] ?? item['title'], 'S${item['parentIndex'] ?? 0}E${item['index'] ?? 0}', if (item['grandparentTitle'] != null) item['title']].join(' · ')
@@ -34,6 +41,8 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
   List<Map<String, dynamic>>? channels;
   bool canEdit = false;
   bool asGuide = false; // the TV guide of all channels instead of the cards (kept on this device)
+  bool loading = false; // the guide's hours are still being asked for
+  int asked = 0;
   String? error;
   int skew = 0; // the server's clock against this one
   Timer? timer;
@@ -66,26 +75,39 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
   }
 
   Future<void> load() async {
+    final nr = ++asked;
+    if (asGuide) setState(() => loading = true);
     try {
       final r = await api.get('/api/channels${asGuide ? '?hours=$guideHours' : ''}');
       final list = [for (final c in (r['channels'] as List? ?? const [])) Map<String, dynamic>.from(c)];
-      // (A server from before the guide of all channels: each one's own.)
-      if (asGuide) {
-        await Future.wait([
-          for (final c in list.where((c) => c['guide'] == null))
-            api.get('/api/channels/${c['id']}?hours=$guideHours').then((one) { c['guide'] = one['channel']?['guide']; }, onError: (_) {}),
-        ]);
+      if (!mounted || nr != asked) return;
+      // (What was there stays until the new hours come.)
+      final before = {for (final c in channels ?? const <Map<String, dynamic>>[]) c['id']: c['guide']};
+      for (final c in list) {
+        if (asGuide && c['guide'] == null && before[c['id']] != null) c['old'] = before[c['id']];
       }
-      if (!mounted) return;
       setState(() {
         skew = ((r['now'] ?? 0) as num).toInt() - DateTime.now().millisecondsSinceEpoch;
         channels = list;
         canEdit = r['can_edit'] == true;
         error = null;
       });
+      // (A server from before the guide of all channels: each one's own, one after the other, shown as they come.)
+      if (asGuide) {
+        for (final c in list.where((c) => c['guide'] == null)) {
+          try {
+            final one = await api.get('/api/channels/${c['id']}?hours=$guideHours');
+            if (!mounted || nr != asked) return;
+            setState(() => c['guide'] = one['channel']?['guide']);
+          } catch (_) {
+            if (!mounted || nr != asked) return;
+          }
+        }
+      }
     } catch (e) {
-      if (mounted) setState(() => error = '$e');
+      if (mounted && nr == asked) setState(() => error = '$e');
     }
+    if (mounted && nr == asked && loading) setState(() => loading = false);
   }
 
   void say(String s) {
@@ -100,7 +122,7 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
       if (now is! Map) return say(tr('Nothing is on here for you'));
       if (!mounted) return;
       final item = Map<String, dynamic>.from(now['item'] as Map);
-      await Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerScreen(api: api, item: {...item, 'viewOffset': now['offset']}, channel: '${c['id']}')));
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerScreen(api: api, item: {...item, 'viewOffset': now['offset']}, channel: '${c['id']}', airAt: airTime(now, r['now']))));
       load();
     } catch (e) {
       say('$e');
@@ -120,7 +142,20 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
             width: 520,
             child: ListView(shrinkWrap: true, children: [
               for (var i = 0; i < list.length; i++)
-                guideRow(list[i], i == 0),
+                ...[
+                  for (final (a, b) in breaksOf(list, DateTime.now().millisecondsSinceEpoch + skew))
+                    if (b == list[i]['start'])
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        child: Row(children: [
+                          SizedBox(width: 46, child: Text(hm(a, skew), style: TextStyle(color: context.dim))),
+                          Icon(Icons.local_cafe_outlined, size: 16, color: context.dim),
+                          const SizedBox(width: 8),
+                          Text(tr('Break'), style: TextStyle(color: context.dim)),
+                        ]),
+                      ),
+                  guideRow(list[i], i == 0 && (list[i]['start'] as num) <= DateTime.now().millisecondsSinceEpoch + skew),
+                ],
             ]),
           ),
           actions: [
@@ -272,6 +307,15 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
   static const _px = 5.0; // a minute
   static const _row = 64.0, _head = 32.0;
 
+  /// A channel's hours: until they are loaded at least what is on now and next.
+  static List<Map> hoursOf(Map c) => ((c['guide'] ?? c['old'] ?? [c['now'], c['next']]) as List).whereType<Map>().toList();
+
+  /// The breaks in a channel's hours: from when to when (the one going on now too).
+  static List<(num, num)> breaksOf(List<Map> list, num now) => [
+        for (var i = 0; i < list.length; i++)
+          if ((list[i]['start'] as num) - (i == 0 ? now : list[i - 1]['end'] as num) > (i == 0 ? 0 : 20000)) (i == 0 ? now : list[i - 1]['end'] as num, list[i]['start'] as num),
+      ];
+
   void setGuide(bool on) {
     setState(() => asGuide = on);
     SharedPreferences.getInstance().then((p) => p.setBool('channelGuide', on));
@@ -328,7 +372,10 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
     return Card(
       key: const ValueKey('tv-guide'),
       clipBehavior: Clip.antiAlias,
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      child: Column(children: [
+        // (Always there, so nothing moves when it ends.)
+        SizedBox(height: 3, child: loading ? const LinearProgressIndicator(minHeight: 3) : null),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         // (The names stay while the hours scroll.)
         Container(
           width: names,
@@ -379,7 +426,22 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
                       height: _row,
                       decoration: BoxDecoration(border: Border(top: line)),
                       child: Stack(children: [
-                        for (final s in (c['guide'] as List? ?? const []).whereType<Map>())
+                        for (final (a, b) in breaksOf(hoursOf(c), now))
+                          if (x(b) - x(a) > 4)
+                            Positioned(
+                              left: x(a),
+                              width: x(b) - x(a) - 3,
+                              top: 5,
+                              bottom: 5,
+                              child: Tooltip(
+                                message: '${tr('Break')} · ${hm(a, skew)}–${hm(b, skew)}',
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(border: Border.all(color: line.color), borderRadius: BorderRadius.circular(7)),
+                                  child: x(b) - x(a) > 22 ? Icon(Icons.local_cafe_outlined, size: 14, color: context.dim) : null,
+                                ),
+                              ),
+                            ),
+                        for (final s in hoursOf(c))
                           if (x(s['end'] as num) - x(s['start'] as num) > 4) slot(c, s),
                         if (c['now'] is! Map)
                           Positioned(left: 12, top: 22, child: Text(tr('Nothing is on here for you'), style: TextStyle(fontSize: 12, color: context.dim))),
@@ -391,6 +453,7 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
             ),
           ),
         ),
+        ]),
       ]),
     );
   }
@@ -429,9 +492,13 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
                 else ...[
                   Text(slotTitle(item), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                   const SizedBox(height: 8),
-                  LinearProgressIndicator(value: share, minHeight: 4, borderRadius: BorderRadius.circular(2)),
-                  const SizedBox(height: 4),
-                  Text('${hm(now!['start'], skew)}–${hm(now['end'], skew)}', style: TextStyle(color: context.dim, fontSize: 12)),
+                  if ((now!['start'] as num) > at)
+                    Text(tr('Break · on again at {time}', {'time': hm(now['start'], skew)}), style: const TextStyle(fontSize: 13))
+                  else ...[
+                    LinearProgressIndicator(value: share, minHeight: 4, borderRadius: BorderRadius.circular(2)),
+                    const SizedBox(height: 4),
+                    Text('${hm(now['start'], skew)}–${hm(now['end'], skew)}', style: TextStyle(color: context.dim, fontSize: 12)),
+                  ],
                 ],
                 if (next != null)
                   Padding(
@@ -462,6 +529,7 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
       appBar: AppBar(title: Text(tr('TV channels')), actions: [
         if (canEdit) IconButton(tooltip: tr('Suggestions'), icon: const Icon(Icons.auto_awesome_outlined), onPressed: suggest),
         if (canEdit) IconButton(tooltip: tr('New channel'), icon: const Icon(Icons.add), onPressed: () => edit()),
+        AccountButton(api: api),
       ]),
       body: error != null
           ? Center(child: Text(error!))
@@ -520,6 +588,7 @@ class _ChannelDialogState extends State<_ChannelDialog> {
   late String value = '${widget.channel?['value'] ?? ''}';
   late String section = widget.channel?['section'] == null ? '' : '${widget.channel!['section']}';
   late bool shuffle = widget.channel?['shuffle'] == true;
+  late int pause = ((widget.channel?['pause'] ?? 0) as num).toInt(); // minutes of break after each movie
   late final name = TextEditingController(text: '${widget.channel?['name'] ?? ''}');
   Map<String, dynamic>? sources;
   List<Map<String, dynamic>> libraries = [];
@@ -609,6 +678,16 @@ class _ChannelDialogState extends State<_ChannelDialog> {
                   });
                 },
               ),
+            if (source != 'show')
+              DropdownButtonFormField<int>(
+                initialValue: pause,
+                decoration: InputDecoration(labelText: tr('Break after each movie')),
+                items: [
+                  DropdownMenuItem(value: 0, child: Text(tr('No break'))),
+                  for (final n in {3, 5, 10, if (pause > 0) pause}) DropdownMenuItem(value: n, child: Text(tr('{n} minutes', {'n': n}))),
+                ],
+                onChanged: (v) => setState(() => pause = v ?? 0),
+              ),
             TextField(controller: name, maxLength: 60, decoration: InputDecoration(labelText: tr('Name'))),
             SwitchListTile(contentPadding: EdgeInsets.zero, value: shuffle, onChanged: (v) => setState(() => shuffle = v), title: Text(tr('Shuffle: a new order each time round'))),
             if (problem != null) Text(problem!, style: TextStyle(color: context.bad)),
@@ -620,7 +699,7 @@ class _ChannelDialogState extends State<_ChannelDialog> {
         FilledButton(
           onPressed: () {
             if (value.isEmpty) return setState(() => problem = tr('Choose what it shows'));
-            Navigator.pop(context, {'name': name.text.trim(), 'source': source, 'value': value, 'section': source != 'show' && section.isNotEmpty ? int.tryParse(section) : null, 'shuffle': shuffle});
+            Navigator.pop(context, {'name': name.text.trim(), 'source': source, 'value': value, 'section': source != 'show' && section.isNotEmpty ? int.tryParse(section) : null, 'shuffle': shuffle, 'pause': source == 'show' ? 0 : pause});
           },
           child: Text(tr('Save')),
         ),

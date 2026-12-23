@@ -403,7 +403,9 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   **Suggestions** offers channels from what the library has most of — the biggest genres, collections of three
   movies or more, the shows with the most episodes — all ticked, made with one click. The programme is counted
   from when the channel was made: whoever switches on joins what is on at that moment, at its place, and the
-  player goes on with what follows. Each card shows what is on now (with a bar and its times) and next;
+  player goes on with what follows. **Break after each movie** (3, 5 or 10 minutes, off by default, set per channel)
+  leaves time to stretch: the player counts down to the next title, and the break stands in the programme, so everyone
+  comes back to the same beginning. Switching it on or off moves the channel's programme once. Each card shows what is on now (with a bar and its times) and next;
   *Programme* lists the next twelve hours. **TV guide** shows all channels under one another with the time along
   the top, twelve hours ahead: a click on what is on now switches on, one on a later title opens its page. Each person gets the programme of what they may see (age limits,
   libraries); a channel with nothing for them is not shown. Nothing runs on the server while nobody watches:
@@ -534,7 +536,7 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   from a title's menu.
 - **Plex** — **Sync with Plex** keeps watched state, resume points and ratings in step with a
   running Plex server (both ways, or one way), and takes over Plex's matches and its intro and
-  credits markers where this server has none, and each person's Plex playlists. **Import from your old server** brings over the
+  credits markers where this server has none, and each person's Plex playlists; their watchlist goes along too. **Import from your old server** brings over the
   libraries, watched state, play history, resume points, ratings, markers, edited details, cast
   and playlists from its database. Details: [libraries.md](libraries.md).
 - **The app** — Lichtspiel for Windows, Android (also Fire TV), macOS, iPhone and iPad (Flutter,

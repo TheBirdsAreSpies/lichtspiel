@@ -13,6 +13,7 @@ import FolderPicker from '../components/FolderPicker.vue';
 import Modal from '../components/Modal.vue';
 import OldServerImport from '../components/OldServerImport.vue';
 import PlexSyncPanel from '../components/PlexSyncPanel.vue';
+import Skeleton from '../components/Skeleton.vue';
 
 interface Lib extends Section {
   paths: string[], scanning?: boolean, scannedAt?: number, videoCount?: number, trash?: number, language?: string,
@@ -176,7 +177,7 @@ async function addLibrary() {
       <code>mkv mp4 avi mov ts m2ts wmv webm mpg vob flv ogv 3gp …</code>
     </p>
     <p v-if="error" class="err">{{ error }}</p>
-    <div v-if="libs === null" class="skel line"></div>
+    <Skeleton v-if="libs === null" :n="6" />
 
     <section v-for="s in libs || []" :key="s.id + ':' + refused" class="panel lib">
       <div class="head">

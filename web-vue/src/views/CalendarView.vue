@@ -5,6 +5,7 @@ import { api, picture } from '../api';
 import { comingDay, comingWhat, loadComing, type Coming } from '../coming';
 import { lang, t } from '../i18n';
 import { toast } from '../toast';
+import Skeleton from '../components/Skeleton.vue';
 
 const DAYS = 90;
 const entries = ref<Coming[] | null>(null);
@@ -42,7 +43,7 @@ async function wish(e: Coming) {
     <h1>{{ t('Calendar') }}</h1>
     <p class="dim">{{ t('New episodes of the shows in your libraries, looked up once a day. With the wish list plugin on, coming movies and shows too, to be wished for right here.') }}</p>
     <p v-if="error" class="err">{{ error }}</p>
-    <div v-else-if="entries === null" class="skel line"></div>
+    <Skeleton v-else-if="entries === null" :n="6" />
     <p v-else-if="!entries.length" class="empty">{{ t('Nothing is coming in the next {n} days.', { n: DAYS }) }}</p>
     <template v-for="[date, list] in days" :key="date">
       <h2>{{ comingDay(date, true) }}</h2>

@@ -5,6 +5,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { api, get, session } from '../../api';
 import { lang, t } from '../../i18n';
 import Modal from '../Modal.vue';
+import Skeleton from '../Skeleton.vue';
 
 interface Report { error?: string, at?: number, pulled_watched?: number, pulled_ratings?: number, pulled_watchlist?: number,
   pushed_watched?: number, pushed_ratings?: number, pushed_watchlist?: number }
@@ -80,7 +81,7 @@ function summary(r?: Report | null) {
   <section class="panel">
     <h2>Trakt <span v-if="p && p.connected" class="ok-msg small">{{ t('connected') }}</span></h2>
     <p v-if="error" class="err">{{ error }}</p>
-    <div v-if="!p && !error" class="skel line"></div>
+    <Skeleton v-if="!p && !error" :n="3" />
     <template v-else-if="p">
       <p v-if="!p.configured">{{ t('Trakt is not set up yet') }}. {{ session.me?.admin ? t('Create a Trakt app at {url} (redirect URI {redirect}) and enter its Client ID and Client Secret below.', { url: p.app_url || '', redirect: p.redirect_uri || '' }) : t('An admin needs to create a Trakt app first.') }}</p>
       <template v-else-if="!p.connected">

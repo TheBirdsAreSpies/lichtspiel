@@ -6,6 +6,7 @@ import { api, get, list, session, type Group, type Item, type Playlist } from '.
 import { t } from '../i18n';
 import AskDialog from './AskDialog.vue';
 import Modal from './Modal.vue';
+import Skeleton from './Skeleton.vue';
 
 const props = defineProps<{ item: Item }>();
 const emit = defineEmits<{ close: [], changed: [] }>();
@@ -72,7 +73,7 @@ async function make(name: string | null) {
     <template v-else>
       <input v-model="q" type="search" class="full" :placeholder="t('Search')" :aria-label="t('Search')">
       <div class="pick-list">
-        <div v-if="rows === null" class="skel line"></div>
+        <Skeleton v-if="rows === null" :n="3" />
         <button v-for="r in hits.slice(0, LIMIT)" :key="r.kind + r.name" class="pick" @click="run(r)"><span class="grow">{{ r.name }}</span><span class="dim">{{ r.kind }}</span></button>
         <div v-if="hits.length > LIMIT" class="dim pad">{{ t('{n} more — type to narrow down', { n: hits.length - LIMIT }) }}</div>
         <div v-if="rows !== null && !hits.length" class="dim pad">{{ t('Nothing found.') }}</div>

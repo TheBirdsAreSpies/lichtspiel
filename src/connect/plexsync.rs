@@ -92,6 +92,9 @@ pub struct Config {
     /// Copies each person's normal Plex video playlists here (Plex is their master; not with "to_plex").
     #[serde(default = "yes")]
     pub playlists: bool,
+    /// Keeps each person's watchlist in step with the one of their Plex account (it is kept at Plex online, not on the Plex server).
+    #[serde(default = "yes")]
+    pub watchlist: bool,
     /// "both", "from_plex" (Plex is the master: this server copies it) or "to_plex" (this server is the master).
     #[serde(default = "both")]
     pub direction: String,
@@ -117,7 +120,7 @@ fn both() -> String {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { enabled: false, url: String::new(), interval_minutes: interval(), watched: true, resume: true, ratings: true, markers: true, matches: true, playlists: true, direction: both(), path_map: vec![], accounts: vec![], client_id: String::new() }
+        Config { enabled: false, url: String::new(), interval_minutes: interval(), watched: true, resume: true, ratings: true, markers: true, matches: true, playlists: true, watchlist: true, direction: both(), path_map: vec![], accounts: vec![], client_id: String::new() }
     }
 }
 
@@ -150,6 +153,22 @@ struct State {
     /// "user id:Plex playlist key" → the playlist here kept in step with it.
     #[serde(default)]
     playlists: BTreeMap<String, u64>,
+    /// user id → what was on both watchlists after the last sync.
+    #[serde(default)]
+    watchlists: BTreeMap<u64, Listed>,
+    /// Plex's online key of a title → its external ids, for titles the Plex server does not have (asked once).
+    #[serde(default)]
+    online_ids: BTreeMap<String, Vec<String>>,
+}
+
+#[derive(Serialize, Deserialize, Default)]
+struct Listed {
+    /// The Plex account it was agreed with (its token's last letters); another one starts over.
+    #[serde(default)]
+    account: String,
+    /// Item here → Plex's online key.
+    #[serde(default)]
+    items: BTreeMap<u64, String>,
 }
 
 fn config_path(app: &App) -> PathBuf {
@@ -196,7 +215,7 @@ pub fn public(app: &App) -> Value {
     let last = std::fs::read(last_path(app)).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok());
     json!({
         "enabled": c.enabled, "url": c.url, "interval_minutes": c.interval_minutes,
-        "watched": c.watched, "resume": c.resume, "ratings": c.ratings, "markers": c.markers, "matches": c.matches, "playlists": c.playlists, "direction": c.direction,
+        "watched": c.watched, "resume": c.resume, "ratings": c.ratings, "markers": c.markers, "matches": c.matches, "playlists": c.playlists, "watchlist": c.watchlist, "direction": c.direction,
         "path_map": c.path_map,
         "accounts": c.accounts.iter().map(|a| json!({"id": a.id, "token_hint": hint(&a.token), "user_id": a.user_id, "plex_name": a.plex_name,
             "username": db.user(a.user_id).map(|u| u.username.clone())})).collect::<Vec<_>>(),
@@ -205,7 +224,7 @@ pub fn public(app: &App) -> Value {
     })
 }
 
-/// Saves new settings: {enabled, url, interval_minutes, watched, resume, ratings, markers, matches, playlists, direction,
+/// Saves new settings: {enabled, url, interval_minutes, watched, resume, ratings, markers, matches, playlists, watchlist, direction,
 /// path_map: [{from, to}], accounts: [{id?, token?, user_id}]} (a known id
 /// without a token keeps its token).
 pub fn update(app: &App, body: &Value) -> Result<Value, String> {
@@ -213,7 +232,7 @@ pub fn update(app: &App, body: &Value) -> Result<Value, String> {
     if let Some(v) = body.get("enabled").and_then(Value::as_bool) { c.enabled = v; }
     if let Some(v) = body.get("url").and_then(Value::as_str) { c.url = v.trim().to_string(); }
     if let Some(v) = body.get("interval_minutes").and_then(Value::as_u64) { c.interval_minutes = v.clamp(1, 24 * 60); }
-    for (k, f) in [("watched", &mut c.watched), ("resume", &mut c.resume), ("ratings", &mut c.ratings), ("markers", &mut c.markers), ("matches", &mut c.matches), ("playlists", &mut c.playlists)] {
+    for (k, f) in [("watched", &mut c.watched), ("resume", &mut c.resume), ("ratings", &mut c.ratings), ("markers", &mut c.markers), ("matches", &mut c.matches), ("playlists", &mut c.playlists), ("watchlist", &mut c.watchlist)] {
         if let Some(v) = body.get(k).and_then(Value::as_bool) { *f = v; }
     }
     if let Some(v) = body.get("direction").and_then(Value::as_str) {
@@ -768,6 +787,25 @@ fn sync_account(app: &Arc<App>, c: &Config, url: &str, acc: &Account, maps: &[(S
     } else {
         Value::Null
     };
+    // The watchlist, with the one of the Plex account (a failure there does not stop the rest).
+    let watchlist = if c.watchlist {
+        progress(app, "Syncing with Plex: watchlist", 0, 1);
+        let mut online: HashMap<String, u64> = HashMap::new();
+        {
+            let db = app.db.lock().unwrap();
+            for (p, id) in &matched {
+                let (guid, target) = match db.items.get(id).map(|i| i.kind) {
+                    Some(ItemKind::Movie) => (Some(p.guid.as_str()), Some(*id)),
+                    Some(ItemKind::Episode) => (p.show_rk.as_ref().and_then(|k| shows.get(k)).map(|s| s.0.as_str()), crate::server::App::top_level(&db, *id)),
+                    _ => continue,
+                };
+                if let (Some(k), Some(t)) = (guid.and_then(online_key), target) { online.entry(k).or_insert(t); }
+            }
+        }
+        sync_watchlist(app, c, acc, online, state).unwrap_or_else(|e| json!({"error": e}))
+    } else {
+        Value::Null
+    };
     // Then tell Plex. What could not be sent is agreed again next time.
     let mut errors: Vec<String> = vec![];
     let total = pushes.len();
@@ -796,9 +834,118 @@ fn sync_account(app: &Arc<App>, c: &Config, url: &str, acc: &Account, maps: &[(S
     Ok(json!({
         "plex_items": plex_items, "matched": matched.len(), "not_found": missing.len(),
         "not_found_examples": missing.iter().take(8).collect::<Vec<_>>(),
-        "to_here": here.json(), "to_plex": there.json(), "markers": markers_taken, "matches": matches_taken, "playlists": playlists,
+        "to_here": here.json(), "to_plex": there.json(), "markers": markers_taken, "matches": matches_taken, "playlists": playlists, "watchlist": watchlist,
         "error": if errors.is_empty() { Value::Null } else { json!(format!("Not everything reached Plex: {}", errors.join("; "))) },
     }))
+}
+
+/// Where Plex keeps the watchlists: with the account, online.
+const DISCOVER: &str = "https://discover.provider.plex.tv";
+/// Titles whose ids are asked from Plex online per run (each once).
+const LOOKUPS: usize = 100;
+
+/// Plex's online key of a movie or show ("plex://movie/5d77…" → "5d77…").
+fn online_key(guid: &str) -> Option<String> {
+    let k = guid.strip_prefix("plex://movie/").or_else(|| guid.strip_prefix("plex://show/"))?;
+    (!k.is_empty() && k.chars().all(|c| c.is_ascii_alphanumeric())).then(|| k.to_string())
+}
+
+/// The titles on the account's watchlist, newest first: (Plex's online key, is it a show, since when or 0).
+/// An answer that is not a whole list is an error: what is missing would count as taken off.
+fn plex_watchlist(client: &str, token: &str) -> Result<Vec<(String, bool, u64)>, String> {
+    let mut out = vec![];
+    let mut start = 0;
+    loop {
+        let v = request("GET", &format!("{DISCOVER}/library/sections/watchlist/all?sort=watchlistedAt:desc&X-Plex-Container-Start={start}&X-Plex-Container-Size=100"), client, token)?;
+        let mc = &v["MediaContainer"];
+        let list = mc["Metadata"].as_array().cloned().unwrap_or_default();
+        let total = num(&mc["totalSize"]).or_else(|| num(&mc["size"])).ok_or("Plex did not answer with a watchlist")? as usize;
+        start += list.len();
+        for m in &list {
+            let key = m["guid"].as_str().and_then(online_key).or_else(|| m["ratingKey"].as_str().map(String::from));
+            if let Some(k) = key { out.push((k, m["type"] == "show", num(&m["watchlistedAt"]).unwrap_or(0.0) as u64)); }
+        }
+        if start >= total { return Ok(out); }
+        if list.is_empty() { return Err("Plex did not send the whole watchlist".into()); }
+    }
+}
+
+/// Keeps the person's watchlist (movies and shows) in step with their Plex account's: what was put on or taken
+/// off on one side since the last sync is on the other side too; the first time both lists are put together.
+/// Titles that are not in the library stay on the Plex list as they are.
+/// `online`: Plex's online keys → the item here, as far as the Plex server told them.
+fn sync_watchlist(app: &App, c: &Config, acc: &Account, mut online: HashMap<String, u64>, state: &mut State) -> Result<Value, String> {
+    let started = now();
+    let plex = plex_watchlist(&c.client_id, &acc.token)?;
+    let u = acc.user_id;
+    let mut agreed = state.watchlists.remove(&u).filter(|l| l.account == hint(&acc.token)).map(|l| l.items).unwrap_or_default();
+    for (id, k) in &agreed { online.entry(k.clone()).or_insert(*id); }
+    // On the Plex list, but not on the Plex server: found here by its IMDb, TMDB or TheTVDB id.
+    let mut asked = 0;
+    for (k, ..) in &plex {
+        if online.contains_key(k) || state.online_ids.contains_key(k) || asked >= LOOKUPS || app.job_cancelled() { continue; }
+        asked += 1;
+        let Ok(v) = request("GET", &format!("{DISCOVER}/library/metadata/{k}"), &c.client_id, &acc.token) else { continue };
+        let ids = guid_ids(&v["MediaContainer"]["Metadata"][0]);
+        if !ids.is_empty() { state.online_ids.insert(k.clone(), ids); }
+    }
+    let (mut added, mut removed, mut sends) = (0, 0, vec![]);
+    let mut elsewhere = 0;
+    {
+        let mut db = app.db.lock().unwrap();
+        let Some(user) = db.user(u).cloned() else { return Err("The person for this Plex account no longer exists".into()) };
+        let mut by_id: HashMap<(bool, String), u64> = HashMap::new();
+        for it in db.items.values().filter(|i| matches!(i.kind, ItemKind::Movie | ItemKind::Show) && !i.hidden()) {
+            for (src, v) in it.extra.get("ids").and_then(Value::as_object).into_iter().flatten() {
+                let v = v.as_str().map(String::from).unwrap_or_else(|| v.to_string());
+                by_id.entry((it.kind == ItemKind::Show, format!("{src}://{v}"))).or_insert(it.id);
+            }
+        }
+        let mut there: HashMap<u64, u64> = HashMap::new();
+        let mut key_of: HashMap<u64, String> = online.iter().map(|(k, id)| (*id, k.clone())).collect();
+        for (n, (k, show, at)) in plex.iter().enumerate() {
+            let id = online.get(k).copied().or_else(|| state.online_ids.get(k)?.iter().find_map(|i| by_id.get(&(*show, i.clone())).copied()));
+            match id {
+                Some(id) => {
+                    // Without a time from Plex: now, in Plex's order.
+                    there.entry(id).or_insert(if *at > 0 { *at } else { started.saturating_sub(n as u64) });
+                    key_of.insert(id, k.clone());
+                }
+                None => elsewhere += 1,
+            }
+        }
+        for (id, k) in key_of {
+            if !db.items.get(&id).is_some_and(|i| !i.hidden() && db.can_see_item(&user, i)) { agreed.remove(&id); continue; }
+            let (h, p) = (db.view(u, id).watchlist_at > 0, there.contains_key(&id));
+            // The two differ: the side that is no longer as agreed has changed.
+            let on = directed(&c.direction, if h == p { h } else { !agreed.contains_key(&id) }, h, p);
+            if on != h {
+                db.view_mut(u, id).watchlist_at = if on { there.get(&id).copied().unwrap_or(started) } else { 0 };
+                if on { added += 1 } else { removed += 1 }
+            }
+            if on != p {
+                sends.push((id, k, on));
+            } else if on {
+                agreed.insert(id, k);
+            } else {
+                agreed.remove(&id);
+            }
+        }
+    }
+    if added + removed > 0 { app.save(); }
+    let (mut sent, mut taken_off, mut error) = (0, 0, None);
+    for (id, k, on) in sends {
+        // What could not be sent stays as it was agreed before, so it is sent next time.
+        if app.job_cancelled() { break; }
+        let what = if on { "addToWatchlist" } else { "removeFromWatchlist" };
+        match request("PUT", &format!("{DISCOVER}/actions/{what}?ratingKey={k}"), &c.client_id, &acc.token) {
+            Ok(_) if on => { agreed.insert(id, k); sent += 1; }
+            Ok(_) => { agreed.remove(&id); taken_off += 1; }
+            Err(e) => error = Some(e),
+        }
+    }
+    state.watchlists.insert(u, Listed { account: hint(&acc.token), items: agreed });
+    Ok(json!({"added": added, "removed": removed, "plex_added": sent, "plex_removed": taken_off, "elsewhere": elsewhere, "error": error}))
 }
 
 /// A Plex key as text (Plex sends it as a string, sometimes as a number).
@@ -907,6 +1054,62 @@ mod tests {
         assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 0, "a redirect from Plex sent the Plex token elsewhere");
     }
 
+    #[test]
+    fn the_watchlist_goes_both_ways_and_what_was_taken_off_stays_off() {
+        use crate::library::metadata::fake_internet;
+        let (app, root) = crate::server::tests::test_app("plexsync-watchlist");
+        {
+            let mut db = app.db.lock().unwrap();
+            for (id, title) in [(50u64, "Heat"), (51, "Alien"), (52, "Ran")] {
+                db.items.insert(id, serde_json::from_value(json!({"id": id, "section_id": 1, "kind": "movie", "title": title, "sort_title": title, "added_at": 0, "updated_at": 0,
+                    "extra": {"ids": {"tmdb": id.to_string()}}})).unwrap());
+            }
+            db.view_mut(1, 51).watchlist_at = 99;
+        }
+        // Plex's list: Heat (known by its key), Ran (only by its id), and one that is not here.
+        let list = Arc::new(std::sync::Mutex::new(vec!["aa", "cc", "dd"]));
+        let l = list.clone();
+        let net = fake_internet::serve_calls(move |call| {
+            let mut l = l.lock().unwrap();
+            let (path, q) = call.path.split_once('?').unwrap_or((&call.path, ""));
+            match path.strip_prefix("discover.provider.plex.tv/")? {
+                "library/sections/watchlist/all" => fake_internet::json(json!({"MediaContainer": {"totalSize": l.len(),
+                    "Metadata": l.iter().map(|k| json!({"ratingKey": k, "guid": format!("plex://movie/{k}"), "type": "movie"})).collect::<Vec<_>>()}})),
+                "library/metadata/cc" => fake_internet::json(json!({"MediaContainer": {"Metadata": [{"Guid": [{"id": "tmdb://52"}]}]}})),
+                "library/metadata/dd" => fake_internet::json(json!({"MediaContainer": {"Metadata": [{"Guid": [{"id": "tmdb://999"}]}]}})),
+                "actions/addToWatchlist" if q == "ratingKey=bb" => { l.push("bb"); fake_internet::json(json!({})) }
+                "actions/removeFromWatchlist" if q == "ratingKey=aa" => { l.retain(|k| *k != "aa"); fake_internet::json(json!({})) }
+                _ => None,
+            }
+        });
+        let c = Config::default();
+        let acc = Account { id: "a".into(), token: "token".into(), user_id: 1, plex_name: String::new() };
+        let mut state = State::default();
+        let known = || -> HashMap<String, u64> { [("aa".to_string(), 50), ("bb".to_string(), 51)].into() };
+        let on = |id: u64| app.db.lock().unwrap().view(1, id).watchlist_at > 0;
+        // First the two lists together.
+        let r = sync_watchlist(&app, &c, &acc, known(), &mut state).unwrap();
+        assert_eq!(r, json!({"added": 2, "removed": 0, "plex_added": 1, "plex_removed": 0, "elsewhere": 1, "error": null}));
+        assert!(on(50) && on(51) && on(52));
+        // Heat taken off here, Alien in Plex.
+        app.db.lock().unwrap().view_mut(1, 50).watchlist_at = 0;
+        list.lock().unwrap().retain(|k| *k != "bb");
+        let r = sync_watchlist(&app, &c, &acc, known(), &mut state).unwrap();
+        assert_eq!(r, json!({"added": 0, "removed": 1, "plex_added": 0, "plex_removed": 1, "elsewhere": 1, "error": null}));
+        assert!(!on(50) && !on(51) && on(52));
+        assert_eq!(*list.lock().unwrap(), ["cc", "dd"]);
+        // Nothing more to do, and the ids are asked only once.
+        let r = sync_watchlist(&app, &c, &acc, known(), &mut state).unwrap();
+        assert_eq!((&r["added"], &r["removed"], &r["plex_added"], &r["plex_removed"]), (&json!(0), &json!(0), &json!(0), &json!(0)));
+        assert_eq!(net.asked.lock().unwrap().iter().filter(|p| p.contains("library/metadata/")).count(), 2);
+        // An answer that is no list takes nothing off.
+        drop(net);
+        let _net = fake_internet::serve(|_| fake_internet::json(json!({})));
+        assert!(sync_watchlist(&app, &c, &acc, known(), &mut state).is_err());
+        assert!(on(52));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// A Plex server with one movie library holding `movie` (its JSON); anything else answers {}.
     fn fake_plex(movie: Value) -> String {
         use std::io::{Read, Write};
@@ -945,7 +1148,7 @@ mod tests {
         }
         // Finished in Plex: watched, no resume point, and no time it was watched (marked by hand).
         let url = fake_plex(json!({"ratingKey": "7", "viewCount": 1, "Media": [{"Part": [{"file": "/m/Heat.mkv"}]}]}));
-        let c: Config = serde_json::from_value(json!({"url": url, "markers": false, "matches": false})).unwrap();
+        let c: Config = serde_json::from_value(json!({"url": url, "markers": false, "matches": false, "watchlist": false})).unwrap();
         let acc = Account { id: "a".into(), token: "t".into(), user_id: 1, plex_name: String::new() };
         let by_path: HashMap<String, u64> = [(path_key("/m/Heat.mkv"), 50)].into();
         let mut state = State::default();
@@ -973,7 +1176,7 @@ mod tests {
             let mut movie = json!({"ratingKey": "7", "userRating": 8.0, "Media": [{"Part": [{"file": "/m/Heat.mkv"}]}]});
             if let Some(r) = rated { movie["lastRatedAt"] = json!(r); }
             let url = fake_plex(movie);
-            let c: Config = serde_json::from_value(json!({"url": url, "markers": false, "matches": false})).unwrap();
+            let c: Config = serde_json::from_value(json!({"url": url, "markers": false, "matches": false, "watchlist": false})).unwrap();
             let acc = Account { id: "a".into(), token: "t".into(), user_id: 1, plex_name: String::new() };
             let by_path: HashMap<String, u64> = [(path_key("/m/Heat.mkv"), 50)].into();
             let start = now();
@@ -1394,6 +1597,6 @@ Connection: close
         assert_eq!(e2, "No Plex account added");
         assert_eq!(r["ok"], json!(false));
         assert_eq!(r["accounts"], json!([{"user_id": 9, "plex_name": "gone", "error": "The person for this Plex account no longer exists"}]));
-        assert_eq!(state, json!({"url": PLEX, "items": {}, "playlists": {}}));
+        assert_eq!(state, json!({"url": PLEX, "items": {}, "playlists": {}, "watchlists": {}, "online_ids": {}}));
     }
 }

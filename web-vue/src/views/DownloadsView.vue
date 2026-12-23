@@ -9,6 +9,7 @@ import { fmtDate, fmtSize } from '../format';
 import { t } from '../i18n';
 import { toast } from '../toast';
 import Modal from '../components/Modal.vue';
+import Skeleton from '../components/Skeleton.vue';
 
 const STATES: Record<string, string> = { queued: 'Waiting', converting: 'Converting', ready: 'Ready', failed: 'Failed' };
 const list = ref<DownloadList | null>(null);
@@ -72,7 +73,7 @@ async function clearFinished() {
       <label v-if="session.me?.admin" class="check"><input v-model="all" type="checkbox"> {{ t('Everyone’s downloads') }}</label>
       <button v-if="list.ready + list.failed" class="small" @click="clearFinished">{{ t('Clear finished') }}</button>
     </div>
-    <div v-if="!list && !error" class="skel line"></div>
+    <Skeleton v-if="!list && !error" :n="6" />
     <p v-else-if="list && !list.downloads.length" class="empty">{{ t('Nothing downloaded yet.') }}</p>
     <div v-else-if="list" class="dl-list">
       <div v-for="d in list.downloads" :key="d.id" class="dl-row">

@@ -11,6 +11,7 @@ import BarChart, { type Bucket } from '../components/BarChart.vue';
 import LineChart, { type Series } from '../components/LineChart.vue';
 import Icon from '../components/Icon.vue';
 import Modal from '../components/Modal.vue';
+import Skeleton from '../components/Skeleton.vue';
 
 interface Video { height?: number, codec?: string, profile?: string, hdr?: boolean, action?: string, out_height?: number, out_codec?: string, hw?: boolean, /** Converted on the transcode helper. */ helper?: boolean }
 interface Audio { language?: string, title?: string, codec?: string, channels?: number, action?: string, out_codec?: string, out_channels?: number }
@@ -188,7 +189,7 @@ const what = (it: HistItem) => (it.type === 'episode' && it.grandparentTitle ? `
   <div class="dash">
     <div class="dash-head"><h1>{{ t('Dashboard') }}</h1><span class="dim">{{ subline }}</span></div>
     <p v-if="error" class="err">{{ error }}</p>
-    <div v-if="!d" class="skel line"></div>
+    <Skeleton v-if="!d" kind="cards" :n="6" />
     <template v-else>
       <div class="tiles">
         <div class="tile"><div class="dim lbl">{{ t('Playing now') }}</div><div class="val">{{ d.playing.length }}</div>

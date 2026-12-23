@@ -85,11 +85,14 @@ pub struct Slot<'a> {
     pub end: u64,
 }
 
+/// In a break after a movie the first one is what comes then (its start is still ahead).
 /// The programme from what is on at `at_ms` until `until_ms` (at least the title on now and the next, at most GUIDE_MAX).
 pub fn programme<'a>(db: &'a Db, user: &User, kids: &Kids<'a>, ch: &Channel, at_ms: u64, until_ms: u64) -> Vec<Slot<'a>> {
     let list = lineup(db, user, kids, ch);
-    let total: u64 = list.iter().map(|i| i.duration_ms).sum();
-    if total == 0 { return vec![]; }
+    // (The break after a movie belongs to the programme, so everyone comes back to the same beginning.)
+    let pause = |i: &Item| if matches!(i.kind, ItemKind::Movie | ItemKind::Video) { ch.pause * 60_000 } else { 0 };
+    let total: u64 = list.iter().map(|i| i.duration_ms + pause(i)).sum();
+    if list.is_empty() || total == 0 { return vec![]; }
     let begin = ch.started_at * 1000;
     let elapsed = at_ms.saturating_sub(begin);
     let (mut round, mut start) = (elapsed / total, begin + elapsed / total * total);
@@ -99,14 +102,18 @@ pub fn programme<'a>(db: &'a Db, user: &User, kids: &Kids<'a>, ch: &Channel, at_
             let end = start + it.duration_ms;
             if end > at_ms { out.push(Slot { item: it, start, end }); }
             if (end >= until_ms && out.len() >= 2) || out.len() >= GUIDE_MAX { return out; }
-            start = end;
+            start = end + pause(it);
         }
         round += 1;
     }
 }
 
-fn slot_json(db: &Db, user: &User, s: &Slot, now_ms: u64) -> Value {
-    json!({"start": s.start, "end": s.end, "offset": now_ms.saturating_sub(s.start), "item": item_json(db, user, s.item, false)})
+fn slot_json(db: &Db, user: &User, ix: &Index, s: &Slot, now_ms: u64) -> Value {
+    // (With the index: without one each title looks through the whole library for its versions, hundreds of times for a
+    // guide. Its files and its cast are left out: the player asks for the title itself.)
+    let mut item = item_json_ix(db, user, s.item, false, Some(ix));
+    if let Some(o) = item.as_object_mut() { o.remove("Media"); o.remove("extra"); }
+    json!({"start": s.start, "end": s.end, "offset": now_ms.saturating_sub(s.start), "item": item})
 }
 
 /// What a channel shows, as its editor gives it: "Show: Friends", "Collection: Star Wars", "Genre: Comedy".
@@ -118,11 +125,11 @@ fn source_label(db: &Db, ch: &Channel) -> String {
 }
 
 /// A channel with what is on now and next (and the guide until `until_ms`, when asked).
-fn channel_json(db: &Db, user: &User, kids: &Kids, ch: &Channel, now_ms: u64, guide_until: Option<u64>) -> Value {
+fn channel_json(db: &Db, user: &User, kids: &Kids, ix: &Index, ch: &Channel, now_ms: u64, guide_until: Option<u64>) -> Value {
     let prog = programme(db, user, kids, ch, now_ms, guide_until.unwrap_or(now_ms + 1));
-    let mut v = json!({"id": ch.id, "name": ch.name, "source": ch.source, "value": ch.value, "section": ch.section, "shuffle": ch.shuffle,
-        "label": source_label(db, ch), "now": prog.first().map(|s| slot_json(db, user, s, now_ms)), "next": prog.get(1).map(|s| slot_json(db, user, s, now_ms))});
-    if guide_until.is_some() { v["guide"] = prog.iter().map(|s| slot_json(db, user, s, now_ms)).collect(); }
+    let mut v = json!({"id": ch.id, "name": ch.name, "source": ch.source, "value": ch.value, "section": ch.section, "shuffle": ch.shuffle, "pause": ch.pause,
+        "label": source_label(db, ch), "now": prog.first().map(|s| slot_json(db, user, ix, s, now_ms)), "next": prog.get(1).map(|s| slot_json(db, user, ix, s, now_ms))});
+    if guide_until.is_some() { v["guide"] = prog.iter().map(|s| slot_json(db, user, ix, s, now_ms)).collect(); }
     v
 }
 
@@ -135,10 +142,10 @@ fn now_ms() -> u64 {
 pub fn list(app: &Arc<App>, user: &User, hours: Option<u64>) -> Resp {
     let db = app.db.lock().unwrap();
     if let Err(r) = switched_on(&db) { return r; }
-    let kids = db.children_of_all();
+    let (kids, ix) = (db.children_of_all(), Index::build(&db));
     let now = now_ms();
     let until = hours.map(|h| now + h.clamp(1, GUIDE_HOURS_MAX) * 3_600_000);
-    let channels: Vec<Value> = db.channels.iter().map(|c| channel_json(&db, user, &kids, c, now, until))
+    let channels: Vec<Value> = db.channels.iter().map(|c| channel_json(&db, user, &kids, &ix, c, now, until))
         .filter(|c| user.admin || !c["now"].is_null()).collect();
     ok(json!({"channels": channels, "now": now, "can_edit": user.admin}))
 }
@@ -148,9 +155,9 @@ pub fn one(app: &Arc<App>, user: &User, id: u64, hours: u64) -> Resp {
     let db = app.db.lock().unwrap();
     if let Err(r) = switched_on(&db) { return r; }
     let Some(ch) = db.channels.iter().find(|c| c.id == id) else { return fail(404, "Not found") };
-    let kids = db.children_of_all();
+    let (kids, ix) = (db.children_of_all(), Index::build(&db));
     let now = now_ms();
-    let v = channel_json(&db, user, &kids, ch, now, Some(now + hours.clamp(1, GUIDE_HOURS_MAX) * 3_600_000));
+    let v = channel_json(&db, user, &kids, &ix, ch, now, Some(now + hours.clamp(1, GUIDE_HOURS_MAX) * 3_600_000));
     if v["now"].is_null() && !user.admin { return fail(404, "Not found"); }
     ok(json!({"channel": v, "now": now}))
 }
@@ -224,6 +231,7 @@ fn read(db: &Db, user: &User, body: &Value, mut ch: Channel) -> Result<Channel, 
     if let Some(v) = body.get("value") { ch.value = v.as_str().map(|s| s.trim().to_string()).or_else(|| v.as_u64().map(|n| n.to_string())).unwrap_or_default(); }
     if let Some(s) = body.get("section") { ch.section = s.as_u64(); }
     if let Some(s) = body.get("shuffle").and_then(|v| v.as_bool()) { ch.shuffle = s; }
+    if let Some(p) = body.get("pause").and_then(|v| v.as_u64()) { ch.pause = p.min(30); }
     if ch.name.is_empty() { return Err(fail(400, "Give the channel a name")); }
     if !matches!(ch.source.as_str(), "show" | "collection" | "genre") { return Err(fail(400, "A channel shows a show, a collection or a genre")); }
     if ch.source == "show" { ch.section = None; }
@@ -238,10 +246,10 @@ pub fn create(app: &Arc<App>, user: &User, body: &Value) -> Resp {
     let mut db = app.db.lock().unwrap();
     if let Err(r) = switched_on(&db) { return r; }
     let id = db.channels.iter().map(|c| c.id).max().unwrap_or(0) + 1;
-    let blank = Channel { id, name: String::new(), source: String::new(), value: String::new(), section: None, shuffle: false, started_at: crate::data::db::now() };
+    let blank = Channel { id, name: String::new(), source: String::new(), value: String::new(), section: None, shuffle: false, pause: 0, started_at: crate::data::db::now() };
     let ch = match read(&db, user, body, blank) { Ok(c) => c, Err(r) => return r };
     let kids = db.children_of_all();
-    let v = channel_json(&db, user, &kids, &ch, now_ms(), None);
+    let v = channel_json(&db, user, &kids, &Index::build(&db), &ch, now_ms(), None);
     drop(kids);
     db.channels.push(ch);
     drop(db);
@@ -257,7 +265,7 @@ pub fn change(app: &Arc<App>, user: &User, id: u64, body: &Value) -> Resp {
     let Some(at) = db.channels.iter().position(|c| c.id == id) else { return fail(404, "Not found") };
     let ch = match read(&db, user, body, db.channels[at].clone()) { Ok(c) => c, Err(r) => return r };
     let kids = db.children_of_all();
-    let v = channel_json(&db, user, &kids, &ch, now_ms(), None);
+    let v = channel_json(&db, user, &kids, &Index::build(&db), &ch, now_ms(), None);
     drop(kids);
     db.channels[at] = ch;
     drop(db);
@@ -311,7 +319,7 @@ mod tests {
         (db, user)
     }
     fn channel(source: &str, value: &str, shuffle: bool) -> Channel {
-        Channel { id: 1, name: "Eins".into(), source: source.into(), value: value.into(), section: None, shuffle, started_at: 1_000 }
+        Channel { id: 1, name: "Eins".into(), source: source.into(), value: value.into(), section: None, shuffle, pause: 0, started_at: 1_000 }
     }
     fn titles(p: &[Slot]) -> Vec<String> { p.iter().map(|s| s.item.title.clone()).collect() }
 
@@ -328,6 +336,25 @@ mod tests {
         assert_eq!(at - p[0].start, 5 * 60_000);
         // Before it began: the first one, and the next.
         assert_eq!(titles(&programme(&db, &user, &kids, &ch, 0, 1)), ["Pilot", "Soup"]);
+    }
+
+    #[test]
+    fn a_break_after_each_movie_stands_in_the_programme() {
+        let (db, user) = db();
+        let kids = db.children_of_all();
+        let mut ch = channel("genre", "Comedy", false);
+        ch.pause = 5;
+        let (begin, min) = (1_000_000, 60_000);
+        let p = programme(&db, &user, &kids, &ch, begin, begin + 4 * 3_600_000);
+        assert_eq!(p.iter().map(|s| ((s.start - begin) / min, (s.end - begin) / min)).collect::<Vec<_>>(), [(0, 100), (105, 195), (200, 300)]);
+        // In the break: the title that comes then, its start still ahead.
+        let p = programme(&db, &user, &kids, &ch, begin + 102 * min, begin + 103 * min);
+        assert_eq!((p[0].item.title.as_str(), (p[0].start - begin) / min), ("Bravo", 105));
+        // Not after a show's episodes.
+        let mut ch = channel("show", "1", false);
+        ch.pause = 5;
+        let p = programme(&db, &user, &kids, &ch, begin, begin + 1);
+        assert_eq!(p[0].end, p[1].start);
     }
 
     #[test]

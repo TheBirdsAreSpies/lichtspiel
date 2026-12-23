@@ -7,6 +7,7 @@ import { get } from '../api';
 import { activity, cancelJob } from '../activity';
 import { fmtLeft } from '../format';
 import { t } from '../i18n';
+import Skeleton from './Skeleton.vue';
 
 interface Planned { n: number, mode?: string, examples: string[] }
 interface Act {
@@ -42,7 +43,7 @@ onBeforeUnmount(() => { gone = true; clearTimeout(timer); document.removeEventLi
 <template>
   <div ref="box" class="actpanel" role="dialog" :aria-label="t('Running now')">
     <button class="small close" :title="t('Close')" :aria-label="t('Close')" @click="emit('close')">✕</button>
-    <div v-if="!d" class="skel line"></div>
+    <Skeleton v-if="!d" :n="3" />
     <template v-else>
       <div v-if="d.job" class="actsec">
         <h4>{{ t('Running now') }}</h4>

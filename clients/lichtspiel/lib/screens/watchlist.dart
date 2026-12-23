@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../api.dart';
+import '../widgets/account.dart';
 import '../widgets/poster.dart';
 import 'detail.dart';
 import 'library.dart' show showFilters, filterName, valueName;
@@ -159,7 +160,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                 Text(list.length == 1 ? tr('1 item') : tr('{length} items', {'length': list.length}), style: TextStyle(fontSize: 12, color: context.dim)),
               ])
             : Text(tr('Watchlist')),
-        actions: [searchButton(context, widget.api)],
+        actions: [searchButton(context, widget.api), AccountButton(api: widget.api)],
       ),
       body: Column(children: [
         if (narrow) compact else Padding(

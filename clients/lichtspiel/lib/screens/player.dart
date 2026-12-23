@@ -7,6 +7,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:window_manager/window_manager.dart' show DragToMoveArea;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'channels.dart' show airTime;
 import '../api.dart';
 import '../cast.dart';
 import '../clock.dart';
@@ -93,7 +94,10 @@ class PlayerScreen extends StatefulWidget {
   /// Watching an own channel (its id): no resume point, nothing marked watched, and after the title what is on
   /// then, from where it is ("Sender").
   final String? channel;
-  const PlayerScreen({super.key, required this.api, required this.item, this.queue = const [], this.autoRun = 0, this.together, this.catchUp, this.channel});
+
+  /// In a channel's break: when this title begins. Until then the player counts down.
+  final DateTime? airAt;
+  const PlayerScreen({super.key, required this.api, required this.item, this.queue = const [], this.autoRun = 0, this.together, this.catchUp, this.channel, this.airAt});
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
 }
@@ -1275,6 +1279,8 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
       }
       if (it['type'] == 'movie' && ((it['viewOffset'] ?? 0) as num) <= 0 && widget.together == null && tv == null && widget.channel == null) await playPreroll();
       if (!mounted) return;
+      if (inBreak) await waitForAir();
+      if (!mounted) return;
       if (tv != null) {
         attachTv();
         await loadTv(((it['viewOffset'] ?? 0) as num).toInt());
@@ -1363,6 +1369,54 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
     if (mounted) setState(() {});
   }
 
+  // ---- the break on a channel
+  late bool inBreak = widget.airAt != null && widget.airAt!.isAfter(DateTime.now());
+  Timer? breakTimer;
+
+  Future<void> waitForAir() {
+    final over = Completer<void>();
+    if (mounted) setState(() {});
+    breakTimer = Timer.periodic(const Duration(milliseconds: 500), (t) {
+      if (!mounted) return t.cancel();
+      if (widget.airAt!.isAfter(DateTime.now())) return setState(() {});
+      t.cancel();
+      setState(() => inBreak = false);
+      over.complete();
+    });
+    return over.future;
+  }
+
+  Widget breakView() {
+    final at = widget.airAt!, left = at.difference(DateTime.now()).inMilliseconds;
+    final show = it['type'] == 'episode' ? it['grandparentRatingKey'] : it['ratingKey'] ?? it['id'];
+    const white = TextStyle(color: Colors.white, fontSize: 17);
+    return Stack(fit: StackFit.expand, children: [
+      if (show != null) Image.network(widget.api.img('/library/metadata/$show/art?v=${it['updatedAt'] ?? 0}'), headers: widget.api.auth, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox()),
+      const ColoredBox(color: Color(0xAD000000)),
+      Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(tr('Break'), style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 8),
+            Text(fmtClock((left / 1000).ceil().clamp(0, 1 << 30) * 1000), style: const TextStyle(color: Colors.white, fontSize: 84, height: 1.1, fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()])),
+            const SizedBox(height: 8),
+            Text(tr('Going on at {time} with', {'time': MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(at), alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context))}), style: white),
+            const SizedBox(height: 4),
+            Text(barTitle, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 20),
+            OutlinedButton(
+              autofocus: onTv,
+              style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white54)),
+              onPressed: () => Navigator.maybePop(context),
+              child: Text(tr('Close')),
+            ),
+          ]),
+        ),
+      ),
+    ]);
+  }
+
   /// On a channel: after the title, what is on now, from where it is.
   Future<void> onAir() async {
     if (ended) return;
@@ -1377,7 +1431,7 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
       final now = r is Map && r['channel'] is Map ? (r['channel'] as Map)['now'] : null;
       if (now is Map && mounted) {
         final item = Map<String, dynamic>.from(now['item'] as Map);
-        Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => PlayerScreen(api: widget.api, item: {...item, 'viewOffset': now['offset']}, channel: widget.channel)));
+        Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => PlayerScreen(api: widget.api, item: {...item, 'viewOffset': now['offset']}, channel: widget.channel, airAt: airTime(now, r['now']))));
         return;
       }
     } catch (_) {}
@@ -1739,7 +1793,9 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
     for (final s in subs) {
       s.cancel();
     }
-    if (!ended && widget.catchUp == null) widget.api.timeline(id, posMs, 'stopped', channel: widget.channel != null);
+    breakTimer?.cancel();
+    // (Left in the break: nothing of this title was played.)
+    if (!ended && !inBreak && widget.catchUp == null) widget.api.timeline(id, posMs, 'stopped', channel: widget.channel != null);
     // The TV stays on for the next title; closing the player stops it.
     final s = tv;
     detachTv();
@@ -2116,6 +2172,8 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
                 FilledButton(onPressed: () => Navigator.pop(context), child: Text(tr('Back'))),
               ]),
             )
+          : inBreak
+          ? breakView()
           : tv != null
           ? tvRemote()
           : Focus(

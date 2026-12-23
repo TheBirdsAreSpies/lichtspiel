@@ -7,6 +7,7 @@ import { lang, t } from '../i18n';
 import Modal from '../components/Modal.vue';
 import PluginSettings from '../components/PluginSettings.vue';
 import { loadPanels } from '../plugins';
+import Skeleton from '../components/Skeleton.vue';
 
 interface Plugin {
   id: string, name: string, version?: string, author?: string, description?: string, enabled: boolean, hooks: string[],
@@ -110,7 +111,7 @@ const PLACES: [string, string][] = [['sidebar', 'The left menu (a page of its ow
     <div v-if="note" class="toast">{{ note }}</div>
     <div v-if="errors.length" class="panel err"><div v-for="e in errors" :key="e">{{ e }}</div></div>
 
-    <div v-if="plugins === null" class="skel line"></div>
+    <Skeleton v-if="plugins === null" kind="cards" :n="6" />
     <p v-else-if="!plugins.length" class="empty">{{ t('No plugins installed yet.') }}</p>
     <template v-for="g in groups" :key="g.title">
     <h2 class="plugin-group">{{ t(g.title) }}<span class="dim"> · {{ g.list.length }}</span></h2>

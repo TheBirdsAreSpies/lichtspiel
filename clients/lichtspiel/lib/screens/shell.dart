@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import '../api.dart';
 import '../widgets/guest_link.dart' show GuestLinks;
+import '../widgets/account.dart';
 import '../widgets/activity.dart';
 import '../widgets/bar.dart';
 import '../widgets/poster.dart';
@@ -73,6 +74,8 @@ class _AppShellState extends State<AppShell> {
   @override
   void initState() {
     super.initState();
+    AccountButton.me.value = null;
+    AccountButton.onSignOut = widget.onSignOut;
     widget.api.get('/api/me').then((m) {
       if (mounted && m is Map) {
         DownloadRights.allowed = m['can_download'] == true;
@@ -84,6 +87,7 @@ class _AppShellState extends State<AppShell> {
         MoreScreen.night = m['movie_night'] == true;
         GuestLinks.allowed = m['guest_links'] == true;
         GuestLinks.rooms = m['guest_rooms'] == true;
+        AccountButton.me.value = m;
         setState(() {
           Poster.admin = admin = m['admin'] == true;
           Poster.kids = m['kids'] == true;
@@ -453,7 +457,7 @@ class _SectionsScreenState extends State<SectionsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Libraries')), actions: [searchButton(context, widget.api)]),
+      appBar: AppBar(title: Text(tr('Libraries')), actions: [searchButton(context, widget.api), AccountButton(api: widget.api)]),
       body: FutureBuilder<List<Map<String, dynamic>>>(
         future: data,
         builder: (context, snap) {
@@ -509,28 +513,13 @@ class MoreScreen extends StatelessWidget {
   final VoidCallback? onEditMenu; // sorting and pinning the rail's entries (on a wider screen)
   const MoreScreen({super.key, required this.api, required this.admin, required this.onSignOut, this.stats = true, this.extra = const [], this.onEditMenu});
 
-  Future<void> signOut(BuildContext context) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: Text(tr('Sign out?')),
-        content: Text(tr('You sign out of {Uri} on this device.', {'Uri': Uri.tryParse(api.base)?.host ?? api.base})),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(d, false), child: Text(tr('Cancel'))),
-          FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(tr('Sign out'))),
-        ],
-      ),
-    );
-    if (ok == true) onSignOut();
-  }
-
   @override
   Widget build(BuildContext context) {
     void push(Widget w) => Navigator.push(context, MaterialPageRoute(builder: (_) => w));
     // Kids mode: only what is unpinned from the menu, and signing out (to switch the profile).
     final grown = !Poster.kids;
     return Scaffold(
-      appBar: AppBar(title: Text(tr('More')), actions: [searchButton(context, api)]),
+      appBar: AppBar(title: Text(tr('More')), actions: [searchButton(context, api), AccountButton(api: api)]),
       body: ListView(children: [
         for (final e in extra) ListTile(leading: Icon(e.icon), title: Text(e.label), onTap: () => push(e.page())),
         if (grown) ...[
@@ -553,7 +542,7 @@ class MoreScreen extends StatelessWidget {
           leading: Icon(Icons.logout, color: context.bad),
           title: Text(tr('Sign out'), style: TextStyle(color: context.bad)),
           subtitle: Text(api.base, style: TextStyle(color: context.faint)),
-          onTap: () => signOut(context),
+          onTap: () => askSignOut(context, api, onSignOut),
         ),
       ]),
     );

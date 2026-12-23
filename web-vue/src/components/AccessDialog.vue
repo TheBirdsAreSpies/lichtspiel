@@ -7,6 +7,7 @@ import { api, get, session } from '../api';
 import { t } from '../i18n';
 import { toast } from '../toast';
 import Modal from './Modal.vue';
+import Skeleton from './Skeleton.vue';
 
 const props = defineProps<{ section: number, forItem?: boolean }>();
 const emit = defineEmits<{ close: [] }>();
@@ -36,7 +37,7 @@ async function save() {
 <template>
   <Modal :title="t('Grant access')" @close="emit('close')">
     <p class="dim">{{ forItem ? t('Access is given per library: ticked people may see everything in “{name}”, including this title.', { name }) : t('Ticked people may see everything in “{name}”.', { name }) }}</p>
-    <div v-if="users === null" class="skel line"></div>
+    <Skeleton v-if="users === null" :n="3" />
     <div v-else-if="users.length" class="checks">
       <label v-for="u in users" :key="u.id"><input v-model="u.on" type="checkbox"> {{ u.display_name || u.username }}</label>
     </div>

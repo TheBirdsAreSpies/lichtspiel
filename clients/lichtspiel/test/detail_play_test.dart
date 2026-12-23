@@ -248,7 +248,7 @@ void main() {
       '/api/players': (_) => {'players': []},
     });
     await page(tester, s, '1');
-    for (final entry in ['Verlauf', 'Problem melden…', 'Zur Wiedergabeliste', 'Abspielen auf …']) {
+    for (final entry in ['Verlauf', 'Problem melden …', 'Zur Wiedergabeliste', 'Abspielen auf …']) {
       await tap(tester, s, find.byTooltip('Mehr'));
       await tap(tester, s, find.text(entry));
       expect(find.byType(Dialog), findsOneWidget, reason: entry);

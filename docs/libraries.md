@@ -31,6 +31,12 @@ here are left out, and a playlist with none of them is not created. Smart playli
 counted (their rules are Plex's own). Changes to these playlists here are overwritten by the next
 sync; your other playlists here are left alone.
 
+**Watchlist** keeps each person's watchlist (movies and shows) in step with the one of their Plex
+account, in the chosen direction. Plex keeps it online with the account, so the server needs the
+internet for it, and the token has to be the account's own. The first sync puts both lists together;
+after that, what is put on or taken off on one side is on the other side too. Titles that are not in
+the library stay on the Plex list and are only counted.
+
 ## Import everything from your old server
 
 On the **Libraries** page, under **Import from your old server**, point the server at

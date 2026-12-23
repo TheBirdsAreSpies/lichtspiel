@@ -6,6 +6,7 @@ import { api, get } from '../../api';
 import { lang, t } from '../../i18n';
 import LinkForm from '../LinkForm.vue';
 import Modal from '../Modal.vue';
+import Skeleton from '../Skeleton.vue';
 
 interface Token { id: string, device?: string, last_device?: string, last_used?: number, last_ip?: string, created_at: number, current?: boolean }
 const tokens = ref<Token[] | null>(null);
@@ -45,7 +46,7 @@ const when = (s?: number) => (s ? new Date(s * 1000).toLocaleString(lang.value, 
     <h2>{{ t('Active devices') }}</h2>
     <p class="dim">{{ t('Browsers, apps and scripts that are signed in to your account.') }}</p>
     <p v-if="error" class="err">{{ error }}</p>
-    <div v-if="tokens === null" class="skel line"></div>
+    <Skeleton v-if="tokens === null" :n="3" />
     <p v-else-if="!tokens.length" class="dim">{{ t('No devices.') }}</p>
     <div v-else class="devices">
       <div v-for="k in tokens" :key="k.id" class="device">

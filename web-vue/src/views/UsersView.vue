@@ -9,6 +9,7 @@ import AskDialog from '../components/AskDialog.vue';
 import Modal from '../components/Modal.vue';
 import Avatar from '../components/Avatar.vue';
 import AvatarDialog from '../components/AvatarDialog.vue';
+import Skeleton from '../components/Skeleton.vue';
 
 interface User {
   id: number, username: string, display_name?: string, email?: string, admin: boolean, two_factor?: boolean, created_at?: number,
@@ -183,7 +184,7 @@ const checked = (e: Event) => (e.target as HTMLInputElement).checked;
     </section>
 
     <h2>{{ t('People') }}</h2>
-    <div v-if="users === null" class="skel line"></div>
+    <Skeleton v-if="users === null" :n="6" />
     <div v-else class="table-wrap">
       <table class="table">
         <tbody><tr>

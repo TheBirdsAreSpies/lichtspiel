@@ -234,7 +234,12 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 16
 .results:first-of-type > h2 { margin-top: 8px; }
 
 /* placeholders while loading */
-.skel { background: linear-gradient(90deg, var(--panel) 0%, var(--panel2) 50%, var(--panel) 100%); background-size: 200% 100%; animation: shimmer 1.2s infinite linear; border-radius: 8px; }
+.skel { background: linear-gradient(90deg, var(--panel) 0%, var(--panel2) 50%, var(--panel) 100%); background-size: 200% 100%; animation: shimmer 1.6s infinite linear, skel-in .3s .2s ease-out backwards; border-radius: 8px; }
+/* (Not for what is there at once: they come in only after a moment.) */
+@keyframes skel-in { from { opacity: 0; } }
+.skels.rows .skel { height: 48px; margin: 8px 0; }
+.skels.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 16px; }
+.skels.cards .skel { height: 190px; border-radius: 12px; }
 .skel.line { height: 22px; width: 260px; margin: 10px 0; }
 .skel.line.short { width: 160px; }
 .card.ph { width: var(--card); }
@@ -643,6 +648,17 @@ button.epg-name:not(:disabled):hover { color: var(--accent); background: var(--p
 .epg-none { position: absolute; left: 12px; top: 21px; }
 .epg-now { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent); z-index: 1; pointer-events: none; }
 @media (max-width: 700px) { .epg { --epg-name: 96px; } .epg-name { padding: 0 8px; font-size: 13px; } }
+/* (The hours are still on their way: a bar runs under the times.) */
+.epg.busy .epg-head::after { content: ''; position: absolute; left: 0; bottom: -1px; height: 2px; width: 100%; background: linear-gradient(90deg, transparent, var(--accent), transparent); background-size: 200% 100%; animation: shimmer 1.2s infinite linear; }
+.epg-break { position: absolute; top: 5px; bottom: 5px; border-radius: 7px; display: grid; place-items: center; overflow: hidden; font-size: 11px; color: var(--dim); background: repeating-linear-gradient(135deg, var(--panel2) 0 4px, transparent 4px 8px); }
+.ch-guide li.ch-pause { padding: 5px 8px; font-size: 13px; color: var(--dim); }
+/* The break on a channel: the next title's picture, darkened, and the countdown. */
+.p-break { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 20px; text-align: center; background: #000 center / cover no-repeat; }
+.p-break::before { content: ''; position: absolute; inset: 0; background: rgba(0,0,0,.68); }
+.p-break > * { position: relative; }
+.p-break h2 { margin: 0; font-size: 22px; }
+.p-break .left { font-size: clamp(52px, 11vw, 112px); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.p-break .what { font-size: 20px; font-weight: 600; }
 .ch-guide { list-style: none; margin: 0; padding: 0; max-height: 60vh; overflow: auto; }
 .ch-guide li { display: flex; gap: 14px; align-items: center; padding: 9px 8px; border-bottom: 1px solid var(--line); }
 .ch-guide li.on { background: color-mix(in srgb, var(--accent) 14%, transparent); border-radius: 10px; border-bottom-color: transparent; }

@@ -11,6 +11,7 @@ import { t } from '../i18n';
 import { audioName } from '../tracks';
 import { toast } from '../toast';
 import Modal from '../components/Modal.vue';
+import Skeleton from '../components/Skeleton.vue';
 
 interface Copy {
   id: number, versionOf?: number | null, path: string, parts: number, size: number, bitrate: number, duration: number, container: string,
@@ -94,7 +95,7 @@ const pickSection = (v: string) => router.replace({ query: v ? { section: v } : 
       <span v-if="progress" class="dim">{{ progress }}</span>
     </div>
     <p v-if="error" class="err">{{ error }}</p>
-    <div v-if="!groups" class="skel line"></div>
+    <Skeleton v-if="!groups" :n="6" />
     <p v-else-if="!groups.length && !error" class="empty">{{ t('No duplicates.') }}</p>
     <section v-for="g in groups || []" :key="g.id + ':' + g.copies.length" class="panel dup">
       <div class="dup-head">

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../api.dart';
+import '../widgets/account.dart';
 import 'detail.dart';
 import 'settings.dart' show fmtDateTime;
 import '../theme.dart';
@@ -375,7 +376,7 @@ class PluginPageScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(name)),
+        appBar: AppBar(title: Text(name), actions: [AccountButton(api: api)]),
         body: ListView(padding: const EdgeInsets.all(16), children: [_PluginPanel(api: api, id: id, name: name, on: on)]),
       );
 }
