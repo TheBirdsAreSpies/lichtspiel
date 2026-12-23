@@ -32,8 +32,12 @@ class _NightScreenState extends State<NightScreen> {
   String genre = '';
   final minutes = TextEditingController();
   Map<String, dynamic>? choices;
-  // The QR code and link: open until someone joined, then folded away (and open again by hand).
+  // The QR code and link: open until someone joined or the first card is done, then folded away (and
+  // open again by hand).
   bool inviteOpen = true;
+  bool begun = false;
+  // The whole plot and the cast under the thumbs; stays open from one title to the next.
+  bool more = false;
   // My thumbs in the order given (for the back button), the titles skipped for later, one taken back.
   final history = <String>[];
   final skipped = <String>[];
@@ -84,6 +88,7 @@ class _NightScreenState extends State<NightScreen> {
       history.clear();
       skipped.clear();
       front = '';
+      begun = false;
       setState(() {
         night = r;
         inviteOpen = (r['people'] as List? ?? const []).length <= 1;
@@ -123,11 +128,18 @@ class _NightScreenState extends State<NightScreen> {
   String get last =>
       history.reversed.where(votes.containsKey).firstOrNull ?? films.reversed.map((f) => '${f['id']}').where(votes.containsKey).firstOrNull ?? '';
 
+  /// The first card is done: the QR code folds away.
+  void begin() {
+    if (!begun) inviteOpen = false;
+    begun = true;
+  }
+
   Future<void> vote(bool like) async {
     final f = next, n = night;
     if (f == null || n == null) return;
     final id = '${f['id']}';
     setState(() {
+      begin();
       ((n['me'] as Map)['votes'] as Map)[id] = like;
       history
         ..remove(id)
@@ -147,6 +159,7 @@ class _NightScreenState extends State<NightScreen> {
     final f = next;
     if (f == null) return;
     setState(() {
+      begin();
       skipped
         ..remove('${f['id']}')
         ..add('${f['id']}');
@@ -208,6 +221,25 @@ class _NightScreenState extends State<NightScreen> {
         borderRadius: BorderRadius.circular(10),
         child: Image.network(widget.api.abs('${f['poster']}?w=${(w * 2).round()}'), width: w, height: w * 1.5, fit: BoxFit.cover, errorBuilder: (_, _, _) => SizedBox(width: w, height: w * 1.5)),
       );
+
+  Widget _details(Map f) {
+    final faint = TextStyle(color: context.faint);
+    final directors = (f['directors'] as List? ?? const []).join(', ');
+    final cast = [for (final c in (f['cast'] as List? ?? const [])) c as Map];
+    final rating = f['rating'] as num?;
+    Widget line(Widget child) => Padding(padding: const EdgeInsets.only(bottom: 10), child: child);
+    return SizedBox(
+      width: 480,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if ('${f['tagline'] ?? ''}'.isNotEmpty) line(Text('${f['tagline']}', style: faint.copyWith(fontStyle: FontStyle.italic))),
+        line(Text([facts(f), if (rating != null && rating > 0) '★ ${rating.toStringAsFixed(1)}'].where((s) => s.isNotEmpty).join(' · '), style: faint)),
+        if ('${f['summary'] ?? ''}'.isNotEmpty) line(Text('${f['summary']}', style: const TextStyle(height: 1.4))),
+        if (directors.isNotEmpty) line(Text('${f['type'] == 'show' ? tr('Created by') : tr('Directed by')}: $directors')),
+        if (cast.isNotEmpty) Text(tr('Cast'), style: const TextStyle(fontWeight: FontWeight.w600)),
+        for (final c in cast) Text(['${c['name']}', '${c['role'] ?? ''}'].where((s) => s.isNotEmpty).join(' · ')),
+      ]),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -382,6 +414,13 @@ class _NightScreenState extends State<NightScreen> {
             const SizedBox(width: 12),
             IconButton.outlined(tooltip: tr('Skip'), onPressed: skip, icon: const Icon(Icons.skip_next)),
           ]),
+          // Below the buttons, so that they stay where they are when it opens.
+          TextButton.icon(
+            onPressed: () => setState(() => more = !more),
+            icon: Icon(more ? Icons.expand_less : Icons.expand_more),
+            label: Text(more ? tr('Less') : tr('More')),
+          ),
+          if (more) _details(f),
         ])
       else if (n['done'] == true)
         Column(children: [

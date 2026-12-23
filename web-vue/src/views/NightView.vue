@@ -13,7 +13,7 @@ import { t } from '../i18n';
 import { toast } from '../toast';
 
 interface Film {
-  id: string, title: string, year?: number, type?: 'movie' | 'show', episodes?: number, summary: string, duration: number, genres: string[],
+  id: string, title: string, year?: number, type?: 'movie' | 'show', episodes?: number, summary: string, tagline?: string, directors?: string[], cast?: { name: string, role: string }[], duration: number, genres: string[],
   rating?: number, contentRating?: string, poster: string, likes?: number,
 }
 interface Night {
@@ -56,8 +56,11 @@ const hostOf = (code: string) => { try { return localStorage.getItem(store(code)
 const key = ref(props.code ? keyOf(props.code) : '');
 const isHost = computed(() => !!night.value && hostOf(night.value.code) && !!session.me);
 
-// The QR code and link for the others: open until someone has joined, then folded away (and open again by hand).
+// The QR code and link for the others: open until someone has joined or the first card is done,
+// then folded away (and open again by hand).
 const inviteOpen = ref(true);
+let begun = false;
+function begin() { if (!begun) { begun = true; inviteOpen.value = false; } }
 watch(() => night.value?.people.length || 0, (n, before) => { if (n > 1 && (before || 0) <= 1) inviteOpen.value = false; });
 
 let timer = 0;
@@ -66,8 +69,9 @@ async function load() {
   try {
     const first = !night.value;
     night.value = await api<Night>('GET', `/api/night/${encodeURIComponent(props.code)}${key.value ? '?key=' + key.value : ''}`);
-    // Coming back to a night others joined already: folded.
+    // Coming back to a night others joined already, or with thumbs of one's own: folded.
     if (first && night.value.people.length > 1) inviteOpen.value = false;
+    if (first && Object.keys(night.value.me?.votes || {}).length) begin();
     error.value = '';
   } catch (e) { error.value = (e as Error).message; night.value = null; clearInterval(timer); }
 }
@@ -122,6 +126,7 @@ const mine = computed(() => Object.keys(votes.value).length);
 async function vote(like: boolean) {
   const f = next.value;
   if (!f || !night.value) return;
+  begin();
   night.value.me!.votes[f.id] = like; // at once, the answer follows
   history.value = [...history.value.filter(id => id !== f.id), f.id];
   skipped.value = skipped.value.filter(id => id !== f.id);
@@ -132,6 +137,7 @@ async function vote(like: boolean) {
 function skip() {
   const f = next.value;
   if (!f) return;
+  begin();
   skipped.value = [...skipped.value.filter(id => id !== f.id), f.id];
   front.value = '';
   drag.value = 0;
@@ -172,6 +178,8 @@ function facts(f: Film) {
     f.duration ? (show ? t('{d} per episode', { d: fmtDur(f.duration) }) : fmtDur(f.duration)) : '',
     f.genres.join(', '), f.contentRating].filter(Boolean).join(' · ');
 }
+// "More" under the thumbs: the whole plot and the cast. It stays open from one title to the next.
+const more = ref(false);
 // A movie plays; a show opens on its page (to pick the episode).
 function play(f: Film) {
   if (f.type === 'show') router.push({ name: 'item', params: { id: f.id } });
@@ -253,7 +261,7 @@ async function copy() {
           <button v-if="isHost && !night.matched && !inviteOpen" class="small night-invite-open" @click="inviteOpen = true">{{ t('Invite others') }}</button>
         </div>
       </div>
-      <!-- The host: the way in for the others (folded away once someone joined). -->
+      <!-- The host: the way in for the others (folded away once someone joined or after the first card). -->
       <div v-if="isHost && !night.matched && inviteOpen" class="panel night-invite">
         <!-- An SVG the server made from the link. -->
         <div class="night-qr" v-html="night.qr"></div>
@@ -294,6 +302,18 @@ async function copy() {
           <span class="dim night-count">{{ mine + 1 }} / {{ night.films.length }}</span>
           <button class="night-yes" :title="t('Yes, gladly (→)')" :aria-label="t('Yes, gladly')" @click="vote(true)"><Icon name="thumbUp" /></button>
           <button class="night-small" :title="t('Skip for now (↓)')" :aria-label="t('Skip')" @click="skip"><Icon name="next" /></button>
+        </div>
+        <!-- Below the buttons, so that they stay where they are when it opens. -->
+        <button class="small night-more" :aria-expanded="more" @click="more = !more">{{ more ? t('Less') : t('More') }}</button>
+        <div v-if="more" class="panel night-details">
+          <p v-if="next.tagline" class="dim"><i>{{ next.tagline }}</i></p>
+          <p class="dim">{{ facts(next) }}<template v-if="next.rating"> · ★ {{ next.rating.toFixed(1) }}</template></p>
+          <p v-if="next.summary">{{ next.summary }}</p>
+          <p v-if="next.directors?.length"><b>{{ next.type === 'show' ? t('Created by') : t('Directed by') }}</b> {{ next.directors.join(', ') }}</p>
+          <template v-if="next.cast?.length">
+            <b>{{ t('Cast') }}</b>
+            <ul><li v-for="(c, i) in next.cast" :key="i">{{ c.name }}<span v-if="c.role" class="dim"> · {{ c.role }}</span></li></ul>
+          </template>
         </div>
       </div>
 

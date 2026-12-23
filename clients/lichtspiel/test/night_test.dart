@@ -12,7 +12,7 @@ import 'support/server.dart';
 void main() {
   final api = Api('http://nas:8484', 't');
   Map<String, dynamic> film(String id, String title) => {'id': id, 'title': title, 'year': 1995, 'summary': 'Worum es geht', 'duration': 6000000, 'genres': ['Krimi'], 'poster': '/api/night/K7Q2MX/poster/$id'};
-  final films = [film('10', 'Heat'), film('11', 'Alien'), film('12', 'Up')];
+  final films = [{...film('10', 'Heat'), 'directors': ['Michael Mann'], 'cast': [{'name': 'Al Pacino', 'role': 'Vincent Hanna'}]}, film('11', 'Alien'), film('12', 'Up')];
   Map<String, dynamic> night(Map<String, bool> votes, {Map? matched}) => {
         'code': 'K7Q2MX', 'link': 'http://nas:8484/#/night/K7Q2MX', 'qr': '', 'host': 'Anna', 'key': 'hostkey',
         'people': [{'name': 'Anna', 'voted': votes.length, 'done': false}, {'name': 'Oma', 'voted': 3, 'done': true}],
@@ -64,13 +64,26 @@ void main() {
       expect(find.text('http://nas:8484/#/night/K7Q2MX'), findsOneWidget);
       expect(find.text('Oma · 3/3'), findsOneWidget);
       expect(find.text('Heat (1995)'), findsOneWidget);
+      // "More": the whole plot and the cast, until folded away again.
+      await tester.tap(find.text('Mehr'));
+      await settle(tester);
+      expect(find.text('Al Pacino · Vincent Hanna'), findsOneWidget);
+      expect(find.textContaining('Michael Mann'), findsOneWidget);
+      await tester.tap(find.text('Weniger'));
+      await settle(tester);
+      expect(find.text('Al Pacino · Vincent Hanna'), findsNothing);
       // Skipped: Heat comes last.
       await tester.tap(find.byTooltip('Überspringen'));
       await settle(tester);
       expect(find.text('Alien (1995)'), findsOneWidget);
+      // The first card done: the QR code folds away; opened again by hand it stays.
+      expect(find.text('Code: K7Q2MX'), findsNothing);
+      await tester.tap(find.byTooltip('Andere einladen'));
+      await settle(tester);
       await tester.tap(find.byTooltip('Heute nicht'));
       await settle(tester);
       expect(find.text('Up (1995)'), findsOneWidget);
+      expect(find.text('Code: K7Q2MX'), findsOneWidget);
       // Back: Alien again.
       await tester.tap(find.byTooltip('Zurück'));
       await settle(tester);

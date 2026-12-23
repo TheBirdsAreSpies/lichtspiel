@@ -1816,6 +1816,10 @@ fn a_movie_night_takes_guests_without_an_account_and_matches_the_first_movie_eve
             db.items.get_mut(&id).unwrap().file = Some(db::MediaFile { path: format!("/m/{id}.mkv"), ..Default::default() });
         }
         db.view_mut(2, 12).view_count = 1; // the kid saw Up
+        let heat = db.items.get_mut(&10).unwrap();
+        heat.summary = "x".repeat(900);
+        heat.extra.insert("directors".into(), json!(["Michael Mann"]));
+        heat.extra.insert("cast".into(), json!([{"name": "Al Pacino", "role": "Vincent Hanna", "key": "secret"}, {"name": "Robert De Niro"}]));
         for (id, g) in [(10, "Crime"), (11, "Science Fiction"), (30, "Drama")] { db.items.get_mut(&id).unwrap().genres = vec![g.into()]; }
         for id in [32, 33] {
             let e = db.items.get_mut(&id).unwrap();
@@ -1846,6 +1850,11 @@ fn a_movie_night_takes_guests_without_an_account_and_matches_the_first_movie_eve
     let mut films: Vec<&str> = v["films"].as_array().unwrap().iter().map(|f| f["title"].as_str().unwrap()).collect();
     films.sort();
     assert_eq!(films, ["Alien", "Heat"]);
+    // To unfold on the card: the whole plot, who made it and who is in it.
+    let heat = v["films"].as_array().unwrap().iter().find(|f| f["title"] == "Heat").unwrap();
+    assert_eq!(heat["summary"].as_str().unwrap().len(), 900);
+    assert_eq!(heat["directors"], json!(["Michael Mann"]));
+    assert_eq!(heat["cast"], json!([{"name": "Al Pacino", "role": "Vincent Hanna"}, {"name": "Robert De Niro", "role": ""}]));
     let code = v["code"].as_str().unwrap().to_string();
     let host_key = v["key"].as_str().unwrap().to_string();
     assert!(v["link"].as_str().unwrap().ends_with(&format!("/#/night/{code}")) && v["qr"].as_str().unwrap().contains("<svg"), "{v}");

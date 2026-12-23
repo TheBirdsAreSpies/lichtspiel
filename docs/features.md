@@ -355,10 +355,11 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   titles each), at most so many minutes (quick choices 90/105/120/150 or typed; a show: per episode), 10–40
   titles — sees how many titles there are to choose from, and starts it. The others scan the QR code with
   their phone or open the link and take part in their browser with **just a name — no account**; the QR code
-  folds away once someone has joined (it opens again with *Invite others*, app: the QR button at the top).
+  folds away once someone has joined or after the first card (it opens again with *Invite others*, app: the QR button at the top).
   Everyone swipes through the same titles in the same order, thumbs up or down (or ← and →); **Back** (⌫)
   takes the last thumb back, **Skip** (↓) puts a title off until the end. The cards are all the same height,
-  so the buttons stay in place. Who joined and how far they are shows for all. As soon as everyone likes one
+  so the buttons stay in place; **More** under them unfolds the whole plot, the director (a show: its
+  creators), the rating and the cast with their roles, and stays open for the next titles. Who joined and how far they are shows for all. As soon as everyone likes one
   title it is a match, and the host plays it (a show opens on its page, to pick the episode). With no match
   once all are through, the three most liked are shown, to play one of them. Guests see only the night's
   titles (what the host may see) and their posters, nothing else of the server. A night lives in memory for

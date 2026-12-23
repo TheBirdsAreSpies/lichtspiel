@@ -77,6 +77,22 @@ describe('movie night', () => {
     g.unmount();
   });
 
+  it('the QR code folds away after the first card; opened again by hand it stays', async () => {
+    session.me = { id: 1, username: 'anna', admin: false, movie_night: true, prefs: {} } as never;
+    localStorage.setItem('night:K7Q2MX', 'hostkey');
+    localStorage.setItem('night:K7Q2MX:host', '1');
+    fakeServer({ 'GET /api/night/K7Q2MX': night({ films: [...FILMS, film('12', 'Up')], me: { name: 'Anna', votes: {} } }) });
+    const w = mount(NightView, { global, props: { code: 'K7Q2MX' } });
+    await flushPromises();
+    expect(w.find('.night-qr').exists()).toBe(true);
+    await w.get('[aria-label=Skip]').trigger('click');
+    expect(w.find('.night-qr').exists()).toBe(false);
+    await button(w, 'Invite others').trigger('click');
+    await w.get('[aria-label=Skip]').trigger('click');
+    expect(w.find('.night-qr').exists()).toBe(true);
+    w.unmount();
+  });
+
   it('a thumb can be taken back and a title skipped for later', async () => {
     const F3 = [...FILMS, film('12', 'Up')];
     let votes: Record<string, boolean> = {};
@@ -111,6 +127,22 @@ describe('movie night', () => {
     await flushPromises();
     // The skipped one comes last.
     expect(title()).toContain('Heat');
+    w.unmount();
+  });
+
+  it('"More" unfolds the whole plot and the cast, and stays open for the next title', async () => {
+    localStorage.setItem('night:K7Q2MX', 'guestkey');
+    const heat = { ...FILMS[0], tagline: 'A Los Angeles crime saga', directors: ['Michael Mann'], cast: [{ name: 'Al Pacino', role: 'Vincent Hanna' }] };
+    fakeServer({ 'GET /api/night/K7Q2MX': night({ films: [heat, FILMS[1]], me: { name: 'Oma', votes: {} } }) });
+    const w = mount(NightView, { global, props: { code: 'K7Q2MX' } });
+    await flushPromises();
+    expect(w.find('.night-details').exists()).toBe(false);
+    await w.get('.night-more').trigger('click');
+    for (const text of ['A Los Angeles crime saga', 'Worum es geht', 'Directed by Michael Mann', 'Al Pacino · Vincent Hanna']) expect(w.get('.night-details').text()).toContain(text);
+    await w.get('[aria-label=Skip]').trigger('click');
+    expect(w.get('.night-details').text()).not.toContain('Al Pacino');
+    await button(w, 'Less').trigger('click');
+    expect(w.find('.night-details').exists()).toBe(false);
     w.unmount();
   });
 

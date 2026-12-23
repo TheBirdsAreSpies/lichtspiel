@@ -139,13 +139,25 @@ pub fn choices(app: &Arc<App>, ctx: &Ctx, user: &User) -> Resp {
     ok(json!({"count": all.len(), "genres": genres.into_iter().map(|(g, n)| json!({"name": g, "count": n})).collect::<Vec<_>>()}))
 }
 
+/// Up to three names of a list a title has ("directors", "creators").
+fn names(it: &Item, field: &str) -> Vec<String> {
+    it.extra.get(field).and_then(|v| v.as_array()).into_iter().flatten().filter_map(|n| n.as_str()).take(3).map(String::from).collect()
+}
+
+/// The first ten of a title's cast with their roles (names only: no photos for guests).
+fn cast(it: &Item) -> Vec<Value> {
+    it.extra.get("cast").and_then(|v| v.as_array()).into_iter().flatten().filter(|c| c["name"].is_string()).take(10)
+        .map(|c| json!({"name": c["name"], "role": c["role"].as_str().unwrap_or("")})).collect()
+}
+
 /// The night as one person sees it (`key`: their own; the host's comes with their sign-in).
 fn night_json(db: &Db, n: &Night, key: Option<&str>, base: &str) -> Value {
     let me = key.and_then(|k| n.people.iter().find(|g| g.key == k));
     let eps = if n.films.iter().any(|f| db.items.get(f).is_some_and(|it| it.kind == ItemKind::Show)) { db.user(n.host).map(|u| shows(db, u)).unwrap_or_default() } else { HashMap::new() };
     let film = |id: u64| db.items.get(&id).map(|it| json!({"id": id.to_string(), "title": it.title, "year": it.year,
         "type": if it.kind == ItemKind::Show { "show" } else { "movie" }, "episodes": eps.get(&id).map(|x| x.0),
-        "summary": it.summary.chars().take(400).collect::<String>(), "duration": length(it, &eps), "genres": it.genres.iter().take(3).collect::<Vec<_>>(),
+        "summary": it.summary.chars().take(2000).collect::<String>(), "tagline": it.tagline,
+        "directors": names(it, if it.kind == ItemKind::Show { "creators" } else { "directors" }), "cast": cast(it), "duration": length(it, &eps), "genres": it.genres.iter().take(3).collect::<Vec<_>>(),
         "rating": it.rating, "contentRating": it.content_rating, "poster": format!("/api/night/{}/poster/{id}", n.code)}));
     let all_done = !n.people.is_empty() && n.people.iter().all(|g| g.votes.len() >= n.films.len());
     // Once everyone is through without a match: the most liked first.
