@@ -50,8 +50,9 @@ describe('duplicates', () => {
     expect(rows[0]).toEqual(['', 'Copy 1Best', 'Copy 2']);
     expect(rows[1]).toEqual(['Picture', '4K · Dolby Vision · 10-bit · HEVC', '1080p · H264']);
     expect(rows[3]).toEqual(['Subtitles', 'German, English', 'German']);
-    expect(rows[8]).toEqual(['Watched', 'not watched', 'watched by 2 · in 1 playlists']);
+    expect(rows[9]).toEqual(['Watched', 'not watched', 'watched by 2 · in 1 playlists']);
     expect(w.findAll('.dup')[1].text()).toContain('merged version');
+    expect(rows[7]).toEqual(['Folder', '/filme/Heat', '/filme/Heat']);
   });
 
   it('keeping one asks first, with the files that go, then deletes them', async () => {

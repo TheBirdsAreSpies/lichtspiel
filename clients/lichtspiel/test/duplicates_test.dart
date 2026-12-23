@@ -64,6 +64,7 @@ void main() {
       expect(find.text('4K · Dolby Vision · 10 Bit · HEVC'), findsOneWidget);
       expect(find.text('von 2 gesehen · in 1 Playlists'), findsOneWidget);
       expect(find.descendant(of: card('Heat'), matching: find.text('Deutsch, Englisch')), findsOneWidget);
+      expect(find.descendant(of: card('Heat'), matching: find.text('/filme/Heat')), findsNWidgets(2));
       expect(find.descendant(of: card('Lost'), matching: find.textContaining('zusammengeführte Version')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

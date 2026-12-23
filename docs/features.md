@@ -327,7 +327,7 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   as *Duplicates* (in the app: a button of each library under Libraries). The page lists every movie or episode that is in
   a library more than once — the same title and year, the same episode of a season, or a title with
   versions merged into it — and sets its copies side by side: picture (resolution, HDR / Dolby Vision,
-  colour depth, codec), sound tracks, subtitle languages, size and bitrate, the file, when it was added,
+  colour depth, codec), sound tracks, subtitle languages, size and bitrate, the file and its folder, when it was added,
   who watched it and in how many playlists it is. The best copy is marked (picture first, then sound,
   subtitles and bitrate). **Keep this one** asks, then deletes the other copies' files; their watched
   state (the viewings add up), ratings, favourites, watchlist places, history and playlist places go to

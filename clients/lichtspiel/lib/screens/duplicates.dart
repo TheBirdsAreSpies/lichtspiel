@@ -187,6 +187,7 @@ class _DuplicatesScreenState extends State<DuplicatesScreen> {
         fact(tr('Subtitles'), subs),
         fact(tr('Size'), [fmtBytes((c['size'] ?? 0) as num), if (bitrate > 0) tr('{n} Mbit/s', {'n': (bitrate / 1000).toStringAsFixed(1)})].join(' · ')),
         fact(tr('File'), [path.split(RegExp(r'[\\/]')).last, if (c['versionOf'] != null) tr('merged version')].join('\n')),
+        fact(tr('Folder'), path.contains(RegExp(r'[\\/]')) ? path.substring(0, path.lastIndexOf(RegExp(r'[\\/]'))) : '–'),
         fact(tr('Watched'), people),
         const SizedBox(height: 4),
         Tooltip(
