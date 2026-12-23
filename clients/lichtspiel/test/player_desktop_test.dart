@@ -80,6 +80,45 @@ void main() {
       .widget<AnimatedOpacity>(find.ancestor(of: find.byType(StreamBuilder<Duration>), matching: find.byType(AnimatedOpacity)).first)
       .opacity;
 
+  testWidgets('the button for subtitles only when there are some, and not in the settings', (tester) async {
+    final s = server();
+    await open(tester, s);
+    expect(find.byIcon(Icons.closed_caption_outlined), findsNothing);
+    await s.run(() async {
+      await tester.tap(find.byIcon(Icons.settings));
+      await settle(tester);
+    });
+    expect(find.text('Untertitel'), findsNothing);
+    await s.run(() async {
+      await tester.tapAt(const Offset(20, 400));
+      await settle(tester);
+      mpv.emit(tracks: Tracks(subtitle: [SubtitleTrack.auto(), SubtitleTrack.no(), SubtitleTrack('4', 'English', 'en')]));
+      await settle(tester);
+    });
+    expect(find.byIcon(Icons.closed_caption_outlined), findsOneWidget);
+    await close(tester, s);
+  }, variant: computer);
+
+  testWidgets("a show's logo that does not load: its name, and the episode only once", (tester) async {
+    final s = FakeServer({
+      ...server().routes,
+      '/library/metadata/1': (_) => _mc([
+            {'ratingKey': '1', 'type': 'episode', 'title': 'Pilot', 'grandparentTitle': 'Dark', 'grandparentRatingKey': '9', 'parentIndex': 1, 'index': 2, 'duration': 3000000, 'Media': [{'Part': [{'key': '/p/1'}]}]},
+          ]),
+    });
+    await open(tester, s);
+    await s.run(() async {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await settle(tester);
+    });
+    expect(find.text('Dark · S1E2 · Pilot'), findsOneWidget);
+    expect(find.text('S1E2 · Pilot'), findsNothing);
+    expect(tester.widget<Text>(find.text('Dark · S1E2 · Pilot')).style!.color, Colors.white);
+    final clock = find.byWidgetPredicate((w) => w is Text && RegExp(r'^\d+:\d\d( [AP]M)?$').hasMatch(w.data ?? ''));
+    expect(tester.widget<Text>(clock.first).style!.color, Colors.white);
+    await close(tester, s);
+  }, variant: computer);
+
   testWidgets('over the seek bar: the time, the chapter and a still; the chapter marks show for a moment', (tester) async {
     final s = server(chapters: [
       {'title': 'Chapter 1', 'start': 0},

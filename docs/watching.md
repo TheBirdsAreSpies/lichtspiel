@@ -38,10 +38,11 @@ one episode (the first with a found intro of 10 s to 3 min, specials last) and k
 the speaker button in the top bar mutes it; muted stays for the next pages in this browser until you
 unmute it there.
 
-The app plays it too, as Plex: on a movie's or show's page, and on a season's or episode's page its
+The app plays it too: on a movie's or show's page, and on a season's or episode's page its
 show's, so it goes on from the show down to an episode. It fades out when a video starts (and does not
 start again on that page afterwards), on any other kind of page and when the app goes to the
 background. **Settings → Playback → Theme music** turns it off or plays it only once, on that device.
+While it plays, the speaker at the top of the page mutes it, also for the next pages, until you unmute it.
 
 ## Skip intro (TV shows)
 
@@ -146,6 +147,9 @@ lines moved, to the web app and the app alike.
 - **By hand (admins):** in the player's subtitle menu, *Synchronize with the sound*, *Earlier /
   Later by 0.5 s* and *Reset timing* (API: `POST /library/parts/{id}/subtitles/{n}/sync`,
   `PUT …/timing`).
+
+The same works for a text subtitle inside the video file (not for picture subtitles such as PGS); the app then
+gets it from the server instead of from the file.
 
 A timing belongs to its file: when another subtitle file is added or one taken away, it stays with
 the file it was set for.

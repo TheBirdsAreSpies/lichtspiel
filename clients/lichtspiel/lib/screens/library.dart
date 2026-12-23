@@ -354,15 +354,15 @@ class _LibraryScreenState extends State<LibraryScreen> with SingleTickerProvider
   double get _posterMax => onTv ? 140 : 170;
 
   /// How the grid is laid out: posters per row and the height of a row (as SliverGridDelegateWithMaxCrossAxisExtent does it).
-  /// A TV: each cell as high as its poster and the two lines under it, no room to spare, so more rows fit (as Plex).
-  ({int cols, double colW, double rowH, double? extent}) get _layout {
-    const spacing = 12.0, aspect = 0.48;
+  /// Each cell is as high as its poster and the two lines under it, no room to spare.
+  ({int cols, double colW, double rowH, double extent}) get _layout {
+    const spacing = 12.0;
     final maxExtent = _posterMax;
     final inner = gridWidth - 16 - (letters.isEmpty ? 16 : 32);
     final cols = (inner / (maxExtent + spacing)).ceil().clamp(1, 1000);
     final w = (inner - (cols - 1) * spacing) / cols;
-    final extent = onTv ? w * 3 / 2 + _textH : null;
-    return (cols: cols, colW: w + spacing, rowH: (extent ?? w / aspect) + spacing, extent: extent);
+    final extent = max(0.0, w * 3 / 2) + _textH;
+    return (cols: cols, colW: w + spacing, rowH: extent + spacing, extent: extent);
   }
 
   /// TV: how high the tabs and the bar are, which lie in the scrolling list before the posters.
@@ -780,7 +780,7 @@ class _LibraryScreenState extends State<LibraryScreen> with SingleTickerProvider
     // A TV: no title bar (the menu at the side shows the library), the places as tabs over the posters, as Plex.
     final tabs = onTv && !inColl;
     // The title and the line under a poster: two lines of text, a gap over them, room for a poster in focus to grow.
-    _textH = MediaQuery.textScalerOf(context).scale(26) * 1.45 + 14;
+    _textH = posterTextHeight(context);
     // A TV: the tabs and the bar scroll away with the posters, as in Plex; elsewhere they stay over them.
     final head = Column(key: _head, children: [
       if (tabs) SafeArea(bottom: false, child: tvTabs(context, tr('Library'), before: [recommended], after: places)),
@@ -857,7 +857,7 @@ class _LibraryScreenState extends State<LibraryScreen> with SingleTickerProvider
                             : GridView.builder(
                                 controller: scroll,
                                 padding: EdgeInsets.fromLTRB(16, 16, letters.isEmpty ? 16 : 32, 16),
-                                gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: _posterMax, childAspectRatio: 0.48, crossAxisSpacing: 12, mainAxisSpacing: 12),
+                                gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: _posterMax, mainAxisExtent: _layout.extent, crossAxisSpacing: 12, mainAxisSpacing: 12),
                                 itemCount: slots.length,
                                 itemBuilder: (_, i) => poster(i),
                               ),

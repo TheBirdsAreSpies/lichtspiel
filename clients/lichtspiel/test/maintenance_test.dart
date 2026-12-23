@@ -106,11 +106,11 @@ void main() {
 
     testWidgets('theme music: started for how many shows, or nothing left to cut', (tester) async {
       for (final (answer, text) in [
-        ({'started': true, 'shows': 4}, 'Die Titelmusik von 4 Serien wird geschnitten – eine Meldung kommt, wenn es fertig ist'),
+        ({'started': true, 'shows': 4}, 'Die Titelmusik von 4 Serien wird erstellt – eine Meldung kommt, wenn es fertig ist'),
         ({'started': false}, 'Jede Serie mit gefundenem Intro hat ihre Titelmusik schon'),
       ]) {
         await show(tester, 'Werkzeuge', {'GET /api/optimized': {'items': []}, 'POST /api/maintenance/themes': answer}, [], () async {
-          await tapAndWait(tester, find.text('Jetzt schneiden'));
+          await tapAndWait(tester, find.text('Jetzt erstellen'));
           expect(find.text(text), findsOneWidget);
         });
       }

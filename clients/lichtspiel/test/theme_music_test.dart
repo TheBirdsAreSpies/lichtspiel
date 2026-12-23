@@ -127,6 +127,26 @@ void main() {
     await leave(tester);
   });
 
+  testWidgets('muted and unmuted while it plays; muted stays for the next title', (tester) async {
+    final a = id(), b = id();
+    final music = ThemeMusic.instance;
+    await app(tester, const Scaffold(body: Text('Start')));
+    expect(music.sound.value.playing, isFalse);
+    await push(tester, _Title(a));
+    expect(music.sound.value, (playing: true, muted: false));
+    await music.mute(true);
+    await tester.pump();
+    expect(music.sound.value, (playing: true, muted: true));
+    expect(mpvs.single.calls.last, 'volume 0.0');
+    await push(tester, _Title(b));
+    await faded(tester);
+    expect(mpvs[1].calls.first, 'volume 0.0');
+    await music.mute(false);
+    expect(mpvs[1].calls.last, 'volume 50.0');
+    await leave(tester);
+    expect(music.sound.value.playing, isFalse);
+  });
+
   testWidgets('another title fades the first out; back from it the first plays again', (tester) async {
     final a = id(), b = id();
     await app(tester, const Scaffold(body: Text('Start')));

@@ -4,11 +4,12 @@ import 'package:media_kit/media_kit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 
-/// A title's theme music, quietly while its page is open, as the web app (web/pages.js, startTheme) and Plex do:
+/// A title's theme music, quietly while its page is open, as the web app (web/pages.js, startTheme) does:
 /// a movie's or a show's own; a season's or an episode's page goes on with its show's, so it keeps playing
 /// on the way down. It fades out when a video starts, on another kind of page and when the app goes to the
 /// background. A page plays it once: after the player it does not start again; going back to a page from
-/// another one does. Off, or only once instead of over and over: Settings → Playback (this device).
+/// another one does. Off, or only once instead of over and over: Settings → Playback (this device). While it plays,
+/// the page has a button that mutes it ([sound], [mute]); muted stays for the next pages too, until it is unmuted.
 ///
 /// It watches the app's navigator (MaterialApp.navigatorObservers); the pages say what they are:
 /// [DetailScreen] with [pending] and [page], [PlayerScreen] with [player].
@@ -16,7 +17,22 @@ class ThemeMusic extends NavigatorObserver with WidgetsBindingObserver {
   ThemeMusic._();
   static final instance = ThemeMusic._();
   static const _volume = 50.0, _fade = Duration(seconds: 2);
-  static const playKey = 'themeMusic', loopKey = 'themeLoop';
+  static const playKey = 'themeMusic', loopKey = 'themeLoop', mutedKey = 'themeMuted';
+
+  /// Whether a theme plays, and whether it is muted: for the page's button.
+  final sound = ValueNotifier<({bool playing, bool muted})>((playing: false, muted: false));
+  bool _muted = false;
+
+  // (Not at once: a page may be just being built.)
+  void _tell(bool playing) => scheduleMicrotask(() => sound.value = (playing: playing && _p != null, muted: _muted));
+
+  /// Mutes what plays, or unmutes it; it goes on meanwhile.
+  Future<void> mute(bool on) async {
+    _muted = on;
+    _tell(true);
+    _p?.setVolume(on ? 0 : _volume).catchError((_) {});
+    await (await SharedPreferences.getInstance()).setBool(mutedKey, on);
+  }
 
   /// The player for a theme (the tests put a stand-in for mpv here).
   @visibleForTesting
@@ -109,6 +125,7 @@ class ThemeMusic extends NavigatorObserver with WidgetsBindingObserver {
     if (id.isEmpty || api == null) return;
     final prefs = await SharedPreferences.getInstance();
     if (prefs.getBool(playKey) == false || _id != id || _p != null) return;
+    _muted = prefs.getBool(mutedKey) ?? false;
     final p = makePlayer();
     _p = p;
     // No theme (404) or it cannot be played: quietly nothing.
@@ -117,10 +134,11 @@ class ThemeMusic extends NavigatorObserver with WidgetsBindingObserver {
       if (done) _drop(p);
     });
     try {
-      await p.setVolume(_volume);
+      await p.setVolume(_muted ? 0 : _volume);
       await p.setPlaylistMode(prefs.getBool(loopKey) == false ? PlaylistMode.none : PlaylistMode.single);
       if (_p != p) return;
       await p.open(Media(api.abs('/library/metadata/$id/theme'), httpHeaders: api.auth));
+      _tell(true);
     } catch (_) {
       _drop(p);
     }
@@ -128,7 +146,10 @@ class ThemeMusic extends NavigatorObserver with WidgetsBindingObserver {
 
   /// Done playing (or failed): let go of it, the page keeps its turn.
   void _drop(Player p) {
-    if (_p == p) _p = null;
+    if (_p == p) {
+      _p = null;
+      _tell(false);
+    }
     p.dispose();
   }
 
@@ -138,6 +159,7 @@ class ThemeMusic extends NavigatorObserver with WidgetsBindingObserver {
     final p = _p;
     _p = null;
     if (p == null) return;
+    _tell(false);
     const step = Duration(milliseconds: 100);
     final from = p.state.volume;
     Timer.periodic(step, (t) {

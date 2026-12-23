@@ -108,8 +108,31 @@ void main() {
     expect(find.byIcon(Icons.check), findsOneWidget);
     await show(tester, s, {'ratingKey': '2', 'type': 'show', 'title': 'Dark', 'leafCount': 26, 'viewedLeafCount': 20});
     expect(find.text('6'), findsOneWidget);
+    await show(tester, s, {...alien, 'type': 'show', 'leafCount': 10, 'viewedLeafCount': 4, 'missingLeafCount': 3});
+    expect(find.textContaining('3', findRichText: true), findsOneWidget, reason: 'episodes whose files are gone');
+    expect(find.text('6'), findsOneWidget);
     await show(tester, s, {...alien, 'missing': true});
     expect(find.byTooltip('Datei fehlt – im Papierkorb der Mediathek'), findsOneWidget);
+  });
+
+  testWidgets('in a row with more room it ends under its lines; a season in the chosen language', (tester) async {
+    final s = server();
+    await s.run(() async {
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: Align(alignment: Alignment.topLeft, child: SizedBox(height: 400, child: Poster(api: api, item: const {'ratingKey': '3', 'type': 'season', 'title': 'Season 1'}, onTap: () {})))),
+      ));
+      await settle(tester, 8);
+    });
+    expect(find.text('Staffel 1'), findsWidgets);
+    final ink = find.descendant(of: find.byType(Poster), matching: find.byType(InkWell)).first;
+    expect(tester.getSize(ink).width, 140);
+    // Under the mouse a frame around the picture, no box behind the whole card.
+    expect(tester.widget<InkWell>(ink).hoverColor, Colors.transparent);
+    final frame = find.byWidgetPredicate((w) => w is DecoratedBox && w.decoration is BoxDecoration && (w.decoration as BoxDecoration).border != null);
+    expect(frame, findsNothing);
+    await hover(tester);
+    expect(frame, findsOneWidget);
+    expect(tester.getSize(ink).height, inInclusiveRange(210, 262));
   });
 
   testWidgets('the menu: into the queue, the link copied, off "Continue watching"', (tester) async {

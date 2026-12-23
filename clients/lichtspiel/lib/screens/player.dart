@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show min, sqrt;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -107,6 +108,60 @@ bool _sameLang(String? track, String want) {
   return t == w || t == _iso3[w] || (w == 'de' && t == 'ger') || (w == 'fr' && t == 'fre') || (w == 'zh' && t == 'chi') || (w == 'nl' && t == 'dut');
 }
 
+/// The player's title as a logo with the rest after it ([rest], an episode's number and name); [full], all in
+/// words, when the logo does not load.
+class _LogoTitle extends StatefulWidget {
+  final String url, name;
+  final Map<String, String>? headers;
+  final Widget? rest;
+  final Widget full;
+  final double height;
+  const _LogoTitle({super.key, required this.url, required this.name, required this.headers, required this.rest, required this.full, required this.height});
+  @override
+  State<_LogoTitle> createState() => _LogoTitleState();
+}
+
+class _LogoTitleState extends State<_LogoTitle> {
+  bool broken = false;
+  late final ImageProvider image = NetworkImage(widget.url, headers: widget.headers);
+  double ratio = 0; // width by height, once it is loaded
+  ImageStream? stream;
+  late final listener = ImageStreamListener((i, _) {
+    final r = i.image.width / i.image.height;
+    i.dispose();
+    if (mounted && r != ratio) setState(() => ratio = r);
+  }, onError: (_, _) {
+    if (mounted) setState(() => broken = true);
+  });
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (stream == null) (stream = image.resolve(createLocalImageConfiguration(context))).addListener(listener);
+  }
+
+  @override
+  void dispose() {
+    stream?.removeListener(listener);
+    super.dispose();
+  }
+
+  // Logos cover about the same area whatever their shape: at the same height one in several lines looks tiny beside a wide one.
+  // (On a phone the bar has no room for that.)
+  double get height => ratio <= 0 || widget.height < 50 ? widget.height : min(widget.height, sqrt(widget.height * widget.height * 2 / ratio));
+
+  @override
+  Widget build(BuildContext context) => broken
+      ? widget.full
+      : LayoutBuilder(builder: (_, box) => Row(children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: height, maxWidth: (box.maxWidth * .5).clamp(80, 320)),
+            child: Image(image: image, height: height, fit: BoxFit.contain, alignment: Alignment.centerLeft, semanticLabel: widget.name, errorBuilder: (_, _, _) => const SizedBox.shrink()),
+          ),
+          if (widget.rest != null) Flexible(child: Padding(padding: const EdgeInsets.only(left: 10), child: widget.rest)),
+        ]));
+}
+
 class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
   final player = PlayerScreen.makePlayer();
   late final VideoController controller = VideoController(player);
@@ -116,6 +171,18 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
   bool goingOn = false; // the next title replaces this player (the sleep timer stays)
 
   Map<String, dynamic> it = {};
+
+  // media_kit builds its bars once, before the title is loaded, and a setState here does not reach them: what in them
+  // depends on the title listens to this ([_live]).
+  final _changes = ValueNotifier<int>(0);
+  Widget _live(Widget Function() build) => ValueListenableBuilder<int>(valueListenable: _changes, builder: (_, _, _) => build());
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _changes.value++;
+  }
+
   String? error;
   bool triedHls = false;
   bool checkingError = false; // an error came while playing; waiting to see whether playback goes on
@@ -314,7 +381,7 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
       ].join(' • '),
       skip: skipNow(),
       buttons: [
-        TvButton(Icons.closed_caption_outlined, tr('Subtitles'), () => openMenu('subs')),
+        if (hasSubs) TvButton(Icons.closed_caption_outlined, tr('Subtitles'), () => openMenu('subs')),
         TvButton(Icons.volume_up, tr('Audio track'), () => openMenu('audio')),
         TvButton(Icons.settings, tr('Settings'), () => openMenu()),
         if (lyrics.isNotEmpty) TvButton(lyricsOn ? Icons.lyrics : Icons.lyrics_outlined, tr('Lyrics'), () => setState(() => lyricsOn = !lyricsOn)),
@@ -552,6 +619,7 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
   }
 
   List<Map<String, dynamic>> externalSubs = []; // subtitle files next to the video
+  List<Map<String, dynamic>> embeddedSubs = []; // those in the file, in its order, as the server knows them
   List<Map<String, dynamic>> chapters = [];
 
   // Settings -> Extras -> pre-roll: a short video before a movie that starts from the beginning.
@@ -939,7 +1007,7 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
             child: Column(children: [
               Row(children: [
                 IconButton(tooltip: tr('Back'), icon: const Icon(Icons.arrow_back, color: white), onPressed: () => Navigator.maybePop(context)),
-                Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, color: white))),
+                Expanded(child: _titleBar(title)),
                 IconButton(tooltip: tr('Play on a TV (Chromecast)'), icon: const Icon(Icons.cast_connected, color: white), onPressed: pickTv),
               ]),
               Expanded(
@@ -1185,8 +1253,11 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
         subLang = pickSub.split(':').first;
       }
       final media = (it['Media'] as List?)?.isNotEmpty ?? false ? Map<String, dynamic>.from((it['Media'] as List).first) : <String, dynamic>{};
-      externalSubs = ((media['subtitles'] as List?) ?? const []).map((e) => Map<String, dynamic>.from(e)).where((s) => s['embedded'] != true && s['key'] != null).toList();
-      if (externalSubs.isNotEmpty) subTicket = await widget.api.itemTicket(id);
+      final known = ((media['subtitles'] as List?) ?? const []).map((e) => Map<String, dynamic>.from(e)).toList();
+      externalSubs = known.where((s) => s['embedded'] != true && s['key'] != null).toList();
+      // (Of a title in several files only the first one's are known.)
+      embeddedSubs = ((media['Part'] as List?)?.length ?? 1) > 1 ? [] : known.where((s) => s['embedded'] == true).toList();
+      if (known.any((s) => s['key'] != null)) subTicket = await widget.api.itemTicket(id);
       credits = ((it['credits'] as List?) ?? const []).map((e) => (e as num) / 1000).toList();
       final i = it['intro'];
       if (i is Map && (i['end'] ?? 0) > (i['start'] ?? 0)) intro = [(i['start'] as num) / 1000, (i['end'] as num) / 1000];
@@ -1254,8 +1325,8 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
         final cand = t.subtitle.where((s) => s.id != 'auto' && s.id != 'no' && _sameLang(s.language, subLang)).firstOrNull;
         if (cand != null) {
           restoredSub = true;
-          pickedSub = cand;
-          player.setSubtitleTrack(cand);
+          pickedSub = timed(cand);
+          player.setSubtitleTrack(pickedSub!);
         }
       }));
       ticker = Timer.periodic(const Duration(seconds: 10), (_) => report(isPlaying ? 'playing' : 'paused'));
@@ -1740,9 +1811,31 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
     }
   }
 
+  /// What the server knows of a subtitle track in the file (the player counts them from 1); null for pictures, which
+  /// have no lines to move, and while the server converts (then the tracks are not the file's).
+  Map<String, dynamic>? served(SubtitleTrack t) {
+    final n = t.uri || converted ? 0 : int.tryParse(t.id) ?? 0;
+    if (n < 1 || n > embeddedSubs.length) return null;
+    final x = embeddedSubs[n - 1], lang = '${x['language'] ?? ''}';
+    if (x['key'] == null || RegExp('pgs|dvd|dvb|vob|xsub').hasMatch('${x['codec'] ?? ''}'.toLowerCase())) return null;
+    return lang.isEmpty || (t.language ?? '').isEmpty || _sameLang(t.language, lang) ? x : null;
+  }
+
+  /// A track in the file as it is to be shown: with its timing moved it comes from the server, which moves the lines.
+  SubtitleTrack timed(SubtitleTrack t) {
+    final x = method == 'offline' ? null : served(t);
+    return x == null || ((x['offsetMs'] ?? 0) as num) == 0 ? t : fromServer(x);
+  }
+
+  // (Without a title the player lists it as "external": the menu leaves those out, it has them from the server.)
+  SubtitleTrack fromServer(Map x, {String extra = ''}) => SubtitleTrack.uri(widget.api.subtitleUrl('${x['key']}', subTicket, extra: extra), language: '${x['language'] ?? ''}');
+
+  /// Whether [t] is the server's subtitle [x].
+  bool isServed(SubtitleTrack t, Map x) => t.uri && t.id.startsWith('${widget.api.abs('${x['key']}')}?');
+
   /// Fetches a subtitle file again after its timing changed (the address gets a new tail so nothing is reused).
   Future<void> reloadSub(Map x) async {
-    final t = SubtitleTrack.uri(widget.api.subtitleUrl('${x['key']}', subTicket, extra: 'r=${DateTime.now().millisecondsSinceEpoch}'), title: '${x['title'] ?? ''}', language: '${x['language'] ?? ''}');
+    final t = fromServer(x, extra: 'r=${DateTime.now().millisecondsSinceEpoch}');
     pickedSub = t;
     await player.setSubtitleTrack(t);
   }
@@ -1757,6 +1850,7 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
     try {
       final r = await widget.api.post('${x['key']}/sync');
       if (r['applied'] != true) return tell('${r['message'] ?? tr('Not sure enough, nothing moved')}');
+      x['offsetMs'] = r['offsetMs'];
       await reloadSub(x);
       tell(tr('Subtitles moved by {x} s', {'x': decimal(((r['offsetMs'] ?? 0) / 1000).toStringAsFixed(1))}));
     } catch (e) {
@@ -1768,6 +1862,7 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
   Future<void> nudgeSub(Map x, int? ms) async {
     try {
       final r = await widget.api.put('${x['key']}/timing', ms == null ? {'reset': true} : {'delta_ms': ms});
+      x['offsetMs'] = r['offsetMs'];
       await reloadSub(x);
       tell(ms == null ? tr('Subtitle timing reset') : tr('Subtitles moved by {x} s', {'x': decimal((((r['offsetMs'] ?? 0) as num) / 1000).toStringAsFixed(1))}));
     } catch (e) {
@@ -1873,6 +1968,12 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
     );
   }
 
+  /// There are subtitles to choose: in the file or next to it.
+  bool get hasSubs => externalSubs.isNotEmpty || player.state.tracks.subtitle.any((t) => t.id != 'auto' && t.id != 'no');
+
+  /// The subtitles' button, only when there are some (those in the file are known once it is open).
+  Widget _ifSubs(Widget Function() button) => _live(() => StreamBuilder<Tracks>(stream: player.stream.tracks, builder: (_, _) => hasSubs ? button() : const SizedBox.shrink()));
+
   /// The movie's or show's logo, "" for none.
   String get logoUrl {
     final show = it['grandparentRatingKey'];
@@ -1880,41 +1981,41 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
     return it['type'] == 'movie' ? '${it['clearLogo'] ?? ''}' : '';
   }
 
+  String get barTitle => it['type'] == 'episode' ? '${widget.catchUp != null ? tr('Previously on ·') : ''}${it['grandparentTitle'] ?? ''} · S${it['parentIndex'] ?? 0}E${it['index'] ?? 0} · ${it['title']}' : '${it['title'] ?? widget.item['title'] ?? ''}';
+
   /// The top bar's title: the movie's or show's logo, when it has one, instead of its name (the episode after it);
   /// a show without one, or a logo that does not load: the name.
-  Widget _titleBar(String title) {
-    const style = TextStyle(fontSize: 16);
+  Widget _titleBar(String title, {double logoHeight = 36}) {
+    // (White whatever the app's colours are: a light theme's dark writing can't be read over the picture.)
+    const style = TextStyle(fontSize: 16, color: Colors.white, shadows: playerShadow);
     final full = Text(tgNames.isEmpty ? title : '$title · $tgNames', maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
     final ep = it['type'] == 'episode';
     final logo = logoUrl;
     if (logo.isEmpty) return full;
     final rest = [if (ep) 'S${it['parentIndex'] ?? 0}E${it['index'] ?? 0} · ${it['title']}', if (tgNames.isNotEmpty) tgNames].join(' · ');
-    return LayoutBuilder(builder: (_, box) => Row(children: [
-      ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: 36, maxWidth: (box.maxWidth * .5).clamp(80, 260)),
-        child: Image.network(widget.api.img(logo), headers: widget.api.auth, fit: BoxFit.contain, alignment: Alignment.centerLeft,
-            semanticLabel: ep ? '${it['grandparentTitle'] ?? ''}' : '${it['title'] ?? ''}', errorBuilder: (_, _, _) => full),
-      ),
-      if (rest.isNotEmpty) Flexible(child: Padding(padding: const EdgeInsets.only(left: 10), child: Text(rest, maxLines: 1, overflow: TextOverflow.ellipsis, style: style))),
-    ]));
+    return _LogoTitle(key: ValueKey(logo), url: widget.api.img(logo), headers: widget.api.auth, name: ep ? '${it['grandparentTitle'] ?? ''}' : '${it['title'] ?? ''}',
+        rest: rest.isEmpty ? null : Text(rest, maxLines: 1, overflow: TextOverflow.ellipsis, style: style), full: full, height: logoHeight);
   }
 
   @override
   Widget build(BuildContext context) {
-    final title = it['type'] == 'episode' ? '${widget.catchUp != null ? tr('Previously on ·') : ''}${it['grandparentTitle'] ?? ''} · S${it['parentIndex'] ?? 0}E${it['index'] ?? 0} · ${it['title']}' : '${it['title'] ?? widget.item['title'] ?? ''}';
+    final touch = defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.android;
+    Widget tall(Widget child) => touch ? child : SizedBox(height: 56, child: OverflowBox(minHeight: 0, maxHeight: 100, alignment: Alignment.centerLeft, child: child));
     final top = <Widget>[
       MaterialDesktopCustomButton(icon: const Icon(Icons.arrow_back), onPressed: () => Navigator.maybePop(context)),
       // As in the web apps: under the title how it plays and when it ends ("Direct · ends at 21:47").
       Expanded(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            _titleBar(title),
+          // (Higher than the bar on a computer, whose height is also the lower bar's: it stands out over and under it.)
+          child: tall(_live(() => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            _titleBar(barTitle, logoHeight: touch ? 36 : 72),
+            if (!touch) const SizedBox(height: 4),
             Row(children: [
               if (method.isNotEmpty) Text({'direct': tr('Direct'), 'remux': tr('Remuxed'), 'transcode': tr('Converted')}[method] ?? method, style: const TextStyle(fontSize: 12, color: Colors.white60)),
               Flexible(child: PlayerClock(player: player, ends: true, lead: method.isNotEmpty ? ' · ' : '')),
             ]),
-          ]),
+          ]))),
         ),
       ),
       // The cast button, once a Chromecast is found on the home network.
@@ -1931,14 +2032,14 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
       PlayerClock(player: player),
     ];
     final theme = MaterialDesktopVideoControlsThemeData(
+      topButtonBarMargin: const EdgeInsets.fromLTRB(20, 32, 20, 0),
       topButtonBar: top,
       bottomButtonBar: [
         const MaterialDesktopPlayOrPauseButton(),
-        if (next != null) MaterialDesktopCustomButton(icon: const Icon(Icons.skip_next), onPressed: () => playNext()),
+        _live(() => next != null ? MaterialDesktopCustomButton(icon: const Icon(Icons.skip_next), onPressed: () => playNext()) : const SizedBox.shrink()),
         const MaterialDesktopVolumeButton(),
         const MaterialDesktopPositionIndicator(),
-        if (chapters.isNotEmpty)
-          StreamBuilder<Duration>(
+        StreamBuilder<Duration>(
             stream: player.stream.position,
             builder: (_, snap) {
               final ms = (snap.data ?? player.state.position).inMilliseconds;
@@ -1950,9 +2051,9 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
             },
           ),
         const Spacer(),
-        if (chapters.isNotEmpty) MaterialDesktopCustomButton(icon: const Icon(Icons.list), onPressed: () => openMenu('chapters')),
-        if (lyrics.isNotEmpty) MaterialDesktopCustomButton(icon: Icon(lyricsOn ? Icons.lyrics : Icons.lyrics_outlined), onPressed: () => setState(() => lyricsOn = !lyricsOn)),
-        MaterialDesktopCustomButton(icon: const Icon(Icons.closed_caption_outlined), onPressed: () => openMenu('subs')),
+        _live(() => chapters.isNotEmpty ? MaterialDesktopCustomButton(icon: const Icon(Icons.list), onPressed: () => openMenu('chapters')) : const SizedBox.shrink()),
+        _live(() => lyrics.isNotEmpty ? MaterialDesktopCustomButton(icon: Icon(lyricsOn ? Icons.lyrics : Icons.lyrics_outlined), onPressed: () => setState(() => lyricsOn = !lyricsOn)) : const SizedBox.shrink()),
+        _ifSubs(() => MaterialDesktopCustomButton(icon: const Icon(Icons.closed_caption_outlined), onPressed: () => openMenu('subs'))),
         MaterialDesktopCustomButton(icon: const Icon(Icons.settings), onPressed: () => openMenu()),
         const MaterialDesktopFullscreenButton(),
       ],
@@ -1964,7 +2065,7 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
         const SingleActivator(LogicalKeyboardKey.arrowDown): () => player.setVolume((player.state.volume - 5).clamp(0, 100)),
         const SingleActivator(LogicalKeyboardKey.keyM): () => player.setVolume(player.state.volume > 0 ? 0 : 100),
         const SingleActivator(LogicalKeyboardKey.keyN): () => playNext(),
-        const SingleActivator(LogicalKeyboardKey.keyC): () => openMenu('subs'),
+        const SingleActivator(LogicalKeyboardKey.keyC): () { if (hasSubs) openMenu('subs'); },
         const SingleActivator(LogicalKeyboardKey.keyF): () => toggleFullscreen(context),
         const SingleActivator(LogicalKeyboardKey.keyP): () => enterPip(),
         const SingleActivator(LogicalKeyboardKey.escape): () => isFullscreen(context) ? exitFullscreen(context) : Navigator.maybePop(context),
@@ -1972,7 +2073,6 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
     );
     // Phones and tablets: the desktop controls only appear for a mouse, so touch gets media_kit's
     // touch controls (tap shows them, double tap on the sides skips) with the same buttons.
-    final touch = defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.android;
     final mobile = MaterialVideoControlsThemeData(
       seekOnDoubleTap: true,
       seekOnDoubleTapForwardDuration: const Duration(seconds: 30),
@@ -1991,10 +2091,10 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
         const Spacer(),
         _TimeLabel(player: player, remaining: true),
         const SizedBox(width: 8),
-        if (next != null) MaterialCustomButton(icon: const Icon(Icons.skip_next), onPressed: () => playNext()),
-        if (chapters.isNotEmpty) MaterialCustomButton(icon: const Icon(Icons.list), onPressed: () => openMenu('chapters')),
-        if (lyrics.isNotEmpty) MaterialCustomButton(icon: Icon(lyricsOn ? Icons.lyrics : Icons.lyrics_outlined), onPressed: () => setState(() => lyricsOn = !lyricsOn)),
-        MaterialCustomButton(icon: const Icon(Icons.closed_caption_outlined), onPressed: () => openMenu('subs')),
+        _live(() => next != null ? MaterialCustomButton(icon: const Icon(Icons.skip_next), onPressed: () => playNext()) : const SizedBox.shrink()),
+        _live(() => chapters.isNotEmpty ? MaterialCustomButton(icon: const Icon(Icons.list), onPressed: () => openMenu('chapters')) : const SizedBox.shrink()),
+        _live(() => lyrics.isNotEmpty ? MaterialCustomButton(icon: Icon(lyricsOn ? Icons.lyrics : Icons.lyrics_outlined), onPressed: () => setState(() => lyricsOn = !lyricsOn)) : const SizedBox.shrink()),
+        _ifSubs(() => MaterialCustomButton(icon: const Icon(Icons.closed_caption_outlined), onPressed: () => openMenu('subs'))),
         MaterialCustomButton(icon: const Icon(Icons.settings), onPressed: () => openMenu()),
         const MaterialFullscreenButton(),
       ],
@@ -2011,7 +2111,7 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
       body: error != null
           ? Center(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Text(tr('Playback failed:\n{error}', {'error': error}), textAlign: TextAlign.center),
+                Text(tr('Playback failed:\n{error}', {'error': error}), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white)),
                 const SizedBox(height: 12),
                 FilledButton(onPressed: () => Navigator.pop(context), child: Text(tr('Back'))),
               ]),
@@ -2044,7 +2144,7 @@ class _PlayerScreenState extends State<PlayerScreen> implements RemoteTarget {
                             if (!onTv) Column(children: [
                               Row(children: top),
                               const Spacer(),
-                              Row(children: [for (final b in theme.bottomButtonBar) if (b is MaterialDesktopCustomButton || b is StreamBuilder) b]),
+                              Row(children: [for (final b in theme.bottomButtonBar) if (b is MaterialDesktopCustomButton || b is StreamBuilder || b is ValueListenableBuilder<int>) b]),
                             ]),
                             if (!touch) ...[chapterTicks(), seekTip()],
                             lyricsPanel(),
@@ -2129,7 +2229,7 @@ class _SettingsMenuState extends State<_SettingsMenu> {
         if (x['kind'] == 'audio') Map<String, dynamic>.from(x)
     ];
     final serverPick = s.converted && fileAudios.length > 1;
-    final embedded = tracks.subtitle.where((t) => t.id != 'auto' && t.id != 'no').toList();
+    final embedded = tracks.subtitle.where((t) => t.id != 'auto' && t.id != 'no' && t.title != 'external').toList();
     final cur = p.state.track.audio;
     // While the player is on "auto" it plays the preferred language, else the first track: show that one.
     final curAudio = audios.any((t) => t.id == cur.id)
@@ -2146,20 +2246,20 @@ class _SettingsMenuState extends State<_SettingsMenu> {
             Navigator.pop(context);
           }),
           for (final t in embedded)
-            choice(s.trackName(t), curSub.id == t.id, () {
-              s.pickSubtitle(t, lang: t.language ?? '');
+            choice(s.trackName(t), curSub.id == t.id || (s.served(t) != null && s.isServed(curSub, s.served(t)!)), () {
+              s.pickSubtitle(s.timed(t), lang: t.language ?? '');
               Navigator.pop(context);
             }),
           for (final x in s.externalSubs)
-            choice('${x['language'] != null ? langName('${x['language']}') : x['file'] ?? tr('File')}${x['title'] != null ? ' · ${x['title']}' : ''}', curSub.uri && curSub.id.startsWith('${s.widget.api.abs('${x['key']}')}?'), () {
-              s.pickSubtitle(SubtitleTrack.uri(s.widget.api.subtitleUrl('${x['key']}', s.subTicket), title: '${x['title'] ?? ''}', language: '${x['language'] ?? ''}'), lang: '${x['language'] ?? ''}');
+            choice('${x['language'] != null ? langName('${x['language']}') : x['file'] ?? tr('File')}${x['title'] != null ? ' · ${x['title']}' : ''}', s.isServed(curSub, x), () {
+              s.pickSubtitle(s.fromServer(x), lang: '${x['language'] ?? ''}');
               Navigator.pop(context);
             }),
           if (Poster.admin)
-            for (final x in s.externalSubs)
-              if (curSub.uri && curSub.id.startsWith('${s.widget.api.abs('${x['key']}')}?')) ...[
-                head(tr('Subtitle timing')),
-                ListTile(dense: true, title: Text(tr('Match to the sound')), onTap: () { Navigator.pop(context); s.syncSub(x); }),
+            for (final x in [...s.externalSubs, ...s.embeddedSubs])
+              if (x['key'] != null && (s.isServed(curSub, x) || identical(s.served(curSub), x))) ...[
+                head('${tr('Subtitle timing')}${((x['offsetMs'] ?? 0) as num) == 0 ? '' : ' · ${decimal(((x['offsetMs'] as num) / 1000).toStringAsFixed(1))} s'}'),
+                ListTile(dense: true, title: Text(tr('Synchronize with the sound')), onTap: () { Navigator.pop(context); s.syncSub(x); }),
                 ListTile(dense: true, title: Text(tr('0.5 s earlier')), onTap: () { Navigator.pop(context); s.nudgeSub(x, -500); }),
                 ListTile(dense: true, title: Text(tr('0.5 s later')), onTap: () { Navigator.pop(context); s.nudgeSub(x, 500); }),
                 ListTile(dense: true, title: Text(tr('Reset the timing')), onTap: () { Navigator.pop(context); s.nudgeSub(x, null); }),
@@ -2244,7 +2344,6 @@ class _SettingsMenuState extends State<_SettingsMenu> {
           entry(tr('Quality'), playerQualities[s.quality] ?? s.quality, 'quality'),
           entry(tr('Playback speed'), s.speed == 1 ? tr('Normal') : '${decimal(s.speed)}×', 'speed'),
           if (serverPick || audios.length > 1) entry(tr('Audio track'), serverPick ? tr('choose') : audios.where((t) => t.id == curAudio.id).map(s.trackName).firstOrNull ?? tr('Default'), 'audio'),
-          entry(tr('Subtitles'), curSub.id == 'no' ? tr('Off') : s.trackName(curSub), 'subs'),
           if (s.chapters.isNotEmpty) entry(tr('Chapters'), '${s.chapters.length}', 'chapters'),
           choice(tr('Night mode'), s.night, () {
             s.setNight(!s.night);

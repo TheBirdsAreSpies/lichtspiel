@@ -3,6 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 import '../i18n.dart';
 
+/// Under the player's writing, so it can be read over a bright picture as well.
+const playerShadow = [Shadow(blurRadius: 4, color: Colors.black87)];
+
 /// The time of day in the player's top bar, or (with [ends]) "ends at 21:47" in the line under the title (as
 /// in the web apps): when the title ends at the speed it plays, also while paused, so the end moves on with
 /// the clock as in Plex. [lead] goes in front of it (" · " after what stands before), only when it shows.
@@ -37,7 +40,7 @@ class _PlayerClockState extends State<PlayerClock> {
   @override
   Widget build(BuildContext context) {
     if (!widget.ends) {
-      return Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Text(hm(DateTime.now()), style: const TextStyle(fontSize: 16)));
+      return Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Text(hm(DateTime.now()), style: const TextStyle(fontSize: 16, color: Colors.white, shadows: playerShadow)));
     }
     final st = widget.player.state;
     final left = st.duration - st.position;

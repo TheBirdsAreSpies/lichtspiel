@@ -396,10 +396,11 @@ class _DetailScreenState extends State<DetailScreen> {
       if (item['sharedFile'] is Map) tr('Episodes {a}–{b} in one file', {'a': item['sharedFile']['first'], 'b': item['sharedFile']['last']}),
       if (item['rating'] != null && ratings.isEmpty) '★ ${item['rating']}',
       if (leafCount > 0) tr('{a}/{b} watched', {'a': item['viewedLeafCount'] ?? 0, 'b': leafCount}),
+      if (((item['missingLeafCount'] ?? 0) as num) > 0) tr('{n} unavailable', {'n': item['missingLeafCount']}),
     ].join('  ·  ');
     final dim = TextStyle(color: context.dim);
 
-    final title = type == 'episode' ? '${item['index']}. ${item['title']}' : '${item['title']}';
+    final title = type == 'episode' ? '${item['index']}. ${item['title']}' : seasonTitle(item['title']);
     final crumbs = [
       if (item['grandparentTitle'] != null) '${item['grandparentTitle']}',
       if (item['parentTitle'] != null) '${item['parentTitle']}',
@@ -498,6 +499,17 @@ class _DetailScreenState extends State<DetailScreen> {
         scrolledUnderElevation: 0,
         flexibleSpace: ClipRect(child: BackdropFilter(filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12), child: const SizedBox.expand())),
         actions: [
+        // While its theme music plays: mutes it and unmutes it again.
+        ValueListenableBuilder(
+          valueListenable: ThemeMusic.instance.sound,
+          builder: (_, s, _) => !s.playing
+              ? const SizedBox.shrink()
+              : IconButton(
+                  tooltip: s.muted ? tr('Theme music on') : tr('Mute theme music'),
+                  icon: Icon(s.muted ? Icons.volume_off_outlined : Icons.volume_up_outlined),
+                  onPressed: () => ThemeMusic.instance.mute(!s.muted),
+                ),
+        ),
         // As in the web apps: the background on or off, the size of the cast, an episode's steps and its season's list.
         if (const {'movie', 'show', 'season', 'episode'}.contains(type))
           IconButton(

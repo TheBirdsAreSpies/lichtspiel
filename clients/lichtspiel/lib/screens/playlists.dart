@@ -550,7 +550,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
               ? GridView.builder(
                   controller: scroll,
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 170, childAspectRatio: 0.48, crossAxisSpacing: 12, mainAxisSpacing: 12),
+                  gridDelegate: PosterGrid(context),
                   itemCount: shown.length + (loading ? 1 : 0),
                   itemBuilder: (_, n) => n >= shown.length
                       ? const Center(child: CircularProgressIndicator())

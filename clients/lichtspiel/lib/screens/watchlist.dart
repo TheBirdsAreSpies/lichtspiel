@@ -220,7 +220,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                         )
                       : GridView.builder(
                           padding: const EdgeInsets.all(16),
-                          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 170, childAspectRatio: 0.48, crossAxisSpacing: 12, mainAxisSpacing: 12),
+                          gridDelegate: PosterGrid(context),
                           itemCount: list.length,
                           itemBuilder: (_, i) => Poster(
                             api: widget.api,

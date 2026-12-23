@@ -238,7 +238,8 @@ void main() {
     expect(s.sent, contains('PUT /api/items/1/tracks {"subtitle":"off"}'));
 
     await tap(tester, s, find.byIcon(Icons.settings));
-    expect(find.text('Aus  ›'), findsNWidgets(2), reason: 'the first page says what is on');
+    expect(find.text('Aus  ›'), findsOneWidget, reason: 'the first page says what is on');
+    expect(find.text('Untertitel'), findsNothing, reason: 'they have a button of their own');
     await closeMenu(tester);
     await close(tester, s);
   });
@@ -261,7 +262,7 @@ void main() {
     await tap(tester, s, find.byIcon(Icons.closed_caption_outlined));
     await tap(tester, s, find.text('Englisch'));
     await tap(tester, s, find.byIcon(Icons.closed_caption_outlined));
-    expect(find.text('Mit dem Ton abgleichen'), findsOneWidget);
+    expect(find.text('Mit dem Ton synchronisieren'), findsOneWidget);
 
     await tap(tester, s, find.text('0,5 s später'));
     expect(s.sent, contains('PUT /library/streams/9/timing {"delta_ms":500}'));
@@ -269,12 +270,12 @@ void main() {
     expect(mpv.calls.last, matches(RegExp(r'^subtitle http://nas:8484/library/streams/9\?r=\d+&ticket=tk$')), reason: 'loaded again, not from the cache');
 
     await tap(tester, s, find.byIcon(Icons.closed_caption_outlined));
-    await tap(tester, s, find.text('Mit dem Ton abgleichen'));
+    await tap(tester, s, find.text('Mit dem Ton synchronisieren'));
     await nextSnack(tester);
     expect(find.text('Zu leise'), findsOneWidget);
     applied = true;
     await tap(tester, s, find.byIcon(Icons.closed_caption_outlined));
-    await tap(tester, s, find.text('Mit dem Ton abgleichen'));
+    await tap(tester, s, find.text('Mit dem Ton synchronisieren'));
     await nextSnack(tester);
     expect(find.text('Untertitel um -2,3 s verschoben'), findsOneWidget);
 
@@ -282,6 +283,45 @@ void main() {
     await tap(tester, s, find.text('Zeit zurücksetzen'));
     expect(s.sent, contains('PUT /library/streams/9/timing {"reset":true}'));
     expect(find.text('Untertitel-Zeiten zurückgesetzt'), findsOneWidget);
+    await close(tester, s);
+  });
+
+  testWidgets('the owner moves the timing of a subtitle in the file: it comes from the server then; pictures have none', (tester) async {
+    Poster.admin = true;
+    final s = server(extra: {
+      'Media': [
+        {
+          'Part': [{'key': '/p/1'}],
+          'subtitles': [
+            {'key': '/library/parts/1/subtitles/0', 'language': 'eng', 'codec': 'subrip', 'embedded': true},
+            {'key': '/library/parts/1/subtitles/1', 'language': 'ger', 'codec': 'hdmv_pgs_subtitle', 'embedded': true},
+            {'key': '/library/parts/1/subtitles/2', 'language': 'fre', 'codec': 'ass', 'embedded': true, 'offsetMs': 700},
+          ],
+        },
+      ],
+    }, more: {
+      'POST /library/parts/1/subtitles/0/sync': (_) => {'applied': true, 'offsetMs': 900},
+    });
+    await open(tester, s);
+    await s.run(() async {
+      mpv.emit(tracks: Tracks(subtitle: [SubtitleTrack.auto(), SubtitleTrack.no(), SubtitleTrack('1', 'Voll', 'eng'), SubtitleTrack('2', 'Bild', 'ger'), SubtitleTrack('3', 'Fr', 'fre')]));
+      await settle(tester, 2);
+    });
+    final cc = find.byIcon(Icons.closed_caption_outlined);
+    await tap(tester, s, cc);
+    await tap(tester, s, find.text('ger · Bild'));
+    await tap(tester, s, cc);
+    expect(find.text('Mit dem Ton synchronisieren'), findsNothing);
+    await tap(tester, s, find.text('eng · Voll'));
+    expect(mpv.calls.last, 'subtitle 1', reason: 'as it is in the file');
+    await tap(tester, s, cc);
+    await tap(tester, s, find.text('Mit dem Ton synchronisieren'));
+    expect(mpv.calls.last, matches(RegExp(r'^subtitle http://nas:8484/library/parts/1/subtitles/0\?r=\d+&ticket=tk$')));
+    // Moved before: from the server at once.
+    await tap(tester, s, cc);
+    expect(find.text('Untertitel-Zeiten · 0,9 s'), findsOneWidget);
+    await tap(tester, s, find.text('fre · Fr'));
+    expect(mpv.calls.last, 'subtitle http://nas:8484/library/parts/1/subtitles/2?ticket=tk');
     await close(tester, s);
   });
 
@@ -307,7 +347,7 @@ void main() {
     await tap(tester, s, find.text('0,5 s später'));
     expect(find.textContaining('Datei schreibgeschützt'), findsOneWidget);
     await tap(tester, s, find.byIcon(Icons.closed_caption_outlined));
-    await tap(tester, s, find.text('Mit dem Ton abgleichen'));
+    await tap(tester, s, find.text('Mit dem Ton synchronisieren'));
     await nextSnack(tester);
     expect(find.textContaining('Kein Ton'), findsOneWidget);
     expect(mpv.calls.where((c) => c.startsWith('subtitle http')), hasLength(loaded), reason: 'not loaded again');
@@ -937,6 +977,10 @@ void main() {
     testWidgets('▲ to the buttons: the subtitles, the settings; the row after the chapters plays an episode', (tester) async {
       final s = server(more: chapters());
       await open(tester, s);
+      await s.run(() async {
+        mpv.emit(tracks: Tracks(subtitle: [SubtitleTrack.auto(), SubtitleTrack.no(), SubtitleTrack('4', 'English', 'en')]));
+        await settle(tester);
+      });
       await press(tester, s, [ok, up, ok]);
       expect(find.text('Untertitelgröße'), findsOneWidget);
       await s.run(() async {

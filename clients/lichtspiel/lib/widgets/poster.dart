@@ -18,6 +18,9 @@ import '../screens/downloads.dart';
 import '../theme.dart';
 import '../i18n.dart';
 
+/// A season's title as the server has it ("Season 1", "Specials"), in the chosen language; any other title as it is.
+String seasonTitle(Object? title) => '${title ?? ''}'.replaceFirstMapped(RegExp(r'^Season (\d+)$'), (m) => tr('Season {item}', {'item': m[1]}));
+
 /// Black and white (the luminance weights CSS's grayscale(1) uses).
 const _gray = ColorFilter.matrix([
   0.2126, 0.7152, 0.0722, 0, 0, //
@@ -279,7 +282,7 @@ class _PosterState extends State<Poster> {
   @override
   Widget build(BuildContext context) {
     final isEp = item['type'] == 'episode';
-    final title = isEp ? (item['grandparentTitle'] ?? item['title']) : item['title'];
+    final title = isEp ? (item['grandparentTitle'] ?? item['title']) : seasonTitle(item['title']);
     final sub = isEp ? 'S${item['parentIndex'] ?? '?'}E${item['index'] ?? '?'} · ${item['title']}' : ([item['year']?.toString(), item['editionTitle']?.toString()].whereType<String>().where((e) => e.isNotEmpty).join(' · '));
     final dur = ((item['duration'] ?? 0) as num).toInt();
     final off = ((item['viewOffset'] ?? 0) as num).toInt();
@@ -287,12 +290,15 @@ class _PosterState extends State<Poster> {
     final missing = item['missing'] == true;
     final leaves = ((item['leafCount'] ?? 0) as num).toInt();
     final unseen = leaves > 0 ? leaves - ((item['viewedLeafCount'] ?? 0) as num).toInt() : 0;
+    // Of a show or season: episodes whose files are gone, not counted among the others.
+    final goneEps = ((item['missingLeafCount'] ?? 0) as num).toInt();
     // The buttons over the picture: for a mouse (or in focus by keyboard); a TV remote reaches only the poster.
     final lit = hover || focused;
     final show = lit && !onTv;
     final cache = (widget.width * MediaQuery.devicePixelRatioOf(context)).round();
     // (It grows and gets its own frame in focus: no TV frame around it as well.)
-    return TvOwnFocus(child: SizedBox(
+    // (As high as the poster and its lines, also in a row or a grid with more room: a tap below them is none on it.)
+    return TvOwnFocus(child: Align(alignment: Alignment.topLeft, widthFactor: 1, heightFactor: 1, child: SizedBox(
       width: widget.width,
       child: MouseRegion(
         onEnter: (_) => setState(() => hover = true),
@@ -310,10 +316,12 @@ class _PosterState extends State<Poster> {
             },
             // In focus the poster grows and gets its frame (below): no grey box over the whole card as well.
             focusColor: Colors.transparent,
+            // (Under the mouse the poster gets its frame, as in the web apps.)
+            hoverColor: Colors.transparent,
             onTap: tap,
             onLongPress: longPress,
             borderRadius: BorderRadius.circular(6),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
               AnimatedScale(
                 scale: focused ? 1.05 : 1,
                 duration: const Duration(milliseconds: 120),
@@ -345,6 +353,17 @@ class _PosterState extends State<Poster> {
                     if (missing) Container(color: Colors.black54),
                     BusyOverlay(item: item),
                     if (missing) Center(child: Tooltip(message: tr("File missing – in the library's trash"), child: Icon(Icons.delete, size: 56, color: Colors.redAccent, shadows: [Shadow(blurRadius: 6, color: Colors.black87)]))),
+                    if (goneEps > 0 && !missing && !show)
+                      Semantics(
+                        label: tr('{n} unavailable', {'n': goneEps}),
+                        child: DecoratedBox(
+                          decoration: const BoxDecoration(gradient: RadialGradient(radius: .9, colors: [Color(0xB8000000), Color(0x59000000)])),
+                          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                            const Icon(Icons.delete, size: 56, color: Colors.redAccent, shadows: [Shadow(blurRadius: 6, color: Colors.black87)]),
+                            Text('$goneEps', style: const TextStyle(color: Colors.redAccent, fontSize: 20, fontWeight: FontWeight.w700)),
+                          ]),
+                        ),
+                      ),
                     if (unseen > 0)
                       // Dark like the tick of a watched one, so it does not outshine the picture.
                       Positioned(
@@ -369,7 +388,7 @@ class _PosterState extends State<Poster> {
                           child: const Icon(Icons.check, size: 20, color: Colors.white),
                         ),
                       ),
-                    if (focused && !widget.picked) Positioned.fill(child: DecoratedBox(decoration: BoxDecoration(border: Border.all(color: context.accent, width: 3), borderRadius: BorderRadius.circular(6)))),
+                    if (lit && !widget.picked) Positioned.fill(child: IgnorePointer(child: DecoratedBox(decoration: BoxDecoration(border: Border.all(color: context.accent, width: focused ? 3 : 2), borderRadius: BorderRadius.circular(6))))),
                     if (widget.picked) Positioned.fill(child: DecoratedBox(decoration: BoxDecoration(border: Border.all(color: context.accent, width: 3), borderRadius: BorderRadius.circular(6), color: context.accent.withValues(alpha: .2)))),
                     if (widget.onPick != null && (widget.picked || widget.selecting || show))
                       Positioned(
@@ -412,6 +431,6 @@ class _PosterState extends State<Poster> {
         ),
         ),
       ),
-    ));
+    )));
   }
 }

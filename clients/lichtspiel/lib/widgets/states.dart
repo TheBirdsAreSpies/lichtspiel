@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart' show SliverConstraints, SliverGridLayout;
 import 'package:flutter/scheduler.dart';
 import '../api.dart';
 import '../theme.dart';
@@ -134,6 +135,26 @@ class RowsSkeleton extends StatelessWidget {
       );
 }
 
+/// The room for the two lines under a poster, with the text size chosen on the device.
+double posterTextHeight(BuildContext context) => MediaQuery.textScalerOf(context).scale(26) * 1.45 + 14;
+
+/// A grid of posters up to 170 wide: each cell as high as its poster and the two lines under it, no room to spare.
+class PosterGrid extends SliverGridDelegateWithMaxCrossAxisExtent {
+  final double textHeight;
+  PosterGrid(BuildContext context) : textHeight = posterTextHeight(context), super(maxCrossAxisExtent: 170, crossAxisSpacing: 12, mainAxisSpacing: 12);
+
+  @override
+  SliverGridLayout getLayout(SliverConstraints constraints) {
+    final all = constraints.crossAxisExtent, cols = (all / (maxCrossAxisExtent + crossAxisSpacing)).ceil().clamp(1, 1000);
+    final w = ((all - (cols - 1) * crossAxisSpacing) / cols).clamp(0, double.infinity);
+    return SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: maxCrossAxisExtent, mainAxisExtent: w * 3 / 2 + textHeight, crossAxisSpacing: crossAxisSpacing, mainAxisSpacing: mainAxisSpacing)
+        .getLayout(constraints);
+  }
+
+  @override
+  bool shouldRelayout(PosterGrid oldDelegate) => oldDelegate.textHeight != textHeight || super.shouldRelayout(oldDelegate);
+}
+
 /// A library or list while it loads: a grid of posters.
 class GridSkeleton extends StatelessWidget {
   const GridSkeleton({super.key});
@@ -142,7 +163,7 @@ class GridSkeleton extends StatelessWidget {
         child: GridView.builder(
           physics: const NeverScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16),
-          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 170, childAspectRatio: 0.48, crossAxisSpacing: 12, mainAxisSpacing: 12),
+          gridDelegate: PosterGrid(context),
           itemCount: 24,
           itemBuilder: (_, _) => LayoutBuilder(builder: (_, b) => PosterBone(width: b.maxWidth)),
         ),

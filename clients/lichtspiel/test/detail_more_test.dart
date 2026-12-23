@@ -288,7 +288,7 @@ void main() {
         '/library/metadata/5/children': (_) => _mc([]),
       });
       await _page(tester, server, '5');
-      await pick(tester, server, 'Titelmusik schneiden');
+      await pick(tester, server, 'Titelmusik aus dem Intro erstellen');
       expect(server.sent.last, 'POST /library/metadata/5/theme');
       await _later(tester, server);
       expect(find.textContaining('/serien/Dark/theme.mp3'), findsOneWidget);
