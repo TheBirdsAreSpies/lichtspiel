@@ -87,6 +87,8 @@ const reallyEnded = (pos, dur) => !dur || dur - pos <= 60;
 // What the bar shows: a seek waiting to happen, else where the video is.
 const shown = () => P.pending !== null ? P.pending : position();
 
+// Logos cover about the same area whatever their shape: at the same height one in several lines looks tiny beside a wide one.
+const logoSize = img => { if (img.naturalHeight) img.style.height = Math.round(Math.sqrt(10500 * img.naturalHeight / img.naturalWidth)) + 'px'; };
 // together = following a "Watch together" room (not told to the others again).
 // catchUp ("What happened so far"): {until (s), then (the episode), at (s)}: plays `it` up to
 // `until` without saving anything about it (no progress, no viewing), then `then` from `at`.
@@ -103,7 +105,7 @@ async function play(it, startAt, queue, together, small, catchUp) {
   const ep = it.type === 'episode', song = it.type === 'track';
   // The movie's or show's logo, when it has one, instead of its name (a show without one: the name).
   const name = ep ? it.grandparentTitle : it.title, logo = ep ? (it.grandparentRatingKey ? `/library/metadata/${it.grandparentRatingKey}/logo` : '') : it.type === 'movie' ? it.clearLogo || '' : '';
-  $('#ptitle').replaceChildren(logo ? h('img', { src: withTok(logo), alt: name, title: name, onerror: e => e.target.replaceWith(name) }) : name);
+  $('#ptitle').replaceChildren(logo ? h('img', { src: withTok(logo), alt: name, title: name, onload: e => logoSize(e.target), onerror: e => e.target.replaceWith(name) }) : name);
   P.subLine = ep ? `${P.catchUp ? t('What happened so far') + ' · ' : ''}${t('S{n}', { n: it.parentIndex })}${t('E{n}', { n: it.index })} · ${it.title}` : song ? [it.grandparentTitle, it.parentTitle].filter(Boolean).join(' · ') : (it.year ? String(it.year) : '');
   // A song has no picture: the cover stays on the screen.
   video.poster = song ? withTok(it.thumb) : '';

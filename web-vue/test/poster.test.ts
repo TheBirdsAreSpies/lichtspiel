@@ -39,9 +39,19 @@ describe('a poster', () => {
       'GET /library/metadata/30/allLeaves': { MediaContainer: { Metadata: [{ id: 90, parentIndex: 0 }, { id: 31, parentIndex: 1, viewCount: 1 }, { id: 32, parentIndex: 1, viewOffset: 60_000 }] } },
     });
     expect(w.get('.badge').text()).toBe('6');
+    expect(w.find('.gone').exists()).toBe(false);
     await w.get('[aria-label="Next episode"]').trigger('click');
     await flushPromises();
     await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/play/32?t=60'));
+  });
+
+  it('a show with episodes whose files are gone: how many, next to those there', () => {
+    const w = mountIt(PosterCard, { item: { id: 30, type: 'show', title: 'Lost', leafCount: 10, viewedLeafCount: 10, missingLeafCount: 3 } as Item });
+    expect(w.get('.s').text()).toBe('10 episodes');
+    expect(w.get('.gone.some').text()).toBe('3');
+    expect(w.get('.gone.some').attributes('aria-label')).toBe('3 unavailable');
+    expect(w.classes()).not.toContain('missing');
+    expect(w.classes()).toContain('watched');
   });
 
   it('watched: the tick; gone from disk: no play button', () => {

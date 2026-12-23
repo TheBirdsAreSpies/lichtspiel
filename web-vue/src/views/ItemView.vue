@@ -225,8 +225,8 @@ const seasonCount = (s: Item) => (!s.leafCount ? '' : begun(s) ? `${s.viewedLeaf
 // Watched or not changed: the seasons are asked again.
 watch(kids, () => seasonEps.clear());
 
-// A season's menu (watched, edit …): the chosen tab clicked again, which its "⋯" hints at, a right click on a
-// tab or a held finger.
+// A season's menu (watched, edit …): the "⋯" of the chosen tab (by keyboard the chosen tab again), a right click on
+// a tab or a held finger.
 const tabMenu = ref<InstanceType<typeof ItemMenu> | null>(null);
 const menuId = ref(0);
 const menuSeason = computed(() => kids.value.find(k => k.id === menuId.value) || kids.value[0]);
@@ -249,8 +249,9 @@ function tabContext(e: Event, s: Item) {
 }
 function tabClick(e: Event, s: Item) {
   if (held) { held = false; e.stopPropagation(); return; } // the finger let go: the menu stays
-  // The chosen tab again: its season's poster if the show's is up, else its menu.
-  if (season.value && season.value.id === s.id) { if (posterSeason.value?.id === s.id) openTabMenu(s, e.currentTarget as HTMLElement, true); else posterSeason.value = s; } else { SEASON_PICK.set(props.id, s.id); season.value = s; posterSeason.value = s; }
+  // The chosen tab again: its menu at its "⋯", else its season's poster. (A click by keyboard has no place: detail 0.)
+  const byKey = (e as MouseEvent).detail === 0 && posterSeason.value?.id === s.id;
+  if (season.value && season.value.id === s.id) { if (byKey || (e.target as HTMLElement).closest('.more')) openTabMenu(s, e.currentTarget as HTMLElement, true); else posterSeason.value = s; } else { SEASON_PICK.set(props.id, s.id); season.value = s; posterSeason.value = s; }
 }
 // On a show's page the poster shows the season whose tab was chosen (a click opens that season's page, "×" brings
 // the show's poster back).
@@ -350,7 +351,8 @@ const facts = computed(() => {
   return [i.year, i.editionTitle, i.type === 'episode' ? t('Season {n}', { n: i.parentIndex || 0 }) : null, fmtDur(i.duration),
     i.sharedFile ? t('Episodes {a}–{b} in one file', { a: i.sharedFile.first, b: i.sharedFile.last }) : null,
     i.rating && !Object.keys(ratings.value || {}).length ? `★ ${i.rating.toLocaleString(lang.value)}` : null,
-    i.leafCount ? t('{seen}/{all} watched', { seen: i.viewedLeafCount || 0, all: i.leafCount }) : null].filter(Boolean).join(' · ');
+    i.leafCount ? t('{seen}/{all} watched', { seen: i.viewedLeafCount || 0, all: i.leafCount }) : null,
+    i.missingLeafCount ? t('{n} unavailable', { n: i.missingLeafCount }) : null].filter(Boolean).join(' · ');
 });
 const crew = computed(() => ([[t('Directed by'), x.value.directors], [t('Written by'), x.value.writers], [t('Created by'), x.value.creators]] as [string, string[] | undefined][])
   .filter(r => r[1] && r[1].length) as [string, string[]][]);
@@ -508,7 +510,7 @@ const initials = (n?: string) => (n || '?').split(' ').map(w => w[0]).slice(0, 2
         <div v-else-if="kids.length > 1" class="stabs" role="tablist">
           <button v-for="s in kids" :key="s.id" type="button" role="tab" :aria-selected="!!season && season.id === s.id" :class="{ on: season && season.id === s.id }" aria-haspopup="menu"
             @click="tabClick($event, s)" @contextmenu.prevent="tabContext($event, s)" @pointerdown="tabDown($event, s)" @pointermove="tabMove" @pointerup="tabUp" @pointercancel="tabUp" @pointerleave="tabUp">
-            {{ seasonTitle(s.title) }}<small v-if="s.leafCount" :class="{ quiet: !begun(s) }" :title="t('{seen}/{all} watched', { seen: s.viewedLeafCount || 0, all: s.leafCount })">{{ seasonCount(s) }}</small>
+            {{ seasonTitle(s.title) }}<small v-if="s.leafCount" :class="{ quiet: !begun(s) }" :title="t('{seen}/{all} watched', { seen: s.viewedLeafCount || 0, all: s.leafCount })">{{ seasonCount(s) }}</small><small v-if="s.missingLeafCount" class="stab-gone" :title="t('{n} unavailable', { n: s.missingLeafCount })"><Icon name="trash" />{{ s.missingLeafCount }}</small>
             <span v-if="season && season.id === s.id" class="more" :title="t('More')" aria-hidden="true">⋯</span>
           </button>
         </div>
@@ -526,6 +528,7 @@ const initials = (n?: string) => (n || '?').split(' ').map(w => w[0]).slice(0, 2
           <div class="poster" @click="epClick($event, e, i)">
             <img v-if="e.thumb" :src="picture(e.thumb, 480)" loading="lazy" alt="" @load="($event.target as HTMLElement).classList.add('in')">
             <div v-if="e.viewOffset && e.duration" class="bar"><i :style="{ width: Math.min(100, e.viewOffset / e.duration * 100) + '%' }"></i></div>
+            <span v-if="e.missing" class="gone" :title="t('The file is gone from disk; the item is in the library’s trash')" :aria-label="t('Unavailable')"><Icon name="trash" /></span>
             <span v-if="e.viewCount" class="seen" :title="t('Watched')"><Icon name="check" /></span>
             <span class="pick" role="checkbox" :aria-checked="epPicked.has(e.id)" :title="t('Select')" :aria-label="t('Select')" @click.stop="pickEp(i, $event)"></span>
             <button v-if="!e.missing" class="play" :title="t('Play')" :aria-label="t('Play')" @click.stop="play(e, resumeAt(e))"><Icon name="play" /></button>
@@ -534,7 +537,7 @@ const initials = (n?: string) => (n || '?').split(' ').map(w => w[0]).slice(0, 2
             <ItemMenu :item="e" card selectable @changed="reload" @removed="reload" @select="pickEp(i, { shiftKey: false })" />
           </div>
           <RouterLink :to="'/item/' + e.id" class="t" :title="e.title" @click.capture="epTitleClick($event, i)">{{ e.title }}</RouterLink>
-          <div class="s">{{ [e.missing ? t('Unavailable') : '', e.index ? t('Episode {n}', { n: e.index }) : '', fmtDur(e.duration), resumeAt(e) ? t('stopped at {time}', { time: fmtTime(resumeAt(e)) }) : ''].filter(Boolean).join(' · ') }}</div>
+          <div class="s" :class="{ 'gone-word': e.missing }">{{ [e.missing ? t('Unavailable') : '', e.index ? t('Episode {n}', { n: e.index }) : '', fmtDur(e.duration), resumeAt(e) ? t('stopped at {time}', { time: fmtTime(resumeAt(e)) }) : ''].filter(Boolean).join(' · ') }}</div>
           <p v-if="e.summary" class="ep-plot">{{ e.summary }}</p>
         </div>
       </div>

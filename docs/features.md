@@ -315,7 +315,8 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   files**, **Grant access**, **Manage library** → Edit (name, language, credits detection and
   folders in one window), Refresh all metadata, **Empty trash**, Analyze, Delete; and Unpin.
 - **Trash**: with *Empty trash automatically after every scan* off (Settings), files gone from
-  disk stay as *Unavailable* — watched state and details kept — until the trash is emptied. A
+  disk stay as *Unavailable* — watched state and details kept — until the trash is emptied, with a bin over their picture; a show's
+  poster and page count them apart, and the duplicates page leaves them out. A
   library folder that cannot be read (a share not mounted) never empties anything.
 - **Swapping a file**: a movie or episode whose file is replaced by another one (a better
   version, another name) stays the same title: watched state, ratings, playlists and details

@@ -54,7 +54,7 @@ beforeEach(() => {
 afterEach(() => { w?.unmount(); w = null; vi.useRealTimers(); document.body.innerHTML = ''; });
 
 describe("a title's page, the rest", () => {
-  it('the season tabs: how many are seen, the season\'s poster, its page, the show\'s poster back, the menu on a second click', async () => {
+  it('the season tabs: how many are seen, the season\'s poster, its page, the show\'s poster back, the menu on a second click by keyboard', async () => {
     const w = await open('30', SHOW);
     expect(tabs(w).map(b => b.text())).toEqual(['Season 11/3⋯', 'Season 22']);
     // Up next under the poster: the one begun.
@@ -78,6 +78,18 @@ describe("a title's page, the rest", () => {
     await w.get('.poster').trigger('click');
     await flushPromises();
     expect(router.currentRoute.value.path).toBe('/item/42');
+  });
+
+  it('a season\'s menu at its "⋯" at once, not by a click on the rest of the tab', async () => {
+    const w = await open('30', SHOW);
+    const src = () => w.get('.poster-col img').attributes('src');
+    for (let i = 0; i < 3; i++) await tabs(w)[0].trigger('click', { detail: 1 });
+    expect(opened).toHaveLength(0);
+    expect(src()).toContain('/t/41');
+    await w.get('.poster-back').trigger('click');
+    await w.get('.stabs .more').trigger('click', { detail: 1 });
+    expect(opened).toHaveLength(1);
+    expect(src()).toContain('/t/30');
   });
 
   it('a season\'s menu by a right click, or a finger held on its tab (not when it moves away)', async () => {

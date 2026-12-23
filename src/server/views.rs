@@ -135,6 +135,9 @@ pub fn item_json_ix(db: &Db, user: &User, it: &Item, detail: bool, ix: Option<&I
         if v.last_viewed_at > 0 { o["lastViewedAt"] = json!(v.last_viewed_at); }
     } else {
         let leaves = match ix { Some(ix) => ix.leaves(db, it.id), None => db.leaves(it.id) };
+        // Those whose file is gone (kept in the trash) are counted apart.
+        let (gone, leaves): (Vec<u64>, Vec<u64>) = leaves.into_iter().partition(|l| db.items.get(l).is_some_and(|x| x.extra.contains_key(crate::library::scanner::MISSING)));
+        if !gone.is_empty() { o["missingLeafCount"] = json!(gone.len()); }
         let seen = leaves.iter().filter(|l| db.view(user.id, **l).view_count > 0).count();
         o["leafCount"] = json!(leaves.len());
         o["viewedLeafCount"] = json!(seen);
@@ -170,6 +173,8 @@ pub fn item_json_ix(db: &Db, user: &User, it: &Item, detail: bool, ix: Option<&I
             Some(ix) => ix.versions.get(&it.id).into_iter().flatten().filter_map(|i| db.items.get(i)).collect(),
             None => db.items.values().filter(|x| x.version_of() == Some(it.id)).collect(),
         };
+        // (A version whose file is gone can't be played.)
+        versions.retain(|x| !x.extra.contains_key(crate::library::scanner::MISSING));
         versions.sort_by_key(|x| (std::cmp::Reverse(x.file.as_ref().and_then(|f| f.video()).map(|v| v.height).unwrap_or(0)), x.id));
         let mut list: Vec<Value> = vec![];
         for m in std::iter::once(it).chain(versions) {
@@ -776,6 +781,27 @@ mod shape_tests {
         let brief = item_json(&db, &admin, &db.items[&1], false);
         assert!(brief["Media"][0].get("streams").is_none() && brief.get("Extras").is_none() && brief.get("credits").is_none());
         assert_eq!(item_json(&db, &admin, &db.items[&6], false)["missing"], json!(true));
+    }
+
+    #[test]
+    fn a_shows_episodes_whose_files_are_gone_are_counted_apart_and_a_version_gone_is_none() {
+        let mut db = library();
+        db.items.insert(20, item(json!({"id": 20, "section_id": 1, "kind": "show", "title": "Alone", "sort_title": "Alone", "added_at": 1, "updated_at": 1})));
+        db.items.insert(21, item(json!({"id": 21, "section_id": 1, "kind": "season", "title": "Season 1", "sort_title": "Season 1", "parent_id": 20, "index": 1, "added_at": 1, "updated_at": 1})));
+        for n in 1..=3 {
+            let extra = if n == 3 { json!({"missing_since": 5}) } else { json!({}) };
+            db.items.insert(21 + n, item(json!({"id": 21 + n, "section_id": 1, "kind": "episode", "title": "E", "sort_title": "E", "parent_id": 21, "index": n, "added_at": 1, "updated_at": 1, "extra": extra})));
+        }
+        for n in [22, 23, 24] { db.view_mut(1, n).view_count = 1; }
+        let u = user(1, true);
+        for id in [20, 21] {
+            let o = item_json(&db, &u, &db.items[&id], false);
+            assert_eq!([&o["leafCount"], &o["viewedLeafCount"], &o["missingLeafCount"]], [&json!(2), &json!(2), &json!(1)]);
+        }
+        db.items.get_mut(&24).unwrap().extra.remove("missing_since");
+        assert!(item_json(&db, &u, &db.items[&20], false).get("missingLeafCount").is_none());
+        db.items.get_mut(&2).unwrap().extra.insert("missing_since".into(), json!(5));
+        assert_eq!(item_json(&db, &u, &db.items[&1], true)["Media"].as_array().unwrap().len(), 1);
     }
 
     #[test]

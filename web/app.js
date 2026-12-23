@@ -633,7 +633,7 @@ function posterCard(it, opts = {}) {
     editItem(await fullItem(it), async () => replace(posterCard(Object.assign(it, meta(await GET('/library/metadata/' + it.id))[0]), opts)));
   };
   // A real link: Tab and Enter reach it, Ctrl-click and the middle button open it in a new tab.
-  card = h('a', { href: '#/item/' + it.id, class: 'card' + (seen ? ' watched' : '') + (it.missing ? ' missing' : '') + (['artist', 'album', 'track'].includes(it.type) ? ' music' : ''),
+  card = h('a', { href: '#/item/' + it.id, class: 'card' + (seen ? ' watched' : '') + (it.missing || (it.missingLeafCount && !it.leafCount) ? ' missing' : '') + (['artist', 'album', 'track'].includes(it.type) ? ' music' : ''),
     onclick: e => {
       if (card._held || (opts.pick && opts.pick(e, false))) { e.preventDefault(); card._held = false; return; }
       // Where the poster is: the title's page lets it grow from here (see motion()). Not for a new tab.
@@ -641,7 +641,8 @@ function posterCard(it, opts = {}) {
     },
     onpointerenter: e => { if (e.pointerType === 'mouse') setTimeout(() => { if (card.matches(':hover')) prefetchItem(it); }, 150); } },
     h('div', { class: 'poster', 'data-id': it.id }, img ? posterImg(img) : null,
-      it.missing ? h('span', { class: 'gone', title: t('The file is gone from disk; the item is in the library’s trash'), 'aria-label': t('Unavailable') }, icon('trash')) : null,
+      it.missing ? h('span', { class: 'gone', title: t('The file is gone from disk; the item is in the library’s trash'), 'aria-label': t('Unavailable') }, icon('trash'))
+        : it.missingLeafCount ? h('span', { class: 'gone some', role: 'img', 'aria-label': t('{n} unavailable', { n: it.missingLeafCount }) }, icon('trash'), h('b', {}, it.missingLeafCount)) : null,
       prog > 0 ? h('div', { class: 'bar' }, h('i', { style: `width:${prog * 100}%` })) : null,
       it.leafCount && unseen > 0 ? h('span', { class: 'badge' }, unseen) : null,
       seen ? h('span', { class: 'seen', title: t('Watched'), 'aria-label': t('Watched') }, icon('check')) : null,
@@ -1063,7 +1064,7 @@ function episodeCards(eps, changed) {
     longPress(poster, () => menu(poster, true));
     return h('div', { class: 'card ep' + (seen ? ' watched' : '') + (e.missing ? ' missing' : '') }, poster,
       h('a', { class: 't', href: '#/item/' + e.id, title: e.title, onclick: ev => { if (picks(ev)) { ev.preventDefault(); toggle(i, ev); } } }, e.index ? `${e.index}. ${e.title}` : e.title),
-      h('div', { class: 's' }, [e.missing ? t('Unavailable') : '', fmtDur(e.duration), at ? t('stopped at {time}', { time: fmtTime(at) }) : ''].filter(Boolean).join(' · ')),
+      h('div', { class: 's' + (e.missing ? ' gone-word' : '') }, [e.missing ? t('Unavailable') : '', fmtDur(e.duration), at ? t('stopped at {time}', { time: fmtTime(at) }) : ''].filter(Boolean).join(' · ')),
       e.summary ? h('div', { class: 'ep-plot' }, e.summary) : null);
   });
   const box = h('div', { class: 'eps' }, cards);
@@ -1196,8 +1197,9 @@ function seasonTabs(showId, seasons, at, firstEps, changed, picked = (/** @type 
       oncontextmenu: ev => { ev.preventDefault(); menu(s, tab); }, onclick: async ev => {
       const b = ev.currentTarget;
       if (b._held) return; // the held finger opened the menu
-      // The chosen tab (and its "⋯"): its season's poster if the show's is up, else its menu (also by keyboard and remote).
-      if (k === cur) { if (!picked(s)) menu(s, b); return; }
+      // The chosen tab: its menu at its "⋯", else its season's poster. By keyboard and remote (detail 0) there is only
+      // the tab: the poster first, then the menu.
+      if (k === cur) { if (more.contains(ev.target) || (!picked(s) && ev.detail === 0)) menu(s, b); return; }
       tabs.querySelectorAll('button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', String(x === b)); });
       b.append(more);
       SEASON_PICK.set(String(showId), String(s.id)); cur = k;
@@ -1212,7 +1214,8 @@ function seasonTabs(showId, seasons, at, firstEps, changed, picked = (/** @type 
       box.classList.remove('loading');
       box.replaceChildren(episodeCards(eps, changed));
       if (!calm()) [...box.querySelectorAll('.card')].slice(0, 12).forEach((c, i) => fadeIn(c, i * 35, 'translateY(10px)'));
-    } }, seasonTitle(s.title), all ? h('small', { class: begun ? '' : 'quiet', title: t('{seen}/{all} watched', { seen, all }) }, begun ? `${seen}/${all}` : seen ? `✓ ${all}` : all) : null, k === at ? more : null);
+    } }, seasonTitle(s.title), all ? h('small', { class: begun ? '' : 'quiet', title: t('{seen}/{all} watched', { seen, all }) }, begun ? `${seen}/${all}` : seen ? `✓ ${all}` : all) : null,
+      s.missingLeafCount ? h('small', { class: 'stab-gone', title: t('{n} unavailable', { n: s.missingLeafCount }) }, icon('trash'), s.missingLeafCount) : null, k === at ? more : null);
     longPress(tab, () => menu(s, tab));
     return tab;
   })) : null;
@@ -1578,7 +1581,7 @@ async function itemPage(id) {
         h('h1', { style: 'margin-bottom:4px' }, it.clearLogo && it.type !== 'episode' && it.type !== 'season'
           ? h('img', { class: 'title-logo', src: withTok(it.clearLogo), alt: it.title, title: it.title, onerror: e => e.target.replaceWith(it.title) })
           : it.type === 'episode' ? `${it.index}. ${it.title}` : it.type === 'season' ? seasonTitle(it.title) : it.title),
-        h('div', { class: 'dim' }, it.contentRating ? h('span', { class: 'age-rating', title: t('Age rating') }, it.contentRating) : null, [it.year, it.editionTitle, it.type === 'episode' ? t('Season {n}', { n: it.parentIndex }) : null, fmtDur(it.duration), it.sharedFile ? t('Episodes {a}–{b} in one file', { a: it.sharedFile.first, b: it.sharedFile.last }) : null, (it.rating && !Object.keys(x.ratings || (it.type === 'season' ? topX.ratings : null) || {}).length) ? `★ ${fmtNum(it.rating)}` : null, it.leafCount ? t('{seen}/{all} watched', { seen: it.viewedLeafCount, all: it.leafCount }) : null].filter(Boolean).join(' · ')),
+        h('div', { class: 'dim' }, it.contentRating ? h('span', { class: 'age-rating', title: t('Age rating') }, it.contentRating) : null, [it.year, it.editionTitle, it.type === 'episode' ? t('Season {n}', { n: it.parentIndex }) : null, fmtDur(it.duration), it.sharedFile ? t('Episodes {a}–{b} in one file', { a: it.sharedFile.first, b: it.sharedFile.last }) : null, (it.rating && !Object.keys(x.ratings || (it.type === 'season' ? topX.ratings : null) || {}).length) ? `★ ${fmtNum(it.rating)}` : null, it.leafCount ? t('{seen}/{all} watched', { seen: it.viewedLeafCount, all: it.leafCount }) : null, it.missingLeafCount ? t('{n} unavailable', { n: it.missingLeafCount }) : null].filter(Boolean).join(' · ')),
         scoreBadges(x.ratings || (it.type === 'season' ? topX.ratings : null)),
         ['movie', 'show', 'season', 'episode'].includes(it.type) ? activityRow(it.id) : null,
         it.tagline ? h('p', { style: 'font-style:italic' }, it.tagline) : null,

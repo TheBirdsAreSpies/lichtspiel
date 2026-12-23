@@ -156,7 +156,14 @@ body.nav-anim #side,body.nav-anim #main{transition:width .15s,margin-left .15s}
 #side .edit-row.over-bottom{border-bottom-color:var(--accent)}
 #side .edit-sep{font-size:11px;letter-spacing:.08em;color:var(--faint);padding:10px 22px 4px}
 .card.missing .poster img{filter:grayscale(1) brightness(.45)}
+.card .s.gone-word{color:var(--red)}
+.stabs button small.stab-gone,.stabs button.on small.stab-gone{display:inline-flex;align-items:center;gap:2px;background:rgba(14,16,19,.72);color:var(--red)}
+.stab-gone svg{width:13px;height:13px;fill:currentColor}
 .poster .gone{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--red);pointer-events:none}.poster .gone svg{width:44%;max-width:96px;height:auto;aspect-ratio:1;fill:currentColor;filter:drop-shadow(0 2px 6px rgba(0,0,0,.7))}
+.poster .gone.some{flex-direction:column;background:radial-gradient(circle,rgba(0,0,0,.72),rgba(0,0,0,.35) 75%);transition:opacity .15s}
+.poster .gone.some svg{max-width:72px}
+.poster .gone.some b{font-size:20px;line-height:1.2;text-shadow:0 1px 5px #000}
+@media (hover:hover){.card:hover .gone.some{opacity:0}}
 h1 .more{margin-left:10px;vertical-align:middle;padding:2px 10px;font-size:16px}
 #main{margin:56px 0 0 220px;padding:26px 30px 60px;min-height:calc(100vh - 56px)}
 h1{font-size:26px;margin:0 0 18px}
@@ -370,7 +377,8 @@ button.unavailable{background:#9a2a0c;border-color:#9a2a0c;color:#fff;opacity:1;
 .stabs button.on small{background:var(--on-accent);color:var(--accent)}
 .stabs button small{font-variant-numeric:tabular-nums}
 .stabs button small.quiet,.stabs button.on small.quiet{background:none;color:inherit;opacity:.7;padding:0;font-weight:500}
-.stabs .more{margin-right:-6px;opacity:.85;font-weight:700;letter-spacing:1px}
+.stabs .more{align-self:stretch;display:inline-flex;align-items:center;margin:-6px -16px -6px -5px;padding:0 13px 0 6px;border-radius:0 999px 999px 0;opacity:.85;font-weight:700;letter-spacing:1px}
+.stabs .more:hover{opacity:1;background:rgba(0,0,0,.18)}
 @media (min-width:761px){.stabs{flex-wrap:wrap;overflow:visible}}
 .eps{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:24px 18px}
 .eps .card{width:auto;cursor:default}
@@ -422,7 +430,8 @@ button.profile:hover .avatar,button.profile:focus-visible .avatar{border-color:v
 #player.idle .pskip.fresh{cursor:pointer}
 #player .ptop{top:0;display:flex;gap:14px;align-items:center;padding:14px 18px 40px;background:linear-gradient(rgba(0,0,0,.75),transparent)}
 #player .ptop .pt{min-width:0}
-#ptitle img{display:block;max-height:44px;max-width:min(320px,50vw);object-fit:contain;margin-bottom:2px}
+#ptitle img{display:block;max-height:72px;max-width:min(320px,50vw);object-fit:contain;object-position:left;margin-bottom:4px}
+@media (max-width:700px),(max-height:500px){#ptitle img{max-height:44px}}
 .info img.title-logo{display:block;max-height:80px;max-width:min(100%,420px);object-fit:contain;margin:0 0 10px}
 #player .ptop .pclock{margin-left:auto;flex:0 0 auto;font-size:18px;font-variant-numeric:tabular-nums;color:#ddd}
 #player .ptop b{font-size:18px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

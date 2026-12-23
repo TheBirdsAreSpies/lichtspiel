@@ -12,7 +12,7 @@ export interface Media {
 export interface Person { key?: string, name?: string, role?: string, thumb?: string, photo?: string, /** In how many titles of the library. */ count?: number }
 export interface Item {
   id: number, type: string, title: string, ratingKey?: string, year?: number, thumb?: string, summary?: string, tagline?: string,
-  duration?: number, viewOffset?: number, viewCount?: number, leafCount?: number, viewedLeafCount?: number,
+  duration?: number, viewOffset?: number, viewCount?: number, leafCount?: number, viewedLeafCount?: number, missingLeafCount?: number,
   index?: number, parentIndex?: number, parentTitle?: string, grandparentTitle?: string, parentRatingKey?: string,
   grandparentRatingKey?: string, grandparentThumb?: string, genres?: string[], contentRating?: string, rating?: number,
   studio?: string, editionTitle?: string, missing?: boolean, librarySectionID?: number, squareThumb?: string, clearLogo?: string, role?: string, favorite?: boolean, watchlist?: boolean, updatedAt?: number,

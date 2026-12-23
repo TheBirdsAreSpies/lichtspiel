@@ -114,6 +114,11 @@ const titleLogo = computed(() => {
   const url = i.type === 'episode' ? (i.grandparentRatingKey ? `/library/metadata/${i.grandparentRatingKey}/logo` : '') : i.type === 'movie' ? i.clearLogo || '' : '';
   return url ? picture(url) : '';
 });
+// Logos cover about the same area whatever their shape: at the same height one in several lines looks tiny beside a wide one.
+function logoSize(e: Event) {
+  const i = e.target as HTMLImageElement;
+  if (i.naturalHeight) i.style.height = Math.round(Math.sqrt(10500 * i.naturalHeight / i.naturalWidth)) + 'px';
+}
 watch(() => it.value && it.value.id, () => { logoBroken.value = false; });
 const subLine = computed(() => {
   const i = it.value; if (!i) return '';
@@ -932,7 +937,7 @@ const clock = computed(() => { void sleepTick.value; return fmtClock(new Date())
     <div class="p-top">
       <button class="iconbtn" :title="t('Close (Esc)')" :aria-label="t('Close (Esc)')" @click="close"><Icon name="back" /></button>
       <div>
-        <div class="p-title"><img v-if="titleLogo" :src="titleLogo" :alt="title" :title="title" @error="logoBroken = true"><template v-else>{{ title }}</template></div>
+        <div class="p-title"><img v-if="titleLogo" :src="titleLogo" :alt="title" :title="title" @load="logoSize" @error="logoBroken = true"><template v-else>{{ title }}</template></div>
         <div class="dim">{{ subLine }}<span v-if="it && methodName"> · {{ methodName }}</span><span v-if="cast.on"> · {{ t('on {device}', { device: cast.device }) }}</span><span v-if="tg.code"> · {{ others.length ? t('together with {names}', { names: others.join(', ') }) : t('together (waiting for others)') }} · <a href="#" @click.prevent="inviting = true">{{ t('Invite more') }}</a></span><span v-if="endsAt"> · {{ endsAt }}</span><span v-if="sleepLine"> · {{ sleepLine }}</span></div>
       </div>
       <div class="p-clock" aria-hidden="true">{{ clock }}</div>
