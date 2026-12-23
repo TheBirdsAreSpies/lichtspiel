@@ -45,6 +45,17 @@ describe('the page', () => {
     expect(net.text()).toContain('http://192.168.1.5:8484');
     expect(net.text()).toContain('The server sees you as 192.168.1.20 — home network.');
   });
+  it('the folders for pictures and .nfo files are behind "Advanced": open when one is set, always found by the search', async () => {
+    const w = await open('metadata');
+    expect(w.find('#s-nfo_dir').exists()).toBe(false);
+    await w.findAll('button').find(b => b.text().startsWith('Advanced'))!.trigger('click');
+    expect(w.find('#s-nfo_dir').exists() && w.find('#s-pictures_dir').exists()).toBe(true);
+    const set = await open('metadata', { 'GET /api/settings': { ...SETTINGS, settings: { ...SETTINGS.settings, nfo_dir: '/nfo' } } });
+    expect(field(set, 'nfo_dir').element.value).toBe('/nfo');
+    const found = await open();
+    await found.get('.set-search').setValue('Folder for pictures');
+    expect(found.find('#s-pictures_dir').exists()).toBe(true);
+  });
   it('the transcoder: ffmpeg and the graphics chip, a device the list does not know kept', async () => {
     const w = await open('transcoder');
     expect(w.text()).toContain('ffmpeg found: 7.1');

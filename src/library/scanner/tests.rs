@@ -1570,6 +1570,17 @@ fn nfo_files_next_to_the_videos_are_read_again_only_when_they_change() {
 }
 
 #[test]
+fn places_are_mirrored_before_and_after_those_next_to_the_videos() {
+    let video = PathBuf::from("/media/Heat");
+    let n = vec!["movie".to_string()];
+    let (own, data) = (Path::new("/own"), Path::new("/data/nfo"));
+    let dirs = |first, last| { let mut p = vec![(video.clone(), n.clone())]; pictures::add_sides(&mut p, first, last); p.into_iter().map(|x| x.0).collect::<Vec<_>>() };
+    assert_eq!(dirs(None, None), vec![video.clone()]);
+    assert_eq!(dirs(Some(own), None), vec![store_dir(own, &video), video.clone()]);
+    assert_eq!(dirs(None, Some(data)), vec![video.clone(), store_dir(data, &video)]);
+}
+
+#[test]
 fn pictures_and_nfo_files_in_folders_of_their_own_come_first() {
     let (root, mut db) = library_with("ownfolders", "movie", &["Heat (1995)/Heat (1995).mkv", "Heat (1995)/fanart.jpg", "Heat (1995)/poster.jpg", "Alien (1979)/Alien (1979).mkv"], false);
     let (pics, nfos) = (root.with_extension("pics"), root.with_extension("nfos"));

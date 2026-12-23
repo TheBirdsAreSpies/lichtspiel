@@ -274,7 +274,8 @@ pub struct Settings {
     /// another program wrote are never written over).
     #[serde(default)]
     pub nfo_write: bool,
-    /// A folder of its own for `.nfo` files (empty: next to the videos). Below it the videos' folders
+    /// A folder of its own for `.nfo` files (empty: next to the videos, or `<data>/nfo` where that folder
+    /// cannot be written to). Below it the videos' folders
     /// are mirrored ("/media/Movies/Heat" → "<folder>/media/Movies/Heat"); `.nfo` files are written
     /// there, and looked for there first, then next to the videos.
     #[serde(default)]

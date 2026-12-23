@@ -70,6 +70,18 @@ void main() {
     await tester.pump();
   }
 
+  testWidgets('the folders for pictures and .nfo files are folded away under "Erweitert"', (tester) async {
+    await show(tester, [], () async {
+      await tab(tester, 'Film- und Seriendetails');
+      expect(find.text('Ordner für .nfo-Dateien'), findsNothing);
+      await tester.ensureVisible(find.text('Erweitert'));
+      await tester.tap(find.text('Erweitert'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ordner für .nfo-Dateien'), findsOneWidget);
+      expect(find.text('Ordner für Bilder'), findsOneWidget);
+    });
+  });
+
   testWidgets('the first tab: the data folder and the server\'s name and port', (tester) async {
     await show(tester, [], () async {
       expect(find.text('Datenordner auf dem Server: /data'), findsOneWidget);

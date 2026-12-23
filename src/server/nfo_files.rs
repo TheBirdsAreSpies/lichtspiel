@@ -41,6 +41,13 @@ impl App {
     /// seasons' episodes). A file another program wrote is left as it is. Returns how many files were
     /// written, left alone and could not be written.
     pub fn write_nfo(&self, ids: &[u64], deep: bool) -> (usize, usize, usize) {
+        let (written, kept, failed, _) = self.write_nfo_files(ids, deep);
+        (written, kept, failed)
+    }
+
+    /// The same, and how many of those written went into the data folder (`nfo`): where the video's folder
+    /// cannot be written to (a media folder mounted read-only) and no folder of their own is set.
+    fn write_nfo_files(&self, ids: &[u64], deep: bool) -> (usize, usize, usize, usize) {
         let files: Vec<(PathBuf, String)> = {
             let db = self.db.lock().unwrap();
             let all: Vec<u64> = if deep { ids.iter().flat_map(|i| Self::with_below(&db, *i)).collect() } else { ids.to_vec() };
@@ -48,14 +55,22 @@ impl App {
                 .filter_map(|it| Some((nfo::path_for(&db, it)?, nfo::write(&db, it)))).collect()
         };
         let (machine, side) = { let db = self.db.lock().unwrap(); (db.machine_id.clone(), scanner::nfo_root(&db)) };
-        let (mut written, mut kept, mut failed) = (0, 0, 0);
+        let (mut written, mut kept, mut failed, mut aside) = (0, 0, 0, 0);
         for (path, text) in files {
             // In the folder of its own, when one is set (its folders are made as needed).
             let path = match &side { Some(s) => scanner::in_sidecar(s, &path), None => path };
             if let (Some(_), Some(dir)) = (&side, path.parent()) { let _ = std::fs::create_dir_all(dir); }
             if !nfo::may_write(&path, &machine) { kept += 1; continue; }
             if std::fs::read_to_string(&path).is_ok_and(|old| old == text) { written += 1; continue; }
-            match std::fs::write(&path, text) {
+            let mut result = std::fs::write(&path, &text);
+            // (A video's folder that is not there, such as a disk that is off, is a failure as before.)
+            if result.is_err() && side.is_none() && path.parent().is_some_and(Path::is_dir) {
+                let spare = scanner::in_sidecar(&self.data_dir.join("nfo"), &path);
+                if let Some(dir) = spare.parent() { let _ = std::fs::create_dir_all(dir); }
+                result = std::fs::write(&spare, &text);
+                if result.is_ok() { aside += 1; }
+            }
+            match result {
                 Ok(()) => written += 1,
                 Err(e) => {
                     if failed == 0 { elog!("NFO file {}: {e}", path.display()); }
@@ -63,7 +78,7 @@ impl App {
                 }
             }
         }
-        (written, kept, failed)
+        (written, kept, failed, aside)
     }
 
     /// Writes the NFO files of every movie and show (with their episodes), as a job shown at the top
@@ -81,14 +96,15 @@ impl App {
             if job.is_some() { return Err("Another job is running".into()); }
             *job = Some(("Writing .nfo files".into(), 0, tops.len()));
         }
-        let (mut w, mut k, mut f) = (0, 0, 0);
+        let (mut w, mut k, mut f, mut aside) = (0, 0, 0, 0);
         for (n, id) in tops.iter().enumerate() {
-            let (a, b, c) = self.write_nfo(&[*id], true);
-            (w, k, f) = (w + a, k + b, f + c);
+            let (a, b, c, d) = self.write_nfo_files(&[*id], true);
+            (w, k, f, aside) = (w + a, k + b, f + c, aside + d);
             if let Some(j) = self.job.lock().unwrap().as_mut() { j.1 = n + 1; }
         }
         *self.job.lock().unwrap() = None;
         let mut msg = format!("{w} .nfo files written");
+        if aside > 0 { msg.push_str(&format!(" ({aside} of them into the data folder: the media folder is read-only)")); }
         if k > 0 { msg.push_str(&format!(", {k} from other programs left as they are")); }
         if f > 0 { msg.push_str(&format!(", {f} could not be written (is the media folder read-only?)")); }
         let result = if f > 0 && w == 0 { Err(msg) } else { Ok(msg) };

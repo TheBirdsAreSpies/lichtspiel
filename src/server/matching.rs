@@ -1554,6 +1554,16 @@ mod online_tests {
         assert_eq!(app.write_nfo(&[1], true), (3, 0, 0), "files of other programs next to the videos do not count there");
         assert!(scanner::in_sidecar(&own, &show_nfo).is_file() && scanner::in_sidecar(&own, &e2_nfo).is_file());
         app.db.lock().unwrap().settings.nfo_dir.clear();
+        // Next to the video is not possible (here: a folder has that name): the data folder.
+        std::fs::remove_file(&e2_nfo).unwrap();
+        std::fs::create_dir(&e2_nfo).unwrap();
+        assert_eq!(app.write_nfo(&[4], false), (1, 0, 0));
+        assert!(scanner::in_sidecar(&app.data_dir.join("nfo"), &e2_nfo).is_file());
+        assert_eq!(app.write_all_nfo(), Ok("1 .nfo files written (1 of them into the data folder: the media folder is read-only), 2 from other programs left as they are".into()));
+        // The video's folder is not there (its disk is off): not written anywhere.
+        std::fs::rename(e2_nfo.parent().unwrap(), root.join("away")).unwrap();
+        assert_eq!(app.write_nfo(&[4], false), (0, 0, 1));
+        std::fs::rename(root.join("away"), e2_nfo.parent().unwrap()).unwrap();
         // Reading switched off: a lookup keeps the online details.
         app.db.lock().unwrap().settings.nfo_read = false;
         assert!(app.match_online(1, None, true).is_ok());

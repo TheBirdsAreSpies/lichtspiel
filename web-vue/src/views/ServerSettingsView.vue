@@ -24,6 +24,7 @@ async function load() {
   try {
     const [a, b] = await Promise.all([get<SettingsReply>('/api/settings'), get<Transcoder>('/api/transcoder')]);
     r.value = a; tc.value = b; vals.value = { ...a.settings };
+    if (Object.values(ROWS).flat().some(x => isField(x) && isAdv(x) && !!a.settings[x.k])) more.value = true;
   } catch (e) { error.value = (e as Error).message; }
 }
 load();
@@ -31,13 +32,16 @@ load();
 // (Opened from the personal settings' search: ?q=… searches at once.)
 const route = useRoute();
 const query = ref(typeof route.query.q === 'string' ? route.query.q : '');
-type Field = Exclude<Row, { kind: 'head' | 'note' | 'info' | 'button' }>;
+type Field = Exclude<Row, { kind: 'head' | 'note' | 'more' | 'info' | 'button' }>;
 const isField = (x: Row): x is Field => 'k' in x;
+// The rarely needed rows behind "Advanced": open at once when one of them is set.
+const isAdv = (x: Row) => 'adv' in x && !!x.adv;
+const more = ref(false);
 // What shows: the tab's rows, or every row that matches the search (by tab).
 const shown = computed<[string, Row[]][]>(() => {
   const q = query.value.trim().toLowerCase();
-  if (!q) return [[tab.value, ROWS[tab.value] || []]];
-  return TABS.filter(([k]) => ROWS[k]).map(([k]) => [k, ROWS[k].filter(x => x.kind !== 'info' && rowText(x, t).includes(q))] as [string, Row[]]).filter(([, rows]) => rows.length);
+  if (!q) return [[tab.value, (ROWS[tab.value] || []).filter(x => more.value || !isAdv(x))]];
+  return TABS.filter(([k]) => ROWS[k]).map(([k]) => [k, ROWS[k].filter(x => x.kind !== 'info' && x.kind !== 'more' && rowText(x, t).includes(q))] as [string, Row[]]).filter(([, rows]) => rows.length);
 });
 const plugins = computed(() => pluginMatches(query.value));
 const tabTitle = (k: string) => t((TABS.find(x => x[0] === k) || [k, k])[1]);
@@ -149,6 +153,10 @@ const where = computed(() => {
               </template>
               <p v-else class="err">{{ t('Transcode helper {address}: {error}. This server converts until it is back.', { address: tc.helper.address, error: tc.helper.error || '' }) }}</p>
             </div>
+            <template v-else-if="x.kind === 'more'">
+              <span></span>
+              <div class="val"><button class="small" :aria-expanded="more" @click="more = !more">{{ t(x.label) }} {{ more ? '▴' : '▾' }}</button></div>
+            </template>
             <template v-else-if="x.kind === 'button'">
               <span></span>
               <div class="val">

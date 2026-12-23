@@ -128,10 +128,12 @@ again only when it changed.
 - **Writing** (**Write .nfo files**, off by default): after every lookup and every edit by hand the
   details are written next to the videos in Kodi's form, so Kodi or a new installation finds them.
   **Write .nfo files now** writes them for every movie and show at once (also while the switch is
-  off; progress at the top of the page). API: `POST /api/nfo/write`. The media folders must be
-  writable. A file another program wrote is never written over. The server's own files carry
+  off; progress at the top of the page). API: `POST /api/nfo/write`. Where the media folder cannot
+  be written to (mounted read-only, as in the Docker example), the files go into `nfo` in the server's
+  data folder instead, the videos' folders mirrored below it; they are looked for there after those
+  next to the videos. A file another program wrote is never written over. The server's own files carry
   `<!-- written by Lichtspiel <id> -->`: this server does not read them back, another one does.
-- **A folder of their own** (*Folder for .nfo files*, empty = next to the videos): the files are
+- **A folder of their own** (*Advanced → Folder for .nfo files*, empty = as above): the files are
   written there, in the videos' folders mirrored below it as for pictures, and looked for there
   first, then next to the videos. Kodi and Jellyfin only find files next to the videos, so with a
   folder of their own the details no longer move with the files by themselves.

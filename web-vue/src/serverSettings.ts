@@ -19,10 +19,11 @@ export interface Transcoder {
 
 export type Opt = [string | number, string, Record<string, string | number>?];
 export type Row =
-  | { k: string, label: string, kind: 'text' | 'number' | 'password' | 'check' | 'area', help?: string, params?: (r: SettingsReply) => Record<string, string | number> }
+  | { k: string, label: string, kind: 'text' | 'number' | 'password' | 'check' | 'area', /** Shown after "Advanced" is pressed, or when it is set. */ adv?: true, help?: string, params?: (r: SettingsReply) => Record<string, string | number> }
   | { k: string, label: string, kind: 'select', opts: Opt[] | ((r: SettingsReply, tc: Transcoder) => Opt[]), help?: string, params?: (r: SettingsReply) => Record<string, string | number> }
   | { kind: 'head', label: string }
   | { kind: 'note', label: string }
+  | { kind: 'more', label: string }
   | { kind: 'info', what: 'lan' | 'you' | 'transcoder' | 'helper' }
   | { kind: 'button', what: 'mail' | 'imdb' | 'nfo', label: string, help?: string };
 
@@ -110,11 +111,12 @@ export const ROWS: Record<string, Row[]> = {
     { k: 'meta_artwork', label: 'Posters and backgrounds', kind: 'check', help: 'Pictures of movies, shows and seasons. Off: only pictures from your folders are used.' },
     { k: 'local_pictures', label: 'Pictures from your folders', kind: 'check', help: 'Posters, backgrounds (fanart.jpg), logos (clearlogo.png), season posters (season01-poster.jpg) and episode pictures (…-thumb.jpg) next to the videos, as tinyMediaManager or Kodi leave them. Read at every scan.' },
     { k: 'local_pictures_first', label: 'Pictures from your folders before online ones', kind: 'check', help: 'Off: a picture downloaded online replaces the one from the folder. Pictures chosen by hand always stay.' },
-    { k: 'pictures_dir', label: 'Folder for pictures', kind: 'text', help: 'Empty = next to the videos. Otherwise the folders of the videos are mirrored below it, as for .nfo files; pictures there come before those next to the videos.' },
     { k: 'nfo_read', label: 'Read .nfo files', kind: 'check', help: 'Details in .nfo files next to the videos (movie.nfo, tvshow.nfo or one named like the video, as Kodi, Jellyfin or tinyMediaManager write them) come before the online ones, and their IMDb, TMDB or TheTVDB id decides the match.' },
-    { k: 'nfo_dir', label: 'Folder for .nfo files', kind: 'text', help: 'Empty = next to the videos. Otherwise the folders of the videos are mirrored below it (/media/Movies/Heat → this folder/media/Movies/Heat): .nfo files are written there and looked for there first. Kodi and Jellyfin only find them next to the videos.' },
-    { k: 'nfo_write', label: 'Write .nfo files', kind: 'check', help: 'After every lookup and every edit the details are written next to the videos, so Kodi or a new installation finds them. Needs write access to the media folders; .nfo files of other programs are never written over.' },
+    { k: 'nfo_write', label: 'Write .nfo files', kind: 'check', help: 'After every lookup and every edit the details are written next to the videos, so Kodi or a new installation finds them. Where the media folder is read-only they go into the server’s data folder (nfo). .nfo files of other programs are never written over.' },
     { kind: 'button', what: 'nfo', label: 'Write .nfo files now', help: 'Writes them for every movie and show with their episodes, also while writing is off.' },
+    { kind: 'more', label: 'Advanced' },
+    { k: 'pictures_dir', label: 'Folder for pictures', kind: 'text', adv: true, help: 'Only for pictures of your own (from tinyMediaManager or Kodi, for example) that do not lie next to the videos; they are only read. What Lichtspiel downloads is always in its data folder. Empty = next to the videos. Otherwise the folders of the videos are mirrored below it, and pictures there come first.' },
+    { k: 'nfo_dir', label: 'Folder for .nfo files', kind: 'text', adv: true, help: 'Empty = next to the videos, or in the server’s data folder (nfo) where the media folder is read-only. Otherwise the folders of the videos are mirrored below it (/media/Movies/Heat → this folder/media/Movies/Heat): .nfo files are written there and looked for there first. Kodi and Jellyfin only find them next to the videos.' },
     { k: 'meta_episodes', label: 'Seasons and episodes', kind: 'check', help: 'Episode names, plots, air dates and stills.' },
     { k: 'meta_ratings', label: 'Ratings', kind: 'check', help: 'Scores from the online source (IMDb ratings from the ratings file are set below).' },
     { k: 'music_details', label: 'Music details online', kind: 'check', help: 'Artist pictures and biographies, album covers, release dates and kinds from MusicBrainz, the Cover Art Archive and Wikipedia. Covers in the album folders stay.' },
@@ -183,12 +185,12 @@ export const ROWS: Record<string, Row[]> = {
 };
 
 /** What a search looks at in a row: its name, its help and the choices it always has. */
-export const rowText = (x: Row, tr: (s: string, p?: Record<string, string | number>) => string) => (x.kind === 'info' ? '' : [tr(x.label), 'help' in x && x.help ? tr(x.help) : '',
+export const rowText = (x: Row, tr: (s: string, p?: Record<string, string | number>) => string) => (x.kind === 'info' || x.kind === 'more' ? '' : [tr(x.label), 'help' in x && x.help ? tr(x.help) : '',
   ...(x.kind === 'select' && Array.isArray(x.opts) ? x.opts.map(o => tr(o[1], o[2])) : [])].join(' ').toLowerCase());
 
 /** How many server settings match a search, per tab (the personal settings' search points to them). */
 export function serverMatches(q: string, tr: (s: string, p?: Record<string, string | number>) => string): [string, string, number][] {
   const n = q.trim().toLowerCase();
   if (!n) return [];
-  return TABS.filter(([k]) => ROWS[k]).map(([k, l]) => [k, l, ROWS[k].filter(x => x.kind !== 'info' && rowText(x, tr).includes(n)).length] as [string, string, number]).filter(x => x[2] > 0);
+  return TABS.filter(([k]) => ROWS[k]).map(([k, l]) => [k, l, ROWS[k].filter(x => x.kind !== 'info' && x.kind !== 'more' && rowText(x, tr).includes(n)).length] as [string, string, number]).filter(x => x[2] > 0);
 }

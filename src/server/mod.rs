@@ -243,6 +243,7 @@ impl App {
         }
         install_bundled_plugins(&data_dir.join("plugins"));
         let _ = crate::library::scanner::SUBTITLE_STORE.set(data_dir.join("subtitles"));
+        let _ = crate::library::scanner::NFO_STORE.set(data_dir.join("nfo"));
         let (store, mut db, from_json) = open_library(data_dir);
         db.upgrade();
         // Age ratings and genres in one spelling each.

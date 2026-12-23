@@ -10,7 +10,9 @@ class _F {
   final _T type;
   final String? help;
   final List<(dynamic, String)> options;
-  const _F(this.key, this.label, this.type, {this.help, this.options = const []});
+  /// Folded away under "Advanced" (open when one of them is set).
+  final bool adv;
+  const _F(this.key, this.label, this.type, {this.help, this.options = const [], this.adv = false});
 }
 
 /// Admin: the server settings (same groups as the web app), driven by a field list.
@@ -144,10 +146,10 @@ class _ServerSettingsScreenState extends State<ServerSettingsScreen> {
         _F('meta_artwork', tr('Posters and backgrounds'), _T.flag, help: tr('Off: only pictures from your folders.')),
         _F('local_pictures', tr('Pictures from your folders'), _T.flag, help: tr('Posters, backgrounds, logos, season and episode pictures next to the videos.')),
         _F('local_pictures_first', tr('Pictures from your folders before online ones'), _T.flag, help: tr('Off: online pictures replace them.')),
-        _F('pictures_dir', tr('Folder for pictures'), _T.text, help: tr('Empty = next to the videos; below it the folders of the videos are mirrored.')),
         _F('nfo_read', tr('Read .nfo files'), _T.flag, help: tr('Their details come before the online ones; their id decides the match.')),
-        _F('nfo_dir', tr('Folder for .nfo files'), _T.text, help: tr('Empty = next to the videos; below it the folders of the videos are mirrored.')),
-        _F('nfo_write', tr('Write .nfo files'), _T.flag, help: tr('After every lookup and edit, next to the videos.')),
+        _F('nfo_write', tr('Write .nfo files'), _T.flag, help: tr('After every lookup and edit, next to the videos; into the data folder where the media folder is read-only.')),
+        _F('pictures_dir', tr('Folder for pictures'), _T.text, adv: true, help: tr('Only for pictures of your own that do not lie next to the videos. What Lichtspiel downloads is always in its data folder.')),
+        _F('nfo_dir', tr('Folder for .nfo files'), _T.text, adv: true, help: tr('Empty = next to the videos, or in the data folder where the media folder is read-only.')),
         _F('meta_episodes', tr('Seasons and episodes'), _T.flag, help: tr('Episode names, plots, air dates and stills.')),
         _F('meta_ratings', tr('Ratings'), _T.flag, help: tr('Ratings from the online source.')),
         _F('music_details', tr('Music details online'), _T.flag, help: tr('Artist pictures, biographies, album covers and release dates from MusicBrainz.')),
@@ -283,6 +285,16 @@ class _ServerSettingsScreenState extends State<ServerSettingsScreen> {
     return Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: w);
   }
 
+  Widget advanced(List<_F> fields) => ExpansionTile(
+        key: const PageStorageKey('advanced'),
+        title: Text(tr('Advanced')),
+        tilePadding: EdgeInsets.zero,
+        shape: const Border(),
+        initiallyExpanded: fields.any((f) => '${s[f.key] ?? ''}'.isNotEmpty),
+        // (Keys of their own: a text field would read the fold's saved state as its scroll position.)
+        children: [for (final f in fields) KeyedSubtree(key: PageStorageKey(f.key), child: field(f))],
+      );
+
   Widget info() {
     if (tc.isEmpty) return const SizedBox.shrink();
     final found = tc['ffmpeg_found'] == true;
@@ -324,7 +336,8 @@ class _ServerSettingsScreenState extends State<ServerSettingsScreen> {
               if (e.key == 'transcoder') info(),
               if (e.key == 'general') Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(tr('Data folder on the server: {resp}', {'resp': resp['data_dir']}), style: TextStyle(color: context.dim))),
               if (e.key == 'network' && resp['lan_url'] != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(tr('Address on the home network: {resp}', {'resp': resp['lan_url']}), style: TextStyle(color: context.dim))),
-              for (final f in e.value.$2) field(f),
+              for (final f in e.value.$2)
+                if (!f.adv) field(f) else if (f == e.value.$2.firstWhere((x) => x.adv)) advanced([for (final x in e.value.$2) if (x.adv) x]),
             ]),
         ]),
       ),

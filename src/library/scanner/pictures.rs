@@ -18,6 +18,10 @@ fn folder_setting(s: &str) -> Option<PathBuf> { Some(s.trim()).filter(|d| !d.is_
 /// The folder of its own for `.nfo` files (Settings → Movie and show details), when one is set.
 pub fn nfo_root(db: &Db) -> Option<PathBuf> { folder_setting(&db.settings.nfo_dir) }
 
+/// Where `.nfo` files go that could not be written next to their videos (`<data>/nfo`), when no folder of
+/// their own is set: below it the videos' folders are mirrored. Set at start.
+pub static NFO_STORE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
 /// The folder of its own for pictures, when one is set.
 pub fn pictures_root(db: &Db) -> Option<PathBuf> { folder_setting(&db.settings.pictures_dir) }
 
@@ -81,6 +85,16 @@ fn show_dir(roots: &[PathBuf], file: &Path) -> Option<PathBuf> {
 }
 
 fn names(list: &[&str]) -> Vec<String> { list.iter().map(|s| s.to_string()).collect() }
+
+/// Adds the same places mirrored below `first` before those next to the videos, and below `last` after them.
+pub(crate) fn add_sides(places: &mut Vec<(PathBuf, Vec<String>)>, first: Option<&Path>, last: Option<&Path>) {
+    let mirrored = |side: Option<&Path>| -> Vec<(PathBuf, Vec<String>)> {
+        side.map(|s| places.iter().map(|(d, n)| (store_dir(s, d), n.clone())).collect()).unwrap_or_default()
+    };
+    let (before, after) = (mirrored(first), mirrored(last));
+    places.splice(0..0, before);
+    places.extend(after);
+}
 
 /// Where the pictures of the movies, shows, seasons and episodes of a library are looked for
 /// (`only`: just those in or above that folder).
@@ -154,11 +168,9 @@ pub(crate) fn spots(db: &Db, section: &Section, only: Option<&Path>, nfo: bool) 
         }
         // The folder of its own first, then next to the videos.
         for (slot, places) in wanted.iter_mut() {
-            let side = if *slot == "nfo" { &nfo_side } else { &pic_side };
-            if let Some(side) = side {
-                let mirrored: Vec<(PathBuf, Vec<String>)> = places.iter().map(|(d, n)| (store_dir(side, d), n.clone())).collect();
-                places.splice(0..0, mirrored);
-            }
+            // (`.nfo` files without one: next to the videos, then the server's data folder.)
+            let (side, spare) = if *slot == "nfo" { (&nfo_side, NFO_STORE.get().filter(|_| nfo_side.is_none())) } else { (&pic_side, None) };
+            add_sides(places, side.as_deref(), spare.map(PathBuf::as_path));
         }
         out.push(Spot { id: it.id, kind: it.kind, episode: it.index.filter(|_| it.kind == ItemKind::Episode), wanted });
     }
