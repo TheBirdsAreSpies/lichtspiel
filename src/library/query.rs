@@ -238,6 +238,8 @@ pub fn copy_groups(db: &Db, all: bool) -> Vec<Vec<u64>> {
     let mut groups: BTreeMap<(u64, String), BTreeSet<u64>> = BTreeMap::new();
     for i in db.items.values().filter(|i| i.file.is_some() && !i.hidden() && item_edition(i).is_empty()) {
         let k = match i.kind {
+            // (Not known to be the same one.)
+            ItemKind::Episode if crate::library::scanner::unnumbered(i) => continue,
             ItemKind::Episode => match (i.parent_id, i.index) {
                 (Some(p), Some(n)) => (p, format!("e{n}")),
                 _ => continue,

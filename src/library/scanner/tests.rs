@@ -615,10 +615,14 @@ fn episodes() {
         ("Show S01E04-", 4, 4, "-"),
         ("Show S01E04-e", 4, 4, "-e"),
         ("Show S01E04 ü", 4, 4, " ü"),
+        ("Mdgp-Alones03e08-720P-23", 8, 8, "-720P-23"),
+        ("Mdgp-Alones03e08e09", 8, 9, ""),
     ] {
         let e = parse_episode(name).unwrap();
         assert_eq!((e.1, e.4, &name[e.3..]), (first, last, rest), "{name}");
     }
+    assert_eq!(parse_episode("Mdgp-Alones03e08-720P-23").map(|e| (e.0, e.2)), Some((3, 10)));
+    for name in ["Guess2e1", "Hash as01e12f9", "Heroes2020e10"] { assert_eq!(parse_episode(name), None, "{name}"); }
 }
 
 #[cfg(test)]
@@ -1073,6 +1077,38 @@ fn stories_a_and_b_of_an_episode_are_its_parts_but_a_title_starting_with_a_is_no
     assert!(eps[0].1.starts_with("Kuechenzauber") && eps[3].1 == "A Bad Day", "{eps:?}");
     let dave = db.items.values().find(|i| i.index == Some(2) && i.kind == ItemKind::Episode).unwrap();
     assert!(dave.file.as_ref().unwrap().path.contains(".a.Kuechen") && dave.parts[0].path.contains(".b.Ordnung"));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn episodes_without_a_number_are_no_versions_of_each_other_and_get_theirs_once_it_can_be_read() {
+    let names = ["Mdgp-Alones03e01-720P-16.mkv", "Mdgp-Alones03e02-720P-17.mkv", "Making of.mkv", "Interview.mkv", "Alone S03E00 720p.mkv", "Alone S03E00 1080p.mkv"];
+    let files: Vec<String> = names.iter().map(|n| format!("Alone/Season 3/{n}")).collect();
+    let (root, mut db) = library_with("no-number", "show", &files.iter().map(String::as_str).collect::<Vec<_>>(), true);
+    let section = db.sections[0].clone();
+    let scan = |db: &mut Db| scan_section(&section, "no-such-ffprobe", |f| f(db));
+    let numbers = |db: &Db| split_eps(db).iter().map(|e| e.0).collect::<Vec<_>>();
+    scan(&mut db);
+    // Two without a number, one S03E00 in two versions, 1 and 2.
+    assert_eq!(numbers(&db), [0, 0, 0, 1, 2]);
+    assert_eq!(crate::library::query::copy_groups(&db, true).len(), 1);
+    // As an older version left them: all of them number 0 and versions of the first.
+    let id = |db: &Db, n: &str| db.items.values().find(|i| i.file.as_ref().is_some_and(|f| f.path.ends_with(n))).unwrap().id;
+    let main = id(&db, names[0]);
+    for n in &names[..4] {
+        let i = id(&db, n);
+        let it = db.items.get_mut(&i).unwrap();
+        it.index = Some(0);
+        it.extra.remove("unnumbered");
+        if i != main { it.extra.insert("version_of".into(), serde_json::json!(main)); }
+    }
+    scan(&mut db);
+    assert_eq!(numbers(&db), [0, 0, 0, 1, 2]);
+    // Merged by hand they stay so, and nothing is read again.
+    let (a, b) = (id(&db, names[2]), id(&db, names[3]));
+    db.items.get_mut(&b).unwrap().extra.insert("version_of".into(), serde_json::json!(a));
+    let r = scan(&mut db);
+    assert!(r.updated.is_empty() && numbers(&db) == [0, 0, 1, 2], "{r:?}");
     let _ = std::fs::remove_dir_all(&root);
 }
 

@@ -259,10 +259,13 @@ where
                 }
             }
             // An episode filed under a show of another year is read again, which moves it to its own
-            // show ("Scrubs (2026)" went into "Scrubs" before shows were told apart by year).
+            // show ("Scrubs (2026)" went into "Scrubs" before shows were told apart by year). So is one without
+            // a number whose name gives one by now.
             if let (false, SectionKind::Show, None, Some(id)) = (changed, section.kind, &as_extra, existing_id) {
-                if let Some((_, year)) = classify(section, &f.root, &f.path).show {
+                let parsed = classify(section, &f.root, &f.path);
+                if let Some((_, year)) = parsed.show {
                     with_db(&mut |db: &mut Db| {
+                        if parsed.episode != Some(0) && db.items.get(&id).is_some_and(|x| x.index == Some(0)) { changed = true; }
                         let up = |i: u64| db.items.get(&i).and_then(|x| x.parent_id);
                         let show = up(id).and_then(up).and_then(|s| db.items.get(&s));
                         if show.is_some_and(|s| s.kind == ItemKind::Show && !show_fits(s, year)) { changed = true; }
@@ -382,6 +385,11 @@ where
                             item.sort_title = sort_title(&parsed.title);
                         }
                         item.parent_id = parent;
+                        // (Without a number it was taken for a version of others without one.)
+                        if parsed.kind == ItemKind::Episode && item.index == Some(0) && parsed.episode != Some(0) {
+                            item.extra.remove("version_of");
+                            item.extra.remove("unnumbered");
+                        }
                         item.index = parsed.episode;
                         // (A poster chosen by hand stays, also over a picture next to the file.)
                         if poster.is_some() && !item.locked.iter().any(|l| l == "poster") {

@@ -70,7 +70,7 @@ pub(super) fn adopt_replacements(db: &mut Db, section: u64, seen: &HashSet<Strin
             .filter(|i| i.version_of().is_none_or(|v| v == old_id))
             .collect();
         let pick = if old.kind == ItemKind::Episode {
-            others.iter().filter(|i| old.parent_id.is_some() && i.parent_id == old.parent_id && old.index.is_some() && i.index == old.index).map(|i| i.id).min()
+            others.iter().filter(|i| !unnumbered(&old) && !unnumbered(i)).filter(|i| old.parent_id.is_some() && i.parent_id == old.parent_id && old.index.is_some() && i.index == old.index).map(|i| i.id).min()
         } else {
             let same_year = |i: &Item| old.year.is_none() || i.year.is_none() || i.year == old.year;
             let by_title = others.iter().filter(|i| i.title.to_lowercase() == old.title.to_lowercase() && same_year(i)).map(|i| i.id).min();
@@ -177,16 +177,33 @@ pub(super) fn split_episodes(db: &mut Db, id: u64, mates: &[u64], parsed: &Parse
     }
 }
 
+/// An episode whose number could not be read from its file name. All of them have the number 0, which says
+/// nothing about them being the same episode (a real S01E00 is not meant).
+pub fn unnumbered(i: &Item) -> bool {
+    i.kind == ItemKind::Episode && i.index == Some(0) && i.file.as_ref().is_some_and(|f| {
+        let stem = Path::new(&f.path).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+        parse_episode(&stem).is_none_or(|e| e.1 != 0)
+    })
+}
+
 /// Several files of one movie (or one episode) become one title with several versions:
 /// the same title and year in a movie library, the same season and episode number in a show. What
 /// was split apart by hand (`no_merge`) stays alone, and files with an `{edition-…}` stay titles of
 /// their own. Returns how many files were put under another.
 pub(super) fn auto_merge_versions(db: &mut Db, section: u64) -> usize {
+    // Episodes without a number were once taken for versions of each other: apart again, once (what is merged
+    // by hand later stays).
+    for i in db.items.values_mut() {
+        if i.section_id == section && !i.extra.contains_key("unnumbered") && unnumbered(i) {
+            i.extra.insert("unnumbered".into(), Value::from(true));
+            i.extra.remove("version_of");
+        }
+    }
     let mut groups: HashMap<(bool, Option<u64>, String, Option<u32>), Vec<u64>> = HashMap::new();
     for i in db.items.values() {
         if i.section_id != section || !matches!(i.kind, ItemKind::Movie | ItemKind::Episode) || i.is_extra() { continue; }
         if i.file.is_none() { continue; }
-        if i.extra.contains_key(MISSING) || i.extra.contains_key("no_merge") { continue; }
+        if i.extra.contains_key(MISSING) || i.extra.contains_key("no_merge") || unnumbered(i) { continue; }
         if !crate::library::query::item_edition(i).is_empty() { continue; }
         let key = if i.kind == ItemKind::Movie {
             (true, None, i.title.to_lowercase(), i.year)

@@ -251,6 +251,20 @@ pub fn parse_episode(name: &str) -> Option<(u32, u32, usize, usize, u32)> {
             return Some((season, ep, s0, end, last));
         }
     }
+    // Right after the title, "Alones03e08": only written out in full (s03e08) and with nothing glued to its end.
+    for i in 1..lb.len() {
+        if lb[i] != b's' { continue; }
+        let digits = |from: usize| lb.get(from..).unwrap_or(&[]).iter().take_while(|c| c.is_ascii_digit()).count();
+        let s = digits(i + 1);
+        let at = i + 1 + s;
+        if !(1..=2).contains(&s) || lb.get(at) != Some(&b'e') { continue; }
+        let e = digits(at + 1);
+        let e1 = at + 1 + e;
+        if !(2..=3).contains(&e) || lb.get(e1).is_some_and(|c| c.is_ascii_alphanumeric() && *c != b'e') { continue; }
+        let (season, ep) = (lower[i + 1..at].parse().ok()?, lower[at + 1..e1].parse().ok()?);
+        let (last, end) = last_episode(lb, season, ep, e1);
+        return Some((season, ep, i, end, last));
+    }
     // "Episode 5" / "Folge 5" (season from the folder)
     for key in ["episode ", "ep ", "folge "] {
         if let Some(p) = lower.find(key) {
