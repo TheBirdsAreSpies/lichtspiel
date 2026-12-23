@@ -6,7 +6,7 @@
 // likes is the match; the host plays it. With no match once all are through, the most liked are shown.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { api, session } from '../api';
+import { api, ApiError, session } from '../api';
 import Icon from '../components/Icon.vue';
 import { fmtDur } from '../format';
 import { t } from '../i18n';
@@ -17,7 +17,7 @@ interface Film {
   rating?: number, contentRating?: string, poster: string, likes?: number,
 }
 interface Night {
-  code: string, link: string, qr: string, host: string, people: { name: string, voted: number, done: boolean }[], films: Film[],
+  code: string, link: string, qr: string, host: string, people: { name: string, voted: number, done: boolean, away?: boolean }[], films: Film[],
   matched: Film | null, done: boolean, top: Film[], me: { name: string, votes: Record<string, boolean> } | null, key?: string,
 }
 type Kind = 'movie' | 'show' | 'both';
@@ -30,10 +30,18 @@ const name = ref('');
 const busy = ref(false);
 
 // The choices of a new night, and what there is to choose from with them (GET /api/night).
-const choice = ref({ kind: 'movie' as Kind, unwatched: true, genre: '', section: '', age: '', max: '', count: 20 });
+const choice = ref({ kind: 'movie' as Kind, unwatched: true, genre: '', section: '', age: '', from: '', to: '', max: '', count: 20 });
 const AGES = ['0', '6', '12', '16'];
 const KINDS: [Kind, string][] = [['movie', 'Movies'], ['show', 'Shows'], ['both', 'Movies & shows']];
 const MINUTES = [90, 105, 120, 150];
+// When it was released: quick choices, or two years typed (one of them is enough).
+const THIS_YEAR = new Date().getFullYear();
+const YEARS: [string, number, number][] = [[t('any'), 0, 0], [t('This year'), THIS_YEAR, THIS_YEAR],
+  ...[2020, 2010, 2000, 1990, 1980].map((y): [string, number, number] => [t('{n}s', { n: y }), y, y + 9]), [t('Before {y}', { y: 1980 }), 0, 1979]];
+const yearOf = (v: string | number) => { const n = Number(v); return n >= 1870 && n < 2200 ? n : 0; }; // not while it is being typed
+const yearFrom = computed(() => yearOf(choice.value.from)), yearTo = computed(() => yearOf(choice.value.to));
+function setYears(from: number, to: number) { choice.value.from = from ? String(from) : ''; choice.value.to = to ? String(to) : ''; }
+const years = () => ({ ...(yearFrom.value ? { year_from: yearFrom.value } : {}), ...(yearTo.value ? { year_to: yearTo.value } : {}) });
 const choices = ref<{ count: number, genres: { name: string, count: number }[] } | null>(null);
 const sections = computed(() => (session.sections || []).filter(s => choice.value.kind === 'both' ? s.type === 'movie' || s.type === 'show' : s.type === choice.value.kind));
 async function loadChoices() {
@@ -41,12 +49,13 @@ async function loadChoices() {
   const c = choice.value;
   if (c.section && !sections.value.some(s => String(s.key) === String(c.section))) c.section = '';
   const q = new URLSearchParams({ kind: c.kind, unwatched: c.unwatched ? '1' : '0', ...(c.section ? { section: String(c.section) } : {}), ...(c.age ? { max_age: c.age } : {}) });
+  for (const [k, v] of Object.entries(years())) q.set(k, String(v));
   try {
     choices.value = await api('GET', '/api/night?' + q);
     if (c.genre && !choices.value!.genres.some(g => g.name === c.genre)) c.genre = '';
   } catch { choices.value = null; }
 }
-watch(() => [choice.value.kind, choice.value.unwatched, choice.value.section, choice.value.age], loadChoices);
+watch(() => [choice.value.kind, choice.value.unwatched, choice.value.section, choice.value.age, yearFrom.value, yearTo.value], loadChoices);
 onMounted(loadChoices);
 const maxNum = computed(() => Number(choice.value.max) || 0);
 function setMax(m: number) { choice.value.max = m ? String(m) : ''; }
@@ -74,7 +83,13 @@ async function load() {
     if (first && night.value.people.length > 1) inviteOpen.value = false;
     if (first && Object.keys(night.value.me?.votes || {}).length) begin();
     error.value = '';
-  } catch (e) { error.value = (e as Error).message; night.value = null; clearInterval(timer); }
+  } catch (e) {
+    // A phone just woken up may not be online yet: asked again, and what is on the screen stays.
+    if (night.value && !(e instanceof ApiError)) return;
+    error.value = (e as Error).message;
+    night.value = null;
+    clearInterval(timer);
+  }
 }
 onMounted(() => {
   if (!props.code) return;
@@ -82,7 +97,10 @@ onMounted(() => {
   // Who joined and how far they are, and the match as soon as it is there.
   timer = window.setInterval(() => { if (!night.value?.matched) load(); }, 2500);
 });
-onBeforeUnmount(() => clearInterval(timer));
+// Back from another app or a dark screen: taking part again at once.
+function woken() { if (!document.hidden && night.value && !night.value.matched) load(); }
+onMounted(() => document.addEventListener('visibilitychange', woken));
+onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visibilitychange', woken); });
 watch(() => props.code, () => { key.value = props.code ? keyOf(props.code) : ''; load(); });
 
 async function start() {
@@ -91,7 +109,7 @@ async function start() {
     const c = choice.value;
     const n = await api<Night>('POST', '/api/night', {
       kind: c.kind, unwatched: c.unwatched, genre: c.genre, count: Number(c.count) || 20,
-      ...(c.section ? { section: Number(c.section) } : {}), ...(c.age ? { max_age: Number(c.age) } : {}), ...(maxNum.value > 0 ? { max_minutes: maxNum.value } : {}),
+      ...(c.section ? { section: Number(c.section) } : {}), ...(c.age ? { max_age: Number(c.age) } : {}), ...years(), ...(maxNum.value > 0 ? { max_minutes: maxNum.value } : {}),
     });
     try { localStorage.setItem(store(n.code), n.key || ''); localStorage.setItem(store(n.code) + ':host', '1'); } catch { /* storage blocked */ }
     router.replace('/night/' + n.code);
@@ -222,6 +240,16 @@ async function copy() {
           </select>
         </label>
         <div class="night-field">
+          <span>{{ t('Released') }}</span>
+          <div class="seg night-seg night-years">
+            <button v-for="[label, a, b] in YEARS" :key="label" type="button" :class="{ on: yearFrom === a && yearTo === b }" @click="setYears(a, b)">{{ label }}</button>
+          </div>
+          <div class="night-minutes">
+            <input v-model="choice.from" class="num" type="text" inputmode="numeric" maxlength="4" :placeholder="t('from')" :aria-label="t('From year')"> –
+            <input v-model="choice.to" class="num" type="text" inputmode="numeric" maxlength="4" :placeholder="t('to')" :aria-label="t('To year')">
+          </div>
+        </div>
+        <div class="night-field">
           <span>{{ t('Age rating up to (titles without one are left out)') }}</span>
           <div class="seg night-seg night-age">
             <button type="button" :class="{ on: !choice.age }" @click="choice.age = ''">{{ t('any') }}</button>
@@ -265,7 +293,7 @@ async function copy() {
       <div class="night-head">
         <h1>{{ t('Movie night') }}</h1>
         <div class="night-people">
-          <span v-for="p in night.people" :key="p.name" class="pill" :class="{ done: p.done }">{{ p.name }} · {{ p.voted }}/{{ night.films.length }}</span>
+          <span v-for="p in night.people" :key="p.name" class="pill" :class="{ done: p.done, away: p.away }">{{ p.name }} · {{ p.away ? t('away') : `${p.voted}/${night.films.length}` }}</span>
           <button v-if="isHost && !night.matched && !inviteOpen" class="small night-invite-open" @click="inviteOpen = true">{{ t('Invite others') }}</button>
         </div>
       </div>

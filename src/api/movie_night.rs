@@ -2,7 +2,9 @@
 //! genre, a library, at most so long); the others on the couch join on their phones with the link or QR code and a
 //! name only — no account. Each swipes through the same movies, thumbs up or down; as soon as everyone
 //! likes one, it is a match and the host plays it. With no match once all are through, the movies most
-//! liked are shown. Kept in memory only: a night ends after six hours, or when the host ends it.
+//! liked are shown. Who closed the page does not hold up the others: after a minute and a half without a sign of
+//! them they are away and not waited for, until they are back. Kept in memory only: a night ends after six hours,
+//! when nobody has been there for a quarter of an hour, or when the host ends it.
 //! Guests see only the movies of the night (from what the host may see), their posters through the night's
 //! own address, and nothing else of the server.
 
@@ -13,6 +15,11 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 const HOURS: u64 = 6;
+/// Seconds without a sign of someone until they count as away. (An open page asks every few seconds; browsers slow
+/// that down to once a minute for a page in the background.)
+const AWAY: u64 = 90;
+/// Seconds until a night nobody is at any more ends.
+const EMPTY: u64 = 15 * 60;
 const MAX_NIGHTS: usize = 20;
 const MAX_PEOPLE: usize = 12;
 const CODE_CHARS: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -22,6 +29,12 @@ pub struct Guest {
     pub key: String,
     pub name: String,
     pub votes: HashMap<u64, bool>,
+    /// When their page last asked (unix seconds).
+    pub seen: u64,
+}
+
+impl Guest {
+    fn here(&self) -> bool { self.seen + AWAY > crate::data::db::now() }
 }
 
 #[derive(Clone, Debug)]
@@ -44,7 +57,7 @@ fn switched_on(db: &Db) -> Result<(), Resp> {
 fn nights() -> std::sync::MutexGuard<'static, Vec<Night>> {
     let mut n = NIGHTS.lock().unwrap_or_else(|e| e.into_inner());
     let t = crate::data::db::now();
-    n.retain(|x| x.created + HOURS * 3600 > t);
+    n.retain(|x| x.created + HOURS * 3600 > t && (x.matched.is_some() || x.people.iter().any(|g| g.seen + EMPTY > t)));
     n
 }
 
@@ -88,11 +101,14 @@ fn shows(db: &Db, user: &User) -> HashMap<u64, (usize, usize, u64)> {
 /// The movies and shows a night can offer the host: not hidden, theirs to see, a movie with a file or a show
 /// with episodes; by the choices in `body` (for a show, "unwatched" is one not started yet, and its length
 /// that of an episode). `max_age` is for who else is on the couch, on top of the host's own age limit: only
-/// titles rated for that age, none without a rating. Without `genre`/`max_minutes` given, all of them.
+/// titles rated for that age, none without a rating. `year_from`/`year_to`: released in these years (a show:
+/// begun), none without a year. Without `genre`/`max_minutes` given, all of them.
 fn candidates<'a>(db: &'a Db, user: &User, body: &Value, eps: &HashMap<u64, (usize, usize, u64)>) -> Vec<&'a Item> {
     let (movies, series) = kinds(body);
     let unwatched = body["unwatched"].as_bool().unwrap_or(true);
     let max_age = body["max_age"].as_u64().or_else(|| body["max_age"].as_str().and_then(|s| s.parse().ok()));
+    let year = |k: &str| body[k].as_u64().or_else(|| body[k].as_str().and_then(|s| s.parse().ok()));
+    let (from, to) = (year("year_from"), year("year_to"));
     let section = body["section"].as_u64().or_else(|| body["section"].as_str().and_then(|s| s.parse().ok()));
     db.items.values()
         .filter(|it: &&Item| match it.kind {
@@ -102,6 +118,7 @@ fn candidates<'a>(db: &'a Db, user: &User, body: &Value, eps: &HashMap<u64, (usi
         })
         .filter(|it| !it.hidden() && db.can_see_item(user, it))
         .filter(|it| section.is_none_or(|s| it.section_id == s))
+        .filter(|it| (from.is_none() && to.is_none()) || it.year.is_some_and(|y| from.is_none_or(|f| u64::from(y) >= f) && to.is_none_or(|t| u64::from(y) <= t)))
         .filter(|it| max_age.is_none_or(|m| crate::data::db::rating_age(&it.content_rating).is_some_and(|a| u64::from(a) <= m)))
         .filter(|it| !unwatched || match it.kind {
             ItemKind::Show => eps.get(&it.id).is_none_or(|x| x.1 == 0),
@@ -126,13 +143,14 @@ fn pool(db: &Db, user: &User, body: &Value) -> Vec<u64> {
         .collect()
 }
 
-/// GET /api/night?kind=&unwatched=&section=&max_age=: what the choices of a new night can be: the genres there are,
+/// GET /api/night?kind=&unwatched=&section=&max_age=&year_from=&year_to=: what the choices of a new night can be: the genres there are,
 /// with how many titles each (the most first), and how many titles there are in all.
 pub fn choices(app: &Arc<App>, ctx: &Ctx, user: &User) -> Resp {
     let db = app.db.lock().unwrap();
     if let Err(r) = switched_on(&db) { return r; }
     let body = json!({"kind": ctx.param("kind").unwrap_or("movie"), "unwatched": ctx.param("unwatched").is_none_or(|v| v != "0" && v != "false"),
-        "section": ctx.param("section").unwrap_or(""), "max_age": ctx.param("max_age").unwrap_or("")});
+        "section": ctx.param("section").unwrap_or(""), "max_age": ctx.param("max_age").unwrap_or(""),
+        "year_from": ctx.param("year_from").unwrap_or(""), "year_to": ctx.param("year_to").unwrap_or("")});
     let eps = shows(&db, user);
     let all = candidates(&db, user, &body, &eps);
     let mut genres: HashMap<String, usize> = HashMap::new();
@@ -162,7 +180,7 @@ fn night_json(db: &Db, n: &Night, key: Option<&str>, base: &str) -> Value {
         "summary": it.summary.chars().take(2000).collect::<String>(), "tagline": it.tagline,
         "directors": names(it, if it.kind == ItemKind::Show { "creators" } else { "directors" }), "cast": cast(it), "duration": length(it, &eps), "genres": it.genres.iter().take(3).collect::<Vec<_>>(),
         "rating": it.rating, "contentRating": it.content_rating, "poster": format!("/api/night/{}/poster/{id}", n.code)}));
-    let all_done = !n.people.is_empty() && n.people.iter().all(|g| g.votes.len() >= n.films.len());
+    let all_done = n.people.iter().any(Guest::here) && n.people.iter().filter(|g| g.here()).all(|g| g.votes.len() >= n.films.len());
     // Once everyone is through without a match: the most liked first.
     let top: Vec<Value> = if all_done && n.matched.is_none() {
         let mut likes: Vec<(u64, usize)> = n.films.iter().map(|f| (*f, n.people.iter().filter(|g| g.votes.get(f) == Some(&true)).count())).filter(|x| x.1 > 0).collect();
@@ -172,16 +190,17 @@ fn night_json(db: &Db, n: &Night, key: Option<&str>, base: &str) -> Value {
     let link = format!("{base}/#/night/{}", n.code);
     json!({"code": n.code, "link": link, "qr": crate::accounts::totp::qr_svg(&link),
         "host": db.user(n.host).map(|u| u.display_name()),
-        "people": n.people.iter().map(|g| json!({"name": g.name, "voted": g.votes.len(), "done": g.votes.len() >= n.films.len()})).collect::<Vec<_>>(),
+        "people": n.people.iter().map(|g| json!({"name": g.name, "voted": g.votes.len(), "done": g.votes.len() >= n.films.len(), "away": !g.here()})).collect::<Vec<_>>(),
         "films": n.films.iter().filter_map(|f| film(*f)).collect::<Vec<_>>(),
         "matched": n.matched.and_then(film), "done": all_done, "top": top,
         "me": me.map(|g| json!({"name": g.name, "votes": g.votes.iter().map(|(k, v)| (k.to_string(), json!(v))).collect::<serde_json::Map<_, _>>()}))})
 }
 
-/// The first movie everyone (at least two) likes.
+/// The first movie everyone who is there (at least two) likes.
 fn find_match(n: &mut Night) {
-    if n.matched.is_some() || n.people.len() < 2 { return; }
-    n.matched = n.films.iter().copied().find(|f| n.people.iter().all(|g| g.votes.get(f) == Some(&true)));
+    let here: Vec<&Guest> = n.people.iter().filter(|g| g.here()).collect();
+    if n.matched.is_some() || here.len() < 2 { return; }
+    n.matched = n.films.iter().copied().find(|f| here.iter().all(|g| g.votes.get(f) == Some(&true)));
 }
 
 fn new_code(taken: &[Night]) -> String {
@@ -192,7 +211,7 @@ fn new_code(taken: &[Night]) -> String {
     }
 }
 
-/// POST /api/night {count, kind (movie, show, both), unwatched, genre, section, max_minutes, max_age}: a new night with up to `count` titles
+/// POST /api/night {count, kind (movie, show, both), unwatched, genre, section, max_minutes, max_age, year_from, year_to}: a new night with up to `count` titles
 /// (20) in a random order; the host takes part with their name.
 pub fn create(app: &Arc<App>, ctx: &Ctx, user: &User) -> Resp {
     let body = &ctx.body;
@@ -211,7 +230,7 @@ pub fn create(app: &Arc<App>, ctx: &Ctx, user: &User) -> Resp {
     all.retain(|n| n.host != user.id);
     let key = random_hex(16);
     let n = Night { code: new_code(&all), host: user.id, created: crate::data::db::now(), films,
-        people: vec![Guest { key: key.clone(), name: user.display_name(), votes: HashMap::new() }], matched: None };
+        people: vec![Guest { key: key.clone(), name: user.display_name(), votes: HashMap::new(), seen: crate::data::db::now() }], matched: None };
     let mut v = night_json(&db, &n, Some(&key), &base);
     all.push(n);
     v["key"] = json!(key);
@@ -222,8 +241,11 @@ pub fn create(app: &Arc<App>, ctx: &Ctx, user: &User) -> Resp {
 pub fn get(app: &Arc<App>, ctx: &Ctx, code: &str) -> Resp {
     let db = app.db.lock().unwrap();
     if let Err(r) = switched_on(&db) { return r; }
-    let all = nights();
-    let Some(n) = all.iter().find(|n| n.code.eq_ignore_ascii_case(code)) else { return fail(404, "This movie night is over") };
+    let mut all = nights();
+    let Some(n) = all.iter_mut().find(|n| n.code.eq_ignore_ascii_case(code)) else { return fail(404, "This movie night is over") };
+    if let Some(g) = ctx.param("key").and_then(|k| n.people.iter_mut().find(|g| g.key == k)) { g.seen = crate::data::db::now(); }
+    // Someone who went may have been the only one without a thumb up.
+    find_match(n);
     ok(night_json(&db, n, ctx.param("key"), &crate::server::base_url(&db, ctx)))
 }
 
@@ -243,7 +265,7 @@ pub fn join(app: &Arc<App>, ctx: &Ctx, code: &str) -> Resp {
         shown = format!("{name} {i}");
     }
     let key = random_hex(16);
-    n.people.push(Guest { key: key.clone(), name: shown, votes: HashMap::new() });
+    n.people.push(Guest { key: key.clone(), name: shown, votes: HashMap::new(), seen: crate::data::db::now() });
     let mut v = night_json(&db, n, Some(&key), &crate::server::base_url(&db, ctx));
     v["key"] = json!(key);
     ok(v)
@@ -263,6 +285,7 @@ pub fn vote(app: &Arc<App>, ctx: &Ctx, code: &str) -> Resp {
     let Some(n) = all.iter_mut().find(|n| n.code.eq_ignore_ascii_case(code)) else { return fail(404, "This movie night is over") };
     if !n.films.contains(&id) { return fail(404, "Not found"); }
     let Some(g) = n.people.iter_mut().find(|g| g.key == key) else { return fail(403, "Join the movie night first") };
+    g.seen = crate::data::db::now();
     if undo {
         if n.matched.is_none() { g.votes.remove(&id); }
     } else {
@@ -292,7 +315,7 @@ mod tests {
 
     #[test]
     fn a_match_needs_everyone_and_at_least_two() {
-        let g = |name: &str, likes: &[(u64, bool)]| Guest { key: name.into(), name: name.into(), votes: likes.iter().copied().collect() };
+        let g = |name: &str, likes: &[(u64, bool)]| Guest { key: name.into(), name: name.into(), votes: likes.iter().copied().collect(), seen: crate::data::db::now() };
         let mut n = Night { code: "X".into(), host: 1, created: 0, films: vec![1, 2, 3], people: vec![g("a", &[(1, true), (2, true)])], matched: None };
         find_match(&mut n);
         assert_eq!(n.matched, None, "one alone is no match");
@@ -303,8 +326,31 @@ mod tests {
         n.people[2].votes.insert(2, true);
         find_match(&mut n);
         assert_eq!(n.matched, Some(2));
+        // Who is away is not waited for; one alone is still no match.
+        n.matched = None;
+        n.people[2].votes.clear();
+        find_match(&mut n);
+        assert_eq!(n.matched, None);
+        n.people[2].seen -= AWAY + 1;
+        n.people[1].seen -= AWAY + 1;
+        find_match(&mut n);
+        assert_eq!(n.matched, None);
+        n.people[1].seen += AWAY + 1;
+        find_match(&mut n);
+        assert_eq!(n.matched, Some(2));
         let taken = vec![n];
         let c = new_code(&taken);
         assert!(c.len() == 6 && c.bytes().all(|b| CODE_CHARS.contains(&b)));
+    }
+
+    #[test]
+    fn a_night_nobody_is_at_any_more_ends() {
+        let t = crate::data::db::now();
+        let night = |code: &str, seen: u64, matched| Night { code: code.into(), host: 987_654, created: t - 3600, films: vec![1], matched,
+            people: vec![Guest { key: code.into(), name: code.into(), votes: HashMap::new(), seen }] };
+        nights().extend([night("empty", t - EMPTY - 1, None), night("away", t - AWAY - 1, None), night("matched", t - EMPTY - 1, Some(1))]);
+        let left: Vec<String> = nights().iter().filter(|n| n.host == 987_654).map(|n| n.code.clone()).collect();
+        nights().retain(|n| n.host != 987_654);
+        assert_eq!(left, ["away", "matched"]);
     }
 }

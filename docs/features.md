@@ -360,7 +360,8 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   night** in the menu (app: **More**), chooses what to pick from — **movies, shows or both**, only unwatched
   ones (a show: one not started yet), a library, a genre from the list of those there are (with how many
   titles each), an **age rating** at most (0, 6, 12 or 16, for children on the couch: titles without a
-  rating are left out then; the host's own age limit always holds), at most so many minutes (quick choices 90/105/120/150 or typed; a show: per episode), 10–40
+  rating are left out then; the host's own age limit always holds), **when it was released** (this year, a
+  decade, before 1980, or typed from … to …; a show: when it began), at most so many minutes (quick choices 90/105/120/150 or typed; a show: per episode), 10–40
   titles — sees how many titles there are to choose from, and starts it. The others scan the QR code with
   their phone or open the link and take part in their browser with **just a name — no account**; the QR code
   folds away once someone has joined or after the first card (it opens again with *Invite others*, app: the QR button at the top).
@@ -370,8 +371,10 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   creators), the rating and the cast with their roles, and stays open for the next titles. Who joined and how far they are shows for all. As soon as everyone likes one
   title it is a match, and the host plays it (a show opens on its page, to pick the episode). With no match
   once all are through, the three most liked are shown, to play one of them. Guests see only the night's
-  titles (what the host may see) and their posters, nothing else of the server. A night lives in memory for
-  six hours at most, with up to 12 people; the host can end it earlier. Switchable in the server settings
+  titles (what the host may see) and their posters, nothing else of the server. Who closes the page is shown as
+  away after a minute and a half and no longer waited for; back again, they take part with their thumbs as before.
+  A night lives in memory for six hours at most, with up to 12 people; it ends earlier when the host ends it or
+  nobody has been there for a quarter of an hour. Switchable in the server settings
   (*Movie night*, on by default). API: `GET /api/night` (the choices), `POST /api/night`, then
   `GET /api/night/{code}`, `…/join`, `…/vote` (`undo: true` takes a thumb back) without a sign-in.
 - **Guest links** (Vue, app) — one movie or episode for someone **without an account**. An admin opens *Guest

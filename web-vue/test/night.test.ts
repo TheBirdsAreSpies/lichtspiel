@@ -50,6 +50,18 @@ describe('movie night', () => {
     await button(w, '12').trigger('click');
     await flushPromises();
     expect(calls.at(-1)!.path).toBe('/api/night?kind=show&unwatched=1&max_age=12');
+    // When it was released: a decade, then one end of it typed (not asked before the year is whole).
+    await button(w, '1990s').trigger('click');
+    await flushPromises();
+    expect(calls.at(-1)!.path).toBe('/api/night?kind=show&unwatched=1&max_age=12&year_from=1990&year_to=1999');
+    const before = calls.length;
+    await w.get('[aria-label="To year"]').setValue('20');
+    await flushPromises();
+    await w.get('[aria-label="To year"]').setValue('2005');
+    await flushPromises();
+    expect(calls.slice(before).at(-1)!.path).toContain('year_from=1990&year_to=2005');
+    expect(calls.slice(before).some(c => c.path.endsWith('year_to=20'))).toBe(false);
+    expect(button(w, '1990s').classes()).not.toContain('on');
     // A length from the quick choices, then one typed.
     await button(w, '90').trigger('click');
     expect((w.get('input[type=number]').element as HTMLInputElement).value).toBe('90');
@@ -58,7 +70,7 @@ describe('movie night', () => {
     expect(button(w, 'any').classes()).not.toContain('on');
     await button(w, 'Start the movie night').trigger('click');
     await flushPromises();
-    expect(calls.find(c => c.method === 'POST')!.body).toEqual({ kind: 'show', unwatched: true, genre: 'Drama', count: 20, max_age: 12, max_minutes: 130 });
+    expect(calls.find(c => c.method === 'POST')!.body).toEqual({ kind: 'show', unwatched: true, genre: 'Drama', count: 20, max_age: 12, year_from: 1990, year_to: 2005, max_minutes: 130 });
     expect(replace).toHaveBeenCalledWith('/night/K7Q2MX');
     expect(localStorage.getItem('night:K7Q2MX')).toBe('hostkey');
     // On the night's page: the QR code and link for the others.
@@ -69,10 +81,11 @@ describe('movie night', () => {
     expect(h.get('.night-link').text()).toBe('http://nas/#/night/K7Q2MX');
     expect(calls[0].path).toBe('/api/night/K7Q2MX?key=hostkey');
     // Once someone joined, it folds away; it opens again by hand.
-    calls = fakeServer({ 'GET /api/night/K7Q2MX': night({ me: { name: 'Anna', votes: {} }, people: [{ name: 'Anna', voted: 0, done: false }, { name: 'Oma', voted: 0, done: false }] }) });
+    calls = fakeServer({ 'GET /api/night/K7Q2MX': night({ me: { name: 'Anna', votes: {} }, people: [{ name: 'Anna', voted: 0, done: false }, { name: 'Oma', voted: 0, done: false, away: true }] }) });
     const g = mount(NightView, { global, props: { code: 'K7Q2MX' } });
     await flushPromises();
     expect(g.find('.night-qr').exists()).toBe(false);
+    expect(g.get('.pill.away').text()).toBe('Oma · away');
     await button(g, 'Invite others').trigger('click');
     expect(g.find('.night-qr').exists()).toBe(true);
     await button(g, 'Fold away').trigger('click');

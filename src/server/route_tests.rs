@@ -1919,6 +1919,8 @@ fn a_movie_night_takes_guests_without_an_account_and_matches_the_first_movie_eve
     for (id, r) in [(10, "FSK 16"), (11, "FSK 12"), (12, "PG")] { l.app.db.lock().unwrap().items.get_mut(&id).unwrap().content_rating = r.into(); }
     let count = |q: &str| l.kid("GET", &format!("/api/night?kind=both&unwatched=0{q}"), Value::Null).1["count"].as_u64().unwrap();
     assert_eq!((count(""), count("&max_age=16"), count("&max_age=12"), count("&max_age=6")), (4, 3, 2, 0));
+    // Released in these years; a title without a year is in none.
+    assert_eq!((count("&year_from=1800&year_to=1801"), count("&year_from=&year_to=")), (0, count("")));
     let (_, v) = l.kid("POST", "/api/night", json!({"kind": "both", "unwatched": false, "max_age": 12}));
     assert!(v["films"].as_array().is_some_and(|f| f.len() == 2 && f.iter().all(|f| f["title"] != "Heat" && f["title"] != "Lost")), "{v}");
     // The host's own age limit holds as well, whatever is asked for.

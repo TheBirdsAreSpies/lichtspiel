@@ -31,7 +31,7 @@ class _NightScreenState extends State<NightScreen> {
   int count = 20;
   String genre = '';
   int? maxAge;
-  final minutes = TextEditingController();
+  final minutes = TextEditingController(), from = TextEditingController(), to = TextEditingController();
   Map<String, dynamic>? choices;
   // The QR code and link: open until someone joined or the first card is done, then folded away (and
   // open again by hand).
@@ -45,24 +45,68 @@ class _NightScreenState extends State<NightScreen> {
   String front = '';
 
   static const minuteChoices = [90, 105, 120, 150];
+  /// When it was released: quick choices (name, from, to), or two years typed (one of them is enough).
+  static final yearChoices = <(String, int, int)>[
+    (tr('any'), 0, 0),
+    (tr('This year'), DateTime.now().year, DateTime.now().year),
+    for (final y in const [2020, 2010, 2000, 1990, 1980]) (tr('{n}s', {'n': y}), y, y + 9),
+    (tr('Before {y}', {'y': 1980}), 0, 1979),
+  ];
+  static int _year(TextEditingController c) {
+    final y = int.tryParse(c.text.trim()) ?? 0;
+    return y >= 1870 && y < 2200 ? y : 0; // not while it is being typed
+  }
+
+  int get yearFrom => _year(from);
+  int get yearTo => _year(to);
+
+  /// The night this device started, to come back to after leaving the page.
+  static (Api, String, String)? running;
+
   int get maxMinutes => int.tryParse(minutes.text.trim()) ?? 0;
 
   @override
   void initState() {
     super.initState();
     loadChoices();
+    if (running case (final a, final code, final k) when identical(a, widget.api)) comeBack(code, k);
   }
 
   @override
   void dispose() {
     timer?.cancel();
     minutes.dispose();
+    from.dispose();
+    to.dispose();
     super.dispose();
+  }
+
+  Future<void> comeBack(String code, String k) async {
+    try {
+      final r = Map<String, dynamic>.from(await widget.api.get('/api/night/$code?key=$k'));
+      if (!mounted || night != null) return;
+      key = k;
+      setState(() {
+        night = r;
+        inviteOpen = (r['people'] as List? ?? const []).length <= 1;
+      });
+      timer = Timer.periodic(const Duration(milliseconds: 2500), (_) => load());
+    } catch (_) {
+      running = null; // over
+    }
+  }
+
+  void setYears(int a, int b) {
+    setState(() {
+      from.text = a == 0 ? '' : '$a';
+      to.text = b == 0 ? '' : '$b';
+    });
+    loadChoices();
   }
 
   Future<void> loadChoices() async {
     try {
-      final r = Map<String, dynamic>.from(await widget.api.get('/api/night?kind=$kind&unwatched=${unwatched ? 1 : 0}${maxAge == null ? '' : '&max_age=$maxAge'}'));
+      final r = Map<String, dynamic>.from(await widget.api.get('/api/night?kind=$kind&unwatched=${unwatched ? 1 : 0}${maxAge == null ? '' : '&max_age=$maxAge'}${yearFrom == 0 ? '' : '&year_from=$yearFrom'}${yearTo == 0 ? '' : '&year_to=$yearTo'}'));
       if (!mounted) return;
       setState(() {
         choices = r;
@@ -84,9 +128,12 @@ class _NightScreenState extends State<NightScreen> {
         'genre': genre,
         'count': count,
         'max_age': ?maxAge,
+        if (yearFrom > 0) 'year_from': yearFrom,
+        if (yearTo > 0) 'year_to': yearTo,
         if (maxMinutes > 0) 'max_minutes': maxMinutes,
       }));
       key = '${r['key'] ?? ''}';
+      running = (widget.api, '${r['code']}', key);
       history.clear();
       skipped.clear();
       front = '';
@@ -187,6 +234,7 @@ class _NightScreenState extends State<NightScreen> {
 
   Future<void> end() async {
     timer?.cancel();
+    running = null;
     final n = night;
     if (n != null) {
       try {
@@ -303,6 +351,27 @@ class _NightScreenState extends State<NightScreen> {
         ],
       ),
       const SizedBox(height: 16),
+      Text(tr('Released'), style: label),
+      const SizedBox(height: 6),
+      Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        for (final (name, a, b) in yearChoices)
+          ChoiceChip(label: Text(name), selected: yearFrom == a && yearTo == b, onSelected: (_) => setYears(a, b)),
+        for (final (c, hint) in [(from, tr('from')), (to, tr('to'))])
+          SizedBox(
+            width: 90,
+            child: TextField(
+              controller: c,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
+              decoration: InputDecoration(hintText: hint, isDense: true),
+              onChanged: (_) {
+                setState(() {});
+                loadChoices();
+              },
+            ),
+          ),
+      ]),
+      const SizedBox(height: 16),
       Text(tr('Age rating up to (titles without one are left out)'), style: label),
       const SizedBox(height: 6),
       Wrap(spacing: 8, runSpacing: 8, children: [
@@ -356,8 +425,9 @@ class _NightScreenState extends State<NightScreen> {
       Wrap(spacing: 6, runSpacing: 6, children: [
         for (final p in people)
           Chip(
-            label: Text('${p['name']} · ${p['voted']}/${films.length}'),
-            labelStyle: TextStyle(color: p['done'] == true ? context.accent : null),
+            // Their page is closed: not waited for until they are back.
+            label: Text('${p['name']} · ${p['away'] == true ? tr('away') : '${p['voted']}/${films.length}'}'),
+            labelStyle: TextStyle(color: p['away'] == true ? context.faint : p['done'] == true ? context.accent : null),
           ),
       ]),
       const SizedBox(height: 12),

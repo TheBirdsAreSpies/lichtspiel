@@ -54,11 +54,14 @@ void main() {
       await tester.tap(find.text('12'));
       await settle(tester);
       expect(s.asked.last, 'GET /api/night?kind=show&unwatched=1&max_age=12');
+      await tester.tap(find.text('1990er'));
+      await settle(tester);
+      expect(s.asked.last, 'GET /api/night?kind=show&unwatched=1&max_age=12&year_from=1990&year_to=1999');
       await tester.tap(find.text('90'));
       await settle(tester);
       await tester.tap(find.text('Filmabend starten'));
       await settle(tester);
-      expect(s.sent.first, 'POST /api/night {"kind":"show","unwatched":true,"genre":"Krimi","count":20,"max_age":12,"max_minutes":90}');
+      expect(s.sent.first, 'POST /api/night {"kind":"show","unwatched":true,"genre":"Krimi","count":20,"max_age":12,"year_from":1990,"year_to":1999,"max_minutes":90}');
       // Someone joined already: the QR code is folded away, and opens again by hand.
       expect(find.text('Code: K7Q2MX'), findsNothing);
       await tester.tap(find.byTooltip('Andere einladen'));
@@ -66,6 +69,11 @@ void main() {
       expect(find.text('Code: K7Q2MX'), findsOneWidget);
       expect(find.text('http://nas:8484/#/night/K7Q2MX'), findsOneWidget);
       expect(find.text('Oma · 3/3'), findsOneWidget);
+      expect(find.text('Heat (1995)'), findsOneWidget);
+      // Left and opened again: the same night.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(MaterialApp(home: NightScreen(api: api)));
+      await settle(tester);
       expect(find.text('Heat (1995)'), findsOneWidget);
       // "More": the whole plot and the cast, until folded away again.
       await tester.tap(find.text('Mehr'));
