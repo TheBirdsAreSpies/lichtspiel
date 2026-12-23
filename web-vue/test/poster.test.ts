@@ -110,7 +110,7 @@ describe('a row of posters', () => {
       await w.setProps({ items: two.map(x => ({ ...x })) } as never);
       expect(animate).not.toHaveBeenCalled();
       await w.setProps({ items: [fresh, ...two] } as never);
-      expect(animate.mock.calls.map(c => c[0][0].transform)).toEqual(['scale(.9)', 'translateX(-100px)', 'translateX(-100px)']);
+      expect(animate.mock.calls.map(c => c[0][0].transform)).toEqual(['scale(.9)', 'translate(-100px, 0px)', 'translate(-100px, 0px)']);
       expect(w.get('.strip').element.scrollLeft).toBe(0);
       animate.mockClear();
       session.me = { ...session.me, prefs: { motion: '0' } } as never;

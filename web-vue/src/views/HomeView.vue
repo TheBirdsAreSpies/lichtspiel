@@ -10,12 +10,12 @@ const last: { user?: number, hubs?: HubT[], coming?: ComingT[] } = {};
 <script setup lang="ts">
 // Home: a banner for what to go on with, then the server's rows (GET /hubs): continue watching, the
 // watchlist, coming soon (from its own address: /hubs is also read by Plex apps), recently added …
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { activity } from '../activity';
+import { computed, onMounted, ref } from 'vue';
 import { get, list, pref, savePref, session, type Hub, type Item } from '../api';
 import Modal from '../components/Modal.vue';
 import ShortDialog from '../components/ShortDialog.vue';
 import { loadComing, type Coming } from '../coming';
+import { useFresh } from '../fresh';
 import { t } from '../i18n';
 import ComingRow from '../components/ComingRow.vue';
 import PosterRow from '../components/PosterRow.vue';
@@ -37,28 +37,11 @@ async function loadHubs() {
 }
 function load() {
   const user = last.user;
-  loadedAt = Date.now();
   if (!session.me?.kids) loadComing(30).then(r => { coming.value = r.entries; if (last.user === user) last.coming = r.entries; }).catch(() => {});
   loadHubs();
 }
-// New titles come in while the page is open: the rows are read again in place when the server finished
-// something (the owner's activity knows), when the browser tab is looked at again, and every few minutes (for
-// everyone else). At most every 8 seconds; not in a tab out of sight, and with a menu or dialog open it waits.
-const PAUSE = 8000, EVERY = 3 * 60000;
-let loadedAt = 0, waiting = 0;
-function refresh(wait = Math.max(0, loadedAt + PAUSE - Date.now())) {
-  if (waiting) return;
-  waiting = window.setTimeout(() => {
-    waiting = 0;
-    if (document.hidden) return;
-    if (document.querySelector('.modal, .item-menu')) refresh(PAUSE); else load();
-  }, wait);
-}
-const seenAgain = () => { if (!document.hidden) refresh(); };
-const regularly = window.setInterval(() => refresh(), EVERY);
-watch(() => activity.finished, () => refresh());
-onMounted(() => { document.addEventListener('visibilitychange', seenAgain); load(); });
-onBeforeUnmount(() => { clearTimeout(waiting); clearInterval(regularly); document.removeEventListener('visibilitychange', seenAgain); });
+useFresh(load);
+onMounted(load);
 // A poster's menu changed a title (watched, unwatched …): the rows again, in place, as the classic app draws
 // home again; so a title marked unwatched leaves Continue Watching at once.
 const changed = () => { loadHubs(); };

@@ -6,6 +6,7 @@ import 'package:http/testing.dart';
 import 'package:lichtspiel/api.dart';
 import 'package:lichtspiel/screens/library.dart';
 import 'package:lichtspiel/screens/playlists.dart';
+import 'package:lichtspiel/widgets/activity.dart';
 import 'package:lichtspiel/widgets/pick.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -78,6 +79,72 @@ void main() {
     expect(kept['sort'], 'year');
     expect(kept['desc'], true);
     expect(kept['filters'], {'unwatched': 'true', 'genre': 'Drama'});
+  });
+
+  testWidgets('new titles come in by themselves at the top, and when the library is shown again', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    var ids = [1, 2];
+    var asked = 0;
+    final client = MockClient((r) async {
+      if (r.url.path != '/library/sections/1/all') return _json({});
+      asked++;
+      return _json({'MediaContainer': {'totalSize': ids.length, 'Metadata': [for (final i in ids) {'ratingKey': '$i', 'id': i, 'type': 'movie', 'title': 'Titel $i'}]}});
+    });
+    Future<void> show(int tab) => tester.pumpWidget(MaterialApp(home: IndexedStack(index: tab, children: [LibraryScreen(api: api, section: movies), const Text('andere')])));
+    double at(int i) => tester.getTopLeft(find.text('Titel $i').last).dx;
+    await http.runWithClient(() async {
+      await show(0);
+      await _settle(tester);
+      final first = at(1);
+      ids = [9, 1, 2];
+      Activity.finished.value++;
+      await tester.pump(const Duration(seconds: 8));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(find.text('Titel 9'), findsWidgets);
+      expect(at(1), greaterThan(first));
+      final way = at(1);
+      await _settle(tester);
+      expect(at(1), greaterThan(way), reason: 'it slid to its place');
+      expect(at(9), first);
+      // Behind another tab nothing is asked; shown again, what came meanwhile is there soon.
+      await show(1);
+      ids = [7, 9, 1, 2];
+      final before = asked;
+      Activity.finished.value++;
+      await tester.pump(const Duration(seconds: 20));
+      await tester.pump(const Duration(seconds: 20));
+      expect(asked, before);
+      await show(0);
+      await tester.pump(const Duration(seconds: 9));
+      await _settle(tester);
+      expect(find.text('Titel 7'), findsWidgets);
+      await tester.pumpWidget(const SizedBox());
+    }, () => client);
+  });
+
+  testWidgets('an empty library closes without a fault, and its first title comes in by itself', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final asked = <Uri>[];
+    await http.runWithClient(() async {
+      await tester.pumpWidget(MaterialApp(home: LibraryScreen(api: api, section: movies)));
+      await _settle(tester);
+      await tester.pumpWidget(const SizedBox());
+      expect(tester.takeException(), isNull);
+    }, () => _library(asked, size: 0));
+    var size = 0;
+    await http.runWithClient(() async {
+      await tester.pumpWidget(MaterialApp(home: LibraryScreen(api: api, section: movies)));
+      await _settle(tester);
+      size = 1;
+      Activity.finished.value++;
+      await tester.pump(const Duration(seconds: 8));
+      await _settle(tester);
+      expect(find.text('Titel 1'), findsWidgets);
+      await tester.pumpWidget(const SizedBox());
+    }, () => MockClient((r) async => r.url.path == '/library/sections/1/all'
+        ? _json({'MediaContainer': {'totalSize': size, 'Metadata': [if (size > 0) {'ratingKey': '1', 'id': 1, 'type': 'movie', 'title': 'Titel 1'}]}})
+        : _json({})));
   });
 
   testWidgets('a collection, or a list opened with filters of its own, neither takes nor keeps the library\'s', (tester) async {

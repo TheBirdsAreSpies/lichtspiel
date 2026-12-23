@@ -11,7 +11,9 @@ import { fmtDur, fmtNum, plTitle } from '../format';
 import PosterRow from '../components/PosterRow.vue';
 import { CARD, cardSize, setCardSize } from '../cardSize';
 import { chipLabel, fromQuery, type Rule } from '../filters';
+import { useFresh } from '../fresh';
 import { t } from '../i18n';
+import { rowMotion } from '../motion';
 import { secIcon } from '../nav';
 import { poke } from '../activity';
 import { toast } from '../toast';
@@ -92,7 +94,7 @@ const q = ref('');
 // Every title has its place from the first page on (null until its page is loaded), so the scroll bar is
 // right at once and a letter can jump anywhere; the empty cards near the screen load their page (paged.ts).
 const error = ref('');
-const { items, total, loadPage, reset, generation, vPending } = usePaged({ url, size: PAGE, first: () => loadLetters(), error: m => { error.value = m; } });
+const { items, total, loadPage, reset, renew, generation, vPending } = usePaged({ url, size: PAGE, first: () => loadLetters(), error: m => { error.value = m; } });
 const gridEl = ref<HTMLElement | null>(null);
 
 // A big library (more than ALL titles) draws only the cards within MARGIN px of the screen, as the classic
@@ -183,9 +185,9 @@ function filterParams() {
   if (e.container) p.set('container', e.container);
   return p;
 }
-function url(start: number) {
+function url(start: number, size = PAGE) {
   const p = filterParams();
-  p.set('sort', sort.value.replace(/^show:/, 'episode_order:')); p.set('start', String(start)); p.set('size', String(PAGE));
+  p.set('sort', sort.value.replace(/^show:/, 'episode_order:')); p.set('start', String(start)); p.set('size', String(size));
   return `/library/sections/${props.id}/all?${p}`;
 }
 
@@ -221,6 +223,26 @@ function restart() {
   loadPage(0);
 }
 let typing = 0;
+// New titles come in while the library is open (fresh.ts), the others slide aside: only near its top and with
+// nothing selected, so nothing moves under someone further down; there it waits until they are back up. Not in
+// random order (each answer has another one). The recommended rows as well; the other tabs stay as they are.
+const motion = rowMotion();
+const atTop = () => !tab.value && window.scrollY < 200 && !picked.value.size && sortField.value !== 'random' && total.value !== null;
+async function renewed() {
+  try {
+    if (tab.value === 'recommended') { hubs.value = list<Hub>(await get(`/hubs/sections/${props.id}`), 'Hub'); return; }
+    const done = await renew(atTop, async put => {
+      const y = window.scrollY, g = gridEl.value;
+      if (g) motion.before(g);
+      put();
+      if ((total.value || 0) <= PAGE / 2) marks.value = []; else loadLetters();
+      await nextTick();
+      if (gridEl.value && g) { motion.after(gridEl.value); if (window.scrollY !== y) window.scrollTo({ top: y, behavior: 'instant' }); }
+    });
+    if (!done) refresh();
+  } catch { /* the next round tries again */ }
+}
+const { refresh } = useFresh(renewed, () => (tab.value === 'recommended' ? hubs.value !== null : atTop()));
 watch([sort, () => JSON.stringify(active.value), () => JSON.stringify(extra.value), collection, rulesText, rmatch], restart);
 
 /** Puts a filter on (or takes it off with ''); the collections tab gives way to the titles. */

@@ -3,6 +3,7 @@
 // filters, the title search, the dice, selecting posters, a letter's page, failures said.
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { activity } from '../src/activity';
 import { session } from '../src/api';
 import { setLang } from '../src/i18n';
 import { router } from '../src/router';
@@ -424,5 +425,50 @@ describe('a library: big ones, the letters by finger, the more controls', () => 
     expect(calls.find(c => c.method === 'PUT')!.body).toEqual({ title: 'Bond', on: true });
     expect(w.findAll('button').some(b => b.text() === 'Remove from home')).toBe(true);
     expect(w.findAll('button').some(b => b.text() === 'Scan now')).toBe(false);
+  });
+});
+
+describe('new titles in an open library', () => {
+  const list = (ids: number[]) => ({ MediaContainer: { totalSize: ids.length, Metadata: ids.map(id => ({ id, type: 'movie', title: 'T' + id })) } });
+  const shown = () => w!.findAll('.card').map(c => c.text());
+  afterEach(() => { vi.useRealTimers(); Object.defineProperty(window, 'scrollY', { value: 0, configurable: true, writable: true }); });
+
+  it('come in by themselves at the top; scrolled down or with something selected they wait', async () => {
+    vi.useFakeTimers();
+    let ids = [1, 2];
+    await open({}, { 'GET /library/sections/1/all': () => list(ids) });
+    expect(shown()).toEqual(['T1', 'T2']);
+    ids = [1, 9, 2];
+    activity.finished++;
+    await vi.advanceTimersByTimeAsync(8100);
+    expect(shown()).toEqual(['T1', 'T9', 'T2']);
+    // Further down: nothing moves until back at the top.
+    ids = [5, 1, 9, 2];
+    Object.defineProperty(window, 'scrollY', { value: 900, configurable: true, writable: true });
+    activity.finished++;
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(shown()).toHaveLength(3);
+    window.scrollY = 0;
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(shown()).toEqual(['T5', 'T1', 'T9', 'T2']);
+    // Something selected.
+    ids = [1];
+    w!.findAllComponents({ name: 'PosterCard' })[0].vm.$emit('pick', new MouseEvent('click'));
+    activity.finished++;
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(shown()).toHaveLength(4);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(shown()).toEqual(['T1']);
+  });
+
+  it('in random order nothing is asked again', async () => {
+    vi.useFakeTimers();
+    localStorage.setItem('vue-lib:1', JSON.stringify({ sort: 'random:asc' }));
+    await open();
+    const n = allAsked().length;
+    activity.finished++;
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(allAsked()).toHaveLength(n);
   });
 });

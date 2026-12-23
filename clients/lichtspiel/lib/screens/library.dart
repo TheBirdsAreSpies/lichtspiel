@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../api.dart';
+import '../widgets/fresh.dart';
+import '../widgets/moving_row.dart' show MovingRow;
 import '../widgets/pick.dart';
 import '../widgets/poster.dart';
 import 'edit.dart';
@@ -93,7 +95,7 @@ class LibraryScreen extends StatefulWidget {
   State<LibraryScreen> createState() => _LibraryScreenState();
 }
 
-class _LibraryScreenState extends State<LibraryScreen> {
+class _LibraryScreenState extends State<LibraryScreen> with SingleTickerProviderStateMixin {
   static const page = 60;
   /// Every title's place from the first page on (null until its page is loaded), as the Vue app (paged.ts): the
   /// grid is as long as the library at once, and a letter scrolls straight to its place and loads only the page
@@ -147,12 +149,85 @@ class _LibraryScreenState extends State<LibraryScreen> {
     return _filterSource!;
   }
 
+  // New titles come in while the library is open ([QuietRefresh]), the others slide aside: only near its top and with
+  // nothing selected, so nothing moves under someone further down; there it waits until they are back up. Not in
+  // random order (each answer has another one), nor with something typed that is not asked for yet.
+  late final fresh = QuietRefresh(this, _renew, ready: () => _atTop);
+  String _asked = ''; // what the list shown was asked with
+  bool _shown = true; // this library's tab is the one shown (the menu keeps the others behind it)
+  late final AnimationController _run;
+  late final Animation<double> _eased = CurvedAnimation(parent: _run, curve: Curves.easeOutCubic);
+  Map<String, int> _was = {}; // each title's place before the new ones came
+
+  bool get _atTop => !loading && error == null && picked.isEmpty && _busy.isEmpty && sortField != 'random' && _asked == jsonEncode(q) &&
+      (slots.isEmpty || (scroll.hasClients && scroll.position.pixels < 200));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final now = Visibility.of(context);
+    if (now && !_shown) fresh.opened();
+    _shown = now;
+  }
+
+  /// The start of the list as the server has it now (the pages loaded there, at most three); the pages after it
+  /// load again when they are near.
+  Future<void> _renew() async {
+    final my = gen;
+    var k = 1;
+    while (k < 3 && _have.contains(k)) {
+      k++;
+    }
+    final r = await widget.api.list(sectionId, q, size: k * page);
+    if (!mounted || my != gen) return;
+    if (!_atTop) return fresh.soon();
+    final n = max(r.total, r.items.length);
+    if (n == total && jsonEncode(slots.take(r.items.length).toList()) == jsonEncode(r.items)) return;
+    final calm = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    setState(() {
+      gen++;
+      _was = {for (final (i, it) in slots.indexed) if (it != null) _id(it): i};
+      total = n;
+      slots
+        ..clear()
+        ..addAll(List<Map<String, dynamic>?>.filled(n, null));
+      _have.clear();
+      for (var p = 0; p < k; p++) {
+        _place(p, r.items.skip(p * page).take(page).toList());
+      }
+      if (n <= page ~/ 2) letters = [];
+    });
+    // (Nothing was there: the titles are simply there.)
+    if (calm || _was.isEmpty) {
+      _run.value = 1;
+    } else {
+      _run.forward(from: 0);
+    }
+    loadLetters(gen);
+  }
+
+  /// Poster [i] on its way from its old place; a new one fades in.
+  Widget _moving(int i, String id, Widget child) => AnimatedBuilder(
+        animation: _eased,
+        builder: (_, child) {
+          final left = 1 - _eased.value, was = _was[id];
+          var by = Offset.zero;
+          if (left > 0 && was != null && was != i) {
+            final l = _layout;
+            by = Offset((was % l.cols - i % l.cols) * l.colW, (was ~/ l.cols - i ~/ l.cols) * l.rowH) * left;
+          }
+          return Transform.translate(offset: by, child: Opacity(opacity: left > 0 && was == null ? _eased.value.clamp(0.0, 1.0) : 1, child: child));
+        },
+        child: child,
+      );
+
   String get sectionId => '${widget.section['key']}';
   String get sectionType => '${widget.section['type']}';
 
   @override
   void initState() {
     super.initState();
+    _run = AnimationController(vsync: this, duration: MovingRow.time, value: 1);
     filters.addAll(widget.initialFilters);
     if (widget.collection.isNotEmpty) {
       widget.api.sectionGroups(sectionId, 'collections').then((l) {
@@ -396,6 +471,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   @override
   void dispose() {
+    fresh.dispose();
+    _run.dispose();
     scroll.dispose();
     search.dispose();
     from.dispose();
@@ -417,6 +494,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Future<void> reload() async {
     final my = ++gen;
     _keep();
+    fresh.loaded();
+    _asked = jsonEncode(q);
     filterSource.prefetch();
     setState(() {
       slots.clear();
@@ -475,14 +554,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   /// How the grid is laid out: posters per row and the height of a row (as SliverGridDelegateWithMaxCrossAxisExtent does it).
   /// A TV: each cell as high as its poster and the two lines under it, no room to spare, so more rows fit (as Plex).
-  ({int cols, double rowH, double? extent}) get _layout {
+  ({int cols, double colW, double rowH, double? extent}) get _layout {
     const spacing = 12.0, aspect = 0.48;
     final maxExtent = _posterMax;
     final inner = gridWidth - 16 - (letters.isEmpty ? 16 : 32);
     final cols = (inner / (maxExtent + spacing)).ceil().clamp(1, 1000);
     final w = (inner - (cols - 1) * spacing) / cols;
     final extent = onTv ? w * 3 / 2 + _textH : null;
-    return (cols: cols, rowH: (extent ?? w / aspect) + spacing, extent: extent);
+    return (cols: cols, colW: w + spacing, rowH: (extent ?? w / aspect) + spacing, extent: extent);
   }
 
   /// TV: how high the tabs and the bar are, which lie in the scrolling list before the posters.
@@ -911,7 +990,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       final it = slots[i];
       // (Not loaded yet: an empty card, which loads its page when it stays in sight a moment.)
       if (it == null) return _Pending(key: ValueKey('pending$gen-$i'), load: () => loadPage(i ~/ page));
-      return Poster(api: widget.api, item: it, width: _posterMax, caption: sortCaption(it), onTap: () => openItem(context, widget.api, it), onPick: () => toggle(it), picked: picked.contains(_id(it)), selecting: picked.isNotEmpty);
+      return _moving(i, _id(it), Poster(api: widget.api, item: it, width: _posterMax, caption: sortCaption(it), onTap: () => openItem(context, widget.api, it), onPick: () => toggle(it), picked: picked.contains(_id(it)), selecting: picked.isNotEmpty));
     }
     final showGrid = slots.isNotEmpty;
     return Scaffold(
