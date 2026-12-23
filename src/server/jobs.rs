@@ -590,7 +590,9 @@ impl App {
         let mut due: Vec<(bool, u64, u64)> = db
             .items
             .values()
-            .filter(|i| i.kind == ItemKind::Episode && i.file_of().is_none() && db.intro_on(i))
+            // (A further version of an episode is not listened to, see `children`: counted here, its season
+            // would wait for ever, and the scheduler would never get to what comes after the intros.)
+            .filter(|i| i.kind == ItemKind::Episode && i.file_of().is_none() && !db.is_version(i) && db.intro_on(i))
             .filter_map(|i| {
                 let f = i.file.as_ref()?;
                 let wanted = (crate::library::intro::is_due(f.intro_checked, !f.intro_ms.is_empty()) && f.intro_errors <= db::CREDITS_MAX_ERRORS)
@@ -875,6 +877,13 @@ mod pending_tests {
             add(item(113, 1, "season", "Season 6", Some(100), Some(6), None));
             add(item(114, 1, "episode", "a", Some(113), Some(1), ep_file(d, false, r.saturating_sub(1))));
             add(item(115, 1, "episode", "b", Some(113), Some(2), ep_file(d, false, r)));
+            // Both episodes done, only a further version of one never looked at: detection leaves versions out.
+            add(item(116, 1, "season", "Season 7", Some(100), Some(7), None));
+            add(item(117, 1, "episode", "a", Some(116), Some(1), ep_file(d, true, r)));
+            add(item(118, 1, "episode", "b", Some(116), Some(2), ep_file(d, true, r)));
+            let mut version = item(119, 1, "episode", "a", Some(116), Some(1), ep_file(0, false, 0));
+            version.extra.insert("version_of".into(), json!(117));
+            add(version);
             // A library with intro detection off.
             add(item(200, 2, "show", "Other", None, None, None));
             add(item(201, 2, "season", "Season 1", Some(200), Some(1), None));
