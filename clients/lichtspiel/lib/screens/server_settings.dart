@@ -183,7 +183,9 @@ class _ServerSettingsScreenState extends State<ServerSettingsScreen> {
         _F('cleanup_weekly', tr('Remove old cache files every week'), _T.flag),
         _F('deep_analysis', tr('Deep analysis'), _T.flag, help: tr('Reads every file in full – the disks stay busy for a long time. Needs ffprobe.')),
         _F('theme_from_intros', tr('Theme music from show intros'), _T.flag, help: tr('Once per show in the maintenance window. A theme.mp3 in the folder comes first. Needs ffmpeg.')),
-        _F('refresh_metadata', tr('Read all libraries again every 3 days'), _T.flag),
+        _F('refresh_metadata', tr('Read all libraries again regularly'), _T.flag),
+        if (s.containsKey('refresh_metadata_days'))
+          _F('refresh_metadata_days', tr('How often the libraries are read again'), _T.pick, options: _nums([1, 3, 7, 14, 30], (n) => n == 1 ? tr('Every day') : tr('Every {n} days', {'n': n}), zero: false)),
         _F('refresh_details', tr('Download the online details of movies and shows again'), _T.flag, help: tr('New titles and running shows weekly, the others every 90 days. What was changed by hand stays.')),
       ]),
       'transcoder': (tr('Transcoder'), [

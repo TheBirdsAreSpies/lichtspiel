@@ -144,7 +144,8 @@ export const ROWS: Record<string, Row[]> = {
     { k: 'cleanup_weekly', label: 'Remove old cache files and leftover conversions every week', kind: 'check' },
     { k: 'deep_analysis', label: 'Run deep analysis', kind: 'check', help: 'The bitrate of a file is only its average. Deep analysis reads the whole file to find out how fast a connection really has to be for it to play without stopping, also in its busiest scenes; with a speed limit, this decides whether a video is sent as it is or converted. One video at a time inside the maintenance window, and it reads every file completely, so disks stay busy for a long time. Needs ffprobe.' },
     { k: 'theme_from_intros', label: 'Theme music from show intros', kind: 'check', help: 'Cuts the intro of one episode per show once, 3 shows per minute inside the maintenance window, and plays it as the show’s theme music. Needs found intros; a theme.mp3 in the show’s folder comes first. Needs ffmpeg.' },
-    { k: 'refresh_metadata', label: 'Read all libraries again every 3 days', kind: 'check' },
+    { k: 'refresh_metadata', label: 'Read all libraries again regularly', kind: 'check', help: 'Finds what the folder watching missed. Only new and changed files are read. Starts inside the maintenance window.' },
+    { k: 'refresh_metadata_days', label: 'How often the libraries are read again', kind: 'select', opts: [[1, 'Every day'], ...[3, 7, 14, 30].map(d => [d, 'Every {n} days', { n: d }] as Opt)] },
     { k: 'refresh_details', label: 'Download the online details of movies and shows again', kind: 'check', help: 'Ratings, plot, pictures (also the logo) and new episodes stay up to date: titles out in the last year and shows still running once a week, all others every 90 days, at most 200 a night inside the maintenance window. What was changed or chosen by hand stays.' },
   ],
   transcoder: [

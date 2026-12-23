@@ -1462,7 +1462,8 @@ async function settingsPage(tab, qs) {
       chk('cleanup_weekly', t('Remove old cache files and leftover conversions every week')),
       chk('deep_analysis', t('Run deep analysis'), t('The bitrate of a file is only its average. Deep analysis reads the whole file to find out how fast a connection really has to be for it to play without stopping, also in its busiest scenes; with a speed limit, this decides whether a video is sent as it is or converted. One video at a time inside the maintenance window, and it reads every file completely, so disks stay busy for a long time. Needs ffprobe.')),
       chk('theme_from_intros', t('Theme music from show intros'), t('Cuts the intro of one episode per show once, 3 shows per minute inside the maintenance window, and plays it as the show’s theme music. Needs found intros; a theme.mp3 in the show’s folder comes first. Needs ffmpeg.')),
-      chk('refresh_metadata', t('Read all libraries again every 3 days')),
+      chk('refresh_metadata', t('Read all libraries again regularly'), t('Finds what the folder watching missed. Only new and changed files are read. Starts inside the maintenance window.')),
+      sel('refresh_metadata_days', t('How often the libraries are read again'), [1, 3, 7, 14, 30].map(d => [d, d === 1 ? t('Every day') : t('Every {n} days', { n: d })])),
       chk('refresh_details', t('Download the online details of movies and shows again'), t('Ratings, plot, pictures (also the logo) and new episodes stay up to date: titles out in the last year and shows still running once a week, all others every 90 days, at most 200 a night inside the maintenance window. What was changed or chosen by hand stays.')),
     ],
     transcoder: [

@@ -234,9 +234,11 @@ pub struct Settings {
     pub optimize_weekly: bool,
     #[serde(default = "yes")]
     pub cleanup_weekly: bool,
-    /// Every three days, inside the maintenance window, all libraries are read again.
+    /// Every `refresh_metadata_days` days, inside the maintenance window, all libraries are read again.
     #[serde(default = "yes")]
     pub refresh_metadata: bool,
+    #[serde(default = "refresh_days")]
+    pub refresh_metadata_days: u32,
     /// Inside the maintenance window, the online details of matched movies and shows are downloaded again
     /// (see `details_refresh_list`): ratings, plot, pictures and new episodes stay up to date.
     #[serde(default = "yes")]
@@ -444,6 +446,10 @@ impl Settings {
     }
 }
 
+fn refresh_days() -> u32 {
+    3
+}
+
 fn played_at() -> u32 {
     3
 }
@@ -602,6 +608,7 @@ impl Default for Settings {
             optimize_weekly: true,
             cleanup_weekly: true,
             refresh_metadata: true,
+            refresh_metadata_days: refresh_days(),
             refresh_details: true,
             trailers_online: true,
             meta_cast: true,

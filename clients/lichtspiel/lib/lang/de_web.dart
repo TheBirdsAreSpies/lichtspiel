@@ -63,6 +63,7 @@ const deFromWeb = <String, String>{
   'For “Level the volume”. 5 videos per minute inside the maintenance window until all are measured; when media is added, new videos also right away. Needs ffmpeg.': 'Für „Lautstärke angleichen“. 5 Videos pro Minute im Wartungsfenster, bis alle gemessen sind; beim Hinzufügen von Medien neue Videos auch sofort. Braucht ffmpeg.',
   'Address in the home network': 'Adresse im Heimnetz',
   'Where devices at home reach the server. For access from outside, forward this port on your router and enter the address people use below.': 'Hier erreichen Geräte zu Hause den Server. Für den Zugriff von außen leitest du diesen Port im Router weiter und trägst bei „Adresse in Einladungslinks“ die Adresse ein, die andere benutzen.',
+  'Finds what the folder watching missed. Only new and changed files are read. Starts inside the maintenance window.': 'Findet, was die Ordnerüberwachung verpasst hat. Nur neue und geänderte Dateien werden gelesen. Startet im Wartungsfenster.',
   '▶ Trailer': '▶ Trailer',
   'Teaser': 'Teaser',
   'online': 'online',

@@ -542,7 +542,7 @@ pub fn tick(app: &std::sync::Arc<App>) {
     }
     if s.optimize_weekly && due("optimize", 7) { let _ = optimize(app); ran.push("optimize"); }
     if s.cleanup_weekly && due("cleanup", 7) { let _ = cleanup(app); ran.push("cleanup"); }
-    if s.refresh_metadata && due("refresh", 3) {
+    if s.refresh_metadata && due("refresh", s.refresh_metadata_days.max(1) as u64) {
         let ids: Vec<u64> = app.db.lock().unwrap().sections.iter().map(|x| x.id).collect();
         for id in ids { app.scan_in_background(id); }
         ran.push("refresh");
@@ -981,6 +981,24 @@ mod tick_tests {
     }
     fn backups(root: &std::path::Path) -> usize {
         std::fs::read_dir(root.join("backups")).map(|d| d.flatten().filter(|e| e.file_name().to_string_lossy().starts_with("library-")).count()).unwrap_or(0)
+    }
+
+    #[test]
+    fn the_libraries_are_read_again_as_often_as_set() {
+        let (a, root) = app("tick-refresh", false);
+        let ago = now() - 5 * DAY;
+        let ran = |days: u32| {
+            {
+                let mut db = a.db.lock().unwrap();
+                (db.settings.refresh_metadata, db.settings.refresh_metadata_days) = (true, days);
+                db.settings.maintenance_last.insert("refresh".into(), ago);
+            }
+            super::tick(&a);
+            last(&a, "refresh") != Some(ago)
+        };
+        let got = (ran(3), ran(7), ran(1));
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(got, (true, false, true));
     }
 
     #[test]
