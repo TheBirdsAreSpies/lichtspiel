@@ -624,12 +624,16 @@ fn episodes() {
         ("Show E01E02", 1, 2, ""),
         ("Calimero.-.E.015.-.Piero.und.der.Drachen.-.Schauspielunterricht", 15, 15, ".-.Piero.und.der.Drachen.-.Schauspielunterricht"),
         ("bloodlad s01-e07", 7, 7, ""),
+        ("Die.Muppet.Show.S04-06.-.Gaststar.James.Coco", 6, 6, ".-.Gaststar.James.Coco"),
+        ("Show S2 - 05 Name", 5, 5, " Name"),
     ] {
         let e = parse_episode(name).unwrap();
         assert_eq!((e.1, e.4, &name[e.3..]), (first, last, rest), "{name}");
     }
     assert_eq!(parse_episode("Mdgp-Alones03e08-720P-23").map(|e| (e.0, e.2)), Some((3, 10)));
-    for name in ["Guess2e1", "Hash as01e12f9", "Heroes2020e10", "Wall-E 2008", "Wall.E.2008.720p", "Wall-E 720p", "E.T. 1982", "Show E5 Name", "Route66 Me02", "75 - Der Hotdog-Mann"] { assert_eq!(parse_episode(name), None, "{name}"); }
+    assert_eq!(parse_episode("Die.Muppet.Show.S04-01.-.Gaststar.John.Cleese").map(|e| (e.0, e.1)), Some((4, 1)));
+    assert_eq!(parse_episode("Show S2 Episode 5").map(|e| e.1), Some(5));
+    for name in ["Show.S04.1080p.x264", "Show S04 - 2019", "Show S04 - 5 Freunde", "Heroes 04-01", "Guess2e1", "Hash as01e12f9", "Heroes2020e10", "Wall-E 2008", "Wall.E.2008.720p", "Wall-E 720p", "E.T. 1982", "Show E5 Name", "Route66 Me02", "75 - Der Hotdog-Mann"] { assert_eq!(parse_episode(name), None, "{name}"); }
 }
 
 #[cfg(test)]

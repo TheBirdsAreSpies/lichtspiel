@@ -265,6 +265,20 @@ pub fn parse_episode(name: &str) -> Option<(u32, u32, usize, usize, u32)> {
         let (last, end) = last_episode(lb, season, ep, e1);
         return Some((season, ep, i, end, last));
     }
+    // Without the E: "S04-01", "S2 - 05" (two or three digits with nothing glued to them, so not "S04.1080p").
+    for i in 0..lb.len() {
+        if lb[i] != b's' || (i > 0 && lb[i - 1].is_ascii_alphanumeric()) { continue; }
+        let digits = |from: usize| lb.get(from..).unwrap_or(&[]).iter().take_while(|c| c.is_ascii_digit()).count();
+        let s = digits(i + 1);
+        let at = i + 1 + s;
+        let gap = lb[at..].iter().take(4).take_while(|c| b" ._-".contains(c)).count();
+        let e = digits(at + gap);
+        let e1 = at + gap + e;
+        if !(1..=2).contains(&s) || !(1..=3).contains(&gap) || !(2..=3).contains(&e) || lb.get(e1).is_some_and(u8::is_ascii_alphanumeric) { continue; }
+        let (season, ep) = (lower[i + 1..at].parse().ok()?, lower[at + gap..e1].parse().ok()?);
+        let (last, end) = last_episode(lb, season, ep, e1);
+        return Some((season, ep, i, end, last));
+    }
     // "Episode 5" / "Folge 5" (season from the folder)
     for key in ["episode ", "ep ", "folge "] {
         if let Some(p) = lower.find(key) {
