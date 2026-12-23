@@ -205,6 +205,7 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   "rick morty 3x7"). Titles that start with what you typed come first. The results are grouped by kind (movies, shows,
   episodes, collections …) when there are several. In the app the search is a page of its own, from a
   button in each main screen's bar (on a tablet or computer at the top of the rail, and Ctrl+F).
+  In the web apps emptying the box (its ×) goes back to the page the search was typed on.
 - **Random night** — the 🎲 button next to the sorting on a library page picks one title at
   random from what the active filters leave (e.g. unwatched comedies from the 90s) and shows it
   with its description: play it, open it, or throw again. In the app it is the dice in the

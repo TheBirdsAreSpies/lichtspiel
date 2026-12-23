@@ -73,6 +73,19 @@ describe('the frame', () => {
     await box.setValue('  ronin ');
     await w.get('.search').trigger('submit');
     await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/search?q=ronin'));
+    // Emptied (its ×): back on the page it was typed on, past everything typed meanwhile.
+    vi.useFakeTimers();
+    await box.setValue('');
+    vi.advanceTimersByTime(400);
+    vi.useRealTimers();
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('stats'));
+    // Opened from an address: home.
+    await router.replace('/search?q=alien');
+    window.history.replaceState({ ...window.history.state, back: null }, '');
+    await flushPromises();
+    await box.setValue('');
+    await w.get('.search').trigger('submit');
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/'));
     await router.push('/search?q=alien');
     await flushPromises();
     expect((box.element as HTMLInputElement).value).toBe('alien');

@@ -43,12 +43,17 @@ const query = ref('');
 // The box shows what the search page searches for (also when opened from an address), and empties elsewhere.
 watch(() => [route.name, route.query.q], ([n, q]) => { if (n !== 'search') query.value = ''; else if (typeof q === 'string' && q !== query.value.trim()) query.value = q; }, { immediate: true });
 let timer = 0;
-// Typing searches after a short pause; Enter at once.
+// Typing searches after a short pause; Enter at once. One search is one step in the history, so emptying the box
+// (its ×, too) goes back to the page it was typed on, as in the classic app; a search opened from an address: home.
 function search(now = false) {
   clearTimeout(timer);
   const go = () => {
     const q = query.value.trim();
-    if (q) router.push({ name: 'search', query: { q } });
+    const on = route.name === 'search';
+    if (q) { if (!on) router.push({ name: 'search', query: { q } }); else if (q !== route.query.q) router.replace({ name: 'search', query: { q } }); return; }
+    if (!on) return;
+    const back = window.history.state?.back;
+    if (typeof back === 'string' && !back.startsWith('/search')) router.back(); else router.replace('/');
   };
   if (now) go(); else timer = window.setTimeout(go, 350);
 }
