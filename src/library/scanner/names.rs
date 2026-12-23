@@ -211,7 +211,7 @@ pub fn parse_episode(name: &str) -> Option<(u32, u32, usize, usize, u32)> {
             }
             let season: u32 = lower[s0..j].parse().ok()?;
             let mut k = j;
-            if k < lb.len() && (lb[k] == b' ' || lb[k] == b'.' || lb[k] == b'_') {
+            if k < lb.len() && matches!(lb[k], b' ' | b'.' | b'_' | b'-') {
                 k += 1;
             }
             if k < lb.len() && lb[k] == b'e' {

@@ -163,7 +163,7 @@ count as watched, and the next episode is the first one after the file. The numb
 
 **Without a number:** a file whose name gives no episode number is listed as an episode of its own; such
 files are never taken for versions of one another. A number right after the title (`Alones03e08`) is read too, and one without a season
-(`Show.E02.German`): the season comes from the folder, else it is 1.
+(`Show.E02.German`): the season comes from the folder, else it is 1. `S00E01` (also `s0-e1`) is a special, whatever the folder.
 
 **An episode split over files:** files in the same folder with the same episode number whose names differ
 only in the part are one episode, played one after the other like a split movie. So are its stories in files

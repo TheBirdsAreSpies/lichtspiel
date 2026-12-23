@@ -191,10 +191,10 @@ pub fn unnumbered(i: &Item) -> bool {
 /// was split apart by hand (`no_merge`) stays alone, and files with an `{edition-…}` stay titles of
 /// their own. Returns how many files were put under another.
 pub(super) fn auto_merge_versions(db: &mut Db, section: u64) -> usize {
-    // Episodes without a number were once taken for versions of each other: apart again, once (what is merged
-    // by hand later stays).
+    // Episodes without a number were once taken for versions of each other, and of a real number 0: apart again,
+    // once (what is merged by hand later stays). Real versions of a number 0 are put together again below.
     for i in db.items.values_mut() {
-        if i.section_id == section && !i.extra.contains_key("unnumbered") && unnumbered(i) {
+        if i.section_id == section && i.kind == ItemKind::Episode && i.index == Some(0) && !i.extra.contains_key("unnumbered") {
             i.extra.insert("unnumbered".into(), Value::from(true));
             i.extra.remove("version_of");
         }

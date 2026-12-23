@@ -619,6 +619,8 @@ fn episodes() {
         ("Mdgp-Alones03e08e09", 8, 9, ""),
         ("Apokalypse.Aegypten.E02.German.Doku.720P.Hdtv.X264-Dokumania-1", 2, 2, ".German.Doku.720P.Hdtv.X264-Dokumania-1"),
         ("Show EP05 Name", 5, 5, " Name"),
+        ("s0-e1-Adam.West.-.Die.Batman-Vision.German.Subbed", 1, 1, "-Adam.West.-.Die.Batman-Vision.German.Subbed"),
+        ("Show S01-E02-E03", 2, 3, ""),
         ("Show E01E02", 1, 2, ""),
     ] {
         let e = parse_episode(name).unwrap();
@@ -1113,6 +1115,38 @@ fn episodes_without_a_number_are_no_versions_of_each_other_and_get_theirs_once_i
     let r = scan(&mut db);
     assert!(r.updated.is_empty() && numbers(&db) == [0, 0, 1, 2], "{r:?}");
     let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn specials_named_s0_go_to_the_specials_and_apart_whichever_was_the_title() {
+    let names = ["s0-e0-1966.Die.Doku.zur.Serie.avi", "s0-e1-Adam.West.-.Die.Batman-Vision.German.Subbed.mkv"];
+    for main in 0..2 {
+        let (root, mut db) = library_with(&format!("specials-s0-{main}"), "show", &[&format!("Batman/{}", names[0]), &format!("Batman/{}", names[1]), "Batman/Batman E02.avi"], true);
+        let section = db.sections[0].clone();
+        let scan = |db: &mut Db| scan_section(&section, "no-such-ffprobe", |f| f(db));
+        let at = |db: &Db| {
+            let mut v: Vec<(u32, u32)> = db.items.values().filter(|i| i.kind == ItemKind::Episode && i.version_of().is_none())
+                .map(|i| (db.items[&i.parent_id.unwrap()].index.unwrap(), i.index.unwrap())).collect();
+            v.sort();
+            v
+        };
+        scan(&mut db);
+        assert_eq!(at(&db), [(0, 0), (0, 1), (1, 2)]);
+        // As an older version left them: number 0 of season 1, one a version of the other.
+        let season = db.items.values().find(|i| i.kind == ItemKind::Season && i.index == Some(1)).unwrap().id;
+        let ids = names.map(|n| db.items.values().find(|i| i.file.as_ref().is_some_and(|f| f.path.ends_with(n))).unwrap().id);
+        for i in ids {
+            let it = db.items.get_mut(&i).unwrap();
+            (it.index, it.parent_id) = (Some(0), Some(season));
+            it.extra.remove("unnumbered");
+            if i != ids[main] { it.extra.insert("version_of".into(), serde_json::json!(ids[main])); }
+        }
+        scan(&mut db);
+        assert_eq!(at(&db), [(0, 0), (0, 1), (1, 2)], "title {main}");
+        let r = scan(&mut db);
+        assert!(r.updated.is_empty() && r.added.is_empty() && r.removed.is_empty(), "{r:?}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }
 
 /// How a library looks that was scanned before parts of episodes were known: each file an item, one of them the title.

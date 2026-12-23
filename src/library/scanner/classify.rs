@@ -156,8 +156,10 @@ pub fn classify(section: &Section, root: &Path, path: &Path) -> Parsed {
             };
             let ep = parse_episode(&stem);
             let (season, episode, title) = match ep {
-                Some((s, e, _, end, _)) => {
-                    let season = if s == 0 && season_folder.is_some() { season_folder.unwrap() } else if s == 0 { 1 } else { s };
+                Some((s, e, start, end, _)) => {
+                    // S00E01 (or 0x01) names the specials; 0 from "Episode 1" or "E01" only means none was given.
+                    let named = stem.as_bytes().get(start).is_some_and(|c| matches!(c, b's' | b'S') || c.is_ascii_digit());
+                    let season = if s == 0 && named { 0 } else if s == 0 && season_folder.is_some() { season_folder.unwrap() } else if s == 0 { 1 } else { s };
                     let after = tidy(stem.get(end..).unwrap_or(""));
                     let after = after.trim_start_matches(['-', ' ', '.']).to_string();
                     let (after, _) = parse_title_year(&after);
