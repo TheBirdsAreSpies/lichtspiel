@@ -51,11 +51,14 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Krimi (12)').last);
       await settle(tester);
+      await tester.tap(find.text('12'));
+      await settle(tester);
+      expect(s.asked.last, 'GET /api/night?kind=show&unwatched=1&max_age=12');
       await tester.tap(find.text('90'));
       await settle(tester);
       await tester.tap(find.text('Filmabend starten'));
       await settle(tester);
-      expect(s.sent.first, 'POST /api/night {"kind":"show","unwatched":true,"genre":"Krimi","count":20,"max_minutes":90}');
+      expect(s.sent.first, 'POST /api/night {"kind":"show","unwatched":true,"genre":"Krimi","count":20,"max_age":12,"max_minutes":90}');
       // Someone joined already: the QR code is folded away, and opens again by hand.
       expect(find.text('Code: K7Q2MX'), findsNothing);
       await tester.tap(find.byTooltip('Andere einladen'));

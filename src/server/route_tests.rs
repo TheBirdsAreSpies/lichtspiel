@@ -1844,6 +1844,16 @@ fn a_movie_night_takes_guests_without_an_account_and_matches_the_first_movie_eve
     l.app.db.lock().unwrap().view_mut(2, 32).view_count = 1;
     assert_eq!(l.kid("GET", "/api/night?kind=show", Value::Null).1["count"].as_u64(), Some(0));
     assert_eq!(l.kid("GET", "/api/night?kind=show&unwatched=0", Value::Null).1["count"].as_u64(), Some(1));
+    // Children on the couch: only what is rated for their age, nothing without a rating.
+    for (id, r) in [(10, "FSK 16"), (11, "FSK 12"), (12, "PG")] { l.app.db.lock().unwrap().items.get_mut(&id).unwrap().content_rating = r.into(); }
+    let count = |q: &str| l.kid("GET", &format!("/api/night?kind=both&unwatched=0{q}"), Value::Null).1["count"].as_u64().unwrap();
+    assert_eq!((count(""), count("&max_age=16"), count("&max_age=12"), count("&max_age=6")), (4, 3, 2, 0));
+    let (_, v) = l.kid("POST", "/api/night", json!({"kind": "both", "unwatched": false, "max_age": 12}));
+    assert!(v["films"].as_array().is_some_and(|f| f.len() == 2 && f.iter().all(|f| f["title"] != "Heat" && f["title"] != "Lost")), "{v}");
+    // The host's own age limit holds as well, whatever is asked for.
+    l.app.db.lock().unwrap().users.iter_mut().find(|u| u.id == 2).unwrap().max_age = Some(12);
+    assert_eq!(count("&max_age=16"), 2);
+    l.app.db.lock().unwrap().users.iter_mut().find(|u| u.id == 2).unwrap().max_age = None;
     // The kid starts it: their unwatched movies they may see (not Up, not Geheim).
     let (s, v) = l.kid("POST", "/api/night", json!({}));
     assert_eq!(s, 200, "{v}");

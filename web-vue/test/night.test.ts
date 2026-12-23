@@ -46,6 +46,10 @@ describe('movie night', () => {
     await flushPromises();
     expect(calls.at(-1)!.path).toBe('/api/night?kind=show&unwatched=1');
     expect(w.text()).toContain('4 titles to choose from');
+    // Children on the couch: an age rating at most.
+    await button(w, '12').trigger('click');
+    await flushPromises();
+    expect(calls.at(-1)!.path).toBe('/api/night?kind=show&unwatched=1&max_age=12');
     // A length from the quick choices, then one typed.
     await button(w, '90').trigger('click');
     expect((w.get('input[type=number]').element as HTMLInputElement).value).toBe('90');
@@ -54,7 +58,7 @@ describe('movie night', () => {
     expect(button(w, 'any').classes()).not.toContain('on');
     await button(w, 'Start the movie night').trigger('click');
     await flushPromises();
-    expect(calls.find(c => c.method === 'POST')!.body).toEqual({ kind: 'show', unwatched: true, genre: 'Drama', count: 20, max_minutes: 130 });
+    expect(calls.find(c => c.method === 'POST')!.body).toEqual({ kind: 'show', unwatched: true, genre: 'Drama', count: 20, max_age: 12, max_minutes: 130 });
     expect(replace).toHaveBeenCalledWith('/night/K7Q2MX');
     expect(localStorage.getItem('night:K7Q2MX')).toBe('hostkey');
     // On the night's page: the QR code and link for the others.

@@ -30,6 +30,7 @@ class _NightScreenState extends State<NightScreen> {
   bool unwatched = true;
   int count = 20;
   String genre = '';
+  int? maxAge;
   final minutes = TextEditingController();
   Map<String, dynamic>? choices;
   // The QR code and link: open until someone joined or the first card is done, then folded away (and
@@ -61,7 +62,7 @@ class _NightScreenState extends State<NightScreen> {
 
   Future<void> loadChoices() async {
     try {
-      final r = Map<String, dynamic>.from(await widget.api.get('/api/night?kind=$kind&unwatched=${unwatched ? 1 : 0}'));
+      final r = Map<String, dynamic>.from(await widget.api.get('/api/night?kind=$kind&unwatched=${unwatched ? 1 : 0}${maxAge == null ? '' : '&max_age=$maxAge'}'));
       if (!mounted) return;
       setState(() {
         choices = r;
@@ -82,6 +83,7 @@ class _NightScreenState extends State<NightScreen> {
         'unwatched': unwatched,
         'genre': genre,
         'count': count,
+        'max_age': ?maxAge,
         if (maxMinutes > 0) 'max_minutes': maxMinutes,
       }));
       key = '${r['key'] ?? ''}';
@@ -290,7 +292,7 @@ class _NightScreenState extends State<NightScreen> {
         title: Text(tr('Only what I have not seen yet')),
       ),
       DropdownButtonFormField<String>(
-        key: ValueKey('genre$kind$unwatched${genres.length}'),
+        key: ValueKey('genre$kind$unwatched$maxAge${genres.length}'),
         initialValue: genre,
         isExpanded: true,
         decoration: InputDecoration(labelText: tr('Genre')),
@@ -300,6 +302,20 @@ class _NightScreenState extends State<NightScreen> {
           for (final g in genres) DropdownMenuItem(value: '${g['name']}', child: Text('${g['name']} (${g['count']})')),
         ],
       ),
+      const SizedBox(height: 16),
+      Text(tr('Age rating up to (titles without one are left out)'), style: label),
+      const SizedBox(height: 6),
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final a in const [null, 0, 6, 12, 16])
+          ChoiceChip(
+            label: Text(a == null ? tr('any') : '$a'),
+            selected: maxAge == a,
+            onSelected: (_) {
+              setState(() => maxAge = a);
+              loadChoices();
+            },
+          ),
+      ]),
       const SizedBox(height: 16),
       Text(kind == 'movie' ? tr('At most (minutes)') : tr('At most (minutes, a show: per episode)'), style: label),
       const SizedBox(height: 6),

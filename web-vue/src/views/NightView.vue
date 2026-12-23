@@ -30,7 +30,8 @@ const name = ref('');
 const busy = ref(false);
 
 // The choices of a new night, and what there is to choose from with them (GET /api/night).
-const choice = ref({ kind: 'movie' as Kind, unwatched: true, genre: '', section: '', max: '', count: 20 });
+const choice = ref({ kind: 'movie' as Kind, unwatched: true, genre: '', section: '', age: '', max: '', count: 20 });
+const AGES = ['0', '6', '12', '16'];
 const KINDS: [Kind, string][] = [['movie', 'Movies'], ['show', 'Shows'], ['both', 'Movies & shows']];
 const MINUTES = [90, 105, 120, 150];
 const choices = ref<{ count: number, genres: { name: string, count: number }[] } | null>(null);
@@ -39,13 +40,13 @@ async function loadChoices() {
   if (props.code || !session.me) return;
   const c = choice.value;
   if (c.section && !sections.value.some(s => String(s.key) === String(c.section))) c.section = '';
-  const q = new URLSearchParams({ kind: c.kind, unwatched: c.unwatched ? '1' : '0', ...(c.section ? { section: String(c.section) } : {}) });
+  const q = new URLSearchParams({ kind: c.kind, unwatched: c.unwatched ? '1' : '0', ...(c.section ? { section: String(c.section) } : {}), ...(c.age ? { max_age: c.age } : {}) });
   try {
     choices.value = await api('GET', '/api/night?' + q);
     if (c.genre && !choices.value!.genres.some(g => g.name === c.genre)) c.genre = '';
   } catch { choices.value = null; }
 }
-watch(() => [choice.value.kind, choice.value.unwatched, choice.value.section], loadChoices);
+watch(() => [choice.value.kind, choice.value.unwatched, choice.value.section, choice.value.age], loadChoices);
 onMounted(loadChoices);
 const maxNum = computed(() => Number(choice.value.max) || 0);
 function setMax(m: number) { choice.value.max = m ? String(m) : ''; }
@@ -90,7 +91,7 @@ async function start() {
     const c = choice.value;
     const n = await api<Night>('POST', '/api/night', {
       kind: c.kind, unwatched: c.unwatched, genre: c.genre, count: Number(c.count) || 20,
-      ...(c.section ? { section: Number(c.section) } : {}), ...(maxNum.value > 0 ? { max_minutes: maxNum.value } : {}),
+      ...(c.section ? { section: Number(c.section) } : {}), ...(c.age ? { max_age: Number(c.age) } : {}), ...(maxNum.value > 0 ? { max_minutes: maxNum.value } : {}),
     });
     try { localStorage.setItem(store(n.code), n.key || ''); localStorage.setItem(store(n.code) + ':host', '1'); } catch { /* storage blocked */ }
     router.replace('/night/' + n.code);
@@ -220,6 +221,13 @@ async function copy() {
             <option v-for="g in choices?.genres || []" :key="g.name" :value="g.name">{{ g.name }} ({{ g.count }})</option>
           </select>
         </label>
+        <div class="night-field">
+          <span>{{ t('Age rating up to (titles without one are left out)') }}</span>
+          <div class="seg night-seg night-age">
+            <button type="button" :class="{ on: !choice.age }" @click="choice.age = ''">{{ t('any') }}</button>
+            <button v-for="a in AGES" :key="a" type="button" :class="{ on: choice.age === a }" @click="choice.age = a">{{ a }}</button>
+          </div>
+        </div>
         <div class="night-field">
           <span>{{ choice.kind === 'movie' ? t('At most (minutes)') : t('At most (minutes, a show: per episode)') }}</span>
           <div class="night-minutes">

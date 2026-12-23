@@ -1749,7 +1749,8 @@
   "params": {
    "kind": "movie, show or both (movie)",
    "unwatched": "1 (only what you have not seen; a show: not started) or 0",
-   "section": "a library's id (all)"
+   "section": "a library's id (all)",
+   "max_age": "only titles rated for this age, none without a rating (no limit but your own)"
   },
   "returns": {
    "count": 214,
@@ -1760,7 +1761,7 @@
  },
  "POST /api/night": {
   "auth": "user",
-  "body": {"count": 20, "kind": "movie", "unwatched": true, "genre": "Comedy", "max_minutes": 120},
+  "body": {"count": 20, "kind": "movie", "unwatched": true, "genre": "Comedy", "max_minutes": 120, "max_age": 12},
   "returns": {
    "code": "K7Q2MX",
    "link": "http://nas:8484/#/night/K7Q2MX",

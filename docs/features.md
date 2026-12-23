@@ -352,7 +352,8 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
 - **Movie night** (Vue, app) — choosing a movie together on the couch. Someone signed in opens **Movie
   night** in the menu (app: **More**), chooses what to pick from — **movies, shows or both**, only unwatched
   ones (a show: one not started yet), a library, a genre from the list of those there are (with how many
-  titles each), at most so many minutes (quick choices 90/105/120/150 or typed; a show: per episode), 10–40
+  titles each), an **age rating** at most (0, 6, 12 or 16, for children on the couch: titles without a
+  rating are left out then; the host's own age limit always holds), at most so many minutes (quick choices 90/105/120/150 or typed; a show: per episode), 10–40
   titles — sees how many titles there are to choose from, and starts it. The others scan the QR code with
   their phone or open the link and take part in their browser with **just a name — no account**; the QR code
   folds away once someone has joined or after the first card (it opens again with *Invite others*, app: the QR button at the top).

@@ -1272,6 +1272,7 @@ const deStrings = <String, String>{
   'Everyone on the couch swipes through the same movies on their phone, thumbs up or down — with just a name, no account. The first movie everyone likes is the match.': 'Alle auf der Couch wischen auf ihrem Handy durch dieselben Filme, Daumen hoch oder runter – nur mit einem Namen, ohne Konto. Der erste Film, den alle mögen, ist der Treffer.',
   'Only movies I have not seen': 'Nur Filme, die ich noch nicht gesehen habe',
   'any': 'egal',
+  'Age rating up to (titles without one are left out)': 'Altersfreigabe bis (Titel ohne Angabe bleiben draußen)',
   'At most (minutes)': 'Höchstens (Minuten)',
   'Start the movie night': 'Filmabend starten',
   'Start a new one': 'Neuen starten',

@@ -87,10 +87,12 @@ fn shows(db: &Db, user: &User) -> HashMap<u64, (usize, usize, u64)> {
 
 /// The movies and shows a night can offer the host: not hidden, theirs to see, a movie with a file or a show
 /// with episodes; by the choices in `body` (for a show, "unwatched" is one not started yet, and its length
-/// that of an episode). Without `genre`/`max_minutes` given, all of them.
+/// that of an episode). `max_age` is for who else is on the couch, on top of the host's own age limit: only
+/// titles rated for that age, none without a rating. Without `genre`/`max_minutes` given, all of them.
 fn candidates<'a>(db: &'a Db, user: &User, body: &Value, eps: &HashMap<u64, (usize, usize, u64)>) -> Vec<&'a Item> {
     let (movies, series) = kinds(body);
     let unwatched = body["unwatched"].as_bool().unwrap_or(true);
+    let max_age = body["max_age"].as_u64().or_else(|| body["max_age"].as_str().and_then(|s| s.parse().ok()));
     let section = body["section"].as_u64().or_else(|| body["section"].as_str().and_then(|s| s.parse().ok()));
     db.items.values()
         .filter(|it: &&Item| match it.kind {
@@ -100,6 +102,7 @@ fn candidates<'a>(db: &'a Db, user: &User, body: &Value, eps: &HashMap<u64, (usi
         })
         .filter(|it| !it.hidden() && db.can_see_item(user, it))
         .filter(|it| section.is_none_or(|s| it.section_id == s))
+        .filter(|it| max_age.is_none_or(|m| crate::data::db::rating_age(&it.content_rating).is_some_and(|a| u64::from(a) <= m)))
         .filter(|it| !unwatched || match it.kind {
             ItemKind::Show => eps.get(&it.id).is_none_or(|x| x.1 == 0),
             _ => db.view(user.id, it.id).view_count == 0,
@@ -123,13 +126,13 @@ fn pool(db: &Db, user: &User, body: &Value) -> Vec<u64> {
         .collect()
 }
 
-/// GET /api/night?kind=&unwatched=&section=: what the choices of a new night can be: the genres there are,
+/// GET /api/night?kind=&unwatched=&section=&max_age=: what the choices of a new night can be: the genres there are,
 /// with how many titles each (the most first), and how many titles there are in all.
 pub fn choices(app: &Arc<App>, ctx: &Ctx, user: &User) -> Resp {
     let db = app.db.lock().unwrap();
     if let Err(r) = switched_on(&db) { return r; }
     let body = json!({"kind": ctx.param("kind").unwrap_or("movie"), "unwatched": ctx.param("unwatched").is_none_or(|v| v != "0" && v != "false"),
-        "section": ctx.param("section").unwrap_or("")});
+        "section": ctx.param("section").unwrap_or(""), "max_age": ctx.param("max_age").unwrap_or("")});
     let eps = shows(&db, user);
     let all = candidates(&db, user, &body, &eps);
     let mut genres: HashMap<String, usize> = HashMap::new();
@@ -189,7 +192,7 @@ fn new_code(taken: &[Night]) -> String {
     }
 }
 
-/// POST /api/night {count, kind (movie, show, both), unwatched, genre, section, max_minutes}: a new night with up to `count` titles
+/// POST /api/night {count, kind (movie, show, both), unwatched, genre, section, max_minutes, max_age}: a new night with up to `count` titles
 /// (20) in a random order; the host takes part with their name.
 pub fn create(app: &Arc<App>, ctx: &Ctx, user: &User) -> Resp {
     let body = &ctx.body;
