@@ -1570,12 +1570,14 @@ async function itemPage(id) {
     tint, hero,
     h('div', { class: 'dim', style: 'margin-bottom:10px;position:relative' }, crumbs),
     h('div', { class: 'detail', 'data-id': id },
-      h('div', { class: 'poster-col' }, poster, it.type === 'show' ? upNext : null),
+      h('div', { class: 'poster-col' }, poster, it.type === 'show' ? upNext : null,
+        // Seen already: said under the poster (a show with episodes left has the one up next there).
+        watched && nowAt < 0 ? h('div', { class: 'poster-cap seen-cap' }, icon('check'), t('Watched')) : null),
       h('div', { class: 'info' },
-        // The title's logo (movie or show) above its name, which always stays; a logo that does not load is left out.
-        it.clearLogo && it.type !== 'episode' && it.type !== 'season' ? h('img', { class: 'title-logo', src: withTok(it.clearLogo), alt: '', onerror: e => e.target.remove() }) : null,
-        h('h1', { style: 'margin-bottom:4px' }, it.type === 'episode' ? `${it.index}. ${it.title}` : it.type === 'season' ? seasonTitle(it.title) : it.title,
-          null),
+        // The title's logo (movie or show) instead of its name; the name when it does not load.
+        h('h1', { style: 'margin-bottom:4px' }, it.clearLogo && it.type !== 'episode' && it.type !== 'season'
+          ? h('img', { class: 'title-logo', src: withTok(it.clearLogo), alt: it.title, title: it.title, onerror: e => e.target.replaceWith(it.title) })
+          : it.type === 'episode' ? `${it.index}. ${it.title}` : it.type === 'season' ? seasonTitle(it.title) : it.title),
         h('div', { class: 'dim' }, it.contentRating ? h('span', { class: 'age-rating', title: t('Age rating') }, it.contentRating) : null, [it.year, it.editionTitle, it.type === 'episode' ? t('Season {n}', { n: it.parentIndex }) : null, fmtDur(it.duration), it.sharedFile ? t('Episodes {a}–{b} in one file', { a: it.sharedFile.first, b: it.sharedFile.last }) : null, (it.rating && !Object.keys(x.ratings || (it.type === 'season' ? topX.ratings : null) || {}).length) ? `★ ${fmtNum(it.rating)}` : null, it.leafCount ? t('{seen}/{all} watched', { seen: it.viewedLeafCount, all: it.leafCount }) : null].filter(Boolean).join(' · ')),
         scoreBadges(x.ratings || (it.type === 'season' ? topX.ratings : null)),
         ['movie', 'show', 'season', 'episode'].includes(it.type) ? activityRow(it.id) : null,

@@ -40,6 +40,14 @@ beforeEach(() => {
 afterEach(() => { w?.unmount(); w = null; vi.unstubAllGlobals(); });
 
 describe("a title's page", () => {
+  it('a title seen already says so under its poster', async () => {
+    let w = await open('10', { 'GET /library/metadata/10': md({ id: 10, ratingKey: '10', type: 'movie', title: 'Red One', viewCount: 1 }) });
+    expect(w.get('.seen-cap').text()).toBe('Watched');
+    w.unmount();
+    w = await open('11', { 'GET /library/metadata/11': md({ id: 11, ratingKey: '11', type: 'movie', title: 'Heat' }) });
+    expect(w.find('.seen-cap').exists()).toBe(false);
+  });
+
   it('an episode is headed with its number, one without a number with its title alone', async () => {
     let w = await open('32', { 'GET /library/metadata/32': md(ep(32, 1, { title: 'Pilot' })), 'GET /library/metadata/30': md({ id: 30, type: 'show', title: 'Lost' }) });
     expect(w.get('h1').text()).toBe('1. Pilot');

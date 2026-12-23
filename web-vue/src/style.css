@@ -34,7 +34,8 @@ html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.
 a { color: inherit; text-decoration: none; }
 a:hover { color: var(--text); }
 h1 { font-size: 28px; margin: 0 0 12px; line-height: 1.2; }
-/* A title's logo above its name (title page), as on the classic page. */
+/* A title's logo instead of its name (title page), as on the classic page. */
+h1.logo-title { margin: 0; }
 img.title-logo { display: block; max-height: 80px; max-width: min(100%, 420px); object-fit: contain; margin: 0 0 10px; }
 h2 { font-size: 19px; margin: 0; }
 p { margin: 8px 0; }
@@ -62,6 +63,7 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 .iconbtn { background: none; border: 0; padding: 6px; border-radius: 50%; }
 .iconbtn:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
 .iconbtn.round { border: 1px solid var(--line); background: var(--panel2); width: 44px; height: 44px; justify-content: center; }
+.iconbtn.round:hover:not(:disabled) { background: var(--hover); }
 .iconbtn.on { color: var(--accent); }
 .iconbtn.label { border-radius: 8px; padding: 6px 10px; font-size: 14px; }
 .chk { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
@@ -317,6 +319,8 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 16
 .detail .poster-col { flex: none; display: flex; flex-direction: column; gap: 8px; }
 .poster-cap { text-align: center; font-size: 13px; color: var(--dim); text-decoration: none; }
 .poster-cap:hover { color: var(--text); }
+.seen-cap { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--text); }
+.seen-cap .icon { width: 18px; height: 18px; }
 /* the tools at the right of the line above a title: the background alone, the cast's size, an episode's steps */
 .ep-nav, .ep-steps { display: flex; align-items: center; gap: 4px; }
 .ep-nav { float: right; margin: -6px 0 0 16px; position: relative; z-index: 41; }

@@ -141,9 +141,11 @@ describe("a title's page, the rest", () => {
     expect(w.find('.hero').exists()).toBe(false);
   });
 
-  it('a logo over the name, left out when it does not load; a picture that loads fades in', async () => {
+  it('a logo instead of the name, which comes when it does not load; a picture that loads fades in', async () => {
     const w = await open('7', { 'GET /library/metadata/7': md({ id: 7, ratingKey: '7', type: 'movie', title: 'Heat', clearLogo: '/logo/7' }), 'GET /library/metadata/7/related': { MediaContainer: { Hub: [] } } });
     expect(w.get('.title-logo').attributes('src')).toContain('/logo/7');
+    expect(w.get('.title-logo').attributes('alt')).toBe('Heat');
+    expect(w.get('h1').text()).toBe('');
     await w.get('.title-logo').trigger('error');
     expect(w.find('.title-logo').exists()).toBe(false);
     expect(w.get('h1').text()).toBe('Heat');

@@ -341,7 +341,7 @@ const heading = computed(() => {
   const i = it.value; if (!i) return '';
   return i.type === 'episode' ? (i.index != null ? `${i.index}. ${i.title}` : i.title) : i.type === 'season' ? seasonTitle(i.title) : i.title;
 });
-// The title's logo (movie or show), when it has one, above its name, like the classic page; a broken one is left out.
+// The title's logo (movie or show), when it has one, instead of its name, like the classic page; the name when it does not load.
 const logoBroken = ref(false);
 const logo = computed(() => (it.value && it.value.clearLogo && it.value.type !== 'episode' && it.value.type !== 'season' && !logoBroken.value ? picture(it.value.clearLogo) : ''));
 watch(() => it.value && it.value.id, () => { logoBroken.value = false; });
@@ -439,10 +439,11 @@ const initials = (n?: string) => (n || '?').split(' ').map(w => w[0]).slice(0, 2
             <button v-else-if="isPlayable(it)" class="play" :aria-label="t('Play')"><Icon name="play" /></button>
           </div>
           <RouterLink v-if="upNext" class="poster-cap" :to="'/item/' + upNext.id" :title="upNext.title">{{ upNextText }}</RouterLink>
+          <div v-else-if="isWatched(it)" class="poster-cap seen-cap"><Icon name="check" /> {{ t('Watched') }}</div>
         </div>
         <div class="info">
-          <img v-if="logo" class="title-logo" :src="logo" alt="" @error="logoBroken = true">
-          <h1>{{ heading }}</h1>
+          <h1 v-if="logo" class="logo-title"><img class="title-logo" :src="logo" :alt="heading" :title="heading" @error="logoBroken = true"></h1>
+          <h1 v-else>{{ heading }}</h1>
           <div class="dim"><span v-if="it.contentRating" class="age-rating" :title="t('Age rating')">{{ it.contentRating }}</span>{{ facts }}</div>
           <!-- The review sites' scores and your own stars, side by side. -->
           <div class="rate-row">

@@ -118,6 +118,15 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('seen already is said under the poster; a logo that does not load leaves the name', (tester) async {
+      await _page(tester, _server(_heat()..remove('viewCount')), '1');
+      expect(find.text('Gesehen'), findsNothing);
+      await _page(tester, _server(_heat()..['viewCount'] = 1..['clearLogo'] = '/library/metadata/1/logo'), '1');
+      expect(find.text('Gesehen'), findsOneWidget);
+      expect(find.text('Heat'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('a site whose score above links to it is not among the links again', (tester) async {
       final heat = _heat();
       (heat['extra'] as Map)['ratings'] = {
