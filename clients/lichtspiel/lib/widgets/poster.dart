@@ -51,7 +51,7 @@ class Poster extends StatefulWidget {
   final Map<String, dynamic> item;
   final VoidCallback onTap;
   final double width;
-  /// Multiple selection (libraries): [onPick] toggles this poster, [picked] says whether it is chosen,
+  /// Multiple selection (libraries, the start page): [onPick] toggles this poster, [picked] says whether it is chosen,
   /// [selecting] that something is chosen already, so a tap picks instead of opening.
   final VoidCallback? onPick;
   final bool picked;

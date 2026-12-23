@@ -150,6 +150,8 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   In the Vue app the titles of a playlist can be selected as in a library (the circle on a poster or
   before a row, Ctrl or Shift with a click); the bar at the bottom plays them, marks them and so on,
   and in a normal playlist of your own takes them out (**Remove from playlist**).
+  On the home page titles are selected the same way in its rows (all three apps); Shift takes those between
+  in one row, *Select all* the row selected in last.
   The **queue** (Add to queue in a "⋯" menu or for picked posters) can be looked at, reordered and
   cleared; **Smart shuffle** keeps the same show or artist from coming twice in a row.
 - **Browsing a library** — sort by many fields in either direction (articles like "The" or "Der"

@@ -8,9 +8,10 @@ import Icon from './Icon.vue';
 import PosterCard from './PosterCard.vue';
 
 // cont: the Continue Watching row (a title can be taken off it, from its menu).
-const props = defineProps<{ title: string, items: Item[], wide?: boolean, cont?: boolean }>();
+// picked: the ids selected on the page (home); with it the posters have the circle that selects them.
+const props = defineProps<{ title: string, items: Item[], wide?: boolean, cont?: boolean, picked?: Set<number> }>();
 // changed: a poster's menu changed its title (watched, unwatched …); the page may read its rows again.
-const emit = defineEmits<{ changed: [id: number] }>();
+const emit = defineEmits<{ changed: [id: number], pick: [id: number, e: MouseEvent] }>();
 const gone = ref(new Set<number>());
 const shown = computed(() => props.items.filter(i => !gone.value.has(i.id)));
 const strip = ref<HTMLElement | null>(null);
@@ -30,8 +31,8 @@ const page = (dir: number) => { const el = strip.value; if (el) el.scrollBy({ le
         <button class="iconbtn" :aria-label="t('Next')" @click="page(1)"><Icon name="right" /></button>
       </span>
     </div>
-    <div ref="strip" class="strip">
-      <slot><PosterCard v-for="it in shown" :key="it.id" :item="it" :wide="wide" :cont="cont" @removed="gone = new Set([...gone, $event])" @changed="emit('changed', $event)" /></slot>
+    <div ref="strip" class="strip" :class="{ picking: !!picked?.size }">
+      <slot><PosterCard v-for="it in shown" :key="it.id" :item="it" :wide="wide" :cont="cont" :pickable="!!picked" :picked="picked?.has(it.id)" :picking="!!picked?.size" @pick="emit('pick', it.id, $event)" @removed="gone = new Set([...gone, $event])" @changed="emit('changed', $event)" /></slot>
     </div>
   </section>
 </template>

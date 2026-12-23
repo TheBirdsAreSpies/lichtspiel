@@ -7,6 +7,7 @@ import '../widgets/bar.dart';
 import '../widgets/fresh.dart';
 import '../widgets/moving_row.dart';
 import '../widgets/pick.dart';
+import '../widgets/picking.dart';
 import '../widgets/poster.dart';
 import '../widgets/spotlight.dart';
 import '../widgets/states.dart';
@@ -42,7 +43,9 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with Picking<HomeScreen> {
+  @override
+  Api get api => widget.api;
   late Future<List<dynamic>> data = load();
   final search = TextEditingController(); // (wider screens) typing here opens the search with it
 
@@ -54,7 +57,8 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   // New titles come in while the page is open ([QuietRefresh]).
-  late final fresh = QuietRefresh(this, _quietly);
+  // (With titles selected the rows stay as they are.)
+  late final fresh = QuietRefresh(this, _quietly, ready: () => picked.isEmpty);
   List<dynamic>? shown; // what [load] brought last
 
   Future<void> _quietly() async {
@@ -66,6 +70,24 @@ class _HomeScreenState extends State<HomeScreen> {
     if (old != null && jsonEncode(old.sublist(0, 4)) == jsonEncode(r.sublist(0, 4))) return;
     setState(() { data = Future.value(r); });
   }
+
+  // Selecting titles, as in a library: a title in two rows is selected in both, "Select all" takes the row
+  // something was selected in last.
+  String? _pickedIn;
+  static List<Map<String, dynamic>> _of(dynamic hub) => [for (final e in (hub['Metadata'] as List?) ?? const []) Map<String, dynamic>.from(e)];
+
+  @override
+  Iterable<Map<String, dynamic>> get items {
+    final seen = <String>{};
+    return [for (final h in (shown?[0] as List?) ?? const []) for (final it in _of(h)) if (seen.add(Picking.idOf(it))) it];
+  }
+
+  @override
+  Iterable<Map<String, dynamic>> get toPickAll => [for (final h in (shown?[0] as List?) ?? const []) if ('${h['hubIdentifier']}' == _pickedIn) ..._of(h)];
+
+  /// After a change the rows anew: a watched title leaves "Continue watching".
+  @override
+  Future<void> refresh(List<String> ids) => reload();
 
   void _layoutChanged() {
     if (mounted) reload();
@@ -125,9 +147,15 @@ class _HomeScreenState extends State<HomeScreen> {
     return [for (var i = 0; i < 4; i++) for (final g in got) if (i < g.length) g[i]];
   }
 
+  @override
   Future<void> reload() async {
     setState(() { data = load(); });
     await data;
+    // (What is no longer on the page is not selected either.)
+    if (mounted && picked.isNotEmpty) {
+      final here = items.map(Picking.idOf).toSet();
+      setState(() => picked.retainAll(here));
+    }
   }
 
   /// The first letter typed in the bar's field opens the search page with it (as the web apps' top bar).
@@ -148,6 +176,7 @@ class _HomeScreenState extends State<HomeScreen> {
       decoration: InputDecoration(hintText: tr('Search…'), prefixIcon: const Icon(Icons.search), border: InputBorder.none),
     );
     return Scaffold(
+      bottomNavigationBar: selectionBar(),
       // A TV, as Plex: no bar, the banner at the very top. The search is in the menu at the side, and the
       // page loads anew when it is opened again from there.
       appBar: onTv ? null : AppBar(
@@ -290,6 +319,13 @@ class _HomeScreenState extends State<HomeScreen> {
             api: api,
             item: items[i],
             onTap: () => openItem(context, api, items[i]),
+            // (Not with a TV remote, which has the menu.)
+            onPick: onTv ? null : () {
+              _pickedIn = '${hub['hubIdentifier']}';
+              toggle(items[i]);
+            },
+            picked: picked.contains(Picking.idOf(items[i])),
+            selecting: picked.isNotEmpty,
             onRemoved: hub['hubIdentifier'] == 'continueWatching' ? reload : null,
           ),
         ),

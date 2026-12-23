@@ -10,7 +10,7 @@ const last: { user?: number, hubs?: HubT[], coming?: ComingT[] } = {};
 <script setup lang="ts">
 // Home: a banner for what to go on with, then the server's rows (GET /hubs): continue watching, the
 // watchlist, coming soon (from its own address: /hubs is also read by Plex apps), recently added …
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { get, list, pref, savePref, session, type Hub, type Item } from '../api';
 import Modal from '../components/Modal.vue';
 import ShortDialog from '../components/ShortDialog.vue';
@@ -18,6 +18,7 @@ import { loadComing, type Coming } from '../coming';
 import { useFresh } from '../fresh';
 import { t } from '../i18n';
 import ComingRow from '../components/ComingRow.vue';
+import PickBar from '../components/PickBar.vue';
 import PosterRow from '../components/PosterRow.vue';
 import SpotBanner, { type Spot } from '../components/SpotBanner.vue';
 
@@ -40,7 +41,8 @@ function load() {
   if (!session.me?.kids) loadComing(30).then(r => { coming.value = r.entries; if (last.user === user) last.coming = r.entries; }).catch(() => {});
   loadHubs();
 }
-useFresh(load);
+// (With titles selected the rows stay as they are.)
+useFresh(load, () => !picked.value.size);
 onMounted(load);
 // A poster's menu changed a title (watched, unwatched …): the rows again, in place, as the classic app draws
 // home again; so a title marked unwatched leaves Continue Watching at once.
@@ -70,6 +72,33 @@ const allRows = computed<RowOf[]>(() => {
   return all.map((x, i) => [x, i] as const).sort((a, b) => pos(a[0].id) - pos(b[0].id) || a[1] - b[1]).map(x => x[0]);
 });
 const rows = computed(() => allRows.value.filter(x => !layout.value.hidden.includes(x.id)));
+
+// ---- selecting titles, as in a library (the circle on a poster, Ctrl or Shift with a click): the bar at the
+// bottom acts on them. By id: a title in two rows is selected in both. Shift takes those between in the same row,
+// "Select all" the row something was selected in last.
+const picked = ref(new Set<number>());
+let lastPick: { row: string, id: number } | null = null;
+const rowItems = (id: string) => (rows.value.find(x => x.id === id)?.hub?.Metadata || []) as Item[];
+function pick(row: string, id: number, e: MouseEvent) {
+  const s = new Set(picked.value), all = rowItems(row).map(x => x.id);
+  const from = e.shiftKey && lastPick?.row === row ? all.indexOf(lastPick.id) : -1, to = all.indexOf(id);
+  if (from >= 0) for (const x of all.slice(Math.min(from, to), Math.max(from, to) + 1)) s.add(x);
+  else if (s.has(id)) s.delete(id); else s.add(id);
+  lastPick = { row, id }; picked.value = s;
+}
+const pickedItems = computed(() => {
+  const by = new Map<number, Item>();
+  for (const x of rows.value) for (const it of rowItems(x.id)) if (picked.value.has(it.id) && !by.has(it.id)) by.set(it.id, it);
+  return [...by.values()];
+});
+function clearPicks() { picked.value = new Set(); lastPick = null; }
+// (The bar is done: the watchlist's row may have changed.)
+function donePicking() { clearPicks(); loadHubs(); }
+function pickAll() { if (lastPick) picked.value = new Set([...picked.value, ...rowItems(lastPick.row).map(x => x.id)]); }
+const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && picked.value.size && !document.querySelector('.modal')) clearPicks(); };
+onMounted(() => document.addEventListener('keydown', onKey));
+onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
+
 // "Something short" sits on the first row it picks from (what you are watching, or the watchlist).
 const shortOn = computed(() => (rows.value.find(x => x.id === 'continueWatching' || x.id === 'watchlist') || { id: '' }).id);
 const short = ref(false);
@@ -151,12 +180,13 @@ const spots = computed<Spot[]>(() => {
       <h1 v-if="!spots.length && session.sections.length">{{ t('Home') }}</h1>
       <template v-for="x in rows" :key="x.id">
         <ComingRow v-if="!x.hub" :entries="coming" />
-        <PosterRow v-else :title="x.title" :items="x.hub.Metadata || []" :cont="x.id === 'continueWatching'" @changed="changed">
+        <PosterRow v-else :title="x.title" :items="x.hub.Metadata || []" :cont="x.id === 'continueWatching'" :picked="picked" @pick="(id, e) => pick(x.id, id, e)" @changed="changed">
           <template v-if="x.id === shortOn" #head><button class="small h2btn" @click="short = true">{{ t('⏱ Something short') }}</button></template>
         </PosterRow>
       </template>
       <p v-if="hubs.length && !rows.length" class="empty">{{ t('All rows are hidden.') }}</p>
       <div v-if="allRows.length" class="home-edit"><button class="small" @click="startEdit">{{ t('Customize home') }}</button></div>
+      <PickBar v-if="pickedItems.length" :items="pickedItems" :changed="changed" @clear="donePicking" @all="pickAll" />
       <ShortDialog v-if="short" @close="short = false" />
       <Modal v-if="editing" :title="t('Customize home')" @close="editing = null">
         <div><label class="chk gap"><input v-model="editing.banner" type="checkbox"> {{ t('Banner at the top') }}</label></div>

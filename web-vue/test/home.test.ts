@@ -57,6 +57,30 @@ describe('home', () => {
     expect(w.find('.short-dialog').exists()).toBe(true);
   });
 
+  it('titles are selected in the rows: a title in two rows in both, Shift within a row, all of a row, watched for all', async () => {
+    const twice = { MediaContainer: { Hub: [HUBS.MediaContainer.Hub[0], { hubIdentifier: 'watchlist', title: 'Watchlist', Metadata: [m(4, 'Alien'), m(1, 'Heat')] }] } };
+    calls = fakeServer({ 'GET /hubs': twice, 'GET /api/upcoming': { entries: [] }, 'GET /playlists': { MediaContainer: {} }, 'POST /:/scrobble': {} });
+    session.me = { id: me++, username: 'anna', admin: false, prefs: {} } as never;
+    const w = mount(HomeView, { global: { plugins: [router], stubs: { teleport: true, SpotBanner: true, ComingRow: true, ShortDialog: true } } });
+    await flushPromises();
+    const marked = () => w.findAll('.card.picked .t').map(x => x.text());
+    const circles = () => w.findAll('.card .pick');
+    await circles()[0].trigger('click');
+    expect(marked()).toEqual(['Heat', 'Heat']);
+    expect(w.get('.pickbar').text()).toContain('1 selected');
+    await circles()[1].trigger('click', { shiftKey: true });
+    expect(w.get('.pickbar').text()).toContain('2 selected');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await flushPromises();
+    expect(w.find('.pickbar').exists()).toBe(false);
+    await circles()[0].trigger('click');
+    await button(w, 'Mark watched').trigger('click');
+    await flushPromises();
+    expect(calls.filter(c => c.method === 'POST').map(c => c.path)).toEqual(['/:/scrobble?key=1']);
+    expect(w.find('.pickbar').exists()).toBe(false);
+    w.unmount();
+  });
+
   it('the banner: where you left off, then what is new and not seen; one per show, at most five', async () => {
     const w = await open();
     expect(spots(w)).toEqual(['Heat|Continue Watching', 'Pilot|Continue Watching', 'Up|Recently Added Movies', 'Ep B|Recently Added Episodes']);

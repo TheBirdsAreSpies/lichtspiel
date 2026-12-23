@@ -700,6 +700,7 @@ function sizeSlider() {
 // The bar at the bottom for the titles picked in a library's grid (pickGrid) or among a season's episodes
 // (episodeCards). o.chosen() = the picked titles in order, o.clear(), o.redraw(list) after those titles changed,
 // o.reload() the page again (a title off the watchlist, merged titles), o.all() picks everything,
+// o.listed() after titles were put on the watchlist (home, which has a row of it),
 // o.watchlistPage: on the watchlist, where the button takes the titles off it.
 // Returns the bar and show(n), which says how many are picked (none: the bar goes away).
 function pickBar(o) {
@@ -759,6 +760,7 @@ function pickBar(o) {
       if (!on) return o.reload();
       for (const it of list) it.watchlist = true;
       o.clear();
+      if (o.listed) o.listed();
     } }, o.watchlistPage ? t('Remove from watchlist') : t('+ Watchlist')),
     h('button', { class: 'small', onclick: mark(true) }, t('Mark watched')),
     h('button', { class: 'small', onclick: mark(false) }, t('Mark unwatched')),
@@ -928,7 +930,7 @@ window.addEventListener('hashchange', () => { if (location.hash.length > 2) stor
 window.addEventListener('hashchange', () => document.querySelectorAll('.pickbar').forEach(b => b.remove()));
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || P.it || document.querySelector('.modal')) return;
-  const g = document.querySelector('.grid.picking, .eps.picking'); if (g && g._clear) g._clear();
+  const g = document.querySelector('.grid.picking, .eps.picking, .row.picking .card'); if (g && g._clear) g._clear();
 });
 // Season names the scanner makes ("Season 2", "Specials") follow the language; others stay.
 const seasonTitle = s => /^(Season \d+|Specials)$/.test(s || '') ? t(s) : s;
@@ -945,7 +947,56 @@ function scroller(cls, kids) {
   return h('div', { class: 'rowwrap' }, l, row, r);
 }
 // Row titles come from the server in English ("Continue Watching", "More by …").
-const row = (title, items, extra) => items.length ? [h('h2', {}, t(title), extra || null),scroller('row', items.map(i => posterCard(i, { cont: title === 'Continue Watching' })))] : null;
+// pick: the page's selection (pickRows), for rows whose posters can be selected.
+/** @param {any} [extra] @param {any} [pick] */
+const row = (title, items, extra, pick) => {
+  if (!items.length) return null;
+  const opts = { cont: title === 'Continue Watching' };
+  return [h('h2', {}, t(title), extra || null), scroller('row', pick ? pick.cards(items, opts) : items.map(i => posterCard(i, opts)))];
+};
+// Several titles picked in the home page's rows, as in a library (pickGrid): the circle, Ctrl-click, Shift-click for
+// those in between in the same row; "Select all" takes the row picked in last. A title in two rows is picked in
+// both. Afterwards the page is drawn again (watched titles leave Continue Watching).
+function pickRows() {
+  const picked = new Set(), rows = [];
+  let last = null, pb = null;
+  const all = () => rows.flatMap(r => r.cards);
+  const again = () => { const c = all()[0]; if (c && c.el.isConnected) homePage(); };
+  const bar = () => pickBar({
+    chosen: () => { const seen = new Set(); return rows.flatMap(r => r.items).filter(it => picked.has(it.id) && !seen.has(it.id) && seen.add(it.id)); },
+    clear: () => clear(), redraw: again, reload: again, listed: again,
+    all: () => { if (last) for (const it of last.row.items) picked.add(it.id); draw(); },
+  });
+  const draw = () => {
+    for (const c of all()) { c.el.classList.toggle('picked', picked.has(c.it.id)); if (c.el.parentElement) c.el.parentElement.classList.toggle('picking', picked.size > 0); }
+    // (Made with the first one picked; a bar gone with its page is made anew.)
+    if (picked.size && (!pb || !pb.bar.isConnected)) pb = bar();
+    if (pb) pb.show(picked.size);
+  };
+  const clear = () => { picked.clear(); last = null; draw(); };
+  const toggle = (r, i, e) => {
+    const id = r.items[i].id;
+    if (e.shiftKey && last && last.row === r) for (let k = Math.min(last.i, i); k <= Math.max(last.i, i); k++) picked.add(r.items[k].id);
+    else if (picked.has(id)) picked.delete(id); else picked.add(id);
+    last = { row: r, i }; draw();
+  };
+  return { cards: (items, opts) => {
+    const r = { items, cards: [] };
+    rows.push(r);
+    r.cards = items.map((it, i) => {
+      const c = { it, el: null };
+      c.el = posterCard(it, { ...opts, onReplace: el => { c.el = el; el._clear = clearAny; draw(); }, pick: (e, circle) => {
+        const touchPicking = picked.size > 0 && matchMedia('(hover: none)').matches;
+        if (!circle && !touchPicking && !e.ctrlKey && !e.metaKey && !e.shiftKey) return false;
+        e.preventDefault(); toggle(r, i, e); return true;
+      } });
+      c.el._clear = clearAny;
+      return c;
+    });
+    return r.cards.map(c => c.el);
+  } };
+  function clearAny() { if (!picked.size) return false; clear(); return true; }
+}
 
 // ---------- home, search, browse
 // Grey placeholders while a list loads, only when it takes a moment (a quick answer would just flicker).
@@ -1295,7 +1346,8 @@ async function homePage() {
   // "Something short" sits on the first row it picks from (what you are watching, or the watchlist).
   const shortOn = shown.find(hb => ['continueWatching', 'watchlist'].includes(hb.hubIdentifier));
   const shortBtn = () => h('button', { class: 'small h2btn', onclick: () => shortDialog() }, t('⏱ Something short'));
-  const rows = [shown.length ? shown.map(hb => hb.coming ? comingRow(hb) : row(hb.title, hb.Metadata, hb === shortOn ? shortBtn() : null)): h('div', { class: 'empty' }, hubs.length ? t('All rows are hidden.') : t('Nothing here yet. Libraries are still being scanned, or they are empty.')),
+  const pick = pickRows();
+  const rows = [shown.length ? shown.map(hb => hb.coming ? comingRow(hb) : row(hb.title, hb.Metadata, hb === shortOn ? shortBtn() : null, pick)): h('div', { class: 'empty' }, hubs.length ? t('All rows are hidden.') : t('Nothing here yet. Libraries are still being scanned, or they are empty.')),
     hubs.length ? h('div', { class: 'home-edit' }, h('button', { class: 'small', onclick: () => editHome(hubs) }, t('Customize home'))) : null];
   // The kept banner stays in the page (taken out and put back, its running bar would start over): only the rows change.
   if (spot && spot === old) {
@@ -1815,8 +1867,8 @@ async function pollActivity() {
     setTimeout(() => { if (!$('#activity .spin')) el.style.display = 'none'; }, 8000);
   }
   // Show new details as soon as they arrive (unless something is open on top).
-  // A picked selection in the library stays: the page is not redrawn under it.
-  if (ACT.done >= 0 && st.done > ACT.done && !document.querySelector('.modal') && !document.querySelector('.grid.picking') && $('#player').style.display !== 'flex') {
+  // A picked selection in the library or on the home page stays: the page is not redrawn under it.
+  if (ACT.done >= 0 && st.done > ACT.done && !document.querySelector('.modal') && !document.querySelector('.grid.picking, .row.picking') && $('#player').style.display !== 'flex') {
     const hash = location.hash.slice(1) || '/';
     const onItem = hash.match(/^\/item\/(\d+)/);
     const fresh = Date.now() - ACT.lastRefresh > 8000;

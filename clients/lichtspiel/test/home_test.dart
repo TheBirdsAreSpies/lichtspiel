@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:lichtspiel/api.dart';
 import 'package:lichtspiel/screens/home.dart';
 import 'package:lichtspiel/widgets/activity.dart';
+import 'package:lichtspiel/widgets/poster.dart';
 import 'package:lichtspiel/widgets/spotlight.dart';
 import 'package:lichtspiel/widgets/states.dart';
 
@@ -76,6 +77,29 @@ void main() {
     _hub('recentlyAddedMovies', 'Neu hinzugefügt', [_it('3', 'Ronin')]),
     _hub('empty', 'Leer', []),
   ];
+
+  testWidgets('titles are selected in the rows as in a library, and marked watched together', (tester) async {
+    final asked = <String>[];
+    var seen = false;
+    await show(tester, () => [_hub('continueWatching', 'Weiterschauen', [if (!seen) _it('1', 'Heat'), _it('2', 'Casino')])], me: {'prefs': {'homeLayout': '{"banner":false}'}}, asked: asked, other: (r) {
+      if (r.url.path == '/:/scrobble') seen = true;
+      return null;
+    }, then: () async {
+      List<Poster> posters() => tester.widgetList<Poster>(find.byType(Poster)).toList();
+      posters().first.onPick!();
+      await tester.pump();
+      expect(find.text('1 ausgewählt'), findsOneWidget);
+      expect([for (final p in posters()) p.picked], [true, false]);
+      await tester.tap(find.widgetWithText(TextButton, 'Gesehen'));
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(asked, contains('/:/scrobble'));
+      expect(find.text('1 ausgewählt'), findsNothing);
+      expect([for (final p in posters()) p.item['title']], ['Casino']);
+      await tester.pump(const Duration(seconds: 10));
+    });
+  });
 
   testWidgets('"Coming soon" comes after continue watching and the watchlist; an empty row is left out', (tester) async {
     await show(tester, () => allHubs, coming: [{'kind': 'movie', 'title': 'Dune 3', 'date': '2026-12-20'}], me: {'prefs': {'homeLayout': '{"banner":false}'}}, then: () async {
