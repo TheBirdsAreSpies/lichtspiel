@@ -29,6 +29,14 @@ and conventions are in [development.md](development.md).
 - **dart:io can't close a socket stuck in a TLS handshake** (`clients/lichtspiel/lib/api.dart`, a
   `shortcut:` comment). One leaked socket per failed try; nothing simple in dart:io today, revisit
   when it gains a handshake timeout.
+- **iOS / macOS plugins without Swift Package Manager** (app): Flutter warns that a future version refuses
+  them. Look here before raising the Flutter version in `.github/workflows/` (3.50.2). As of 2026-12-23:
+  - media_kit_video 2.0.1 and media_kit_libs_ios_video 1.1.4 are the newest on pub.dev; the support is in
+    media_kit's `main` since May 2026 but not published
+    ([#1473](https://github.com/media-kit/media-kit/issues/1473)). Else: a fixed commit from GitHub, with
+    playback tried on every platform.
+  - flutter_inappwebview has it only in the beta (6.2.0-beta.3; 6.1.5 is the newest stable one). Changing
+    means going over the patched Android copy in `clients/lichtspiel/third_party` again.
 
 ## Ideas
 
