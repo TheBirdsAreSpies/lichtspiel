@@ -622,12 +622,14 @@ fn episodes() {
         ("s0-e1-Adam.West.-.Die.Batman-Vision.German.Subbed", 1, 1, "-Adam.West.-.Die.Batman-Vision.German.Subbed"),
         ("Show S01-E02-E03", 2, 3, ""),
         ("Show E01E02", 1, 2, ""),
+        ("Calimero.-.E.015.-.Piero.und.der.Drachen.-.Schauspielunterricht", 15, 15, ".-.Piero.und.der.Drachen.-.Schauspielunterricht"),
+        ("bloodlad s01-e07", 7, 7, ""),
     ] {
         let e = parse_episode(name).unwrap();
         assert_eq!((e.1, e.4, &name[e.3..]), (first, last, rest), "{name}");
     }
     assert_eq!(parse_episode("Mdgp-Alones03e08-720P-23").map(|e| (e.0, e.2)), Some((3, 10)));
-    for name in ["Guess2e1", "Hash as01e12f9", "Heroes2020e10", "Wall-E 2008", "Show E5 Name", "Route66 Me02", "75 - Der Hotdog-Mann"] { assert_eq!(parse_episode(name), None, "{name}"); }
+    for name in ["Guess2e1", "Hash as01e12f9", "Heroes2020e10", "Wall-E 2008", "Wall.E.2008.720p", "Wall-E 720p", "E.T. 1982", "Show E5 Name", "Route66 Me02", "75 - Der Hotdog-Mann"] { assert_eq!(parse_episode(name), None, "{name}"); }
 }
 
 #[cfg(test)]
@@ -867,6 +869,14 @@ fn a_file_is_read_with_its_streams_languages_cover_chapters_and_tags() {
     let tags = probe_tags("ffprobe", &mut file).expect("the file was not read");
     assert!(file.probed && file.probe_version == crate::data::db::PROBE_VERSION);
     assert!(file.format_name.contains("mp4") && (2900..=3200).contains(&file.duration_ms) && file.bitrate > 0, "{} {} {}", file.format_name, file.duration_ms, file.bitrate);
+    // "Media info" reads more than the library keeps.
+    let d = media_details("ffprobe", &file.path).unwrap();
+    let (v, a, s) = (&d["streams"][0], &d["streams"][1], &d["streams"][2]);
+    assert_eq!((&v["frame_rate"], &v["aspect"], &v["chroma"], &v["width"]), (&serde_json::json!(10.0), &serde_json::json!(1.78), &serde_json::json!("4:2:0"), &serde_json::json!(320)), "{v}");
+    assert!(v["level"].as_str().is_some_and(|l| l.contains('.')) && v["bitrate"].as_u64() > Some(0) && v.get("pixel_aspect").is_none(), "{v}");
+    assert!(a["sample_rate"].as_u64() > Some(0) && a["language"] == "ger" && a.get("frame_rate").is_none(), "{a}");
+    assert_eq!((&s["forced"], d["streams"].as_array().unwrap().len()), (&serde_json::json!(true), 3));
+    assert!(media_details("ffprobe", "no-such-file.mkv").is_none());
     // The cover is no video stream of its own.
     let kinds: Vec<(&str, &str)> = file.streams.iter().map(|s| (s.kind.as_str(), s.codec.as_str())).collect();
     assert_eq!(kinds, [("video", "h264"), ("audio", "aac"), ("subtitle", "mov_text")]);
@@ -1010,10 +1020,11 @@ fn an_episode_s_part_is_told_from_its_name() {
     let cut = |s: &str| split_episode_part(s);
     assert_eq!(cut("21 Jump Street - S04E10 - Wheels and Deals - part1"), Some(("21 Jump Street - S04E10 - Wheels and Deals".into(), 1)));
     assert_eq!(cut("Agatha.Christies.Poirot.S02E01-pt2.German.AC3D.DL.1080p.BDRip.x265-FuN"), Some(("Agatha.Christies.Poirot.S02E01.German.AC3D.DL.1080p.BDRip.x265-FuN".into(), 2)));
+    assert_eq!(cut("Call.the.Midwife.Ruf.des.Lebens.S00E01.Teil.2.German.AC3.DL.1080p.Web.x265-FuN"), Some(("Call.the.Midwife.Ruf.des.Lebens.S00E01.German.AC3.DL.1080p.Web.x265-FuN".into(), 2)));
     assert_eq!(cut("Show S01E02 Title (Part 2)"), Some(("Show S01E02 Title".into(), 2)));
     assert_eq!(cut("Show S01E02 - Part 1 - cd2"), Some(("Show S01E02 - Part 1".into(), 2)));
     // No episode number, a marker before it, no number of its own, or a word that only ends that way.
-    for s in ["Show - part1", "Show Part 1 - S01E02 - Title", "Show S01E02 - Part One", "Show S01E02 - Apt 2", "Show S01E02 - Part 1080p", "Show S01E02 - Party 2"] {
+    for s in ["Show - part1", "Show Part 1 - S01E02 - Title", "Show S01E02 - Part One", "Show S01E02 - Apt 2", "Show S01E02 - Part 1080p", "Show S01E02 - Party 2", "Show S01E02 - Vorteil 2"] {
         assert_eq!(cut(s), None, "{s}");
     }
 }

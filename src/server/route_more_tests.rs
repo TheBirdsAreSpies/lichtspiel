@@ -629,6 +629,9 @@ fn a_split_movies_chapters_count_on_over_its_parts() {
     if !made { return; } // no ffmpeg here
     set_file(&l, 12, &f, "matroska", 4000);
     l.app.db.lock().unwrap().items.get_mut(&12).unwrap().parts = vec![db::MediaFile { path: f.to_string_lossy().to_string(), container: "matroska".into(), duration_ms: 4000, ..Default::default() }];
+    // The media info has both files, the path only for the admin.
+    let (s, v) = l.kid("GET", "/library/metadata/12/mediainfo", Value::Null);
+    assert!(s == 200 && v["size"] == 2 && v["files"][1]["part"] == 1 && v["files"][0]["name"].is_string() && v["files"][0].get("file").is_none(), "{v}");
     let (s, v) = l.kid("GET", "/library/metadata/12/chapters", Value::Null);
     assert_eq!(s, 200, "{v}");
     let got: Vec<(u64, u64, String)> = v["MediaContainer"]["Chapter"].as_array().unwrap().iter()

@@ -6,7 +6,7 @@ import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { api, get, list, session, type Item } from '../api';
 import { poke } from '../activity';
-import { fmtDateTime, fmtDur, fmtNum, fmtSize, isPlayable, isWatched, seasonTitle } from '../format';
+import { fmtDateTime, fmtDur, fmtNum, fmtSize, isPlayable, isWatched, langName, seasonTitle } from '../format';
 import AddToDialog from './AddToDialog.vue';
 import TogetherDialog from './TogetherDialog.vue';
 import PlayOnDialog from './PlayOnDialog.vue';
@@ -93,7 +93,7 @@ type Box = '' | 'edit' | 'addto' | 'together' | 'playon' | 'download' | 'report'
 const box = ref<Box>('');
 function pick(b: Box | (() => void)) {
   close();
-  if (typeof b === 'function') b(); else { box.value = b; if (b === 'match') search(); if (b === 'history') loadHistory(); if (b === 'info') loadDecision(); }
+  if (typeof b === 'function') b(); else { box.value = b; if (b === 'match') search(); if (b === 'history') loadHistory(); if (b === 'info') { loadDecision(); loadInfo(); } }
 }
 // How this browser would play it (Media info): the file as it is, repackaged, or converted, and why.
 const decision = ref('');
@@ -200,6 +200,24 @@ const epName = (e: Item) => `${t('S{n}', { n: e.parentIndex || 0 })}${t('E{n}', 
 
 // ---- media info: every stream of the file
 const media = computed<Any | null>(() => ((it.value.Media || [])[0] as Any) || null);
+// All there is to know about each file (the parts of a split one, other versions), read by the server now; until it
+// is there, or when that fails, what the library knows about the first file.
+const infoFiles = ref<Any[]>([]);
+async function loadInfo() {
+  const id = it.value.id;
+  infoFiles.value = [];
+  if (!media.value) return;
+  try { const r = await get<{ files?: Any[] }>(`/library/metadata/${id}/mediainfo`); if (it.value.id === id) infoFiles.value = r.files || []; } catch { /* what the library knows stays */ }
+}
+const infoShown = computed<Any[]>(() => {
+  const first: Any = { ...media.value, part: 0 };
+  if (!infoFiles.value.length) return [first];
+  return infoFiles.value.map((f, i) => (f.streams ? f : { ...f, streams: i ? [] : first.streams, unread: true }));
+});
+const versionNo = (f: Any) => [...new Set(infoShown.value.map(x => x.id))].indexOf(f.id) + 1;
+const infoFileRows = (f: Any) => shown([[t('File'), f.file || f.name], [t('Size'), f.size ? fmtSize(f.size) : ''], [t('Length'), fmtDur(f.duration)],
+  [t('Bitrate'), rate(f.bitrate)]]);
+const rate = (k?: number) => (!k ? '' : k >= 10_000 ? fmtNum(k / 1000, 1) + ' Mbit/s' : fmtNum(k, 0) + ' kbit/s');
 const STREAM: Record<string, string> = { video: 'Video', audio: 'Audio', subtitle: 'Subtitles' };
 const hdr = (s: Any) => (s.dovi ? 'Dolby Vision' : s.hdr10plus ? 'HDR10+' : s.color_transfer === 'smpte2084' ? 'HDR10' : s.color_transfer === 'arib-std-b67' ? 'HLG' : '');
 const shown = (rows: (null | [string, unknown])[]) => rows.filter((r): r is [string, unknown] => !!r && r[1] !== undefined && r[1] !== null && r[1] !== '' && r[1] !== 0);
@@ -221,9 +239,17 @@ const fileRows = computed(() => {
     opt ? [t('Optimized version'), `${opt.quality}, ${fmtSize(opt.size || 0)}`] : null,
     [t('Subtitle files'), (m.subtitles || []).filter((s: Any) => !s.embedded).map((s: Any) => s.file).join(', ')]]);
 });
-const streamRows = (s: Any) => shown([[t('Codec'), (s.codec || '') + (s.profile ? ` (${s.profile})` : '')], [t('Language'), s.language], [t('Title'), s.title],
-  s.width ? [t('Resolution'), `${s.width}×${s.height}`] : null, [t('Bit depth'), s.bit_depth ? t('{n}-bit', { n: s.bit_depth }) : ''],
-  [t('HDR'), hdr(s)], [t('Channels'), s.channels ? `${s.channels}${s.channel_layout ? ' (' + s.channel_layout + ')' : ''}` : '']]);
+const language = (s: Any) => (!s.language || s.language === 'und' ? '' : langName(s.language) === s.language ? s.language : `${langName(s.language)} (${s.language})`);
+const streamRows = (s: Any) => shown([[t('Codec'), String(s.codec || '').toUpperCase() + (s.profile ? ` (${s.profile})` : '')], [t('Level'), s.level], [t('Language'), language(s)], [t('Title'), s.title],
+  [t('Kind'), [s.forced ? t('forced') : '', s.sdh ? 'SDH' : ''].filter(Boolean).join(', ')],
+  s.width ? [t('Resolution'), `${s.width}×${s.height}`] : null, s.coded && s.coded !== `${s.width}×${s.height}` ? [t('Coded size'), s.coded] : null,
+  [t('Aspect ratio'), s.aspect ? fmtNum(s.aspect, 2) + ':1' : ''], [t('Pixel aspect ratio'), s.pixel_aspect],
+  [t('Frame rate'), s.frame_rate ? t('{n} fps', { n: fmtNum(s.frame_rate) }) + (s.interlaced ? ` (${t('interlaced')})` : '') : ''],
+  [t('Bitrate'), rate(s.bitrate)], [t('Bit depth'), s.bit_depth ? t('{n}-bit', { n: s.bit_depth }) : ''],
+  [t('HDR'), hdr(s) + (s.dovi_profile ? ` (${t('Profile {n}', { n: s.dovi_profile })})` : '')],
+  [t('Chroma subsampling'), s.chroma], [t('Chroma location'), s.chroma_location], [t('Color space'), s.color_space], [t('Color primaries'), s.color_primaries],
+  [t('Color transfer'), s.kind === 'video' ? s.color_transfer : ''], [t('Color range'), s.color_range], [t('Reference frames'), s.refs],
+  [t('Channels'), s.channels ? `${s.channels}${s.channel_layout ? ' (' + s.channel_layout + ')' : ''}` : ''], [t('Sampling rate'), s.sample_rate ? fmtNum(s.sample_rate / 1000) + ' kHz' : '']]);
 
 // ---- delete the file(s) from disk, confirmed by typing the name
 const typed = ref('');
@@ -392,9 +418,18 @@ async function remove() {
         <div class="kv"><template v-for="[k, v] in fileRows" :key="k"><div class="dim">{{ k }}</div><div class="break">{{ v }}</div></template>
           <template v-if="decision"><div class="dim">{{ t('In your browser') }}</div><div>{{ decision }}</div></template></div>
         <p v-if="media.probed === false" class="dim">{{ t('The file has not been read with ffprobe yet — use Analyze.') }}</p>
-        <template v-for="s in (media.streams || [])" :key="s.kind + s.index">
-          <h3 class="gap-top">{{ t(STREAM[s.kind] || s.kind) }} #{{ s.index }}<template v-if="s.default"> · {{ t('default') }}</template></h3>
-          <div class="kv"><template v-for="[k, v] in streamRows(s)" :key="k"><div class="dim">{{ k }}</div><div class="break">{{ v }}</div></template></div>
+        <template v-for="(f, i) in infoShown" :key="i">
+          <template v-if="infoShown.length > 1">
+            <h2 class="info-file">{{ f.part || infoShown[i + 1]?.part ? t('Part {n}', { n: f.part + 1 }) : t('Version {n}', { n: versionNo(f) }) }}</h2>
+            <div class="kv"><template v-for="[k, v] in infoFileRows(f)" :key="k"><div class="dim">{{ k }}</div><div class="break">{{ v }}</div></template></div>
+            <p v-if="f.unread" class="dim">{{ t('This file could not be read.') }}</p>
+          </template>
+          <div class="info-streams">
+            <section v-for="s in (f.streams || [])" :key="s.kind + s.index">
+              <h3>{{ t(STREAM[s.kind] || s.kind) }} #{{ s.index }}<template v-if="s.default"> · {{ t('default') }}</template></h3>
+              <div class="kv"><template v-for="[k, v] in streamRows(s)" :key="k"><div class="dim">{{ k }}</div><div class="break">{{ v }}</div></template></div>
+            </section>
+          </div>
         </template>
       </template>
       <template #actions><button @click="box = ''">{{ t('Close') }}</button></template>

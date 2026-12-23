@@ -102,6 +102,26 @@ describe('the menu', () => {
     expect(w.findAll('.modal h3').map(h => h.text())).toEqual(['Video #0 · default', 'Audio #1']);
   });
 
+  it('the media info read now: each part and version with all its details; a file not read says so', async () => {
+    const w = await open(MOVIE, { 'GET /library/metadata/7/mediainfo': { files: [
+      { id: 7, part: 0, name: 'Heat - pt1.mkv', size: 4e9, bitrate: 1058, duration: 7_298_000, streams: [
+        { kind: 'video', index: 0, codec: 'hevc', profile: 'Main', level: '3.1', width: 1280, height: 688, coded: '1280×688', aspect: 1.85, pixel_aspect: '1591:1600', frame_rate: 23.976, chroma: '4:2:0', color_space: 'bt709', refs: 1 },
+        { kind: 'audio', index: 1, codec: 'aac', language: 'eng', channels: 6, sample_rate: 48000, bitrate: 224 },
+        { kind: 'subtitle', index: 2, codec: 'subrip', language: 'eng', forced: true, sdh: true }] },
+      { id: 7, part: 1, name: 'Heat - pt2.mkv', size: 4e9 },
+      { id: 9, part: 0, name: 'Heat 4K.mkv', size: 9e9, streams: [{ kind: 'video', index: 0, codec: 'av1', dovi: true, dovi_profile: 8 }] },
+    ] } });
+    await choose(w, 'Media info');
+    expect(w.findAll('.modal .info-file').map(h => h.text())).toEqual(['Part 1', 'Part 2', 'Version 2']);
+    const box = w.findAll('.info-streams section').map(s => s.text());
+    for (const x of ['HEVC (Main)', '3.1', '1.85:1', '1591:1600', '23.976 fps', '4:2:0', 'bt709']) expect(box[0]).toContain(x);
+    expect(box[0]).not.toContain('Coded size');
+    for (const x of ['English (eng)', '48 kHz', '224 kbit/s']) expect(box[1]).toContain(x);
+    expect(box[2]).toContain('forced, SDH');
+    expect(box[3]).toContain('Dolby Vision (Profile 8)');
+    expect(w.get('.modal').text()).toContain('This file could not be read.');
+  });
+
   it("deleting: only once the name is typed; then on to the show's season, or the library", async () => {
     await router.push('/item/32');
     const w = await open({ id: 32, type: 'episode', title: 'Pilot', grandparentTitle: 'Lost', parentRatingKey: '31', librarySectionID: 2, Media: [{ file: '/x' }] }, {

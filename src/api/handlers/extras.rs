@@ -106,6 +106,40 @@ pub fn chapters(app: &Arc<App>, user: &User, iid: &str) -> Resp {
     ok(json!({"MediaContainer": {"size": out.len(), "Chapter": out}}))
 }
 
+/// GET /library/metadata/{id}/mediainfo: every file of a movie or episode (the parts of a split one, then its
+/// other versions) with all that ffprobe says about it, read now. One it cannot read has no "streams".
+pub fn media_info(app: &Arc<App>, user: &User, iid: &str) -> Resp {
+    let (it, _) = match playable_file(app, user, iid, 0) { Ok(x) => x, Err(r) => return r };
+    let versions: Vec<Item> = {
+        let db = app.db.lock().unwrap();
+        let mut v: Vec<Item> = db.items.values().filter(|x| x.version_of() == Some(it.id) && db.can_see_item(user, x)).cloned().collect();
+        v.sort_by_key(|x| x.id);
+        v
+    };
+    let ffprobe = app.settings().ffprobe;
+    let files: Vec<(u64, usize, &db::MediaFile)> = std::iter::once(&it).chain(&versions).flat_map(|i| i.all_files().into_iter().enumerate().map(|(n, f)| (i.id, n, f))).collect();
+    let mut out = vec![];
+    // A few at a time: each is an ffprobe that mostly waits for the disk.
+    for some in files.chunks(4) {
+        let read: Vec<Option<Value>> = crate::server::outside(|| std::thread::scope(|s| {
+            let runs: Vec<_> = some.iter().map(|(_, _, f)| s.spawn(|| scanner::media_details(&ffprobe, &f.path))).collect();
+            runs.into_iter().map(|r| r.join().ok().flatten()).collect()
+        }));
+        for ((id, part, f), read) in some.iter().zip(read) {
+            let mut o = read.unwrap_or_else(|| json!({}));
+            (o["id"], o["part"], o["size"], o["container"]) = (json!(id), json!(part), json!(f.size), json!(f.container));
+            o["name"] = json!(Path::new(&f.path).file_name().map(|n| n.to_string_lossy().to_string()));
+            if user.admin { o["file"] = json!(f.path); }
+            // (Seen in the first frame when the library read the file, not in what was read now.)
+            for s in o.get_mut("streams").and_then(|s| s.as_array_mut()).into_iter().flatten() {
+                if f.streams.iter().any(|k| k.hdr10plus && json!(k.index) == s["index"]) { s["hdr10plus"] = json!(true); }
+            }
+            out.push(o);
+        }
+    }
+    ok(json!({"size": out.len(), "files": out}))
+}
+
 /// GET /library/metadata/{id}/lyrics: {synced, lines: [{t (ms, only when synced), text}]}, 404 without words.
 pub fn lyrics(app: &Arc<App>, user: &User, iid: &str) -> Resp {
     let (it, f) = match playable_file(app, user, iid, 0) { Ok(x) => x, Err(r) => return r };

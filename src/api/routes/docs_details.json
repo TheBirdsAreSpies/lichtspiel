@@ -1472,6 +1472,22 @@
   "example": "/library/metadata/10/chapters",
   "try": true
  },
+ "GET /library/metadata/{id}/mediainfo": {
+  "auth": "user",
+  "returns": {
+   "size": 1,
+   "files": [
+    {"id": 10, "part": 0, "name": "Heat.mkv", "file": "/movies/Heat (1995)/Heat.mkv", "size": 965234112, "container": "mkv", "bitrate": 1058, "duration": 7298000,
+     "streams": [
+      {"kind": "video", "index": 0, "codec": "hevc", "profile": "Main", "level": "3.1", "width": 1280, "height": 688, "coded": "1280×688", "aspect": 1.85, "pixel_aspect": "1591:1600",
+       "frame_rate": 23.976, "bit_depth": 8, "chroma": "4:2:0", "chroma_location": "left", "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709", "color_range": "tv", "refs": 1, "default": true},
+      {"kind": "audio", "index": 1, "codec": "aac", "profile": "LC", "language": "eng", "channels": 6, "channel_layout": "5.1", "sample_rate": 48000, "bitrate": 224}
+     ]}
+   ]
+  },
+  "example": "/library/metadata/10/mediainfo",
+  "try": true
+ },
  "GET /library/metadata/{id}/lyrics": {
   "auth": "user",
   "returns": {

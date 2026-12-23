@@ -355,6 +355,11 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 16
 .plot-more[aria-expanded="true"] svg { transform: rotate(180deg); }
 .tag { display: inline-block; padding: 3px 10px; margin: 6px 6px 0 0; border-radius: 999px; background: var(--panel2); font-size: 13px; }
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin-top: 14px; }
+/* Media info: the streams of a file side by side. */
+.info-streams { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 22px 28px; margin-top: 22px; }
+.info-streams h3 { margin: 0; }
+.info-streams .kv { margin-top: 8px; }
+.info-file { margin: 28px 0 0; padding-top: 18px; border-top: 1px solid var(--line, var(--panel2)); font-size: 16px; }
 .tabs { display: flex; gap: 6px; overflow-x: auto; margin: 32px 0 14px; align-items: center; scrollbar-width: none; }
 .tabs button { background: none; border: 0; border-radius: 999px; padding: 7px 16px; white-space: nowrap; color: var(--dim); }
 .tabs button.on { background: var(--panel2); color: var(--text); font-weight: 600; }

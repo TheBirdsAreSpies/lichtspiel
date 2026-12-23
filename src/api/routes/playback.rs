@@ -61,6 +61,7 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             crate::api::handlers::subtitle_set_timing(app, &user, iid, n, &ctx.body)
         }
         ("GET", ["library", "metadata", iid, "chapters"]) => crate::api::handlers::chapters(app, &user, iid),
+        ("GET", ["library", "metadata", iid, "mediainfo"]) => crate::api::handlers::media_info(app, &user, iid),
         ("GET", ["library", "metadata", iid, "lyrics"]) => crate::api::handlers::lyrics(app, &user, iid),
         ("GET", ["library", "parts", iid, "frame"]) => frame(app, ctx, &user, iid),
 

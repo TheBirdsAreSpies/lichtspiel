@@ -168,6 +168,7 @@ Run it with **Deep analysis** in the menu of a video or a library, or turn on **
 tasks → Run deep analysis** (off by default): one video at a time inside the
 maintenance window, the latest changed first, and again when a file changes. It reads every file
 completely, so a large library keeps the disks busy for a long time. **Media info** shows the result
-under *Connection speed needed*. Plain **Analyze** only reads the file's header, which takes
+under *Connection speed needed*, next to all details of the picture, sound and subtitles (level, frame rate,
+colours, bitrate of each track …), of every part and version, read from the files when it is opened. Plain **Analyze** only reads the file's header, which takes
 seconds.
 
