@@ -997,6 +997,122 @@ fn a_movie_file_that_turns_out_to_be_a_later_part_joins_the_first() {
 }
 
 #[test]
+fn an_episode_s_part_is_told_from_its_name() {
+    let cut = |s: &str| split_episode_part(s);
+    assert_eq!(cut("21 Jump Street - S04E10 - Wheels and Deals - part1"), Some(("21 Jump Street - S04E10 - Wheels and Deals".into(), 1)));
+    assert_eq!(cut("Agatha.Christies.Poirot.S02E01-pt2.German.AC3D.DL.1080p.BDRip.x265-FuN"), Some(("Agatha.Christies.Poirot.S02E01.German.AC3D.DL.1080p.BDRip.x265-FuN".into(), 2)));
+    assert_eq!(cut("Show S01E02 Title (Part 2)"), Some(("Show S01E02 Title".into(), 2)));
+    assert_eq!(cut("Show S01E02 - Part 1 - cd2"), Some(("Show S01E02 - Part 1".into(), 2)));
+    // No episode number, a marker before it, no number of its own, or a word that only ends that way.
+    for s in ["Show - part1", "Show Part 1 - S01E02 - Title", "Show S01E02 - Part One", "Show S01E02 - Apt 2", "Show S01E02 - Part 1080p", "Show S01E02 - Party 2"] {
+        assert_eq!(cut(s), None, "{s}");
+    }
+}
+
+fn split_eps(db: &Db) -> Vec<(u32, String, usize)> {
+    let mut v: Vec<_> = db.items.values().filter(|i| i.kind == ItemKind::Episode && i.version_of().is_none()).map(|i| (i.index.unwrap(), i.title.clone(), i.all_files().len())).collect();
+    v.sort();
+    v
+}
+
+#[test]
+fn an_episode_split_over_files_is_one_episode_with_its_parts() {
+    let (root, mut db) = library_with("episode-parts", "show", &[
+        "21 Jump Street/Season 4/21 Jump Street - S04E10 - Wheels and Deals - part1.mkv",
+        "21 Jump Street/Season 4/21 Jump Street - S04E10 - Wheels and Deals - part2.mkv",
+        // A story in two episodes stays two, with their titles.
+        "21 Jump Street/Season 4/21 Jump Street - S04E11 - Blackout - part1.mkv",
+        "21 Jump Street/Season 4/21 Jump Street - S04E12 - Blackout - part2.mkv",
+        "Poirot/Season 2/Agatha.Christies.Poirot.S02E01-pt1.German.AC3D.DL.1080p.BDRip.x265-FuN.mkv",
+        "Poirot/Season 2/Agatha.Christies.Poirot.S02E01-pt2.German.AC3D.DL.1080p.BDRip.x265-FuN.mkv",
+        // Two versions, one of them split.
+        "Poirot/Season 2/Poirot - S02E02 - 720p.mkv",
+        "Poirot/Season 2/Poirot - S02E02 - 1080p - pt1.mkv",
+        "Poirot/Season 2/Poirot - S02E02 - 1080p - pt2.mkv",
+        // Two episodes in one split file.
+        "Poirot/Season 2/Poirot - S02E03E04 - pt1.mkv",
+        "Poirot/Season 2/Poirot - S02E03E04 - pt2.mkv",
+    ], true);
+    let section = db.sections[0].clone();
+    let scan = |db: &mut Db| scan_section(&section, "no-such-ffprobe", |f| f(db));
+    scan(&mut db);
+    let eps = split_eps(&db);
+    let of = |n: u32| eps.iter().filter(|e| e.0 == n).map(|e| (e.1.as_str(), e.2)).collect::<Vec<_>>();
+    assert_eq!(of(10), [("Wheels and Deals", 2)]);
+    assert_eq!((of(11)[0].1, of(12)[0].1), (1, 1));
+    assert!(of(11)[0].0.ends_with("part1") && of(12)[0].0.ends_with("part2"), "{eps:?}");
+    assert_eq!((of(1).len(), of(1)[0].1, of(2).len(), of(3)[0].1, of(4)[0].1), (1, 2, 1, 2, 2), "{eps:?}");
+    let versions: Vec<usize> = db.items.values().filter(|i| i.version_of().is_some()).map(|i| i.all_files().len()).collect();
+    let second: usize = db.items.values().filter(|i| i.index == Some(2) && i.kind == ItemKind::Episode).map(|i| i.all_files().len()).sum();
+    assert_eq!((versions.len(), second), (1, 3));
+    let jump = db.items.values().find(|i| i.index == Some(10)).unwrap();
+    let names: Vec<bool> = jump.all_files().iter().zip(["part1.mkv", "part2.mkv"]).map(|(f, n)| f.path.ends_with(n)).collect();
+    assert_eq!(names, [true, true]);
+    // Nothing changed: nothing is read again.
+    let r = scan(&mut db);
+    assert!(r.added.is_empty() && r.updated.is_empty() && r.removed.is_empty(), "{r:?}");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn stories_a_and_b_of_an_episode_are_its_parts_but_a_title_starting_with_a_is_none() {
+    let (root, mut db) = library_with("episode-letters", "show", &[
+        "Dave/Season 1/Disneys.Barbaren-Dave.-.S01E02.-.a.Kuechenzauber.byEiermann.avi",
+        "Dave/Season 1/Disneys.Barbaren-Dave.-.S01E02.-.b.Ordnung.ist.das.halbe.Leben.byEiermann.avi",
+        "Dave/Season 1/Dave S01E03a.avi",
+        "Dave/Season 1/Dave S01E03b.avi",
+        // Two versions of "A Good Day", and an "a" without a "b".
+        "Dave/Season 1/Dave - S01E04 - A Good Day 720p.avi",
+        "Dave/Season 1/Dave - S01E04 - A Good Day 1080p.avi",
+        "Dave/Season 1/Dave - S01E05 - A Bad Day.avi",
+    ], true);
+    let section = db.sections[0].clone();
+    scan_section(&section, "no-such-ffprobe", |f| f(&mut db));
+    let eps = split_eps(&db);
+    assert_eq!(eps.iter().map(|e| (e.0, e.2)).collect::<Vec<_>>(), [(2, 2), (3, 2), (4, 1), (5, 1)], "{eps:?}");
+    assert!(eps[0].1.starts_with("Kuechenzauber") && eps[3].1 == "A Bad Day", "{eps:?}");
+    let dave = db.items.values().find(|i| i.index == Some(2) && i.kind == ItemKind::Episode).unwrap();
+    assert!(dave.file.as_ref().unwrap().path.contains(".a.Kuechen") && dave.parts[0].path.contains(".b.Ordnung"));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// How a library looks that was scanned before parts of episodes were known: each file an item, one of them the title.
+#[test]
+fn halves_once_taken_for_versions_become_one_episode_and_keep_what_was_watched() {
+    for (name, main_part) in [("halves-first", 1), ("halves-second", 2)] {
+        let file = |n: u32| format!("Show/Season 1/Show - S01E0{n} - Deals - part{n}.mkv");
+        // (Scanned as two episodes, then renamed to the same number by hand below.)
+        let (root, mut db) = library_with(name, "show", &[&file(1), &file(2)], true);
+        let section = db.sections[0].clone();
+        let scan = |db: &mut Db| scan_section(&section, "no-such-ffprobe", |f| f(db));
+        scan(&mut db);
+        let id = |db: &Db, n: u32| db.items.values().find(|i| i.file.as_ref().is_some_and(|f| f.path.ends_with(&format!("part{n}.mkv")))).unwrap().id;
+        let (one, two) = (id(&db, 1), id(&db, 2));
+        let to = root.join("Show/Season 1/Show - S01E01 - Deals - part2.mkv");
+        std::fs::rename(root.join(file(2)), &to).unwrap();
+        let x = db.items.get_mut(&two).unwrap();
+        (x.index, x.file.as_mut().unwrap().path) = (Some(1), root.join("Show").join("Season 1").join("Show - S01E01 - Deals - part2.mkv").to_string_lossy().to_string());
+        let (main, version) = if main_part == 1 { (one, two) } else { (two, one) };
+        db.items.get_mut(&version).unwrap().extra.insert("version_of".into(), serde_json::json!(main));
+        db.items.get_mut(&main).unwrap().summary = "The plot".into();
+        watched(&mut db, main);
+        let r = scan(&mut db);
+        assert_eq!(split_eps(&db), [(1, "Deals".to_string(), 2)], "{name}: {r:?}");
+        let left = db.items.values().find(|i| i.kind == ItemKind::Episode).unwrap();
+        assert_eq!((left.id, left.summary.as_str(), r.removed.clone()), (main, "The plot", vec![version]), "{name}");
+        assert!(left.file.as_ref().unwrap().path.ends_with("part1.mkv") && left.parts[0].path.ends_with("part2.mkv"), "{name}");
+        assert_eq!(db.views.get(&format!("1:{main}")).map(|v| v.view_count), Some(1), "{name}");
+        let r = scan(&mut db);
+        assert!(r.updated.is_empty() && r.removed.is_empty(), "{name}: {r:?}");
+        // The second half goes: the first is an episode of one file again.
+        std::fs::remove_file(&to).unwrap();
+        scan(&mut db);
+        assert_eq!(split_eps(&db).iter().map(|e| e.2).collect::<Vec<_>>(), [1], "{name}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
+#[test]
 fn an_extra_s_kind_is_put_right_on_the_next_scan() {
     let (root, mut db) = library_with("extra-kind", "movie", &["Heat (1995)/Heat (1995).mkv", "Heat (1995)/Trailers/Teaser.mkv"], false);
     let section = db.sections[0].clone();

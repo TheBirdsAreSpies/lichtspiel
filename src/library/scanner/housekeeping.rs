@@ -2,6 +2,46 @@
 
 use super::*;
 
+/// Files that had a title of their own and are now a later part of another (`first_of`: later part -> first
+/// part), as the halves of an episode did that were taken for two versions of it: one title is left, with what
+/// people did with either. When the first part was only a version of the later one's title, that title stays
+/// (it has the details) and takes the files over.
+pub(super) fn join_later_parts(db: &mut Db, section: u64, first_of: &HashMap<String, String>, report: &mut ScanReport) {
+    if first_of.is_empty() { return; }
+    let later: Vec<(u64, String, Option<u32>)> = db.items.values()
+        .filter(|i| i.section_id == section && !i.is_extra())
+        .filter_map(|i| Some((i.id, first_of.get(&i.file.as_ref()?.path)?.clone(), i.index))).collect();
+    for (id, path, index) in later {
+        let first = db.items.values()
+            .find(|i| i.section_id == section && !i.is_extra() && i.index == index && i.file.as_ref().is_some_and(|f| f.path == path)).map(|i| i.id);
+        let Some(first) = first else { continue };
+        let version_of = db.items.get(&first).and_then(|i| i.version_of());
+        let (gone, stays) = if version_of == Some(id) { (first, id) } else { (id, first) };
+        let Some(old) = db.items.remove(&gone) else { continue };
+        if stays == id {
+            if let Some(it) = db.items.get_mut(&id) {
+                if !it.locked.iter().any(|l| l == "title") { (it.title, it.sort_title) = (old.title, old.sort_title); }
+                (it.file, it.parts, it.duration_ms, it.updated_at) = (old.file, old.parts, old.duration_ms, now());
+                it.extra.remove(MISSING);
+                for k in ["file_of", "file_episodes"] {
+                    match old.extra.get(k) { Some(v) => it.extra.insert(k.into(), v.clone()), None => it.extra.remove(k) };
+                }
+            }
+        }
+        // What people did goes to the title in the lists, and so do the versions of the one that goes.
+        let main = db.items.get(&stays).and_then(|i| i.version_of()).filter(|m| db.items.contains_key(m)).unwrap_or(stays);
+        crate::api::duplicates::move_states(db, gone, main);
+        for it in db.items.values_mut() {
+            if it.version_of() == Some(gone) { it.extra.insert("version_of".into(), Value::from(main)); }
+            if it.file_of() == Some(gone) { it.extra.insert("file_of".into(), Value::from(stays)); }
+        }
+        report.added.retain(|i| *i != gone);
+        report.updated.retain(|i| *i != gone);
+        report.removed.push(gone);
+        if !report.added.contains(&stays) && !report.updated.contains(&stays) { report.updated.push(stays); }
+    }
+}
+
 /// Titles whose file is gone (not in `seen`, on a reachable folder) that another title of the
 /// library now stands in for: a movie with the same title and year (or the only other movie in the
 /// gone file's own folder, named as the file), an episode with the same season and number. The other title's files
@@ -9,7 +49,7 @@ use super::*;
 /// (watched, rated) moves along where the old one has nothing. Returns (old, new) ids.
 pub(super) fn adopt_replacements(db: &mut Db, section: u64, seen: &HashSet<String>, later_parts: &HashSet<String>, offline: &[PathBuf], only: Option<&Path>) -> Vec<(u64, u64)> {
     let roots: Vec<PathBuf> = db.sections.iter().filter(|s| s.id == section).flat_map(|s| s.paths.iter().map(PathBuf::from)).collect();
-    let present = |i: &Item| i.file.as_ref().is_some_and(|f| seen.contains(&f.path)) && !i.extra.contains_key(MISSING);
+    let present = |i: &Item| i.file.as_ref().is_some_and(|f| seen.contains(&f.path) && !later_parts.contains(&f.path)) && !i.extra.contains_key(MISSING);
     let candidate = |i: &Item| i.section_id == section && matches!(i.kind, ItemKind::Movie | ItemKind::Episode) && !i.is_extra();
     let olds: Vec<u64> = db.items.values()
         .filter(|i| candidate(i) && i.version_of().is_none())
@@ -121,6 +161,7 @@ pub(super) fn split_episodes(db: &mut Db, id: u64, mates: &[u64], parsed: &Parse
             if known.is_some() { report.updated.push(mate) } else { report.added.push(mate) }
             if let Some(x) = db.items.get_mut(&mate) {
                 x.file = main.file.clone();
+                x.parts = main.parts.clone();
                 x.duration_ms = main.duration_ms;
                 x.parent_id = main.parent_id;
                 x.updated_at = now();

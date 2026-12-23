@@ -36,6 +36,47 @@ pub fn split_part(stem: &str) -> (String, Option<u32>) {
     (stem.to_string(), None)
 }
 
+/// The same for an episode's file: "Show - S04E10 - Wheels and Deals - part1" gives the name without the
+/// marker and 1. The marker may also stand in the middle ("Show.S02E01-pt1.German.1080p") or after a space
+/// ("(Part 1)"): the caller only joins files that have the same episode number and are named alike otherwise,
+/// so a story told in two episodes ("S01E05 - Part 1", "S01E06 - Part 2") stays two. None without an episode number.
+pub fn split_episode_part(stem: &str) -> Option<(String, u32)> {
+    let (_, episode, _, end, _) = parse_episode(stem)?;
+    if episode == 0 { return None; }
+    let lower = stem.to_ascii_lowercase();
+    let b = lower.as_bytes();
+    // Where the marker starts and ends, and its number; the last one in the name counts.
+    let mut marker: Option<(usize, usize, u32)> = None;
+    for word in ["part", "disc", "disk", "dvd", "cd", "pt"] {
+        for (at, _) in lower.match_indices(word) {
+            if at <= end || !matches!(b[at - 1], b' ' | b'.' | b'_' | b'-' | b'(' | b'[') { continue; }
+            let mut from = at + word.len();
+            if b.get(from).is_some_and(|c| matches!(c, b' ' | b'.' | b'_' | b'-')) { from += 1; }
+            let to = from + b[from..].iter().take_while(|c| c.is_ascii_digit()).count();
+            if to == from || to - from > 2 || b.get(to).is_some_and(|c| c.is_ascii_alphanumeric()) { continue; }
+            let Ok(n) = lower[from..to].parse() else { continue };
+            if marker.is_none_or(|m| at > m.0) { marker = Some((at, to, n)); }
+        }
+    }
+    let (at, to, n) = marker?;
+    let before = stem[..at].trim_end_matches([' ', '.', '_', '-', '–', '(', '[']);
+    Some((format!("{before}{}", stem[to..].trim_start_matches([')', ']'])), n))
+}
+
+/// An episode whose stories lie in files of their own, told apart by a letter after the number:
+/// "Show - S01E02 - a Title", "Show.S01E02b.Other.Title". Gives the name up to the letter, the name without it,
+/// and the letter's place (a = 1). "A" may as well start a title: the caller asks for a, b … without a gap.
+pub fn split_episode_letter(stem: &str) -> Option<(String, String, u32)> {
+    let (_, episode, _, end, _) = parse_episode(stem)?;
+    if episode == 0 { return None; }
+    let b = stem.as_bytes();
+    let sep = |c: &u8| matches!(c, b' ' | b'.' | b'_' | b'-');
+    let at = end + b[end..].iter().take_while(|c| sep(c)).count();
+    let letter = b.get(at)?.to_ascii_lowercase();
+    if !(b'a'..=b'h').contains(&letter) || b.get(at + 1).is_some_and(|c| !sep(c)) { return None; }
+    Some((stem[..at].to_string(), format!("{}{}", &stem[..at], &stem[at + 1..]), (letter - b'a' + 1) as u32))
+}
+
 /// An id tag in a file or folder name: Plex's "{imdb-tt0068646}", "{tmdb-238}",
 /// "{tvdb-81189}", and Jellyfin's "[imdbid-tt0068646]" / "[tmdbid=238]".
 /// Gives the source ("imdb", "tmdb" or "tvdb") and the id.

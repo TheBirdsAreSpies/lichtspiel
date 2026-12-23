@@ -149,6 +149,7 @@ Movies are read the way Plex's naming guide describes:
 | A show of the same name with another year (a revival, a remake) is a show of its own | `Scrubs/…` and `Scrubs (2026)/…` |
 | Edition | `Blade Runner (1982) {edition-Final Cut}.mkv` |
 | Split movie (up to 8 parts, played one after the other) | `The Dark Knight (2008) - pt1.mp4`, `- pt2.mp4` (also cd, disc, disk, dvd, part) |
+| Split episode (the same) | `Show - S04E10 - Title - part1.mkv`, `- part2.mkv`, also in the middle of the name: `Show.S02E01-pt1.German.1080p.mkv` |
 | Several episodes in one file (4 to 6) | `Sam & Max - S01E04E06.avi`, also `S01E04E05E06`, `S01E04-E06`, `S01E04-06` |
 | Extras in a subfolder of the movie's folder | `Avatar (2009)/Trailers/Teaser.mkv` — also `Behind The Scenes`, `Deleted Scenes`, `Featurettes`, `Interviews`, `Scenes`, `Shorts`, `Other`, `Extras` |
 | Extras next to the movie | `Avatar (2009)-trailer.mkv` — also `-behindthescenes`, `-deleted`, `-featurette`, `-interview`, `-scene`, `-short`, `-other` |
@@ -159,6 +160,12 @@ Movies are read the way Plex's naming guide describes:
 picture. Playing any of them plays the whole file (it is not cut). Watched to its end, all of them
 count as watched, and the next episode is the first one after the file. The numbers are a range:
 `S01E04E06` is 4, 5 and 6. Deleting one of them deletes the file, so the others go too.
+
+**An episode split over files:** files in the same folder with the same episode number whose names differ
+only in the part are one episode, played one after the other like a split movie. So are its stories in files
+lettered from a on (`S01E02 - a Title`, `S01E02 - b Other title`, also `S01E02a`). A story told in two
+episodes (`S01E05 - Part 1`, `S01E06 - Part 2`) stays two. Halves that an older version took for two versions
+of the episode are put together by the next scan; what was watched stays.
 
 **Trailers:** the **▶ Trailer** button on a movie or show page plays a trailer file when there
 is one. Otherwise it plays the first online trailer found while matching (from TMDB, or from

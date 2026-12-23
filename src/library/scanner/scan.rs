@@ -128,14 +128,17 @@ where
     let key_of = |f: &Found| f.path.to_string_lossy().to_string();
     let mut sub_cache: SubtitleCache = HashMap::new();
 
-    // Movies split over files ("… - pt1", "… - pt2" in one folder) become one
-    // movie: the first part is its file, the others are its further parts.
+    // Movies and episodes split over files ("… - pt1", "… - pt2" in one folder) become one
+    // title: the first part is its file, the others are its further parts.
     let mut parts_of: HashMap<String, Vec<usize>> = HashMap::new();
     let mut later_parts: HashSet<String> = HashSet::new();
+    // The first part of each later one.
+    let mut first_of: HashMap<String, String> = HashMap::new();
     let mut extras: Vec<(usize, ExtraFile)> = vec![];
     let mut main: Vec<usize> = vec![];
     {
         let mut groups: HashMap<(PathBuf, String), Vec<(u32, usize)>> = HashMap::new();
+        let mut letters: HashMap<(PathBuf, String), Vec<(u32, usize)>> = HashMap::new();
         for (i, f) in found.iter().enumerate() {
             if matches!(section.kind, SectionKind::Movie | SectionKind::Show) {
                 if let Some(x) = extra_of(&f.root, &f.path) {
@@ -153,7 +156,21 @@ where
                     let dir = f.path.parent().unwrap_or(Path::new("")).to_path_buf();
                     groups.entry((dir, base.to_lowercase())).or_default().push((n, i));
                 }
+            } else if section.kind == SectionKind::Show {
+                let stem = f.path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+                if let Some((base, n)) = split_episode_part(&stem) {
+                    let dir = f.path.parent().unwrap_or(Path::new("")).to_path_buf();
+                    groups.entry((dir, format!("{base}.{}", ext_of(&f.path)).to_lowercase())).or_default().push((n, i));
+                } else if let Some((start, _, n)) = split_episode_letter(&stem) {
+                    let dir = f.path.parent().unwrap_or(Path::new("")).to_path_buf();
+                    letters.entry((dir, format!("{start}.{}", ext_of(&f.path)).to_lowercase())).or_default().push((n, i));
+                }
             }
+        }
+        // "S01E02 - a …" and "S01E02 - b …": only a, b, c … each once, as "A" may also start a title.
+        for (k, mut g) in letters {
+            g.sort();
+            if g.iter().enumerate().all(|(at, (n, _))| *n == at as u32 + 1) { groups.entry((k.0, format!("{}\0", k.1))).or_default().extend(g); }
         }
         for (_, mut g) in groups {
             if g.len() < 2 {
@@ -165,6 +182,7 @@ where
             let first = key_of(&found[g[0].1]);
             for (_, i) in &g[1..] {
                 later_parts.insert(key_of(&found[*i]));
+                first_of.insert(key_of(&found[*i]), first.clone());
             }
             parts_of.insert(first, g[1..].iter().map(|(_, i)| *i).collect());
         }
@@ -321,7 +339,12 @@ where
                     let m = crate::library::music::info(&f.root, &f.path, music_tags.as_ref());
                     Parsed { kind: ItemKind::Track, title: m.title.clone(), year: m.year, show: None, season: None, episode: m.track, last_episode: None, music: Some(m) }
                 }
-                None => classify(section, &f.root, &f.path),
+                // (A split episode's name comes without "part1"; one part alone keeps it, it may be its title.)
+                None => match split_episode_part(&stem).map(|p| p.0).or_else(|| split_episode_letter(&stem).map(|p| p.1))
+                    .filter(|_| section.kind == SectionKind::Show && !parts_here.is_empty()) {
+                    Some(base) => classify(section, &f.root, &dir.join(format!("{base}.{}", ext_of(&f.path)))),
+                    None => classify(section, &f.root, &f.path),
+                },
             };
             // Cover pictures: the album's folder, and the artist's folder one level up.
             let (album_cover, artist_cover) = if section.kind == SectionKind::Music {
@@ -437,6 +460,7 @@ where
         .filter(|r| std::fs::read_dir(r).map(|mut d| d.next().is_none()).unwrap_or(true))
         .collect();
     with_db(&mut |db: &mut Db| {
+        join_later_parts(db, section.id, &first_of, &mut report);
         // A file swapped for another of the same movie or episode (a better version, a new name): the
         // new file moves into the old title, so watched state, ratings, playlists and details stay.
         for (old, new) in adopt_replacements(db, section.id, &seen, &later_parts, &offline, only) {
