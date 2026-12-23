@@ -47,7 +47,7 @@ pub fn split_episode_part(stem: &str) -> Option<(String, u32)> {
     let b = lower.as_bytes();
     // Where the marker starts and ends, and its number; the last one in the name counts.
     let mut marker: Option<(usize, usize, u32)> = None;
-    for word in ["part", "disc", "disk", "dvd", "cd", "pt"] {
+    for word in ["part", "teil", "disc", "disk", "dvd", "cd", "pt"] {
         for (at, _) in lower.match_indices(word) {
             if at <= end || !matches!(b[at - 1], b' ' | b'.' | b'_' | b'-' | b'(' | b'[') { continue; }
             let mut from = at + word.len();
@@ -275,10 +275,11 @@ pub fn parse_episode(name: &str) -> Option<(u32, u32, usize, usize, u32)> {
             }
         }
     }
-    // "Show.E02.German", "Show EP02": a word of its own with two or three digits (season from the folder).
+    // "Show.E02.German", "Show EP02", "Show.-.E.015.-.Title": a word of its own with two or three digits (season from the folder).
     for i in 0..lb.len() {
         if lb[i] != b'e' || (i > 0 && !matches!(lb[i - 1], b' ' | b'.' | b'_' | b'-' | b'(' | b'[')) { continue; }
-        let from = i + 1 + usize::from(lb.get(i + 1) == Some(&b'p'));
+        let mut from = i + 1 + usize::from(lb.get(i + 1) == Some(&b'p'));
+        if matches!(lb.get(from), Some(b' ' | b'.')) { from += 1; }
         let n = lb[from..].iter().take_while(|c| c.is_ascii_digit()).count();
         let e1 = from + n;
         if !(2..=3).contains(&n) || lb.get(e1).is_some_and(|c| c.is_ascii_alphanumeric() && *c != b'e') { continue; }

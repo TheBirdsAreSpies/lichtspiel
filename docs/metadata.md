@@ -149,7 +149,7 @@ Movies are read the way Plex's naming guide describes:
 | A show of the same name with another year (a revival, a remake) is a show of its own | `Scrubs/…` and `Scrubs (2026)/…` |
 | Edition | `Blade Runner (1982) {edition-Final Cut}.mkv` |
 | Split movie (up to 8 parts, played one after the other) | `The Dark Knight (2008) - pt1.mp4`, `- pt2.mp4` (also cd, disc, disk, dvd, part) |
-| Split episode (the same) | `Show - S04E10 - Title - part1.mkv`, `- part2.mkv`, also in the middle of the name: `Show.S02E01-pt1.German.1080p.mkv` |
+| Split episode (the same) | `Show - S04E10 - Title - part1.mkv`, `- part2.mkv`, also in the middle of the name (`Show.S02E01-pt1.German.1080p.mkv`) and as `Teil 1` |
 | Several episodes in one file (4 to 6) | `Sam & Max - S01E04E06.avi`, also `S01E04E05E06`, `S01E04-E06`, `S01E04-06` |
 | Extras in a subfolder of the movie's folder | `Avatar (2009)/Trailers/Teaser.mkv` — also `Behind The Scenes`, `Deleted Scenes`, `Featurettes`, `Interviews`, `Scenes`, `Shorts`, `Other`, `Extras` |
 | Extras next to the movie | `Avatar (2009)-trailer.mkv` — also `-behindthescenes`, `-deleted`, `-featurette`, `-interview`, `-scene`, `-short`, `-other` |
