@@ -615,13 +615,45 @@ input.short, .form input.short { width: 140px; }
 .ch-bar span { display: block; height: 100%; background: var(--accent); }
 .ch-play { font-size: 20px; color: var(--accent); opacity: 0; transition: opacity .15s; }
 .ch-main:hover .ch-play, .ch-main:focus-visible .ch-play { opacity: 1; }
-.ch-foot { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 0 14px 10px; margin-top: auto; }
-.ch-next { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.ch-actions { flex: none; }
+.ch-foot { display: flex; flex-direction: column; gap: 8px; padding: 0 14px 10px; margin-top: auto; }
+.ch-next { overflow-wrap: anywhere; }
+.ch-actions { align-self: flex-end; }
+.ch-view { margin-bottom: 14px; }
+.ch-view button { padding: 6px 14px; }
+/* The TV guide: the channels' names stay at the left while the hours scroll. */
+.epg { padding: 0; overflow: auto; max-height: calc(100vh - 220px); min-height: 180px; --epg-name: 150px; }
+.epg-row { display: flex; width: max-content; border-top: 1px solid var(--line); }
+.epg-head { position: sticky; top: 0; z-index: 3; border-top: 0; background: var(--panel); }
+.epg-name { position: sticky; left: 0; z-index: 2; flex: none; width: var(--epg-name); padding: 0 12px; background: var(--panel); border: 0; border-right: 1px solid var(--line); border-radius: 0; color: inherit; font-weight: 600; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+button.epg-name:not(:disabled):hover { color: var(--accent); background: var(--panel); }
+.epg-line { position: relative; height: 62px; flex: none; }
+.epg-head .epg-line { height: 32px; }
+.epg-head .epg-line span { position: absolute; top: 7px; padding-left: 6px; border-left: 1px solid var(--line); font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.epg-slot { position: absolute; top: 5px; bottom: 5px; padding: 0 9px; border: 0; border-radius: 7px; background: var(--panel2); color: inherit; text-align: left; overflow: clip; }
+.epg-slot:hover { background: var(--hover); }
+.epg-slot.on { background: color-mix(in srgb, var(--accent) 28%, var(--panel2)); }
+.epg-slot.on:hover { background: color-mix(in srgb, var(--accent) 40%, var(--panel2)); }
+/* (The title stays in sight while a long one scrolls by.) */
+.epg-slot > span { position: sticky; left: calc(var(--epg-name) + 9px); display: inline-flex; gap: 9px; align-items: center; max-width: 100%; vertical-align: middle; }
+.epg-slot > span > span { min-width: 0; }
+.epg-slot img { width: 28px; height: 42px; object-fit: cover; border-radius: 4px; flex: none; }
+.epg-slot b, .epg-slot small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.epg-slot b { font-size: 13.5px; font-weight: 600; }
+.epg-slot small { font-size: 12px; color: var(--dim); margin-top: 2px; }
+.epg-none { position: absolute; left: 12px; top: 21px; }
+.epg-now { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent); z-index: 1; pointer-events: none; }
+@media (max-width: 700px) { .epg { --epg-name: 96px; } .epg-name { padding: 0 8px; font-size: 13px; } }
 .ch-guide { list-style: none; margin: 0; padding: 0; max-height: 60vh; overflow: auto; }
-.ch-guide li { display: flex; gap: 14px; padding: 7px 4px; border-bottom: 1px solid var(--line); }
-.ch-guide li.on { color: var(--accent); font-weight: 600; }
-.ch-time { flex: none; width: 52px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.ch-guide li { display: flex; gap: 14px; align-items: center; padding: 9px 8px; border-bottom: 1px solid var(--line); }
+.ch-guide li.on { background: color-mix(in srgb, var(--accent) 14%, transparent); border-radius: 10px; border-bottom-color: transparent; }
+.ch-guide li.on .ch-time { color: var(--accent); font-weight: 600; }
+.ch-guide img { width: 128px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 7px; background: var(--panel2); flex: none; }
+.ch-what { flex: 1; min-width: 0; }
+.ch-what b, .ch-what small { display: block; overflow: hidden; text-overflow: ellipsis; }
+.ch-what small { color: var(--dim); font-size: 13px; margin-top: 2px; }
+.ch-what .ch-bar { display: block; }
+@media (max-width: 700px) { .ch-guide img { width: 96px; } .ch-guide li { gap: 10px; } }
+.ch-time { flex: none; width: 46px; color: var(--dim); font-variant-numeric: tabular-nums; }
 .ch-live { margin-left: 8px; background: var(--accent); color: var(--accent-text); font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; }
 /* Screen time for a profile (Users & invites): its line under parental controls, and the fields of its dialog. */
 .screen-line { margin-top: 6px; max-width: 220px; }

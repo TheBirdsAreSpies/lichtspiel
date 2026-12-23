@@ -679,6 +679,12 @@ fn a_channel_runs_for_everyone_with_what_they_may_see_and_watching_on_it_leaves_
     let (_, v) = l.admin("GET", "/api/channels/1?hours=8", Value::Null);
     let guide: Vec<&str> = v["channel"]["guide"].as_array().unwrap().iter().map(|g| g["item"]["title"].as_str().unwrap()).collect();
     assert!(guide.starts_with(&["Alien", "Heat", "Geheim"]), "{guide:?}");
+    // All channels' guides at once, only when asked for.
+    let (_, v) = l.kid("GET", "/api/channels?hours=8", Value::Null);
+    let all = v["channels"].as_array().unwrap();
+    assert!(all.len() == 2 && all.iter().all(|c| c["guide"].as_array().unwrap().len() > 2), "{v}");
+    assert!(!all[0]["guide"].to_string().contains("Geheim"));
+    assert!(l.kid("GET", "/api/channels", Value::Null).1["channels"][0]["guide"].is_null());
     let (_, v) = l.kid("GET", "/api/channels", Value::Null);
     assert_eq!((v["channels"].as_array().map(|a| a.len()), v["can_edit"].as_bool()), (Some(2), Some(false)), "{v}");
     // Watched on a channel to its end: counted as played, but no resume point and not watched.

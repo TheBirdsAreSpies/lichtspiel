@@ -16,7 +16,7 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             let channel = ctx.body_or_param("channel").is_some_and(|c| c == "1" || c == "true");
             timeline(app, &user, iid, time, &state, ctx.body_or_param("client").unwrap_or_default(), ctx.viewer(), channel)
         }
-        ("GET", ["api", "channels"]) => crate::api::channels::list(app, &user),
+        ("GET", ["api", "channels"]) => crate::api::channels::list(app, &user, ctx.num("hours")),
         ("GET", ["api", "channels", "suggestions"]) => crate::api::channels::suggestions(app, &user),
         ("GET", ["api", "channels", "sources"]) => crate::api::channels::sources(app, &user, ctx.num("section")),
         ("POST", ["api", "channels"]) => crate::api::channels::create(app, &user, &ctx.body),

@@ -105,7 +105,7 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
     ("GET", "/api/notifications", "The bell: your notifications, newest first {unread, notifications: [{id, kind: episode|download|wish|plugin, at, read, count, detail, text, latest, item}]} (episode: item is the show, count how many new ones, detail the one when it is one, latest its id)"),
     ("POST", "/api/notifications/read", "Mark {id} read, or without an id all of yours"),
     ("DELETE", "/api/notifications", "Clear all your notifications"),
-    ("GET", "/api/channels", "Own channels: each with what is on now and next for you {channels: [{id, name, source, value, section, shuffle, label, now: {start, end, offset, item}, next}], now, can_edit} (ms since 1970; a channel with nothing on for you is left out)"),
+    ("GET", "/api/channels", "Own channels: each with what is on now and next for you {channels: [{id, name, source, value, section, shuffle, label, now: {start, end, offset, item}, next}], now, can_edit} (ms since 1970; a channel with nothing on for you is left out); with ?hours= (at most 48) also each one's guide"),
     ("GET", "/api/channels/{id}", "A channel with what is on now (offset: how far it is, to join there) and its guide ?hours= (6; at most 48)"),
     ("GET", "/api/channels/suggestions", "Admin: channels to make with one click from what the library has most of {suggestions: [{name, source, value, shuffle, count}]}: the biggest genres, collections of 3 movies or more, the shows with the most episodes; ones there already are left out"),
     ("GET", "/api/channels/sources", "Admin: what a channel can be made of ?section=: {shows: [{id, title, year, section}], collections: [names], genres: [names]}"),

@@ -17,6 +17,13 @@ interface Channel { id: number, name: string, source: 'show' | 'collection' | 'g
 const router = useRouter();
 const channels = ref<Channel[] | null>(null);
 const canEdit = ref(false);
+// "On now" as cards, or the TV guide: all channels under one another, the time along the top (kept in this browser).
+const view = ref<'now' | 'guide'>((() => { try { return localStorage.getItem('channelView') === 'guide' ? 'guide' : 'now'; } catch { return 'now'; } })());
+function setView(v: 'now' | 'guide') {
+  view.value = v;
+  try { localStorage.setItem('channelView', v); } catch { /* storage blocked */ }
+  load();
+}
 const error = ref('');
 // The server's clock against this one: the bars move on between loads.
 let skew = 0;
@@ -24,7 +31,7 @@ const tick = ref(Date.now());
 let timer = 0;
 async function load() {
   try {
-    const r = await get<{ channels: Channel[], now: number, can_edit: boolean }>('/api/channels');
+    const r = await get<{ channels: Channel[], now: number, can_edit: boolean }>('/api/channels' + (view.value === 'guide' ? '?hours=' + GUIDE_HOURS : ''));
     skew = r.now - Date.now(); channels.value = r.channels; canEdit.value = r.can_edit; error.value = '';
   } catch (e) { error.value = (e as Error).message; channels.value = []; }
 }
@@ -42,6 +49,12 @@ const serverNow = () => tick.value + skew;
 const clock = (ms: number) => fmtClock(new Date(ms - skew));
 const share = (s: Slot) => Math.min(100, Math.max(0, ((serverNow() - s.start) / (s.end - s.start)) * 100));
 const poster = (i: Item) => picture(i.type === 'episode' ? i.grandparentThumb || i.thumb : i.thumb, 160);
+// A wide picture: the episode's own, a movie's background; without one its poster.
+const scene = (i: Item) => picture((i.type === 'episode' ? i.thumb : `/library/metadata/${i.id}/art?v=${i.updatedAt || 0}`), 320);
+function sceneFailed(e: Event, i: Item) {
+  const img = e.target as HTMLImageElement, other = poster(i);
+  if (other && !img.dataset.other) { img.dataset.other = '1'; img.src = other; } else img.style.visibility = 'hidden';
+}
 const titleOf = (i: Item) => (i.type === 'episode' ? i.grandparentTitle || i.title : i.title);
 const lineOf = (i: Item) => (i.type === 'episode' ? `${t('S{n}', { n: i.parentIndex || 0 })}${t('E{n}', { n: i.index || 0 })} · ${i.title}` : i.year ? String(i.year) : '');
 const fullName = (i: Item) => [titleOf(i), i.type === 'episode' ? lineOf(i) : ''].filter(Boolean).join(' · ');
@@ -56,6 +69,20 @@ async function watchNow(c: Channel) {
     if (!now) { toast(t('Nothing is on here for you')); return; }
     router.push({ name: 'play', params: { id: String(now.item.id) }, query: { channel: String(c.id), t: String(Math.floor(now.offset / 1000)) } });
   } catch (e) { toast((e as Error).message, 5000); }
+}
+
+// The TV guide: from the last half hour on, so many pixels a minute.
+const GUIDE_HOURS = 12, PX = 5, HALF = 30 * 60000;
+// (By this clock's half hours, also where the time zone is a quarter of an hour off.)
+const guideFrom = computed(() => { const d = new Date(tick.value); d.setMinutes(d.getMinutes() < 30 ? 0 : 30, 0, 0); return d.getTime() + skew; });
+const guideWidth = (GUIDE_HOURS * 60) * PX;
+const x = (ms: number) => Math.min(guideWidth, Math.max(0, ((ms - guideFrom.value) / 60000) * PX));
+const hours = computed(() => Array.from({ length: GUIDE_HOURS * 2 }, (_, i) => guideFrom.value + i * HALF));
+const blocks = (c: Channel) => (c.guide || []).filter(s => s.end > guideFrom.value && x(s.end) - x(s.start) > 2);
+const isOn = (s: Slot) => s.start <= serverNow() && s.end > serverNow();
+const tipOf = (s: Slot) => `${clock(s.start)}–${clock(s.end)} · ${fullName(s.item)}`;
+function openSlot(c: Channel, s: Slot) {
+  if (isOn(s)) watchNow(c); else router.push({ name: 'item', params: { id: String(s.item.id) } });
 }
 
 // The programme of the next hours.
@@ -143,10 +170,30 @@ async function remove() {
       <button class="primary" @click="edit()">{{ t('New channel') }}</button>
       <button :title="t('Channels from what the library has most of, made with one click')" @click="suggest">{{ t('Suggestions') }}</button>
     </div>
+    <div v-if="channels && channels.length" class="seg ch-view">
+      <button :class="{ on: view === 'now' }" :aria-pressed="view === 'now'" @click="setView('now')">{{ t('On now') }}</button>
+      <button :class="{ on: view === 'guide' }" :aria-pressed="view === 'guide'" @click="setView('guide')">{{ t('TV guide') }}</button>
+    </div>
     <p v-if="error" class="err">{{ error }}</p>
     <div v-if="!channels" class="skel line"></div>
     <p v-else-if="!channels.length && !error" class="empty">{{ canEdit ? t('No channels yet. Make one from a show, a collection or a genre, or take the suggestions.') : t('No channels yet.') }}</p>
-    <div class="ch-grid">
+    <div v-if="view === 'guide' && channels && channels.length" class="panel epg" tabindex="0" role="region" :aria-label="t('TV guide')">
+      <div class="epg-row epg-head">
+        <div class="epg-name"></div>
+        <div class="epg-line" :style="{ width: guideWidth + 'px' }"><span v-for="h in hours" :key="h" :style="{ left: x(h) + 'px' }">{{ clock(h) }}</span></div>
+      </div>
+      <div v-for="c in channels" :key="c.id" class="epg-row">
+        <button class="epg-name" :disabled="!c.now" :title="t('Watch {name}', { name: c.name })" @click="watchNow(c)">{{ c.name }}</button>
+        <div class="epg-line" :style="{ width: guideWidth + 'px' }">
+          <button v-for="s in blocks(c)" :key="s.start" class="epg-slot" :class="{ on: isOn(s) }" :title="tipOf(s)" :style="{ left: x(s.start) + 'px', width: x(s.end) - x(s.start) - 3 + 'px' }" @click="openSlot(c, s)">
+            <span><img v-if="x(s.end) - x(s.start) > 140 && poster(s.item)" :src="poster(s.item)" alt="" loading="lazy" @error="($event.target as HTMLElement).remove()"><span><b>{{ titleOf(s.item) }}</b><small>{{ clock(s.start) }}<template v-if="lineOf(s.item)"> · {{ lineOf(s.item) }}</template></small></span></span>
+          </button>
+          <span v-if="!c.now" class="epg-none dim small">{{ t('Nothing is on here for you') }}</span>
+          <i class="epg-now" :style="{ left: x(serverNow()) + 'px' }"></i>
+        </div>
+      </div>
+    </div>
+    <div v-else class="ch-grid">
       <section v-for="c in channels || []" :key="c.id" class="panel ch">
         <button class="ch-main" :disabled="!c.now" :aria-label="t('Watch {name}', { name: c.name })" @click="watchNow(c)">
           <img v-if="c.now" :src="poster(c.now.item)" alt="" loading="lazy">
@@ -179,7 +226,10 @@ async function remove() {
       <ol class="ch-guide">
         <li v-for="(s, i) in guide.guide || []" :key="s.start" :class="{ on: i === 0 }">
           <span class="ch-time">{{ clock(s.start) }}</span>
-          <span>{{ fullName(s.item) }}<span v-if="i === 0" class="ch-live">{{ t('Now') }}</span></span>
+          <img :src="scene(s.item)" alt="" loading="lazy" @error="sceneFailed($event, s.item)">
+          <span class="ch-what"><b>{{ titleOf(s.item) }}</b><small v-if="lineOf(s.item)">{{ lineOf(s.item) }}</small>
+            <small>{{ t('until {time}', { time: clock(s.end) }) }}</small><span v-if="i === 0" class="ch-bar"><span :style="{ width: share(s) + '%' }"></span></span></span>
+          <span v-if="i === 0" class="ch-live">{{ t('Now') }}</span>
         </li>
       </ol>
       <template #actions><button class="primary" @click="watchNow(guide); guide = null">{{ t('Switch on') }}</button><button @click="guide = null">{{ t('Close') }}</button></template>

@@ -404,13 +404,14 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   movies or more, the shows with the most episodes — all ticked, made with one click. The programme is counted
   from when the channel was made: whoever switches on joins what is on at that moment, at its place, and the
   player goes on with what follows. Each card shows what is on now (with a bar and its times) and next;
-  *Programme* lists the next twelve hours. Each person gets the programme of what they may see (age limits,
+  *Programme* lists the next twelve hours. **TV guide** shows all channels under one another with the time along
+  the top, twelve hours ahead: a click on what is on now switches on, one on a later title opens its page. Each person gets the programme of what they may see (age limits,
   libraries); a channel with nothing for them is not shown. Nothing runs on the server while nobody watches:
   where a channel stands is worked out from the clock when it is asked. Watching on a channel counts for the
   statistics and screen time, but leaves no resume point (`channel=1` in the progress reports). It marks nothing
   watched unless *Channels mark watched* is on (off by default): then a title that played on a channel to its end,
   switched on at most three minutes after it began, is marked watched. Switched off under Settings → General
-  with *Own channels*. API: `GET /api/channels`,
+  with *Own channels*. API: `GET /api/channels?hours=`,
   `GET /api/channels/{id}?hours=`, `GET /api/channels/suggestions`, `GET /api/channels/sources`,
   `POST /api/channels`, `PATCH`/`DELETE /api/channels/{id}`.
 - **The home page** — opens with a banner of what to watch (in the app too: swipe for the next; nothing you have seen

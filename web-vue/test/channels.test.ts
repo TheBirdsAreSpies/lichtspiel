@@ -64,7 +64,31 @@ describe('the channels', () => {
     const w = await open();
     await w.findAll('.ch')[0].findAll('button').find(b => b.text() === 'Programme')!.trigger('click');
     await flushPromises();
-    expect(w.findAll('.ch-guide li').map(l => l.findAll(':scope > span')[1].text())).toEqual(['Lost · S1E1 · PilotNow', 'Lost · S1E2 · Tabula Rasa']);
+    const rows = w.findAll('.ch-guide li');
+    expect(rows.map(l => l.findAll('.ch-what b, .ch-what small').slice(0, 2).map(x => x.text()))).toEqual([['Lost', 'S1E1 · Pilot'], ['Lost', 'S1E2 · Tabula Rasa']]);
+    expect(rows.map(l => l.find('.ch-live').exists())).toEqual([true, false]);
+    expect(rows[1].get('img').attributes('src')).toContain('/t/33');
+  });
+  it('the TV guide: all channels under one another; what is on switches on, a later title opens its page', async () => {
+    const w = await open({ 'GET /api/channels': { channels: [{ ...LOST, guide: [LOST.now, LOST.next] }, EMPTY], now: NOW, can_edit: true } });
+    await button(w, 'TV guide').trigger('click');
+    await flushPromises();
+    expect(calls.map(c => c.path)).toContain('/api/channels?hours=12');
+    expect(w.findAll('button.epg-name').map(b => b.text())).toEqual(['Lost-TV', 'Western']);
+    const slots = w.findAll('.epg-slot');
+    expect(slots.map(s => s.classes('on'))).toEqual([true, false]);
+    expect(slots[1].attributes('style')).toContain('width: 222px'); // 45 minutes, 5 px each, and a gap
+    expect(slots[1].attributes('title')).toContain('Lost · S1E2 · Tabula Rasa');
+    const push = vi.spyOn(router, 'push').mockResolvedValue(undefined);
+    await slots[1].trigger('click');
+    expect(push).toHaveBeenCalledWith({ name: 'item', params: { id: '33' } });
+    await slots[0].trigger('click');
+    await flushPromises();
+    expect(push).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'play', params: { id: '32' } }));
+    push.mockRestore();
+    // Kept in this browser.
+    expect((await open()).find('.epg').exists()).toBe(true);
+    localStorage.removeItem('channelView');
   });
   it('someone who is no admin cannot change them', async () => {
     const w = await open({}, false);

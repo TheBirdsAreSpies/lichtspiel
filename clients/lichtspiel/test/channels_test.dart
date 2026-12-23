@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:lichtspiel/api.dart';
 import 'package:lichtspiel/screens/channels.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Own channels: what is on now and next on each, the programme, the suggestions made with one tap, and no
 /// making or changing for someone who is not an admin.
@@ -20,6 +21,7 @@ final _lost = {'id': 1, 'name': 'Lost-TV', 'source': 'show', 'value': '30', 'sec
 
 void main() {
   final api = Api('http://nas:8484', 't');
+  setUp(() => SharedPreferences.setMockInitialValues({}));
 
   Future<void> show(WidgetTester tester, List<String> sent, Future<void> Function() body, {bool admin = true}) async {
     tester.view.physicalSize = const Size(1200, 2000);
@@ -62,6 +64,23 @@ void main() {
     });
   });
 
+  testWidgets('the TV guide: every channel with its hours (also from a server that has only each one\'s own), kept on the device', (tester) async {
+    final sent = <String>[];
+    await show(tester, sent, () async {
+      await tester.tap(find.text('Fernsehzeitung'));
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(sent, contains('GET /api/channels/1'));
+      expect(find.byKey(const ValueKey('tv-guide')), findsOneWidget);
+      expect(find.text('Lost-TV'), findsOneWidget);
+      expect(find.textContaining('S1E1 · Pilot'), findsOneWidget);
+      final next = find.ancestor(of: find.textContaining('S1E2 · Tabula Rasa'), matching: find.byType(InkWell));
+      expect(tester.getSize(next).width, closeTo(45 * 5 - 3, .5));
+      expect((await SharedPreferences.getInstance()).getBool('channelGuide'), isTrue);
+    });
+  });
+
   testWidgets('the programme of the next hours', (tester) async {
     await show(tester, [], () async {
       await tester.tap(find.byType(PopupMenuButton<String>));
@@ -70,7 +89,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Programm von Lost-TV'), findsOneWidget);
       expect(find.text('Jetzt'), findsOneWidget);
-      expect(find.descendant(of: find.byType(AlertDialog), matching: find.text('Lost · S1E2 · Tabula Rasa')), findsOneWidget);
+      expect(find.descendant(of: find.byType(AlertDialog), matching: find.text('S1E2 · Tabula Rasa')), findsOneWidget);
     });
   });
 

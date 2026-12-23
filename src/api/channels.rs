@@ -130,13 +130,15 @@ fn now_ms() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
-/// GET /api/channels: every channel with what is on now and next (one this person sees nothing on is left out).
-pub fn list(app: &Arc<App>, user: &User) -> Resp {
+/// GET /api/channels?hours=: every channel with what is on now and next (one this person sees nothing on is left out),
+/// with `hours` also each one's guide, for the overview of all of them.
+pub fn list(app: &Arc<App>, user: &User, hours: Option<u64>) -> Resp {
     let db = app.db.lock().unwrap();
     if let Err(r) = switched_on(&db) { return r; }
     let kids = db.children_of_all();
     let now = now_ms();
-    let channels: Vec<Value> = db.channels.iter().map(|c| channel_json(&db, user, &kids, c, now, None))
+    let until = hours.map(|h| now + h.clamp(1, GUIDE_HOURS_MAX) * 3_600_000);
+    let channels: Vec<Value> = db.channels.iter().map(|c| channel_json(&db, user, &kids, c, now, until))
         .filter(|c| user.admin || !c["now"].is_null()).collect();
     ok(json!({"channels": channels, "now": now, "can_edit": user.admin}))
 }

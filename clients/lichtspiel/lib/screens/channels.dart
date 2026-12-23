@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../api.dart';
 import '../i18n.dart';
 import '../theme.dart';
+import 'detail.dart';
 import 'player.dart';
 
 /// Own channels (GET /api/channels): programmes that run on their own from a show, a collection or a genre,
@@ -31,6 +33,7 @@ String slotTitle(Map item) => item['type'] == 'episode'
 class _ChannelsScreenState extends State<ChannelsScreen> {
   List<Map<String, dynamic>>? channels;
   bool canEdit = false;
+  bool asGuide = false; // the TV guide of all channels instead of the cards (kept on this device)
   String? error;
   int skew = 0; // the server's clock against this one
   Timer? timer;
@@ -40,7 +43,10 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
   @override
   void initState() {
     super.initState();
-    load();
+    SharedPreferences.getInstance().then((p) {
+      if (mounted && p.getBool('channelGuide') == true) setState(() => asGuide = true);
+      load();
+    });
     // The bars move on; a title that is over brings what is on now.
     timer = Timer.periodic(const Duration(seconds: 15), (_) {
       if (!mounted) return;
@@ -61,11 +67,19 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
 
   Future<void> load() async {
     try {
-      final r = await api.get('/api/channels');
+      final r = await api.get('/api/channels${asGuide ? '?hours=$guideHours' : ''}');
+      final list = [for (final c in (r['channels'] as List? ?? const [])) Map<String, dynamic>.from(c)];
+      // (A server from before the guide of all channels: each one's own.)
+      if (asGuide) {
+        await Future.wait([
+          for (final c in list.where((c) => c['guide'] == null))
+            api.get('/api/channels/${c['id']}?hours=$guideHours').then((one) { c['guide'] = one['channel']?['guide']; }, onError: (_) {}),
+        ]);
+      }
       if (!mounted) return;
       setState(() {
         skew = ((r['now'] ?? 0) as num).toInt() - DateTime.now().millisecondsSinceEpoch;
-        channels = [for (final c in (r['channels'] as List? ?? const [])) Map<String, dynamic>.from(c)];
+        channels = list;
         canEdit = r['can_edit'] == true;
         error = null;
       });
@@ -103,15 +117,10 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
         builder: (d) => AlertDialog(
           title: Text(tr('Programme of {name}', {'name': c['name']})),
           content: SizedBox(
-            width: 420,
+            width: 520,
             child: ListView(shrinkWrap: true, children: [
               for (var i = 0; i < list.length; i++)
-                ListTile(
-                  dense: true,
-                  leading: Text(hm(list[i]['start'], skew), style: TextStyle(color: i == 0 ? context.accent : context.dim, fontFeatures: const [FontFeature.tabularFigures()])),
-                  title: Text(slotTitle(list[i]['item'] as Map), style: i == 0 ? TextStyle(color: context.accent, fontWeight: FontWeight.w600) : null),
-                  trailing: i == 0 ? Text(tr('Now'), style: TextStyle(color: context.accent)) : null,
-                ),
+                guideRow(list[i], i == 0),
             ]),
           ),
           actions: [
@@ -124,6 +133,45 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
     } catch (e) {
       say('$e');
     }
+  }
+
+  /// A picture that is not there gives way to [other], and that one to nothing.
+  Widget pic(String? path, double w, double h, {String? other}) {
+    Widget none() => Container(width: w, height: h, color: Theme.of(context).colorScheme.surfaceContainerHighest);
+    if (path == null || path.isEmpty) return other == null ? none() : pic(other, w, h);
+    return Image.network(api.img(path), headers: api.auth, width: w, height: h, fit: BoxFit.cover, errorBuilder: (_, _, _) => other == null || other == path ? none() : pic(other, w, h));
+  }
+
+  static String? _poster(Map item) => (item['type'] == 'episode' ? item['grandparentThumb'] ?? item['thumb'] : item['thumb']) as String?;
+
+  /// One title of a channel's programme: its time, a wide picture (the episode's own, a movie's background) and its name.
+  Widget guideRow(Map s, bool on) {
+    final item = s['item'] as Map, ep = item['type'] == 'episode';
+    final start = s['start'] as num, end = s['end'] as num, now = DateTime.now().millisecondsSinceEpoch + skew;
+    final sub = ep ? 'S${item['parentIndex'] ?? 0}E${item['index'] ?? 0} · ${item['title']}' : '${item['year'] ?? ''}';
+    final dim = TextStyle(color: context.dim, fontSize: 12.5);
+    return Container(
+      padding: const EdgeInsets.all(8),
+      decoration: on ? BoxDecoration(color: context.accent.withValues(alpha: .14), borderRadius: BorderRadius.circular(10)) : null,
+      child: Row(children: [
+        SizedBox(width: 46, child: Text(hm(start, skew), style: TextStyle(color: on ? context.accent : context.dim, fontWeight: on ? FontWeight.w600 : null, fontFeatures: const [FontFeature.tabularFigures()]))),
+        ClipRRect(borderRadius: BorderRadius.circular(7), child: pic(ep ? item['thumb'] as String? : '/library/metadata/${item['ratingKey'] ?? item['id']}/art?v=${item['updatedAt'] ?? 0}', 112, 63, other: _poster(item))),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${ep ? item['grandparentTitle'] ?? item['title'] : item['title']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+            if (sub.isNotEmpty) Text(sub, maxLines: 2, overflow: TextOverflow.ellipsis, style: dim),
+            Text(tr('until {time}', {'time': hm(end, skew)}), style: dim),
+            if (on)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: LinearProgressIndicator(value: ((now - start) / (end - start)).clamp(0.0, 1.0).toDouble(), minHeight: 4, borderRadius: BorderRadius.circular(2)),
+              ),
+          ]),
+        ),
+        if (on) Padding(padding: const EdgeInsets.only(left: 8), child: Text(tr('Now'), style: TextStyle(color: context.accent, fontWeight: FontWeight.w600))),
+      ]),
+    );
   }
 
   // ---- making and changing (admins)
@@ -218,6 +266,135 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
     load();
   }
 
+  // ---- the TV guide: the channels under one another, the time along the top
+
+  static const guideHours = 12;
+  static const _px = 5.0; // a minute
+  static const _row = 64.0, _head = 32.0;
+
+  void setGuide(bool on) {
+    setState(() => asGuide = on);
+    SharedPreferences.getInstance().then((p) => p.setBool('channelGuide', on));
+    load();
+  }
+
+  Widget tvGuide() {
+    final d = DateTime.now();
+    final from = DateTime(d.year, d.month, d.day, d.hour, d.minute < 30 ? 0 : 30).millisecondsSinceEpoch + skew;
+    final now = d.millisecondsSinceEpoch + skew;
+    const width = guideHours * 60 * _px;
+    double x(num ms) => ((ms - from) / 60000 * _px).clamp(0.0, width).toDouble();
+    final line = BorderSide(color: Theme.of(context).dividerColor.withValues(alpha: .4));
+    final names = MediaQuery.sizeOf(context).width < 600 ? 96.0 : 150.0;
+
+    Widget slot(Map c, Map s) {
+      final item = s['item'] as Map, start = s['start'] as num, end = s['end'] as num;
+      final on = start <= now && end > now;
+      final title = '${item['type'] == 'episode' ? item['grandparentTitle'] ?? item['title'] : item['title']}';
+      final sub = item['type'] == 'episode' ? 'S${item['parentIndex'] ?? 0}E${item['index'] ?? 0} · ${item['title']}' : '${item['year'] ?? ''}';
+      return Positioned(
+        left: x(start),
+        width: x(end) - x(start) - 3,
+        top: 5,
+        bottom: 5,
+        child: Tooltip(
+          message: '${hm(start, skew)}–${hm(end, skew)} · ${slotTitle(item)}',
+          child: Material(
+            color: on ? Color.alphaBlend(context.accent.withValues(alpha: .28), Theme.of(context).colorScheme.surfaceContainerHighest) : Theme.of(context).colorScheme.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(7),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              // What is on switches the channel on, a later title opens its page.
+              onTap: () => on ? watch(c) : Navigator.push(context, MaterialPageRoute(builder: (_) => DetailScreen(api: api, id: '${item['ratingKey'] ?? item['id']}'))),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(children: [
+                  if (x(end) - x(start) > 140 && _poster(item) != null)
+                    Padding(padding: const EdgeInsets.only(right: 8), child: ClipRRect(borderRadius: BorderRadius.circular(4), child: pic(_poster(item), 28, 42))),
+                  Expanded(
+                    child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Flexible(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600))),
+                  Flexible(child: Text([hm(start, skew), if (sub.isNotEmpty) sub].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: context.dim))),
+                    ]),
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Card(
+      key: const ValueKey('tv-guide'),
+      clipBehavior: Clip.antiAlias,
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        // (The names stay while the hours scroll.)
+        Container(
+          width: names,
+          decoration: BoxDecoration(border: Border(right: line)),
+          child: Column(children: [
+            const SizedBox(height: _head),
+            for (final c in channels!)
+              Container(
+                height: _row,
+                decoration: BoxDecoration(border: Border(top: line)),
+                child: InkWell(
+                  onTap: c['now'] is Map ? () => watch(c) : null,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: Text('${c['name']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+                    ),
+                  ),
+                ),
+              ),
+          ]),
+        ),
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SizedBox(
+              width: width,
+              child: Stack(children: [
+                Column(children: [
+                  SizedBox(
+                    height: _head,
+                    child: Stack(children: [
+                      for (var i = 0; i < guideHours * 2; i++)
+                        Positioned(
+                          left: x(from + i * 1800000),
+                          top: 7,
+                          child: Container(
+                            padding: const EdgeInsets.only(left: 6),
+                            decoration: BoxDecoration(border: Border(left: line)),
+                            child: Text(hm(from + i * 1800000, skew), style: TextStyle(fontSize: 12, color: context.dim, fontFeatures: const [FontFeature.tabularFigures()])),
+                          ),
+                        ),
+                    ]),
+                  ),
+                  for (final c in channels!)
+                    Container(
+                      height: _row,
+                      decoration: BoxDecoration(border: Border(top: line)),
+                      child: Stack(children: [
+                        for (final s in (c['guide'] as List? ?? const []).whereType<Map>())
+                          if (x(s['end'] as num) - x(s['start'] as num) > 4) slot(c, s),
+                        if (c['now'] is! Map)
+                          Positioned(left: 12, top: 22, child: Text(tr('Nothing is on here for you'), style: TextStyle(fontSize: 12, color: context.dim))),
+                      ]),
+                    ),
+                ]),
+                Positioned(left: x(now), top: _head, bottom: 0, child: IgnorePointer(child: Container(width: 2, color: context.accent))),
+              ]),
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+
   Widget card(Map c) {
     final now = c['now'] is Map ? c['now'] as Map : null, next = c['next'] is Map ? c['next'] as Map : null;
     final item = now?['item'] as Map?;
@@ -260,7 +437,7 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: Text(tr('Then {time}: {title}', {'time': hm(next['start'], skew), 'title': slotTitle(next['item'] as Map)}),
-                        maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: context.dim, fontSize: 12)),
+                        maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(color: context.dim, fontSize: 12)),
                   ),
               ]),
             ),
@@ -306,7 +483,20 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
                           if (canEdit) Padding(padding: const EdgeInsets.only(top: 12), child: FilledButton(onPressed: suggest, child: Text(tr('Suggestions')))),
                         ]),
                       ),
-                    for (final c in channels!) card(c),
+                    if (channels!.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: SegmentedButton<bool>(
+                            showSelectedIcon: false,
+                            segments: [ButtonSegment(value: false, label: Text(tr('On now'))), ButtonSegment(value: true, label: Text(tr('TV guide')))],
+                            selected: {asGuide},
+                            onSelectionChanged: (v) => setGuide(v.first),
+                          ),
+                        ),
+                      ),
+                    if (asGuide && channels!.isNotEmpty) tvGuide() else for (final c in channels!) card(c),
                   ]),
                 ),
     );
