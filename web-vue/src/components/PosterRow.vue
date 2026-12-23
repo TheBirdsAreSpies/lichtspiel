@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // A row of posters that scrolls sideways, with arrow buttons for a mouse. Other cards go into its default slot.
-import { computed, ref } from 'vue';
+import { computed, onBeforeUpdate, onUpdated, ref } from 'vue';
 import type { Item } from '../api';
 import { t } from '../i18n';
+import { rowMotion } from '../motion';
 import Icon from './Icon.vue';
 import PosterCard from './PosterCard.vue';
 
@@ -13,6 +14,10 @@ const emit = defineEmits<{ changed: [id: number] }>();
 const gone = ref(new Set<number>());
 const shown = computed(() => props.items.filter(i => !gone.value.has(i.id)));
 const strip = ref<HTMLElement | null>(null);
+// A title that comes in or goes: the others slide to make room.
+const motion = rowMotion();
+onBeforeUpdate(() => { if (strip.value) motion.before(strip.value); });
+onUpdated(() => { if (strip.value) motion.after(strip.value); });
 const page = (dir: number) => { const el = strip.value; if (el) el.scrollBy({ left: dir * el.clientWidth * 0.8, behavior: 'smooth' }); };
 </script>
 

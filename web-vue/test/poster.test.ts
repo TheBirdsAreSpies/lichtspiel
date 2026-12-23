@@ -94,6 +94,31 @@ describe('a row of posters', () => {
     expect(w.find('section').exists()).toBe(false);
   });
 
+  it('a new title: the others slide aside, it comes in; the row stays at its start; none with animations off', async () => {
+    // (Laid out by hand: 100 px each, side by side.)
+    const real = Element.prototype.getBoundingClientRect, had = Element.prototype.animate;
+    const animate = vi.fn(function (this: Element, _frames: Keyframe[]) { return { cancel() {}, onfinish: null }; });
+    Element.prototype.getBoundingClientRect = function () {
+      const i = this.classList.contains('card') ? [...this.parentElement!.children].indexOf(this) : -1;
+      return i < 0 ? new DOMRect(0, 0, 1000, 300) : new DOMRect(i * 100, 0, 100, 150);
+    };
+    Element.prototype.animate = animate as never;
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    try {
+      const two = [HEAT, { ...HEAT, id: 8, title: 'Ronin' }], fresh = { ...HEAT, id: 9, title: 'Tenet' };
+      const w = mountIt(PosterRow, { title: 'New', items: two });
+      await w.setProps({ items: two.map(x => ({ ...x })) } as never);
+      expect(animate).not.toHaveBeenCalled();
+      await w.setProps({ items: [fresh, ...two] } as never);
+      expect(animate.mock.calls.map(c => c[0][0].transform)).toEqual(['scale(.9)', 'translateX(-100px)', 'translateX(-100px)']);
+      expect(w.get('.strip').element.scrollLeft).toBe(0);
+      animate.mockClear();
+      session.me = { ...session.me, prefs: { motion: '0' } } as never;
+      await w.setProps({ items: two } as never);
+      expect(animate).not.toHaveBeenCalled();
+    } finally { Element.prototype.getBoundingClientRect = real; Element.prototype.animate = had; }
+  });
+
   it("a poster's change is passed on", async () => {
     const w = mountIt(PosterRow, { title: 'Movies', items: [HEAT] }, { 'GET /library/metadata/7': { MediaContainer: { Metadata: [HEAT] } } });
     await w.get('.m-changed').trigger('click');

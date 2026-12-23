@@ -82,3 +82,39 @@ export function cardsIn(box: Element, opening = false) {
   const step = Math.min(STEP, LAST / (seen.length || 1));
   seen.forEach((c, i) => fadeIn(c, i * step));
 }
+
+/** A row whose titles change while it is shown (a new one comes in, one is taken off): the cards that stay slide
+ *  to their new place, new ones fade in, as in Plex. before() notes where they are, after() moves them. */
+export function rowMotion() {
+  let was = new Map<Element, number>(), start = 0;
+  const sliding = new Map<Element, Animation>();
+  const cards = (box: Element) => [...box.children].filter(c => c.matches('.card'));
+  return {
+    before(box: Element) {
+      start = box.scrollLeft;
+      was = new Map(cards(box).map(c => [c, c.getBoundingClientRect().left]));
+    },
+    after(box: Element) {
+      const now = cards(box);
+      if (now.length === was.size && now.every((c, i) => c === [...was.keys()][i])) return;
+      // At its start the row stays there (the browser would follow the card it had snapped to, and hide the new one).
+      if (start < 2) box.scrollLeft = 0;
+      // Changed again on the way: on from where each one was seen.
+      sliding.forEach(a => a.cancel()); sliding.clear();
+      if (calm() || !now.some(c => was.has(c))) return;
+      const view = box.getBoundingClientRect(), timing = { duration: motionMs(), easing: 'cubic-bezier(.2,.8,.2,1)' };
+      for (const c of now) {
+        const r = c.getBoundingClientRect(), from = was.get(c);
+        const seen = (left: number) => left < view.right && left + r.width > view.left;
+        if (from === undefined) {
+          done.add(c);  // (not once more by a page just opened)
+          if (seen(r.left)) c.animate([{ opacity: 0, transform: 'scale(.9)', offset: 0 }], timing);
+        } else if (Math.abs(from - r.left) >= 1 && (seen(from) || seen(r.left))) {
+          const a = c.animate([{ transform: `translateX(${from - r.left}px)`, offset: 0 }], timing);
+          sliding.set(c, a);
+          a.onfinish = () => { if (sliding.get(c) === a) sliding.delete(c); };
+        }
+      }
+    },
+  };
+}

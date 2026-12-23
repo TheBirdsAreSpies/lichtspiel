@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../api.dart';
 import '../widgets/activity.dart';
 import '../widgets/bar.dart';
+import '../widgets/moving_row.dart';
 import '../widgets/pick.dart';
 import '../widgets/poster.dart';
 import '../widgets/spotlight.dart';
@@ -269,13 +270,14 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       SizedBox(
         height: tall + 20,
-        child: start(ListView.separated(
-          scrollDirection: Axis.horizontal,
+        child: start(MovingRow(
+          key: ValueKey(hub['hubIdentifier']),
+          ids: [for (final it in items) '${it['ratingKey'] ?? it['id']}'],
+          width: tall * 2 / 3,
+          gap: 14,
           // (Room around for the poster that grows in focus.)
           padding: const EdgeInsets.fromLTRB(32, 10, 32, 10),
-          itemCount: items.length,
-          separatorBuilder: (_, _) => const SizedBox(width: 14),
-          itemBuilder: (_, i) => Poster(
+          builder: (_, i) => Poster(
             api: api,
             item: items[i],
             width: tall * 2 / 3,
@@ -304,13 +306,14 @@ class _HomeScreenState extends State<HomeScreen> {
           : Padding(padding: const EdgeInsets.fromLTRB(16, 20, 16, 8), child: title),
       SizedBox(
         height: 280,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
+        child: MovingRow(
+          key: ValueKey(hub['hubIdentifier']),
+          ids: [for (final it in items) '${it['ratingKey'] ?? it['id']}'],
+          width: 140,
+          gap: 12,
           // (Room above for the poster that grows in focus.)
           padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
-          itemCount: items.length,
-          separatorBuilder: (_, _) => const SizedBox(width: 12),
-          itemBuilder: (_, i) => Poster(
+          builder: (_, i) => Poster(
             api: api,
             item: items[i],
             onTap: () => openItem(context, api, items[i]),
