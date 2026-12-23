@@ -279,6 +279,8 @@ where
                         // (With the number 0 still: in another season, too, as S00E00 once went into season 1.)
                         let season = up(id).and_then(|s| db.items.get(&s)).and_then(|s| s.index);
                         if db.items.get(&id).is_some_and(|x| x.index == Some(0)) && (parsed.episode != Some(0) || season != parsed.season) { changed = true; }
+                        // (S00E05 outside a specials folder once went into season 1.)
+                        if parsed.season == Some(0) && season.is_some_and(|s| s > 0) { changed = true; }
                         let show = up(id).and_then(up).and_then(|s| db.items.get(&s));
                         if show.is_some_and(|s| s.kind == ItemKind::Show && !show_fits(s, year)) { changed = true; }
                     });
@@ -385,6 +387,11 @@ where
                 } else {
                     None
                 };
+                // The same file is another episode now (its name is read better): what it was a version of, or had as
+                // versions, was the old number's. Real versions are put together again below.
+                if let Some(id) = existing_id.filter(|id| db.items.get(id).is_some_and(|i| i.kind == ItemKind::Episode && (i.parent_id != parent || i.index != parsed.episode))) {
+                    for i in db.items.values_mut().filter(|i| i.id == id || i.version_of() == Some(id)) { i.extra.remove("version_of"); }
+                }
                 let id = match existing_id.and_then(|id| db.items.get_mut(&id)) {
                     Some(item) => {
                         item.file = Some(media.clone());
@@ -397,11 +404,7 @@ where
                             item.sort_title = sort_title(&parsed.title);
                         }
                         item.parent_id = parent;
-                        // (Without a number it was taken for a version of others without one.)
-                        if parsed.kind == ItemKind::Episode && item.index == Some(0) && parsed.episode != Some(0) {
-                            item.extra.remove("version_of");
-                            item.extra.remove("unnumbered");
-                        }
+                        if parsed.kind == ItemKind::Episode && item.index == Some(0) && parsed.episode != Some(0) { item.extra.remove("unnumbered"); }
                         item.index = parsed.episode;
                         // (A poster chosen by hand stays, also over a picture next to the file.)
                         if poster.is_some() && !item.locked.iter().any(|l| l == "poster") {

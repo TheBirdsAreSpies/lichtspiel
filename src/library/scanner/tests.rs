@@ -875,6 +875,28 @@ fn a_counter_after_the_episode_is_no_range_when_the_files_would_share_episodes()
     let _ = std::fs::remove_dir_all(&root);
 }
 
+#[test]
+fn a_special_once_filed_in_season_1_leaves_it_and_the_episode_there_whichever_was_the_title() {
+    for main in 0..2 {
+        let names = ["Kickers.S00E05.OVA.German.mkv", "Kickers.S01E05.German.mkv"];
+        let (root, mut db) = library_with(&format!("special-out-{main}"), "show", &[&format!("Kickers/{}", names[0]), &format!("Kickers/{}", names[1])], true);
+        let section = db.sections[0].clone();
+        let scan = |db: &mut Db| scan_section(&section, "no-such-ffprobe", |f| f(db));
+        scan(&mut db);
+        let ids = names.map(|n| db.items.values().find(|i| i.file.as_ref().is_some_and(|f| f.path.ends_with(n))).unwrap().id);
+        // As an older version left them.
+        let season = db.items[&ids[1]].parent_id;
+        db.items.get_mut(&ids[0]).unwrap().parent_id = season;
+        db.items.get_mut(&ids[1 - main]).unwrap().extra.insert("version_of".into(), serde_json::json!(ids[main]));
+        scan(&mut db);
+        let at = ids.map(|i| (db.items[&db.items[&i].parent_id.unwrap()].index, db.items[&i].index, db.items[&i].version_of()));
+        assert_eq!(at, [(Some(0), Some(5), None), (Some(1), Some(5), None)], "title {main}");
+        let r = scan(&mut db);
+        assert!(r.updated.is_empty() && r.added.is_empty() && r.removed.is_empty(), "{r:?}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
 /// Two folders an older version put into one show, whose folder year it did not keep: whatever year the show has
 /// by now, they come apart, and stay so.
 #[test]
