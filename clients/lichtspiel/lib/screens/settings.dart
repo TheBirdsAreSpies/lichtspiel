@@ -14,6 +14,7 @@ import 'server_settings.dart';
 import 'users.dart';
 import '../widgets/bar.dart';
 import '../theme.dart';
+import '../widgets/narrow_list.dart';
 import '../widgets/states.dart';
 import '../widgets/tv_field.dart' show onTv;
 import '../i18n.dart';
@@ -54,7 +55,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 BarAction(Icons.group_outlined, tr('Users & invites'), () => Navigator.push(context, MaterialPageRoute(builder: (_) => UsersScreen(api: widget.api)))),
               ]),
           ],
-          bottom: TabBar(isScrollable: isNarrow(context), tabs: [Tab(text: tr('Account')), Tab(text: tr('Playback')), Tab(text: tr('Devices')), Tab(text: tr('Watchlist feed'))]),
+          bottom: TabBar(isScrollable: true, tabAlignment: isNarrow(context) ? TabAlignment.start : TabAlignment.center, tabs: [Tab(text: tr('Account')), Tab(text: tr('Playback')), Tab(text: tr('Devices')), Tab(text: tr('Watchlist feed'))]),
         ),
         body: TabBarView(children: [
           _AccountTab(api: widget.api),
@@ -159,17 +160,39 @@ class _HomeBannerState extends State<_HomeBanner> {
       ]);
 }
 
-Widget _panel(BuildContext context, String title, List<Widget> children) => Card(
-      margin: const EdgeInsets.only(bottom: 16),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(title, style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 12),
-          ...children,
-        ]),
+/// A section: its name over a card.
+Widget _panel(BuildContext context, String title, List<Widget> children) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+        child: Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
       ),
-    );
+      Card(
+        margin: const EdgeInsets.only(bottom: 20),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
+        ),
+      ),
+    ]);
+
+/// A setting: its name (and what it does) on the left, the control on the right; a wide control goes below on a phone.
+Widget _setting(BuildContext context, String label, Widget control, {String help = '', bool wide = false}) {
+  final text = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    Text(label, style: Theme.of(context).textTheme.bodyLarge),
+    if (help.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text(help, style: TextStyle(fontSize: 12, color: context.dim))),
+  ]);
+  return Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: LayoutBuilder(
+      builder: (_, box) => wide && box.maxWidth < 640
+          ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [text, const SizedBox(height: 10), control])
+          : Row(children: [Expanded(child: text), const SizedBox(width: 16), control]),
+    ),
+  );
+}
+
+/// The line between two settings of a section.
+Widget _line(BuildContext context) => Divider(height: 13, color: context.hair);
 
 void _say(BuildContext c, String s) => ScaffoldMessenger.of(c).showSnackBar(SnackBar(content: Text(s)));
 
@@ -268,7 +291,7 @@ class _AccountTabState extends State<_AccountTab> {
   Widget build(BuildContext context) {
     final m = me;
     if (m == null) return const Center(child: CircularProgressIndicator());
-    return ListView(padding: const EdgeInsets.all(16), children: [
+    return NarrowList(children: [
       _panel(context, tr('Your account'), [
         Text(tr('User name: {m}', {'m': m['username']})),
         const SizedBox(height: 12),
@@ -311,10 +334,11 @@ class _AccountTabState extends State<_AccountTab> {
             return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               // The language is kept with the account too (pref "lang", as in the web app). Choosing one
               // builds the app again in it, so it is saved first.
-              Row(children: [
-                Text(tr('Language')),
-                const SizedBox(width: 16),
+              _setting(
+                context,
+                tr('Language'),
                 DropdownButton<String>(
+                  underline: const SizedBox.shrink(),
                   value: I18n.lang.value,
                   items: [for (final e in I18n.names.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
                   onChanged: (v) async {
@@ -323,52 +347,59 @@ class _AccountTabState extends State<_AccountTab> {
                     await I18n.set(v);
                   },
                 ),
-              ]),
-              const SizedBox(height: 16),
-              SegmentedButton<String>(
-                showSelectedIcon: false,
-                segments: [
-                  ButtonSegment(value: 'system', icon: Icon(Icons.brightness_auto_outlined), label: Text(tr('System'))),
-                  ButtonSegment(value: 'light', icon: Icon(Icons.light_mode_outlined), label: Text(tr('Light'))),
-                  ButtonSegment(value: 'dark', icon: Icon(Icons.dark_mode_outlined), label: Text(tr('Dark'))),
-                  ButtonSegment(value: 'oled', icon: Icon(Icons.contrast), label: Text('OLED')),
-                ],
-                selected: {AppTheme.choice.value},
-                onSelectionChanged: (v) async {
-                  await AppTheme.set(theme: v.first);
-                  await save({'theme': v.first});
-                },
               ),
-              const SizedBox(height: 6),
-              Text(tr("“System” follows the device's setting. “OLED” is pure black."), style: TextStyle(fontSize: 12, color: context.dim)),
-              const SizedBox(height: 16),
-              Text(tr('Accent colour')),
-              const SizedBox(height: 8),
-              Wrap(spacing: 12, children: [
-                for (final e in AppTheme.accents.entries)
-                  Semantics(
-                    button: true,
-                    selected: AppTheme.accent.value == e.key,
-                    label: e.key,
-                    child: InkWell(
-                      customBorder: const CircleBorder(),
-                      onTap: () async {
-                        await AppTheme.set(accentName: e.key);
-                        await save({'accent': e.key});
-                      },
-                      child: Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: e.value[context.isDark ? 0 : 1],
-                          border: Border.all(color: AppTheme.accent.value == e.key ? Theme.of(context).colorScheme.onSurface : context.hair2, width: AppTheme.accent.value == e.key ? 3 : 1),
+              _line(context),
+              _setting(
+                context,
+                tr('Theme'),
+                help: tr("“System” follows the device's setting. “OLED” is pure black."),
+                wide: true,
+                SegmentedButton<String>(
+                  showSelectedIcon: false,
+                  segments: [
+                    ButtonSegment(value: 'system', icon: Icon(Icons.brightness_auto_outlined), label: Text(tr('System'))),
+                    ButtonSegment(value: 'light', icon: Icon(Icons.light_mode_outlined), label: Text(tr('Light'))),
+                    ButtonSegment(value: 'dark', icon: Icon(Icons.dark_mode_outlined), label: Text(tr('Dark'))),
+                    ButtonSegment(value: 'oled', icon: Icon(Icons.contrast), label: Text('OLED')),
+                  ],
+                  selected: {AppTheme.choice.value},
+                  onSelectionChanged: (v) async {
+                    await AppTheme.set(theme: v.first);
+                    await save({'theme': v.first});
+                  },
+                ),
+              ),
+              _line(context),
+              _setting(
+                context,
+                tr('Accent colour'),
+                wide: true,
+                Wrap(spacing: 12, children: [
+                  for (final e in AppTheme.accents.entries)
+                    Semantics(
+                      button: true,
+                      selected: AppTheme.accent.value == e.key,
+                      label: e.key,
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: () async {
+                          await AppTheme.set(accentName: e.key);
+                          await save({'accent': e.key});
+                        },
+                        child: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: e.value[context.isDark ? 0 : 1],
+                            border: Border.all(color: AppTheme.accent.value == e.key ? Theme.of(context).colorScheme.onSurface : context.hair2, width: AppTheme.accent.value == e.key ? 3 : 1),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-              ]),
-              const SizedBox(height: 12),
+                ]),
+              ),
+              _line(context),
               // Watched posters, as the web apps' Settings → Watched indicator (kept with the account).
               ListenableBuilder(
                 listenable: AppTheme.watchedLook,
@@ -382,6 +413,7 @@ class _AccountTabState extends State<_AccountTab> {
                       await save({'watchedDim': v ? '1' : '0'});
                     },
                   ),
+                  _line(context),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(tr('Watched posters in black and white')),
@@ -587,22 +619,12 @@ class _PlaybackTabState extends State<_PlaybackTab> {
     } catch (_) {}
   }
 
-  Widget row(String label, Widget control, [String help = '']) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Row(children: [
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(label),
-              if (help.isNotEmpty) Text(help, style: TextStyle(fontSize: 12, color: context.dim)),
-            ]),
-          ),
-          control,
-        ]),
-      );
+  Widget row(String label, Widget control, [String help = '']) => _setting(context, label, control, help: help);
 
   Widget drop(String k, String def, Map<String, String> opts) {
     final cur = p!.getString(k) ?? def;
     return DropdownButton<String>(
+      underline: const SizedBox.shrink(),
       value: opts.containsKey(cur) ? cur : def,
       items: [for (final e in opts.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
       onChanged: (v) => save(k, v ?? def),
@@ -613,17 +635,21 @@ class _PlaybackTabState extends State<_PlaybackTab> {
   Widget build(BuildContext context) {
     if (p == null) return const Center(child: CircularProgressIndicator());
     final s = p!;
-    return ListView(padding: const EdgeInsets.all(16), children: [
+    return NarrowList(children: [
       _panel(context, tr('Quality'), [
         row(tr('Video quality'), drop('quality', 'original', playerQualities), tr('The quality a video starts with. Can be changed in the player.')),
+        _line(context),
         row(tr('Next episode by itself'), Switch(value: s.getBool('autoNext') ?? true, onChanged: (v) => save('autoNext', v)), tr('Start the next episode 10 seconds after one ends.')),
       ]),
       _panel(context, tr('Audio and subtitles'), [
         row(tr('Preferred audio language'), drop('audioLang', '', langs)),
+        _line(context),
         row(tr('Preferred subtitle language'), drop('subLang', '', langs)),
+        _line(context),
         row(
           tr('Subtitle size'),
           DropdownButton<int>(
+            underline: const SizedBox.shrink(),
             value: playerSubSizes.containsKey(s.getInt('subSize')) ? s.getInt('subSize') : 100,
             items: [for (final e in playerSubSizes.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
             onChanged: (v) => save('subSize', v ?? 100),
@@ -640,6 +666,7 @@ class _PlaybackTabState extends State<_PlaybackTab> {
           }),
           tr('Quietly on the page of a movie or show (also its seasons and episodes): a theme.mp3 from its folder, or for a show the music cut from its intro.'),
         ),
+        _line(context),
         row(
           tr('Theme music repeats'),
           Switch(value: s.getBool(ThemeMusic.loopKey) ?? true, onChanged: (v) async {
@@ -709,7 +736,7 @@ class _DevicesTabState extends State<_DevicesTab> {
     final l = tokens;
     if (l == null) return const Center(child: CircularProgressIndicator());
     if (l.isEmpty) return Center(child: Text(tr('No devices.')));
-    return ListView(padding: const EdgeInsets.all(16), children: [
+    return NarrowList(children: [
       Padding(padding: EdgeInsets.only(bottom: 8), child: Text(tr('Browsers, apps and scripts signed in to your account.'), style: TextStyle(color: context.dim))),
       Padding(
         padding: const EdgeInsets.only(bottom: 8),
@@ -794,7 +821,7 @@ class _FeedTabState extends State<_FeedTab> {
     final f = feed;
     if (f == null) return const Center(child: CircularProgressIndicator());
     final on = f['enabled'] == true;
-    return ListView(padding: const EdgeInsets.all(16), children: [
+    return NarrowList(children: [
       _panel(context, tr('Watchlist as a feed'), [
         Text(tr('Your watchlist as an RSS feed for a feed reader or an automation. Anyone who knows the address can read the list – so keep it private.'), style: TextStyle(color: context.dim)),
         const SizedBox(height: 12),

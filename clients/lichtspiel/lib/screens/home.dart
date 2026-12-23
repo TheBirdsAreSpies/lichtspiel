@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../api.dart';
+import '../widgets/glass.dart';
 import '../widgets/account.dart';
 import '../widgets/bar.dart';
 import '../widgets/fresh.dart';
@@ -176,25 +177,24 @@ class _HomeScreenState extends State<HomeScreen> with Picking<HomeScreen> {
       onChanged: typed,
       decoration: InputDecoration(hintText: tr('Search…'), prefixIcon: const Icon(Icons.search), border: InputBorder.none),
     );
-    return Scaffold(
+    return GlassPage(
       bottomNavigationBar: selectionBar(),
       // A TV, as Plex: no bar, the banner at the very top. The search is in the menu at the side, and the
       // page loads anew when it is opened again from there.
-      appBar: onTv ? null : AppBar(
-        title: const Text('Lichtspiel'),
-        actions: [
-          // The search is a page of its own (screens/search.dart); on a phone its button opens it.
-          NoticeBell(api: api),
-          if (narrow) searchButton(context, api) else SizedBox(width: 300, child: field),
-          if (!narrow) IconButton(tooltip: tr('Refresh'), icon: const Icon(Icons.refresh), onPressed: reload),
-          AccountButton(api: api),
-        ],
-      ),
-      body: FutureBuilder<List<dynamic>>(
+      bar: !onTv,
+      title: const Text('Lichtspiel'),
+      actions: [
+        // The search is a page of its own (screens/search.dart); on a phone its button opens it.
+        NoticeBell(api: api),
+        if (narrow) searchButton(context, api) else SizedBox(width: 300, child: field),
+        if (!narrow) IconButton(tooltip: tr('Refresh'), icon: const Icon(Icons.refresh), onPressed: reload),
+        AccountButton(api: api),
+      ],
+      body: (_, top) => FutureBuilder<List<dynamic>>(
               future: data,
               builder: (context, snap) {
                 if (snap.hasError) return ErrorView(error: snap.error!, onRetry: reload);
-                if (!snap.hasData) return const RowsSkeleton();
+                if (!snap.hasData) return Padding(padding: EdgeInsets.only(top: top), child: const RowsSkeleton());
                 final hubs = snap.data![0] as List<Map<String, dynamic>>;
                 final coming = snap.data![2] as List<Map<String, dynamic>>;
                 final spots = snap.data![3] == null ? const <Spot>[] : spotsOf(hubs, from: snap.data![3] as String, random: snap.data![4] as List<Spot>);
@@ -206,8 +206,9 @@ class _HomeScreenState extends State<HomeScreen> with Picking<HomeScreen> {
                 if (onTv && snap.data![5] == true) return _tv(context, api, hubs, coming, before, after, shortOn, spots);
                 return RefreshIndicator(
                   onRefresh: reload,
+                  edgeOffset: top,
                   // (A TV remote goes row by row with ▲ / ▼.)
-                  child: TvRows(child: ListView(padding: EdgeInsets.only(top: spots.isEmpty ? 12 : 0, bottom: 12), children: [
+                  child: TvRows(child: ListView(padding: EdgeInsets.only(top: top + (spots.isEmpty ? 12 : 0), bottom: 12), children: [
                     // (The remote starts on the banner's buttons.)
                     if (spots.isNotEmpty) TvRow(child: Padding(padding: const EdgeInsets.only(bottom: 12), child: TvStart(child: Spotlight(api: api, spots: spots)))),
                     // (No buttons for the libraries here: they are in the menu at the side, or under Libraries on a phone, as in the web apps.)

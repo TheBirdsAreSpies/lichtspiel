@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../api.dart';
+import '../widgets/narrow_list.dart';
+import '../widgets/glass.dart';
 import '../widgets/account.dart';
 import 'detail.dart';
 import 'settings.dart' show fmtDateTime;
@@ -96,7 +98,7 @@ class _PluginsScreenState extends State<PluginsScreen> {
           ? Center(child: Text(error!))
           : d == null
               ? const Center(child: CircularProgressIndicator())
-              : ListView(padding: const EdgeInsets.all(16), children: [
+              : NarrowList(width: 860, children: [
                   Text(tr('Plugins bring features: add details, send notifications, react to playback. Each plugin is in a folder of its own in “{d}” with a plugin.json; then “Reload”.', {'d': d['folder']}), style: TextStyle(color: context.faint)),
                   for (final e in (d['errors'] as List? ?? const [])) Padding(padding: const EdgeInsets.only(top: 8), child: Text('$e', style: TextStyle(color: context.bad))),
                   const SizedBox(height: 8),
@@ -375,9 +377,10 @@ class PluginPageScreen extends StatelessWidget {
   const PluginPageScreen({super.key, required this.api, required this.id, required this.name, this.on = const {}});
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(name), actions: [AccountButton(api: api)]),
-        body: ListView(padding: const EdgeInsets.all(16), children: [_PluginPanel(api: api, id: id, name: name, on: on)]),
+  Widget build(BuildContext context) => GlassPage(
+        title: Text(name),
+        actions: [AccountButton(api: api)],
+        body: (_, top) => ListView(padding: EdgeInsets.fromLTRB(16, top + 16, 16, 16), children: [_PluginPanel(api: api, id: id, name: name, on: on)]),
       );
 }
 

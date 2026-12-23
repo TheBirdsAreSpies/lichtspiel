@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../api.dart';
+import '../widgets/glass.dart';
 import '../widgets/account.dart';
 import '../widgets/fresh.dart';
 import '../widgets/moving_row.dart' show MovingRow;
@@ -795,8 +796,10 @@ class _LibraryScreenState extends State<LibraryScreen> with SingleTickerProvider
       return _moving(i, _id(it), Poster(api: widget.api, item: it, width: _posterMax, caption: sortCaption(it), onTap: () => openItem(context, widget.api, it), onPick: () => toggle(it), picked: picked.contains(_id(it)), selecting: picked.isNotEmpty));
     }
     final showGrid = slots.isNotEmpty;
-    return Scaffold(
-      appBar: tabs ? null : AppBar(
+    return GlassPage(
+      bar: !tabs,
+      // (A TV: the bar scrolls away with the posters.)
+      head: onTv ? null : head,
           // In a collection, as in the web app: its name, the way back above it ("Movies · Collections ›").
           title: inColl
               ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -826,16 +829,16 @@ class _LibraryScreenState extends State<LibraryScreen> with SingleTickerProvider
                       icon: Icon(onHome! ? Icons.home : Icons.add_home_outlined),
                     ),
                 ]
-              : [...barActions(context, labels: true, [recommended, ...places]), AccountButton(api: widget.api)]),
+              : [...barActions(context, labels: true, [recommended, ...places]), AccountButton(api: widget.api)],
       bottomNavigationBar: selectionBar(),
-      body: Column(children: [
-        if (!onTv || !showGrid) head,
+      body: (_, top) => Column(children: [
+        if (onTv && !showGrid) head,
         Expanded(
           // (A TV remote coming from the menu starts on the first poster; with the bar in the list, on its posters alone.)
           child: (onTv && showGrid ? (Widget c) => c : (Widget c) => TvStart(child: c))(error != null && slots.isEmpty
               ? ErrorView(error: error!, onRetry: reload)
               : slots.isEmpty && loading
-                  ? const GridSkeleton()
+                  ? Padding(padding: EdgeInsets.only(top: top), child: const GridSkeleton())
               : slots.isEmpty && !loading
                   ? ErrorView(
                       error: inColl || nActive + nMore > 0 || search.text.trim().isNotEmpty ? tr('Nothing matches these filters.') : tr('This library is still empty.'),
@@ -857,12 +860,12 @@ class _LibraryScreenState extends State<LibraryScreen> with SingleTickerProvider
                               ])
                             : GridView.builder(
                                 controller: scroll,
-                                padding: EdgeInsets.fromLTRB(16, 16, letters.isEmpty ? 16 : 32, 16),
+                                padding: EdgeInsets.fromLTRB(16, top + 16, letters.isEmpty ? 16 : 32, 16),
                                 gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: _posterMax, mainAxisExtent: _layout.extent, crossAxisSpacing: 12, mainAxisSpacing: 12),
                                 itemCount: slots.length,
                                 itemBuilder: (_, i) => poster(i),
                               ),
-                        if (letters.isNotEmpty) Positioned(right: 0, top: 8, bottom: 8, width: 28, child: _letterBar()),
+                        if (letters.isNotEmpty) Positioned(right: 0, top: top + 8, bottom: 8, width: 28, child: _letterBar()),
                         if (scrubbing != null)
                           IgnorePointer(
                             child: Center(

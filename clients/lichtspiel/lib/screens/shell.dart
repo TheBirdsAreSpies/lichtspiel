@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import '../api.dart';
+import '../widgets/glass.dart';
 import '../widgets/guest_link.dart' show GuestLinks;
 import '../widgets/account.dart';
 import '../widgets/activity.dart';
@@ -456,9 +457,10 @@ class _SectionsScreenState extends State<SectionsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(tr('Libraries')), actions: [searchButton(context, widget.api), AccountButton(api: widget.api)]),
-      body: FutureBuilder<List<Map<String, dynamic>>>(
+    return GlassPage(
+      title: Text(tr('Libraries')),
+      actions: [searchButton(context, widget.api), AccountButton(api: widget.api)],
+      body: (_, top) => FutureBuilder<List<Map<String, dynamic>>>(
         future: data,
         builder: (context, snap) {
           if (snap.hasError) return ErrorView(error: snap.error!, onRetry: reload);
@@ -467,7 +469,8 @@ class _SectionsScreenState extends State<SectionsScreen> {
           if (secs.isEmpty) return ErrorView(error: tr('No library you may see yet.'));
           return RefreshIndicator(
             onRefresh: reload,
-            child: ListView(padding: const EdgeInsets.all(12), children: [
+            edgeOffset: top,
+            child: ListView(padding: EdgeInsets.fromLTRB(12, top + 12, 12, 12), children: [
               for (final s in secs)
                 Card(
                   child: ListTile(
@@ -518,9 +521,10 @@ class MoreScreen extends StatelessWidget {
     void push(Widget w) => Navigator.push(context, MaterialPageRoute(builder: (_) => w));
     // Kids mode: only what is unpinned from the menu, and signing out (to switch the profile).
     final grown = !Poster.kids;
-    return Scaffold(
-      appBar: AppBar(title: Text(tr('More')), actions: [searchButton(context, api), AccountButton(api: api)]),
-      body: ListView(children: [
+    return GlassPage(
+      title: Text(tr('More')),
+      actions: [searchButton(context, api), AccountButton(api: api)],
+      body: (context, top) => ListView(padding: EdgeInsets.only(top: top, bottom: MediaQuery.paddingOf(context).bottom), children: [
         for (final e in extra) ListTile(leading: Icon(e.icon), title: Text(e.label), onTap: () => push(e.page())),
         if (grown) ...[
         if (onEditMenu != null) ListTile(leading: const Icon(Icons.edit_note), title: Text(tr('Edit the menu')), subtitle: Text(tr('Sort the libraries at the side and choose which are pinned')), onTap: onEditMenu),

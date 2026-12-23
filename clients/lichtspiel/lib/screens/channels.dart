@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../api.dart';
+import '../widgets/glass.dart';
 import '../widgets/account.dart';
 import '../i18n.dart';
 import '../theme.dart';
@@ -525,19 +526,21 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(tr('TV channels')), actions: [
+    return GlassPage(
+      title: Text(tr('TV channels')),
+      actions: [
         if (canEdit) IconButton(tooltip: tr('Suggestions'), icon: const Icon(Icons.auto_awesome_outlined), onPressed: suggest),
         if (canEdit) IconButton(tooltip: tr('New channel'), icon: const Icon(Icons.add), onPressed: () => edit()),
         AccountButton(api: api),
-      ]),
-      body: error != null
+      ],
+      body: (_, top) => error != null
           ? Center(child: Text(error!))
           : channels == null
               ? const Center(child: CircularProgressIndicator())
               : RefreshIndicator(
                   onRefresh: load,
-                  child: ListView(padding: const EdgeInsets.all(12), children: [
+                  edgeOffset: top,
+                  child: ListView(padding: EdgeInsets.fromLTRB(12, top + 12, 12, 12), children: [
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
                       child: Text(tr('Programmes that run on their own, like television: switch on and you join what is on now. Watching here leaves no resume point.'),

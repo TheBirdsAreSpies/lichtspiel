@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import '../api.dart';
+import '../widgets/narrow_list.dart';
 import '../widgets/avatar.dart';
 import '../widgets/bar.dart';
 import '../theme.dart';
@@ -404,7 +405,7 @@ class _UsersScreenState extends State<UsersScreen> {
           ? Center(child: Text(error!))
           : !loaded
               ? const Center(child: CircularProgressIndicator())
-              : ListView(padding: const EdgeInsets.all(16), children: [
+              : NarrowList(width: 860, children: [
                   Text(tr('People'), style: Theme.of(context).textTheme.titleMedium),
                   const SizedBox(height: 8),
                   for (final u in users) userCard(u),

@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../api.dart';
+import '../widgets/glass.dart';
 import '../widgets/account.dart';
 import '../widgets/bar.dart';
 import '../widgets/pick.dart';
@@ -205,8 +206,8 @@ class _PlaylistsScreenState extends State<PlaylistsScreen> {
   @override
   Widget build(BuildContext context) {
     final l = list;
-    return Scaffold(
-      appBar: AppBar(title: Text(tr('Playlists')), actions: [if (widget.section.isEmpty) searchButton(context, widget.api), ...barActions(context, labels: true, keep: 2, [
+    return GlassPage(
+      title: Text(tr('Playlists')), actions: [if (widget.section.isEmpty) searchButton(context, widget.api), ...barActions(context, labels: true, keep: 2, [
         BarAction(Icons.add, tr('New playlist'), () async {
           final name = await askText(context, tr('Name of the new playlist'));
           if (name == null || name.isEmpty) return;
@@ -227,9 +228,10 @@ class _PlaylistsScreenState extends State<PlaylistsScreen> {
           await Navigator.push(context, MaterialPageRoute(builder: (_) => PlaylistScreen(api: widget.api, id: id)));
           reload();
         }),
-      ]), AccountButton(api: widget.api)]),
-      body: Column(children: [
-        Padding(
+      ]), AccountButton(api: widget.api)],
+      head: Align(
+        alignment: Alignment.centerLeft,
+        child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
           child: Wrap(spacing: 8, runSpacing: 8, children: [
             menu(kinds, kind, (v) => kind = v),
@@ -237,6 +239,8 @@ class _PlaylistsScreenState extends State<PlaylistsScreen> {
             menu(sorts, sort, (v) => sort = v),
           ]),
         ),
+      ),
+      body: (context, top) => Column(children: [
         Expanded(
           child: error != null
               ? Center(child: Text(error!))
@@ -244,7 +248,7 @@ class _PlaylistsScreenState extends State<PlaylistsScreen> {
                   ? const Center(child: CircularProgressIndicator())
                   : l.isEmpty
                       ? Center(child: Text(tr('No matching playlists.')))
-                      : ListView(children: [
+                      : ListView(padding: EdgeInsets.only(top: top, bottom: MediaQuery.paddingOf(context).bottom), children: [
                           for (final p in l)
                             ListTile(
                               leading: p['thumbs'] is List && (p['thumbs'] as List).isNotEmpty

@@ -44,13 +44,18 @@ class AccountButton extends StatelessWidget {
                 child: Row(children: [Icon(icon, size: 20, color: color), const SizedBox(width: 12), Flexible(child: Text(label, style: TextStyle(color: color)))]),
               );
           return Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
+            // (As far from the edge as the title on the other side.)
+            padding: const EdgeInsets.only(right: 8),
             child: PopupMenuButton<VoidCallback>(
               tooltip: tr('Your account'),
               position: PopupMenuPosition.under,
+              padding: EdgeInsets.zero,
+              icon: UserAvatar(api: api, user: user, radius: 16),
               onSelected: (go) => go(),
               itemBuilder: (_) => [
                 PopupMenuItem(enabled: false, child: Text('${user['display_name'] ?? user['username'] ?? ''}', style: TextStyle(fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.onSurface))),
+                const PopupMenuDivider(),
+                _LookEntry(api: api),
                 const PopupMenuDivider(),
                 if (!Poster.kids) ...[
                   entry(Icons.settings_outlined, tr('Settings'), () => Navigator.push(context, MaterialPageRoute(builder: (_) => SettingsScreen(api: api, admin: Poster.admin)))),
@@ -63,9 +68,81 @@ class AccountButton extends StatelessWidget {
                 ],
                 entry(Icons.logout, tr('Sign out'), () => askSignOut(context, api, () => onSignOut?.call()), color: context.bad),
               ],
-              child: Padding(padding: const EdgeInsets.all(6), child: UserAvatar(api: api, user: user, radius: 16)),
             ),
           );
         },
+      );
+}
+
+/// The look, right in the menu: light, dark or pure black and the accent colour. A choice shows at once and the
+/// menu stays open; it is kept with the account, as in the settings.
+class _LookEntry extends PopupMenuEntry<VoidCallback> {
+  final Api api;
+  const _LookEntry({required this.api});
+  @override
+  double get height => 96;
+  @override
+  bool represents(VoidCallback? value) => false;
+  @override
+  State<_LookEntry> createState() => _LookEntryState();
+}
+
+class _LookEntryState extends State<_LookEntry> {
+  Future<void> choose({String? theme, String? accent}) async {
+    await AppTheme.set(theme: theme, accentName: accent);
+    try {
+      await widget.api.post('/api/me/prefs', {'theme': ?theme, 'accent': ?accent});
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: AppTheme.changes,
+        builder: (context, _) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              for (final (v, icon, name) in [
+                ('system', Icons.brightness_auto_outlined, tr('System')),
+                ('light', Icons.light_mode_outlined, tr('Light')),
+                ('dark', Icons.dark_mode_outlined, tr('Dark')),
+                ('oled', Icons.contrast, 'OLED'),
+              ])
+                IconButton(
+                  tooltip: name,
+                  isSelected: AppTheme.choice.value == v,
+                  style: AppTheme.choice.value == v ? IconButton.styleFrom(backgroundColor: context.accent.withValues(alpha: .2), foregroundColor: context.accent) : null,
+                  icon: Icon(icon, size: 20),
+                  onPressed: () => choose(theme: v),
+                ),
+            ]),
+            const SizedBox(height: 4),
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              for (final e in AppTheme.accents.entries)
+                Semantics(
+                  button: true,
+                  selected: AppTheme.accent.value == e.key,
+                  label: e.key,
+                  child: InkWell(
+                    key: ValueKey('accent-${e.key}'),
+                    customBorder: const CircleBorder(),
+                    onTap: () => choose(accent: e.key),
+                    child: Padding(
+                      padding: const EdgeInsets.all(5),
+                      child: Container(
+                        width: 22,
+                        height: 22,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: e.value[context.isDark ? 0 : 1],
+                          border: AppTheme.accent.value == e.key ? Border.all(color: Theme.of(context).colorScheme.onSurface, width: 2) : null,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ]),
+          ]),
+        ),
       );
 }

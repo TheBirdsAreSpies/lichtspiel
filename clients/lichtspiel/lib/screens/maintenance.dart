@@ -19,7 +19,7 @@ class MaintenanceScreen extends StatelessWidget {
       child: Scaffold(
         appBar: AppBar(
           title: Text(tr('Maintenance')),
-          bottom: TabBar(isScrollable: isNarrow(context), tabs: [Tab(text: tr('Backups')), Tab(text: tr('Tools')), Tab(text: tr('Server log')), Tab(text: tr('Reported problems'))]),
+          bottom: TabBar(isScrollable: true, tabAlignment: isNarrow(context) ? TabAlignment.start : TabAlignment.center, tabs: [Tab(text: tr('Backups')), Tab(text: tr('Tools')), Tab(text: tr('Server log')), Tab(text: tr('Reported problems'))]),
         ),
         body: TabBarView(children: [
           _BackupsTab(api: api),

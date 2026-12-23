@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../api.dart';
+import '../widgets/glass.dart';
 import '../widgets/account.dart';
 import '../widgets/poster.dart';
 import 'detail.dart';
@@ -152,8 +153,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
         ]),
       ]),
     );
-    return Scaffold(
-      appBar: AppBar(
+    return GlassPage(
         title: narrow && list != null
             ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(tr('Watchlist')),
@@ -161,8 +161,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
               ])
             : Text(tr('Watchlist')),
         actions: [searchButton(context, widget.api), AccountButton(api: widget.api)],
-      ),
-      body: Column(children: [
+      head: Column(children: [
         if (narrow) compact else Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
           child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
@@ -208,11 +207,13 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
               ]),
             ),
           ),
+      ]),
+      body: (_, top) => Column(children: [
         Expanded(
           child: error != null
               ? ErrorView(error: error!, onRetry: reload)
               : list == null
-                  ? const GridSkeleton()
+                  ? Padding(padding: EdgeInsets.only(top: top), child: const GridSkeleton())
                   : list.isEmpty
                       ? ErrorView(
                           error: filters.isNotEmpty || years > 0 || search.text.trim().isNotEmpty || type.isNotEmpty
@@ -220,7 +221,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                               : tr('Your watchlist is empty. Use “Add to watchlist” on a movie or a show.'),
                         )
                       : GridView.builder(
-                          padding: const EdgeInsets.all(16),
+                          padding: EdgeInsets.fromLTRB(16, top + 16, 16, 16),
                           gridDelegate: PosterGrid(context),
                           itemCount: list.length,
                           itemBuilder: (_, i) => Poster(

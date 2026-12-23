@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../api.dart';
+import '../widgets/bar.dart' show isNarrow;
+import '../widgets/narrow_list.dart';
 import '../theme.dart';
 import '../i18n.dart';
 
@@ -328,11 +330,11 @@ class _ServerSettingsScreenState extends State<ServerSettingsScreen> {
               child: FilledButton.icon(onPressed: saving ? null : save, icon: const Icon(Icons.save_outlined), label: Text(tr('Save'))),
             ),
           ],
-          bottom: TabBar(isScrollable: true, tabs: [for (final p in ps.values) Tab(text: p.$1)]),
+          bottom: TabBar(isScrollable: true, tabAlignment: isNarrow(context) ? TabAlignment.start : TabAlignment.center, tabs: [for (final p in ps.values) Tab(text: p.$1)]),
         ),
         body: TabBarView(children: [
           for (final e in ps.entries)
-            ListView(padding: const EdgeInsets.all(16), children: [
+            NarrowList(children: [
               if (e.key == 'transcoder') info(),
               if (e.key == 'general') Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(tr('Data folder on the server: {resp}', {'resp': resp['data_dir']}), style: TextStyle(color: context.dim))),
               if (e.key == 'network' && resp['lan_url'] != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(tr('Address on the home network: {resp}', {'resp': resp['lan_url']}), style: TextStyle(color: context.dim))),

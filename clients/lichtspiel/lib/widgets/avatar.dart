@@ -21,7 +21,12 @@ class UserAvatar extends StatelessWidget {
       return CircleAvatar(radius: radius, backgroundColor: context.hair, backgroundImage: NetworkImage(api.img('$url'), headers: api.headersFor(api.img('$url'))));
     }
     if (emoji.isNotEmpty) return CircleAvatar(radius: radius, backgroundColor: context.hair, child: Text(emoji, style: TextStyle(fontSize: radius)));
-    return CircleAvatar(radius: radius, child: Text(name.isEmpty ? '?' : name[0].toUpperCase()));
+    return CircleAvatar(radius: radius, child: Text(
+      name.isEmpty ? '?' : name[0].toUpperCase(),
+      // (Without the line's room above and below, which is not the same: the letter stands in the middle.)
+      textHeightBehavior: const TextHeightBehavior(leadingDistribution: TextLeadingDistribution.even),
+      style: TextStyle(fontSize: radius, height: 1, fontWeight: FontWeight.w600),
+    ));
   }
 }
 

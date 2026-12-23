@@ -90,7 +90,9 @@ class AppTheme {
   static ThemeData get dark {
     final oled = choice.value == 'oled';
     return ThemeData.dark(useMaterial3: true).copyWith(
-      colorScheme: ColorScheme.fromSeed(seedColor: accentColor(true), brightness: Brightness.dark, surface: oled ? Colors.black : null),
+      colorScheme: _scheme(true, oled),
+      tabBarTheme: _tabs(true),
+      cardTheme: _card(oled ? const Color(0xFF0B0C0D) : const Color(0xFF1C2025), oled ? const Color(0xFF25282C) : const Color(0xFF2E343B)),
       scaffoldBackgroundColor: oled ? Colors.black : darkBg,
       appBarTheme: _bar(oled ? Colors.black : darkBg),
       dialogTheme: _dialog(oled ? const Color(0xFF0B0C0D) : const Color(0xFF1C2025)),
@@ -101,6 +103,64 @@ class AppTheme {
       snackBarTheme: oled ? _snack(const Color(0xFF17191B), const Color(0xFF25282C), const Color(0xFFECEEF1), true) : _snack(const Color(0xFF252A30), const Color(0xFF2E343B), const Color(0xFFECEEF1), true),
     );
   }
+
+  /// The colours of buttons, switches, chips and surfaces: the accent as it is and the web apps' neutral greys.
+  /// (Material 3 derives them all from the accent: a paler accent, and greys with a tint of it.)
+  static ColorScheme _scheme(bool dark, bool oled) {
+    final accent = accentColor(dark), on = onAccentColor(dark);
+    final bg = oled ? Colors.black : dark ? darkBg : lightBg;
+    final panel = oled ? const Color(0xFF0B0C0D) : dark ? const Color(0xFF1C2025) : Colors.white;
+    final panel2 = oled ? const Color(0xFF17191B) : dark ? const Color(0xFF252A30) : const Color(0xFFECEEF2);
+    final line = oled ? const Color(0xFF25282C) : dark ? const Color(0xFF2E343B) : const Color(0xFFD9DDE3);
+    final text = dark ? const Color(0xFFECEEF2) : const Color(0xFF1B1F24);
+    final quiet = dark ? const Color(0xFF9AA0AB) : const Color(0xFF5B646F);
+    // What is chosen (a segment, a chip, the menu's mark): the accent, faint on the panel.
+    final chosen = Color.alphaBlend(accent.withValues(alpha: dark ? .26 : .16), panel);
+    return ColorScheme.fromSeed(seedColor: accent, brightness: dark ? Brightness.dark : Brightness.light).copyWith(
+      primary: accent,
+      onPrimary: on,
+      primaryContainer: chosen,
+      onPrimaryContainer: text,
+      secondary: accent,
+      onSecondary: on,
+      secondaryContainer: chosen,
+      onSecondaryContainer: text,
+      surface: bg,
+      onSurface: text,
+      onSurfaceVariant: quiet,
+      surfaceContainerLowest: bg,
+      surfaceContainerLow: panel,
+      surfaceContainer: panel,
+      surfaceContainerHigh: panel2,
+      surfaceContainerHighest: panel2,
+      outline: Color.alphaBlend(quiet.withValues(alpha: .55), panel),
+      outlineVariant: line,
+      surfaceTint: Colors.transparent,
+    );
+  }
+
+  /// Tabs as wide as their names, in the middle; under the mouse a faint, rounded mark instead of a hard box.
+  static TabBarThemeData _tabs(bool dark) {
+    final accent = accentColor(dark);
+    return TabBarThemeData(
+      splashBorderRadius: const BorderRadius.vertical(top: Radius.circular(10)),
+      overlayColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.pressed)
+          ? accent.withValues(alpha: .16)
+          : s.contains(WidgetState.focused)
+              ? accent.withValues(alpha: .20)
+              : s.contains(WidgetState.hovered)
+                  ? accent.withValues(alpha: .10)
+                  : null),
+    );
+  }
+
+  /// Cards as the web apps' panels: the panel colour with a hairline.
+  static CardThemeData _card(Color bg, Color line) => CardThemeData(
+        color: bg,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: line)),
+      );
 
   /// Dialogs as the web apps' modal: the neutral panel colour (--panel), 12 corners. (Material 3 would tint
   /// them with the accent colour, a violet grey with the violet accent.)
@@ -141,7 +201,9 @@ class AppTheme {
   static AppBarTheme _bar(Color bg) => AppBarTheme(backgroundColor: bg, surfaceTintColor: Colors.transparent, scrolledUnderElevation: 0);
 
   static ThemeData get light => ThemeData.light(useMaterial3: true).copyWith(
-        colorScheme: ColorScheme.fromSeed(seedColor: accentColor(false), brightness: Brightness.light),
+        colorScheme: _scheme(false, false),
+        tabBarTheme: _tabs(false),
+        cardTheme: _card(Colors.white, const Color(0xFFD9DDE3)),
         scaffoldBackgroundColor: lightBg,
         appBarTheme: _bar(lightBg),
         dialogTheme: _dialog(Colors.white),
