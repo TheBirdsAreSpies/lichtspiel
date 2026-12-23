@@ -1833,6 +1833,52 @@
   "returns": "The poster (JPEG)",
   "example": "/api/night/K7Q2MX/poster/10?w=300"
  },
+ "GET /api/together/{code}/guest": {
+  "auth": "user",
+  "returns": {"guest": {"link": "http://nas:8484/#/join/3f9c0a7b2e5d4c1a8d1e6f2a9b3c7e40", "qr": "<?xml …", "control": false, "guests": 1}, "publicUrl": true},
+  "example": "/api/together/a1b2c3d4e5f60718/guest"
+ },
+ "POST /api/together/{code}/guest": {
+  "auth": "user",
+  "body": {"control": false},
+  "returns": {"guest": {"link": "http://nas:8484/#/join/3f9c0a7b2e5d4c1a8d1e6f2a9b3c7e40", "qr": "<?xml …", "control": false, "guests": 1}, "publicUrl": true},
+  "example": "/api/together/a1b2c3d4e5f60718/guest"
+ },
+ "DELETE /api/together/{code}/guest": {
+  "auth": "user",
+  "returns": {"ok": true},
+  "example": "/api/together/a1b2c3d4e5f60718/guest"
+ },
+ "GET /api/guest-room/{code}": {
+  "auth": "none",
+  "params": {"key": "Your key from joining", "item": "The title your player has already"},
+  "returns": {"item": 10, "title": "Heat", "season": null, "episode": null, "episodeTitle": "", "year": 1995, "summary": "A group of professional bank robbers…", "duration": 10200000, "genres": ["Crime"], "contentRating": "R", "from": "Anna", "poster": "/api/guest-room/3f9c0a7b2e5d4c1a8d1e6f2a9b3c7e40/poster?item=10", "playing": true, "name": "Oma", "room": {"position": 61500, "paused": false, "seq": 4, "by": "Anna", "control": false, "elsewhere": false, "people": ["Anna", "Oma"]}},
+  "example": "/api/guest-room/3f9c0a7b2e5d4c1a8d1e6f2a9b3c7e40?key=8d1e6f2a9b3c7e403f9c0a7b2e5d4c1a"
+ },
+ "POST /api/guest-room/{code}/join": {
+  "auth": "none",
+  "body": {"name": "Oma"},
+  "returns": {"item": 10, "title": "Heat", "season": null, "episode": null, "episodeTitle": "", "year": 1995, "summary": "A group of professional bank robbers…", "duration": 10200000, "genres": ["Crime"], "contentRating": "R", "from": "Anna", "poster": "/api/guest-room/3f9c0a7b2e5d4c1a8d1e6f2a9b3c7e40/poster?item=10", "playing": true, "name": "Oma", "room": {"position": 61500, "paused": false, "seq": 4, "by": "Anna", "control": false, "elsewhere": false, "people": ["Anna", "Oma"]}, "key": "8d1e6f2a9b3c7e403f9c0a7b2e5d4c1a"},
+  "example": "/api/guest-room/3f9c0a7b2e5d4c1a8d1e6f2a9b3c7e40/join"
+ },
+ "POST /api/guest-room/{code}/update": {
+  "auth": "none",
+  "body": {"key": "8d1e6f2a9b3c7e403f9c0a7b2e5d4c1a", "position": 61500, "paused": true},
+  "returns": {"seq": 5},
+  "example": "/api/guest-room/3f9c0a7b2e5d4c1a8d1e6f2a9b3c7e40/update"
+ },
+ "GET /api/guest-room/{code}/poster": {
+  "auth": "none",
+  "params": {"w": "Width in pixels"},
+  "returns": "The poster (JPEG)",
+  "example": "/api/guest-room/3f9c0a7b2e5d4c1a8d1e6f2a9b3c7e40/poster?w=400"
+ },
+ "GET /api/guest-room/{code}/{key}/stream/{what}": {
+  "auth": "none",
+  "params": {"offset": "Where to start (seconds)", "quality": "original, 1080p-8, 720p-3 …", "audio": "An audio stream's index", "subtitle": "A picture subtitle to burn in", "part": "A split movie's file (0 = the first)", "videoCodecs": "What the browser plays besides H.264"},
+  "returns": "The video, a WebVTT subtitle, or for decision {method, allowed, start}",
+  "example": "/api/guest-room/3f9c0a7b2e5d4c1a8d1e6f2a9b3c7e40/8d1e6f2a9b3c7e403f9c0a7b2e5d4c1a/stream/decision"
+ },
  "GET /api/shares": {
   "auth": "admin",
   "returns": {"shares": [{"code": "3f9c0a7b2e5d4c1a8d1e6f2a9b3c7e40", "link": "http://nas:8484/#/watch/3f9c0a7b2e5d4c1a8d1e6f2a9b3c7e40", "qr": "<?xml …", "item": 10, "title": "Heat", "season": null, "episode": null, "episodeTitle": "", "note": "Oma", "createdAt": 1766500000, "expiresAt": 1766759200, "maxPlays": 1, "plays": 0, "active": true}], "publicUrl": true},
@@ -4893,6 +4939,7 @@
     "kids_mode": true,
     "movie_night": true,
     "guest_links": true,
+    "guest_rooms_all": true,
     "notifications": true,
     "offline_episodes": true,
     "analyze_loudness": false,
@@ -5042,6 +5089,7 @@
     "kids_mode": true,
     "movie_night": true,
     "guest_links": true,
+    "guest_rooms_all": true,
     "notifications": true,
     "offline_episodes": true,
     "analyze_loudness": false,

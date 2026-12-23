@@ -378,8 +378,17 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   the dashboard a converted stream runs under the name of the admin who made the link. For watching from
   outside, the server needs a public address (Server settings → *Address used in invite links*; see
   [remote-access.md](remote-access.md)). Links ended, used up or past their day answer the same: no longer
-  valid. Switchable in the server settings (*Guest links*, on by default; off, none works). API:
-  `GET`/`POST /api/shares`, `DELETE /api/shares/{code}`; without a sign-in `GET /api/share/{code}`.
+  valid. Switchable in the server settings (*Guest links*, on by default; off, none works).
+  **Guests in a “Watch together” room:** whoever is in a room can also ask guests in (*Invite guests* in its
+  dialog; in the web player under *Invite more*). They open the link or scan the QR code, type in a name and
+  watch along in the browser, at the same place as everyone; their names show in the room. They only follow,
+  unless *Guests may also play, pause and jump* is ticked. The link is good for that room only: for its title,
+  or for an episode's whole show, so guests go along to the next episode; while the room plays something else
+  they wait. It ends with the room. Up to 8 guests, each with a stream of their own. Who may ask guests in is
+  chosen in the server settings: *Everyone may invite guests to watch together* (on by default, to what they
+  may see themselves; never profiles in kids mode), or, off, only admins. API:
+  `GET`/`POST /api/shares`, `DELETE /api/shares/{code}`; without a sign-in `GET /api/share/{code}`. For rooms:
+  `/api/together/{code}/guest`; without a sign-in `GET /api/guest-room/{code}`.
 - **Own channels** — programmes that run on their own, like television (*Channels* in the menu; in the app under
   *Sender*). An admin makes one from a **show** (its episodes, without the specials), a **collection** or a
   **genre** (their movies and the episodes of their shows, from all libraries or one), in order (episodes as

@@ -279,6 +279,7 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
         ("GET", ["api", "together", code]) => crate::api::actions::together_get(app, &user, code),
         ("GET", ["api", "together", code, "people"]) => crate::api::actions::together_people(app, &user, code),
         ("POST", ["api", "together", code, "invite"]) => crate::api::actions::together_invite(app, ctx, &user, code),
+        ("GET" | "POST" | "DELETE", ["api", "together", code, "guest"]) => crate::api::guest_room::manage(app, ctx, &user, code),
         ("DELETE", ["api", "together", code, "invite"]) => crate::api::actions::together_decline(&user, code),
         ("POST", ["api", "together", code]) | ("PUT", ["api", "together", code]) => crate::api::actions::together_update(app, ctx, &user, code),
         ("DELETE", ["api", "together", code]) => crate::api::actions::together_leave(&user, code),

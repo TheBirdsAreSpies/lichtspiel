@@ -23,7 +23,7 @@ fn now() -> u64 { crate::data::db::now() }
 
 fn over() -> Resp { fail(404, "This link is no longer valid") }
 
-fn shareable(it: &Item) -> bool {
+pub(super) fn shareable(it: &Item) -> bool {
     matches!(it.kind, ItemKind::Movie | ItemKind::Episode) && it.file.is_some()
 }
 
@@ -96,15 +96,21 @@ pub fn end(app: &Arc<App>, user: &User, code: &str) -> Resp {
     ok(json!({"ok": true}))
 }
 
+/// The person a guest's streams run as: `u` without an admin's rights and downloads.
+pub(super) fn as_guest(u: &User) -> User {
+    let mut u = u.clone();
+    u.admin = false;
+    u.allow_download = Some(false);
+    u
+}
+
 /// The link with this code as it stands, its title and the person its streams run as: the admin who made it,
 /// without an admin's rights. None: unknown, switched off, the title or the admin is gone.
 fn find(db: &Db, code: &str) -> Option<(Share, Item, User)> {
     if !db.settings.guest_links { return None; }
     let s = db.shares.iter().find(|s| crate::accounts::auth::same(&s.code, code))?;
     let it = db.items.get(&s.item).filter(|i| shareable(i))?;
-    let mut u = db.user(s.by).filter(|u| u.admin)?.clone();
-    u.admin = false;
-    u.allow_download = Some(false);
+    let u = as_guest(db.user(s.by).filter(|u| u.admin)?);
     db.can_see_item(&u, it).then(|| (s.clone(), it.clone(), u))
 }
 
@@ -124,11 +130,20 @@ pub fn info(app: &Arc<App>, ctx: &Ctx, code: &str) -> Resp {
 }
 
 fn guest_json(db: &Db, s: &Share, it: &Item, user: &User, playing: bool) -> Value {
+    let mut v = title_json(db, it, user, playing);
+    v["from"] = json!(db.user(s.by).map(|u| u.display_name()));
+    v["expiresAt"] = json!(s.expires_at);
+    v["playsLeft"] = json!((s.max_plays > 0).then(|| s.max_plays.saturating_sub(s.plays)));
+    v["poster"] = json!(format!("/api/share/{}/poster", s.code));
+    v["playing"] = json!(playing);
+    v
+}
+
+/// A title for a guest's page; `playing`: with the audio tracks, subtitles and parts for the player.
+pub(super) fn title_json(db: &Db, it: &Item, user: &User, playing: bool) -> Value {
     let (title, episode, episode_title) = title_of(db, it);
     let mut v = json!({"title": title, "season": episode.and_then(|e| e.0), "episode": episode.and_then(|e| e.1), "episodeTitle": episode_title,
-        "year": it.year, "summary": it.summary, "duration": it.duration_ms, "genres": it.genres, "contentRating": it.content_rating,
-        "from": db.user(s.by).map(|u| u.display_name()), "expiresAt": s.expires_at, "playsLeft": (s.max_plays > 0).then(|| s.max_plays.saturating_sub(s.plays)),
-        "poster": format!("/api/share/{}/poster", s.code), "playing": playing});
+        "year": it.year, "summary": it.summary, "duration": it.duration_ms, "genres": it.genres, "contentRating": it.content_rating});
     if playing {
         let full = item_json(db, user, it, true);
         let m = &full["Media"][0];
@@ -176,26 +191,41 @@ pub fn start(app: &Arc<App>, ctx: &Ctx, code: &str) -> Resp {
 
 /// GET /api/share/{code}/poster: only this title's (an episode's: its show's).
 pub fn poster(app: &Arc<App>, ctx: &Ctx, code: &str) -> Resp {
-    let (id, user) = {
+    let (it, user) = {
         let db = app.db.lock().unwrap();
         let Some((s, it, user)) = find(&db, code) else { return over() };
         if !startable(&s) && s.viewings.iter().all(|v| v.1 <= now()) { return over(); }
-        let mut top = &it;
-        while let Some(p) = top.parent_id.and_then(|p| db.items.get(&p)) { top = p; }
-        (top.id, user)
+        (it, user)
     };
-    handlers::thumb(app, &user, &id.to_string(), ctx.num("w").map(|w| w.min(1000) as u32))
+    poster_of(app, ctx, &it, &user)
+}
+
+/// A title's poster; an episode's: its show's.
+pub(super) fn poster_of(app: &Arc<App>, ctx: &Ctx, it: &Item, user: &User) -> Resp {
+    let id = {
+        let db = app.db.lock().unwrap();
+        let mut top = it;
+        while let Some(p) = top.parent_id.and_then(|p| db.items.get(&p)) { top = p; }
+        top.id
+    };
+    handlers::thumb(app, user, &id.to_string(), ctx.num("w").map(|w| w.min(1000) as u32))
 }
 
 /// GET /api/share/{code}/{key}/stream/{what}: while a viewing runs, how the title plays here ("decision"), the
 /// file itself ("file"), converted ("video.mp4") or a text subtitle ("subtitles", {n}).
 pub fn stream(app: &Arc<App>, ctx: &Ctx, code: &str, key: &str, what: &[&str]) -> Resp {
-    let (it, user, limit, boost, converting) = {
+    let (it, user) = {
         let db = app.db.lock().unwrap();
         let Some((s, it, user)) = find(&db, code) else { return over() };
         if !watching(&s, key) { return over(); }
-        (it, user, db.settings.remote_max_mbps, db.settings.boost_dialogue, db.settings.transcoding_enabled)
+        (it, user)
     };
+    stream_item(app, ctx, &it, &user, what)
+}
+
+/// The video of a title for a guest, run as `user` (see as_guest).
+pub(super) fn stream_item(app: &Arc<App>, ctx: &Ctx, it: &Item, user: &User, what: &[&str]) -> Resp {
+    let (limit, boost, converting) = { let st = app.settings(); (st.remote_max_mbps, st.boost_dialogue, st.transcoding_enabled) };
     let params = ctx.params.iter().filter(|(k, _)| STREAM_PARAMS.iter().any(|p| p.eq_ignore_ascii_case(k))).cloned().collect();
     let c = Ctx { method: ctx.method.clone(), path: ctx.path.clone(), params, body: Value::Null, user: None, host: ctx.host.clone(), range: ctx.range.clone(), token: None,
         remote: ctx.remote, remote_trusted: ctx.remote_trusted, lan_extra: ctx.lan_extra, device: ctx.device.clone() };
@@ -215,10 +245,10 @@ pub fn stream(app: &Arc<App>, ctx: &Ctx, code: &str, key: &str, what: &[&str]) -
         ["file"] => {
             let Some(f) = it.part(c.num("part").unwrap_or(0) as usize) else { return fail(404, "No such part") };
             if transcode::decide(f, &handlers::transcode_request(limit, boost, &c)).method != Method::Direct { return fail(403, "This file is converted for guests"); }
-            handlers::direct_file(app, &c, &user, &id)
+            handlers::direct_file(app, &c, user, &id)
         }
-        ["video.mp4"] => handlers::progressive(app, &c, &user, &id),
-        ["subtitles", n] => handlers::subtitles(app, &c, &user, &id, n),
+        ["video.mp4"] => handlers::progressive(app, &c, user, &id),
+        ["subtitles", n] => handlers::subtitles(app, &c, user, &id, n),
         _ => fail(404, "Not found"),
     }
 }

@@ -796,6 +796,71 @@ fn watching_together_a_room_its_people_and_invitations() {
     assert_eq!(l.admin("GET", &format!("/api/together/{code}"), Value::Null).0, 404);
 }
 
+#[test]
+fn guests_watch_along_in_a_room_with_a_name_only_as_long_as_it_plays_their_title() {
+    let l = library("act-guest-room");
+    for i in [10, 11, 20, 32, 33] { give_file(&l, i); }
+    // Someone who is no admin asks guests in: only from inside the room.
+    let code = l.kid("POST", "/api/together", json!({"item": 32})).1["code"].as_str().unwrap().to_string();
+    let guest = format!("/api/together/{code}/guest");
+    assert_eq!(l.admin("POST", &guest, json!({})).0, 403, "not in the room");
+    assert!(l.kid("GET", &guest, Value::Null).1["guest"].is_null());
+    let (s, v) = l.kid("POST", &guest, json!({}));
+    assert_eq!((s, v["guest"]["control"].as_bool()), (200, Some(false)), "{v}");
+    let gcode = v["guest"]["link"].as_str().unwrap().rsplit('/').next().unwrap().to_string();
+    let at = format!("/api/guest-room/{gcode}");
+    // The guest sees the title and joins with a name; a second one of that name gets a number.
+    let (s, v) = l.send("", "GET", &at, Value::Null);
+    assert_eq!((s, v["title"].as_str(), v["episodeTitle"].as_str(), v["playing"].as_bool()), (200, Some("Lost"), Some("Pilot"), Some(false)), "{v}");
+    assert!(v.get("audio").is_none() && !v.to_string().contains(".mp4"), "{v}");
+    assert_eq!(l.send("", "POST", &format!("{at}/join"), json!({"name": " "})).0, 400);
+    let (s, v) = l.send("", "POST", &format!("{at}/join"), json!({"name": "Oma"}));
+    assert_eq!((s, v["name"].as_str(), v["audio"].is_array()), (200, Some("Oma"), true), "{v}");
+    let key = v["key"].as_str().unwrap().to_string();
+    assert_eq!(l.send("", "POST", &format!("{at}/join"), json!({"key": key})).1["key"].as_str(), Some(key.as_str()), "the same guest again");
+    assert_eq!(l.send("", "POST", &format!("{at}/join"), json!({"name": "Oma"})).1["name"], "Oma 2");
+    let (_, room) = l.kid("GET", &format!("/api/together/{code}"), Value::Null);
+    let names: Vec<&str> = room["members"].as_array().unwrap().iter().map(|m| m["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["kid", "Oma", "Oma 2"], "{room}");
+    // They follow; steering only when the room lets them.
+    let update = |b: Value| l.send("", "POST", &format!("{at}/update"), b);
+    assert_eq!(update(json!({"key": key, "paused": false})).0, 403);
+    l.kid("POST", &guest, json!({"control": true}));
+    assert_eq!(update(json!({"key": "wrong", "paused": false})).0, 403);
+    assert_eq!(update(json!({"key": key, "position": 5000, "paused": true})).0, 200);
+    let (_, room) = l.kid("GET", &format!("/api/together/{code}"), Value::Null);
+    assert_eq!((room["by"].as_str(), room["position"].as_u64()), (Some("Oma"), Some(5000)), "{room}");
+    // The video only with their key.
+    assert_eq!(l.send("", "GET", &format!("{at}/wrong/stream/decision"), Value::Null).0, 404);
+    assert_eq!(l.send("", "GET", &format!("{at}/{key}/stream/decision"), Value::Null).0, 200);
+    // On to the next episode: the guest goes along. Another title: they wait, and get nothing of it.
+    l.kid("POST", &format!("/api/together/{code}"), json!({"item": 33}));
+    let (_, v) = l.send("", "GET", &format!("{at}?key={key}&item=32"), Value::Null);
+    assert_eq!((v["item"].as_u64(), v["episodeTitle"].as_str()), (Some(33), Some("Tabula Rasa")), "{v}");
+    assert!(l.send("", "GET", &format!("{at}?key={key}&item=33"), Value::Null).1.get("title").is_none(), "known already");
+    l.kid("POST", &format!("/api/together/{code}"), json!({"item": 10}));
+    let (_, v) = l.send("", "GET", &format!("{at}?key={key}"), Value::Null);
+    assert!(v["room"]["elsewhere"] == true && v["item"].is_null() && !v.to_string().contains("Heat"), "{v}");
+    assert_eq!(l.send("", "GET", &format!("{at}/{key}/stream/decision"), Value::Null).0, 404);
+    assert_eq!(l.send("", "GET", &format!("{at}/poster"), Value::Null).0, 404);
+    l.kid("POST", &format!("/api/together/{code}"), json!({"item": 32}));
+    assert_eq!(l.send("", "GET", &at, Value::Null).0, 200);
+    // Only admins may ask guests in: the profile's link ends at once, and they are told so.
+    l.app.db.lock().unwrap().settings.guest_rooms_all = false;
+    assert_eq!(l.send("", "GET", &at, Value::Null).0, 404);
+    assert_eq!(l.kid("POST", &guest, json!({})).0, 403);
+    assert_eq!((l.kid("GET", "/api/me", Value::Null).1["guest_rooms"].as_bool(), l.admin("GET", "/api/me", Value::Null).1["guest_rooms"].as_bool()), (Some(false), Some(true)));
+    l.app.db.lock().unwrap().settings.guest_rooms_all = true;
+    // Nor may a profile in kids mode.
+    l.app.db.lock().unwrap().users[1].kids = true;
+    assert_eq!(l.kid("POST", &guest, json!({})).0, 403);
+    l.app.db.lock().unwrap().users[1].kids = false;
+    assert_eq!(l.send("", "GET", &at, Value::Null).0, 200);
+    // The room over: so is the link.
+    l.kid("DELETE", &format!("/api/together/{code}"), Value::Null);
+    assert_eq!(l.send("", "GET", &at, Value::Null).0, 404);
+}
+
 // ---- a library's pages
 
 #[test]

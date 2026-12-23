@@ -49,6 +49,7 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
                 v["kids"] = json!(user.kids_now(&db.settings));
                 v["movie_night"] = json!(db.settings.movie_night);
                 v["guest_links"] = json!(user.admin && db.settings.guest_links);
+                v["guest_rooms"] = json!(crate::api::guest_room::may_invite(&db.settings, &user));
                 v["notifications"] = json!(db.settings.notifications);
                 v["offline_episodes"] = json!(db.settings.offline_episodes);
             }

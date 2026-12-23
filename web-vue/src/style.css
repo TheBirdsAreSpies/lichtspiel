@@ -1206,6 +1206,11 @@ input.num { width: 100px; }
 .watch-seek { width: 100%; }
 .watch-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .watch-row select { max-width: 170px; }
+.watch-with { opacity: .75; }
+.watch-join { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.watch-join p { flex-basis: 100%; margin: 0; }
+.watch-seek:disabled { opacity: .6; }
+.room-guests { margin-top: 14px; }
 .watch-space { flex: 1; }
 .watch-spin { position: absolute; left: 50%; top: 50%; }
 .watch-error { position: absolute; left: 0; right: 0; top: 40%; text-align: center; }

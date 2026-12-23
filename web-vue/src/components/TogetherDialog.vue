@@ -3,10 +3,11 @@
 // you ask people in or send the link, and starts watching.
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { api, get, list, type Item } from '../api';
+import { api, get, list, session, type Item } from '../api';
 import { t } from '../i18n';
 import { toast } from '../toast';
 import Modal from './Modal.vue';
+import RoomGuests from './RoomGuests.vue';
 import TogetherPeople from './TogetherPeople.vue';
 
 const props = defineProps<{ item: Item }>();
@@ -42,6 +43,7 @@ function start() { emit('close'); router.push('/together/' + code.value); }
       <h3>{{ t('Or send the link') }}</h3>
       <p class="dim">{{ t('For someone with an account here that may see this library.') }}</p>
       <input class="full" :value="url" readonly @click="($event.target as HTMLInputElement).select()">
+      <RoomGuests v-if="session.me?.guest_rooms" :code="code" />
     </template>
     <template #actions>
       <button class="primary" :disabled="!code" @click="start">{{ t('▶ Start watching') }}</button>

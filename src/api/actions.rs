@@ -445,44 +445,59 @@ pub fn delete_media_json(app: &Arc<App>, user: &User, iid: u64) -> (u16, Value) 
 
 /// One "Watch together" room: everyone in it plays the same video at the
 /// same place. Whoever plays, pauses or seeks moves everyone (kept in memory).
-struct Room {
-    item_id: u64,
+pub(super) struct Room {
+    pub(super) item_id: u64,
     host: u64,
     /// user id → (name, last seen)
-    members: BTreeMap<u64, (String, Instant)>,
+    pub(super) members: BTreeMap<u64, (String, Instant)>,
     position_ms: u64,
-    paused: bool,
+    pub(super) paused: bool,
     since: Instant,
     /// Goes up with every change, so players know when to follow.
-    seq: u64,
-    by: String,
+    pub(super) seq: u64,
+    pub(super) by: String,
     /// People asked to join from inside the app: user id → (who asked, when).
     /// Joining or saying no takes them off.
     invited: BTreeMap<u64, (String, Instant)>,
+    /// Guests without an account (api::guest_room).
+    pub(super) guest: Option<super::guest_room::Access>,
 }
 
 /// An invitation not answered after this long is no longer shown.
 const INVITE_SECONDS: u64 = 30 * 60;
 
-fn rooms() -> &'static Mutex<HashMap<String, Room>> {
+pub(super) fn rooms() -> &'static Mutex<HashMap<String, Room>> {
     static R: OnceLock<Mutex<HashMap<String, Room>>> = OnceLock::new();
     R.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
 impl Room {
-    fn position(&self) -> u64 {
+    pub(super) fn position(&self) -> u64 {
         if self.paused { self.position_ms } else { self.position_ms + self.since.elapsed().as_millis() as u64 }
     }
     fn json(&self, code: &str, db: &Db) -> Value {
-        let alive: Vec<Value> = self.members.iter().filter(|(_, (_, seen))| seen.elapsed().as_secs() < 20)
-            .map(|(id, (name, _))| json!({"id": id, "name": name, "host": *id == self.host})).collect();
         json!({"code": code, "item": self.item_id, "title": db.items.get(&self.item_id).map(|i| i.title.clone()),
-            "position": self.position(), "paused": self.paused, "seq": self.seq, "by": self.by, "members": alive})
+            "position": self.position(), "paused": self.paused, "seq": self.seq, "by": self.by, "members": self.people()})
+    }
+    /// Who is here right now, the guests last.
+    pub(super) fn people(&self) -> Vec<Value> {
+        self.members.iter().filter(|(_, (_, seen))| seen.elapsed().as_secs() < 20).map(|(id, (name, _))| json!({"id": id, "name": name, "host": *id == self.host}))
+            .chain(self.guest.iter().flat_map(|g| g.people())).collect()
+    }
+    /// Someone with an account was in it within the hour.
+    pub(super) fn alive(&self) -> bool { self.members.values().any(|(_, seen)| seen.elapsed().as_secs() < 3600) }
+    /// Played, paused or moved by `by`: the others follow.
+    pub(super) fn moved(&mut self, position: Option<f64>, paused: Option<bool>, by: String) {
+        self.position_ms = position.map_or_else(|| self.position(), |p| p.max(0.0) as u64);
+        if let Some(p) = paused { self.paused = p; }
+        self.since = Instant::now();
+        self.seq += 1;
+        self.by = by;
     }
 }
 
 fn forget_old_rooms(map: &mut HashMap<String, Room>) {
-    map.retain(|_, r| r.members.values().any(|(_, seen)| seen.elapsed().as_secs() < 3600));
+    map.retain(|_, r| r.alive());
 }
 
 pub fn together_create(app: &Arc<App>, ctx: &Ctx, user: &User) -> Resp {
@@ -503,7 +518,7 @@ pub fn together_create(app: &Arc<App>, ctx: &Ctx, user: &User) -> Resp {
     };
     let mut members = BTreeMap::new();
     members.insert(user.id, (user.display_name(), Instant::now()));
-    let room = Room { item_id: iid, host: user.id, members, position_ms, paused: true, since: Instant::now(), seq: 1, by: user.display_name(), invited: BTreeMap::new() };
+    let room = Room { item_id: iid, host: user.id, members, position_ms, paused: true, since: Instant::now(), seq: 1, by: user.display_name(), invited: BTreeMap::new(), guest: None };
     let v = room.json(&code, &db);
     map.insert(code, room);
     js(201, v)
@@ -593,11 +608,7 @@ pub fn together_update(app: &Arc<App>, ctx: &Ctx, user: &User, code: &str) -> Re
         if db.items.get(&iid).is_none_or(|it| !db.can_see_item(user, it) || it.file.is_none()) { return fail(404, "Not found"); }
         room.item_id = iid;
     }
-    if let Some(p) = ctx.body.get("position").and_then(|v| v.as_f64()) { room.position_ms = p.max(0.0) as u64; } else { room.position_ms = room.position(); }
-    if let Some(b) = ctx.body.get("paused").and_then(|v| v.as_bool()) { room.paused = b; }
-    room.since = Instant::now();
-    room.seq += 1;
-    room.by = user.display_name();
+    room.moved(ctx.body.get("position").and_then(|v| v.as_f64()), ctx.body.get("paused").and_then(|v| v.as_bool()), user.display_name());
     room.members.insert(user.id, (user.display_name(), Instant::now()));
     ok(room.json(code, &db))
 }

@@ -21,6 +21,8 @@ export const router = createRouter({
     { path: '/night/:code', name: 'night-code', component: () => import('./views/NightView.vue'), props: true, meta: { open: true } },
     // A guest link: one title without an account.
     { path: '/watch/:code', name: 'watch', component: () => import('./views/WatchView.vue'), props: true, meta: { open: true } },
+    // The same player for a guest in a "Watch together" room.
+    { path: '/join/:code', name: 'join', component: () => import('./views/WatchView.vue'), props: r => ({ code: String(r.params.code), room: true }), meta: { open: true } },
     { path: '/duplicates', name: 'duplicates', component: () => import('./views/DuplicatesView.vue'), meta: { admin: true } },
     { path: '/reports', name: 'reports', component: () => import('./views/ReportsView.vue'), meta: { admin: true } },
     { path: '/dashboard', name: 'dashboard', component: () => import('./views/DashboardView.vue'), meta: { admin: true } },

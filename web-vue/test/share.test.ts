@@ -4,6 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { session, type Item } from '../src/api';
 import GuestLinkDialog from '../src/components/GuestLinkDialog.vue';
+import RoomGuests from '../src/components/RoomGuests.vue';
 import ItemMenu from '../src/components/ItemMenu.vue';
 import { setLang } from '../src/i18n';
 import { router } from '../src/router';
@@ -89,6 +90,80 @@ describe('guest links', () => {
     await w.get('.watch-seek').trigger('change');
     await flushPromises();
     expect(w.find('video').attributes('src')).toContain('offset=600.000');
+    w.unmount();
+  });
+
+  it('a guest in a room joins with a name and follows it; steers only where the room lets guests', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+    let room = { position: 60000, paused: false, seq: 3, control: false, elsewhere: false, people: ['anna', 'Oma'] };
+    const base = { ...STARTED, item: 32, title: 'Lost', key: 'k1', poster: '/api/guest-room/g/poster?item=32' };
+    let next: Record<string, unknown> = {};
+    calls = fakeServer({
+      'GET /api/guest-room/g': (c: Call) => (c.path.includes('key=') ? { item: 32, room, ...next } : { ...INFO, item: 32, title: 'Lost', room: { ...room, people: ['anna'] } }),
+      'POST /api/guest-room/g/join': () => ({ ...base, name: 'Oma', room }),
+      'POST /api/guest-room/g/update': { seq: 9 },
+      'GET /api/guest-room/g/k1/stream/decision': (c: Call) => ({ method: 'transcode', allowed: true, start: Number(/offset=([\d.]+)/.exec(c.path)![1]) }),
+    });
+    const w = mount(WatchView, { global, props: { code: 'g', room: true } });
+    await flushPromises();
+    expect(w.text()).toContain('Anna invites you to watch together:');
+    await w.get('input').setValue('Oma');
+    await w.get('form').trigger('submit');
+    await vi.waitFor(() => expect(w.find('video').attributes('src')).toContain('/api/guest-room/g/k1/stream/video.mp4?offset=60.000'));
+    expect(calls.find(c => c.method === 'POST')!.body).toEqual({ name: 'Oma' });
+    expect(w.text()).toContain('Watching together: anna, Oma');
+    // Only following: nothing to steer with.
+    expect(w.find('[aria-label=Pause], [aria-label=Play]').exists()).toBe(false);
+    expect(w.get('.watch-seek').attributes('disabled')).toBeDefined();
+    // Someone jumps, then pauses.
+    room = { ...room, position: 600000, seq: 4 };
+    await vi.advanceTimersByTimeAsync(2000);
+    await flushPromises();
+    expect(w.find('video').attributes('src')).toContain('offset=600.000');
+    room = { ...room, paused: true, seq: 5 };
+    pause.mockClear();
+    await vi.advanceTimersByTimeAsync(2000);
+    await flushPromises();
+    expect(pause).toHaveBeenCalled();
+    // Guests may steer now: a jump goes to the others.
+    room = { ...room, control: true };
+    await vi.advanceTimersByTimeAsync(2000);
+    await flushPromises();
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60000);
+    await w.get('.watch-seek').setValue(900);
+    await w.get('.watch-seek').trigger('change');
+    await flushPromises();
+    expect(calls.filter(c => c.path.endsWith('/update')).at(-1)!.body).toMatchObject({ key: 'k1', position: 900000 });
+    // On to the next episode; then to something the link is not for.
+    next = { ...base, item: 33, episodeTitle: 'Two' };
+    room = { ...room, position: 0, paused: false, seq: 10 };
+    await vi.advanceTimersByTimeAsync(2000);
+    await flushPromises();
+    expect(w.text()).toContain('Two');
+    next = { item: null };
+    room = { ...room, elsewhere: true, seq: 11 };
+    await vi.advanceTimersByTimeAsync(2000);
+    await flushPromises();
+    expect(w.text()).toContain('something this link is not for');
+    w.unmount();
+    vi.useRealTimers();
+  });
+
+  it('someone in a room makes the link for guests and lets them steer', async () => {
+    const guest = { link: 'http://nas/#/join/g', qr: '<svg></svg>', control: false, guests: 0 };
+    calls = fakeServer({ 'GET /api/together/r/guest': { guest: null, publicUrl: true }, 'POST /api/together/r/guest': (c: Call) => ({ guest: { ...guest, ...(c.body as object) }, publicUrl: true }), 'DELETE /api/together/r/guest': { ok: true } });
+    const w = mount(RoomGuests, { global, props: { code: 'r' } });
+    await flushPromises();
+    await w.findAll('button').find(b => b.text() === 'Invite guests')!.trigger('click');
+    await flushPromises();
+    expect(w.get('.night-link').text()).toBe('http://nas/#/join/g');
+    await w.get('input[type=checkbox]').setValue(true);
+    await flushPromises();
+    expect(calls.at(-1)!.body).toEqual({ control: true });
+    await w.findAll('button').find(b => b.text() === 'End')!.trigger('click');
+    await flushPromises();
+    expect(w.text()).toContain('Invite guests');
     w.unmount();
   });
 

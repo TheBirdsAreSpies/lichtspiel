@@ -86,6 +86,12 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, m: &str, segs: &[&str]) -> Optio
         ("POST", ["api", "share", code, "start"]) => return crate::api::share::start(app, ctx, code),
         ("GET", ["api", "share", code, "poster"]) => return crate::api::share::poster(app, ctx, code),
         ("GET", ["api", "share", code, key, "stream", what @ ..]) => return crate::api::share::stream(app, ctx, code, key, what),
+        // Guests in a "Watch together" room: the link's code and a name.
+        ("GET", ["api", "guest-room", code]) => return crate::api::guest_room::get(app, ctx, code),
+        ("POST", ["api", "guest-room", code, "join"]) => return crate::api::guest_room::join(app, ctx, code),
+        ("POST", ["api", "guest-room", code, "update"]) => return crate::api::guest_room::update(app, ctx, code),
+        ("GET", ["api", "guest-room", code, "poster"]) => return crate::api::guest_room::poster(app, ctx, code),
+        ("GET", ["api", "guest-room", code, key, "stream", what @ ..]) => return crate::api::guest_room::stream(app, ctx, code, key, what),
         ("POST", ["api", "invites", code, "accept"]) => return invite_accept(app, ctx, code),
         ("POST", ["api", "password", "forgot"]) => return password_forgot(app, ctx),
         ("GET", ["api", "password", "reset", code]) => return password_reset_info(app, code),

@@ -86,6 +86,7 @@ class _LichtspielAppState extends State<LichtspielApp> {
     Poster.kids = false;
     DownloadRights.allowed = false;
     GuestLinks.allowed = false;
+    GuestLinks.rooms = false;
   }
 
   Future<void> signOut() async {

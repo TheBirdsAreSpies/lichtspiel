@@ -151,6 +151,9 @@ pub struct Settings {
     /// "Guest links": an admin can make a link to one movie or episode that someone without an account watches with, for some days and so many times.
     #[serde(default = "yes")]
     pub guest_links: bool,
+    /// Everyone (but kids' profiles) may invite guests without an account into a "Watch together" room they are in; off: only admins.
+    #[serde(default = "yes")]
+    pub guest_rooms_all: bool,
     /// "Notifications": the bell tells each person about new episodes of shows they watch, ready downloads, wishes that came and what plugins report.
     #[serde(default = "yes")]
     pub notifications: bool,
@@ -533,6 +536,7 @@ impl Default for Settings {
             kids_mode: true,
             movie_night: true,
             guest_links: true,
+            guest_rooms_all: true,
             notifications: true,
             offline_episodes: true,
             download_keep_days: keep_days(),

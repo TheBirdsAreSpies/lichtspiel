@@ -24,6 +24,7 @@ import { toast } from '../toast';
 import { nextInQueue, queue, sameFile, saveQueue, upQueue, watching } from '../queue';
 import { tg, tgLeave, tgSend, type Room } from '../together';
 import Modal from '../components/Modal.vue';
+import RoomGuests from '../components/RoomGuests.vue';
 import TogetherPeople from '../components/TogetherPeople.vue';
 import { cast, castHooks, castLoad, castMute, castPause, castPick, castSeek, castStop, castToggle, castUrl, castVolume, initCast } from '../cast';
 import { CLIENT_CODECS } from '../codecs';
@@ -940,6 +941,7 @@ const clock = computed(() => { void sleepTick.value; return fmtClock(new Date())
     <Modal v-if="inviting && tg.code" :title="t('Watch together')" @close="inviting = false" @click.stop>
       <h3>{{ t('People here') }}</h3>
       <TogetherPeople :code="tg.code" />
+      <RoomGuests v-if="session.me?.guest_rooms" :code="tg.code" />
       <template #actions><button @click="inviting = false">{{ t('Close') }}</button></template>
     </Modal>
     <div v-if="showKeys" class="p-keys" @click.stop>

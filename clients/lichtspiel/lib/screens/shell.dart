@@ -83,6 +83,7 @@ class _AppShellState extends State<AppShell> {
         Notices.of(widget.api).start(m['notifications'] == true);
         MoreScreen.night = m['movie_night'] == true;
         GuestLinks.allowed = m['guest_links'] == true;
+        GuestLinks.rooms = m['guest_rooms'] == true;
         setState(() {
           Poster.admin = admin = m['admin'] == true;
           Poster.kids = m['kids'] == true;

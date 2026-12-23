@@ -50,6 +50,8 @@ export interface Me {
   movie_night?: boolean,
   /** May make guest links (an admin, where switched on). */
   guest_links?: boolean,
+  /** May ask guests without an account into a "Watch together" room. */
+  guest_rooms?: boolean,
   /** Kids mode: a simpler app (set by an admin). */
   kids?: boolean,
   /** The profile picture: an emoji, and the address of a picture of one's own (it wins). */

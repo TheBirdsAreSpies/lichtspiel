@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import '../api.dart';
 import '../screens/player.dart';
 import '../theme.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'guest_link.dart' show GuestLinks;
 import 'states.dart';
 import '../i18n.dart';
 
@@ -32,6 +34,7 @@ Future<void> watchTogether(BuildContext context, Api api, Map<String, dynamic> i
             const SizedBox(height: 6),
             SelectableText(link),
             Text(tr('Code: {code}', {'code': code})),
+            if (GuestLinks.rooms) RoomGuests(api: api, code: code),
           ]),
         ),
         actions: [
@@ -127,6 +130,87 @@ class _TogetherPeopleState extends State<TogetherPeople> {
           subtitle: p['invited'] == true ? Text(tr('invited')) : p['online'] == true ? const Text('online') : null,
         ),
       FilledButton.tonal(onPressed: picked.isEmpty ? null : invite, child: Text(tr('Invite'))),
+    ]);
+  }
+}
+
+/// Guests without an account in the room, as in the web app: a link with a QR code, whether they may also play,
+/// pause and jump, and ending it. They watch along in their browser.
+class RoomGuests extends StatefulWidget {
+  final Api api;
+  final String code;
+  const RoomGuests({super.key, required this.api, required this.code});
+  @override
+  State<RoomGuests> createState() => _RoomGuestsState();
+}
+
+class _RoomGuestsState extends State<RoomGuests> {
+  Map? guest;
+  bool publicUrl = true;
+
+  String get at => '/api/together/${widget.code}/guest';
+
+  void say(String s) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
+
+  Future<void> make([bool? control]) async {
+    try {
+      final r = await widget.api.post(at, {'control': ?control}) as Map;
+      if (!mounted) return;
+      setState(() {
+        guest = r['guest'] as Map?;
+        publicUrl = r['publicUrl'] == true;
+      });
+    } catch (e) {
+      if (mounted) say(errorText(e));
+    }
+  }
+
+  Future<void> end() async {
+    try {
+      await widget.api.delete(at);
+      if (mounted) setState(() => guest = null);
+    } catch (e) {
+      if (mounted) say(errorText(e));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final g = guest;
+    final faint = TextStyle(color: context.faint);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const SizedBox(height: 12),
+      Text(tr('Guests without an account'), style: const TextStyle(fontWeight: FontWeight.bold)),
+      if (g == null) ...[
+        Text(tr('They open a link, type in a name and watch along in the browser. The link is only good for this room.'), style: faint),
+        const SizedBox(height: 6),
+        FilledButton.tonal(onPressed: make, child: Text(tr('Invite guests'))),
+      ] else ...[
+        const SizedBox(height: 6),
+        SizedBox(width: 160, height: 160, child: QrImageView(data: '${g['link']}', size: 160, backgroundColor: Colors.white)),
+        const SizedBox(height: 6),
+        SelectableText('${g['link']}'),
+        Wrap(children: [
+          TextButton(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: '${g['link']}'));
+              if (mounted) say(tr('Link copied'));
+            },
+            child: Text(tr('Copy link')),
+          ),
+          TextButton(onPressed: end, child: Text(tr('End'))),
+        ]),
+        CheckboxListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          value: g['control'] == true,
+          onChanged: (v) => make(v == true),
+          title: Text(tr('Guests may also play, pause and jump')),
+        ),
+        if (!publicUrl)
+          Text(tr('No public address is set in the server settings, so the link has the address you use right now. From outside your home it only works if that address can be reached from there.'), style: faint),
+      ],
     ]);
   }
 }

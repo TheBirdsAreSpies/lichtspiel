@@ -51,11 +51,16 @@ pub(crate) fn ask(app: &Arc<App>, raw: &str) -> String {
     let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
     let mut c = std::net::TcpStream::connect(server.server_addr().to_ip().unwrap()).unwrap();
     c.write_all(raw.as_bytes()).unwrap();
-    handle(app.clone(), server.recv().unwrap());
+    // Read while it is written: a long answer does not fit into the socket's buffers, and nobody would empty them.
     // (Bytes: a picture is not UTF-8, and read_to_string would give nothing at all.)
-    let mut got = Vec::new();
-    let _ = c.read_to_end(&mut got);
-    String::from_utf8_lossy(&got).into_owned()
+    let reading = std::thread::spawn(move || {
+        let mut got = Vec::new();
+        let _ = c.read_to_end(&mut got);
+        got
+    });
+    handle(app.clone(), server.recv().unwrap());
+    drop(server);
+    String::from_utf8_lossy(&reading.join().unwrap()).into_owned()
 }
 
 #[test]
@@ -440,6 +445,9 @@ fn every_route_needs_sign_in_and_every_admin_route_needs_an_admin() {
         ("GET", "/api/night/{code}"), ("POST", "/api/night/{code}/join"), ("POST", "/api/night/{code}/vote"), ("GET", "/api/night/{code}/poster/{id}"),
         // A guest link: its code (128 random bits) is the proof, for one title only; the video needs a viewing's key as well.
         ("GET", "/api/share/{code}"), ("POST", "/api/share/{code}/start"), ("GET", "/api/share/{code}/poster"), ("GET", "/api/share/{code}/{key}/stream/{what}"),
+        // Guests in a "Watch together" room: the same, for what the room plays.
+        ("GET", "/api/guest-room/{code}"), ("POST", "/api/guest-room/{code}/join"), ("POST", "/api/guest-room/{code}/update"),
+        ("GET", "/api/guest-room/{code}/poster"), ("GET", "/api/guest-room/{code}/{key}/stream/{what}"),
     ];
     for open in OPEN {
         assert!(crate::api::routes::ROUTES.iter().any(|r| (r.0, r.1) == *open), "{open:?} is on the open list but not in ROUTES");

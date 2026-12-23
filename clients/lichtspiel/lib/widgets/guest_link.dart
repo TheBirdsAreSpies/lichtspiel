@@ -9,6 +9,9 @@ import 'states.dart' show errorText;
 /// Whether this person may make guest links (an admin, where switched on): `guest_links` from /api/me.
 class GuestLinks {
   static bool allowed = false;
+
+  /// May ask guests into a "Watch together" room: `guest_rooms`.
+  static bool rooms = false;
 }
 
 /// "Guest link…", as in the web app: a link to one movie or episode for someone without an account, with how

@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:lichtspiel/api.dart';
+import 'package:lichtspiel/widgets/guest_link.dart' show GuestLinks;
 import 'package:lichtspiel/widgets/together.dart';
 
 void main() {
@@ -62,6 +63,34 @@ void main() {
       await tester.tap(find.text('Schließen'));
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsNothing);
+    });
+  });
+
+  testWidgets('guests without an account: a link, letting them steer, ending it', (tester) async {
+    GuestLinks.rooms = true;
+    addTearDown(() => GuestLinks.rooms = false);
+    final asked = <String>[];
+    final client = server({
+      'POST /api/together': {'code': 'x'},
+      'GET /api/together/x/people': {'people': []},
+      'POST /api/together/x/guest': {'guest': {'link': 'http://nas:8484/#/join/g1', 'control': false}, 'publicUrl': true},
+      'DELETE /api/together/x/guest': {'ok': true},
+    }, asked);
+    await run(tester, client, () async {
+      await page(tester, (c) => watchTogether(c, api, {'id': 7}));
+      await tester.tap(find.text('Gäste einladen'));
+      await tester.pumpAndSettle();
+      expect(asked.last, 'POST /api/together/x/guest {}');
+      expect(find.text('http://nas:8484/#/join/g1'), findsOneWidget);
+      await tester.ensureVisible(find.text('Gäste dürfen auch abspielen, anhalten und springen'));
+      await tester.tap(find.text('Gäste dürfen auch abspielen, anhalten und springen'));
+      await tester.pumpAndSettle();
+      expect(asked.last, 'POST /api/together/x/guest {"control":true}');
+      await tester.ensureVisible(find.text('Beenden'));
+      await tester.tap(find.text('Beenden'));
+      await tester.pumpAndSettle();
+      expect(asked.last, 'DELETE /api/together/x/guest');
+      expect(find.text('Gäste einladen'), findsOneWidget);
     });
   });
 
