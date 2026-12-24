@@ -210,7 +210,7 @@ class _DuplicatesScreenState extends State<DuplicatesScreen> {
           Row(children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(6),
-              child: SizedBox(width: 40, height: 60, child: Image.network(api.img('${g['thumb']}'), headers: api.auth, fit: BoxFit.cover, cacheWidth: 100, errorBuilder: (_, _, _) => Container(color: context.hair))),
+              child: SizedBox(width: 40, height: 60, child: Image.network(api.img('${g['thumb']}', px: 100), headers: api.auth, fit: BoxFit.cover, cacheWidth: 100, errorBuilder: (_, _, _) => Container(color: context.hair))),
             ),
             const SizedBox(width: 12),
             Expanded(

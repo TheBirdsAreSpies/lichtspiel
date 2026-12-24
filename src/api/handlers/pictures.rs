@@ -70,18 +70,60 @@ fn scaled_poster(app: &Arc<App>, id: u64, src: &Path, width: u32) -> Option<Path
     }
     let (ffmpeg, src, key) = (app.settings().ffmpeg, src.to_path_buf(), out.clone());
     std::thread::spawn(move || {
-        let _ = std::fs::create_dir_all(out.parent().unwrap_or(Path::new(".")));
-        // Written under a name of its own and then renamed, so nobody reads a half-written picture.
-        let tmp = out.with_file_name(format!("{id}_w{width}.tmp.jpg"));
-        let ran = Command::new(ffmpeg)
-            .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i"]).arg(&src)
-            .args(["-frames:v", "1", "-vf", &format!("scale='min({width},iw)':-2"), "-q:v", "4"]).arg(&tmp)
-            .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
-            .status().is_ok_and(|s| s.success());
-        if !(ran && std::fs::rename(&tmp, &out).is_ok()) { let _ = std::fs::remove_file(&tmp); }
+        shrink(&ffmpeg, &src, &out, width);
         RESIZING.lock().unwrap().remove(&key);
     });
     None
+}
+
+/// Writes a copy of `src`, at most `width` px wide, to `out`.
+fn shrink(ffmpeg: &str, src: &Path, out: &Path, width: u32) {
+    let _ = std::fs::create_dir_all(out.parent().unwrap_or(Path::new(".")));
+    // Written under a name of its own and then renamed, so nobody reads a half-written picture.
+    let tmp = out.with_extension("tmp.jpg");
+    let ran = Command::new(ffmpeg)
+        .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i"]).arg(src)
+        .args(["-frames:v", "1", "-vf", &format!("scale='min({width},iw)':-2"), "-q:v", "4"]).arg(&tmp)
+        .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+        .status().is_ok_and(|s| s.success());
+    if !(ran && std::fs::rename(&tmp, out).is_ok()) { let _ = std::fs::remove_file(&tmp); }
+}
+
+/// The widths the apps ask for posters in (`srcset` in PosterCard.vue, `Api.img` in the app).
+const POSTER_WIDTHS: [u32; 3] = [240, 360, 600];
+
+/// Makes the small copies of movie, show and season posters before anyone asks for them, one after the other, for
+/// at most `time`; stops when someone watches. `done`: each title's poster and change time looked at already, so the
+/// disk is left alone while nothing changes, and a picture ffmpeg cannot read is not tried again and again.
+pub fn small_posters_ahead(app: &Arc<App>, done: &mut std::collections::HashMap<u64, (String, u64)>, time: Duration) {
+    let (ffmpeg, todo) = {
+        let db = app.db.lock().unwrap();
+        done.retain(|id, _| db.items.contains_key(id));
+        let todo: Vec<(u64, String, u64)> = db.items.values()
+            .filter(|i| matches!(i.kind, ItemKind::Movie | ItemKind::Show | ItemKind::Season) && !i.hidden())
+            .filter_map(|i| {
+                // (A season without a poster shows its show's, as in `thumb`.)
+                let own = i.poster.as_ref().or_else(|| if i.kind == ItemKind::Season { db.items.get(&i.parent_id?)?.poster.as_ref() } else { None })?;
+                (done.get(&i.id).is_none_or(|(p, at)| p != own || *at != i.updated_at)).then(|| (i.id, own.clone(), i.updated_at))
+            }).collect();
+        (db.settings.ffmpeg.clone(), todo)
+    };
+    let start = std::time::Instant::now();
+    for (id, poster, at) in todo {
+        if start.elapsed() >= time || app.stream_count() > 0 { return; }
+        let src = Path::new(&poster);
+        if app.may_send(src, true) && crate::library::metadata::file_image_type(src).is_some() {
+            for width in POSTER_WIDTHS {
+                let out = app.data_dir.join("cache").join("thumbs").join(format!("{id}_w{width}.jpg"));
+                let modified = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+                if std::fs::metadata(&out).is_ok_and(|m| m.len() > 0) && modified(&out) >= modified(src) { continue; }
+                if !RESIZING.lock().unwrap().insert(out.clone()) { continue; } // (being made for someone right now)
+                shrink(&ffmpeg, src, &out, width);
+                RESIZING.lock().unwrap().remove(&out);
+            }
+        }
+        done.insert(id, (poster, at));
+    }
 }
 
 pub fn thumb(app: &Arc<App>, user: &User, iid: &str, width: Option<u32>) -> Resp {
@@ -409,6 +451,39 @@ mod picture_tests {
         for m in makers { assert!(m.join().unwrap()); }
         let most = std::fs::read_to_string(root.join("running.log")).unwrap().lines().filter_map(|l| l.trim().parse::<usize>().ok()).max().unwrap();
         assert!(most <= PICTURES_AT_ONCE, "{most} ffmpeg processes ran at once");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn small_posters_are_made_ahead_once_and_again_when_the_poster_changes() {
+        let (root, ff) = fake_ffmpeg("small-posters", "echo run >> \"$(dirname \"$0\")/runs\"; printf x > \"$out\"");
+        let app = App::open(&root.join("data"));
+        let dir = app.data_dir.join("metadata").join("1");
+        std::fs::create_dir_all(&dir).unwrap();
+        let poster = dir.join("poster.jpg");
+        std::fs::write(&poster, [0xFF, 0xD8, 0xFF, 0xE0, 0, 16, b'J', b'F', b'I', b'F', 0, 1]).unwrap();
+        {
+            let mut db = app.db.lock().unwrap();
+            db.settings.ffmpeg = ff;
+            for (id, kind) in [(1, "movie"), (2, "episode")] {
+                let mut i: Item = serde_json::from_value(json!({"id": id, "section_id": 1, "kind": kind, "title": "x", "sort_title": "x", "added_at": 0, "updated_at": 1})).unwrap();
+                i.poster = Some(poster.to_string_lossy().to_string());
+                db.items.insert(id, i);
+            }
+        }
+        let runs = || std::fs::read_to_string(root.join("runs")).unwrap_or_default().lines().count();
+        let mut done = Default::default();
+        let time = Duration::from_secs(60);
+        small_posters_ahead(&app, &mut done, time);
+        assert_eq!(runs(), 3, "three sizes of the movie's, none of the episode's");
+        assert!(app.data_dir.join("cache/thumbs/1_w360.jpg").exists());
+        small_posters_ahead(&app, &mut done, time);
+        small_posters_ahead(&app, &mut Default::default(), time);
+        assert_eq!(runs(), 3, "made again although nothing changed");
+        app.drop_picture_copies(&[1]);
+        app.db.lock().unwrap().items.get_mut(&1).unwrap().updated_at = 2;
+        small_posters_ahead(&app, &mut done, time);
+        assert_eq!(runs(), 6);
         let _ = std::fs::remove_dir_all(&root);
     }
 

@@ -59,7 +59,7 @@ List<(Map<String, dynamic>, int)> comingCards(List<Map<String, dynamic>> entries
 
 Widget _picture(Api api, Map<String, dynamic> e, double width) {
   final thumb = e['thumb'] as String?, poster = e['poster'] as String?;
-  if (thumb != null) return Image.network(api.img(thumb), headers: api.auth, fit: BoxFit.cover, cacheWidth: (width * 2).round(), errorBuilder: (_, _, _) => const SizedBox.shrink());
+  if (thumb != null) return Image.network(api.img(thumb, px: (width * 2).round()), headers: api.auth, fit: BoxFit.cover, cacheWidth: (width * 2).round(), errorBuilder: (_, _, _) => const SizedBox.shrink());
   if (poster != null && poster.startsWith('https://')) return Image.network(poster, fit: BoxFit.cover, cacheWidth: (width * 2).round(), errorBuilder: (_, _, _) => const SizedBox.shrink());
   return const Center(child: Icon(Icons.event, size: 40));
 }

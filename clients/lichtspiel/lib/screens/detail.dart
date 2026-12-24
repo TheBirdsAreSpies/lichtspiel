@@ -31,6 +31,7 @@ import '../tracks.dart';
 import '../languages.dart';
 import '../offline.dart';
 import 'offline.dart' show keepOfflineDialog;
+import '../widgets/kept_image.dart';
 
 
 String fmtMs(int ms) {
@@ -579,7 +580,7 @@ class _DetailScreenState extends State<DetailScreen> {
                         borderRadius: BorderRadius.circular(8),
                         child: Stack(fit: StackFit.expand, children: [
                           Container(color: context.hair),
-                          Image.network(api.img(item['thumb'], px: 400), headers: api.auth, fit: BoxFit.cover, cacheWidth: 400, errorBuilder: (_, _, _) => const SizedBox.shrink()),
+                          keptImage(api.img(item['thumb'], px: 400), headers: api.auth, fit: BoxFit.cover, cacheWidth: 400, errorBuilder: (_, _, _) => const SizedBox.shrink()),
                           BusyOverlay(item: item),
                         ]),
                       ),
@@ -651,7 +652,7 @@ class _DetailScreenState extends State<DetailScreen> {
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       AspectRatio(
                         aspectRatio: 16 / 9,
-                        child: ClipRRect(borderRadius: BorderRadius.circular(6), child: Image.network(api.img(c['thumb']), headers: api.auth, fit: BoxFit.cover, cacheWidth: 360, errorBuilder: (_, _, _) => Container(color: context.hair))),
+                        child: ClipRRect(borderRadius: BorderRadius.circular(6), child: Image.network(api.img(c['thumb'], px: 360), headers: api.auth, fit: BoxFit.cover, cacheWidth: 360, errorBuilder: (_, _, _) => Container(color: context.hair))),
                       ),
                       Text('${c['title']}'.replaceFirstMapped(RegExp(r'^Chapter (\d+)$'), (m) => tr('Chapter {m}', {'m': m[1]})), maxLines: 1, overflow: TextOverflow.ellipsis),
                       Text(fmtClock((c['start'] ?? 0) as int), style: TextStyle(fontSize: 12, color: context.faint)),
@@ -675,7 +676,7 @@ class _DetailScreenState extends State<DetailScreen> {
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       AspectRatio(
                         aspectRatio: 16 / 9,
-                        child: ClipRRect(borderRadius: BorderRadius.circular(6), child: Image.network(api.img(e['thumb']), headers: api.auth, fit: BoxFit.cover, cacheWidth: 360, errorBuilder: (_, _, _) => Container(color: context.hair, child: const Icon(Icons.play_circle_outline)))),
+                        child: ClipRRect(borderRadius: BorderRadius.circular(6), child: keptImage(api.img(e['thumb'], px: 360), headers: api.auth, fit: BoxFit.cover, cacheWidth: 360, errorBuilder: (_, _, _) => Container(color: context.hair, child: const Icon(Icons.play_circle_outline)))),
                       ),
                       Text('${e['title']}', maxLines: 1, overflow: TextOverflow.ellipsis),
                       Text(fmtMs((e['duration'] ?? 0) as int), style: TextStyle(fontSize: 12, color: context.faint)),
@@ -745,7 +746,7 @@ class _DetailScreenState extends State<DetailScreen> {
             colors: [Colors.black.withValues(alpha: .45), Colors.black.withValues(alpha: .2), Colors.transparent],
             stops: const [0, .55, 1],
           ).createShader(r),
-          child: Image.network(api.img('/library/metadata/$id/art'), headers: api.auth, fit: BoxFit.cover, cacheWidth: 1920, errorBuilder: (_, _, _) => const SizedBox.shrink()),
+          child: keptImage(api.img('/library/metadata/$id/art?v=${item['updatedAt'] ?? 0}'), headers: api.auth, fit: BoxFit.cover, cacheWidth: 1920, errorBuilder: (_, _, _) => const SizedBox.shrink()),
         ),
       ),
     );
@@ -762,7 +763,7 @@ class _DetailScreenState extends State<DetailScreen> {
   Widget _backdrop(Map<String, dynamic> item) {
     final id = '${item['ratingKey'] ?? item['id'] ?? widget.id}';
     if (!const {'movie', 'show', 'season', 'episode'}.contains(item['type'])) return const SizedBox.shrink();
-    final img = Image.network(api.img('/library/metadata/$id/art'), headers: api.auth, fit: BoxFit.cover, cacheWidth: 1920, errorBuilder: (_, _, _) => const SizedBox.shrink());
+    final img = keptImage(api.img('/library/metadata/$id/art?v=${item['updatedAt'] ?? 0}'), headers: api.auth, fit: BoxFit.cover, cacheWidth: 1920, errorBuilder: (_, _, _) => const SizedBox.shrink());
     // Calm behind the text at the left, stronger towards the right; on a phone evenly faint (as the web apps).
     return IgnorePointer(
       child: isNarrow(context)
@@ -1014,7 +1015,7 @@ class _DetailScreenState extends State<DetailScreen> {
     final text = Text(title, style: narrow ? Theme.of(context).textTheme.titleLarge : Theme.of(context).textTheme.headlineMedium);
     final logo = '${item['clearLogo'] ?? ''}';
     if (logo.isEmpty || item['type'] == 'episode' || item['type'] == 'season') return text;
-    return Image.network(api.img(logo), headers: api.auth, fit: BoxFit.contain, alignment: Alignment.centerLeft, semanticLabel: title,
+    return keptImage(api.img(logo), headers: api.auth, fit: BoxFit.contain, alignment: Alignment.centerLeft, semanticLabel: title,
         errorBuilder: (_, _, _) => text,
         frameBuilder: (_, child, _, _) => Padding(
               padding: const EdgeInsets.only(bottom: 4),
@@ -1204,7 +1205,7 @@ class _DetailScreenState extends State<DetailScreen> {
                 borderRadius: BorderRadius.circular(6),
                 child: Stack(fit: StackFit.expand, children: [
                   Container(color: context.hair),
-                  Opacity(opacity: seen || missing ? .5 : 1, child: Image.network(api.img(e['thumb']), headers: api.auth, fit: BoxFit.cover, cacheWidth: 360, errorBuilder: (_, _, _) => const SizedBox.shrink())),
+                  Opacity(opacity: seen || missing ? .5 : 1, child: keptImage(api.img(e['thumb'], px: 360), headers: api.auth, fit: BoxFit.cover, cacheWidth: 360, errorBuilder: (_, _, _) => const SizedBox.shrink())),
                   if (missing) const Center(child: Icon(Icons.delete, color: Colors.redAccent, size: 30)),
                   if (seen && !missing)
                     Positioned(

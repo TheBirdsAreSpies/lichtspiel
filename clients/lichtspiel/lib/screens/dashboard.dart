@@ -262,7 +262,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           InkWell(
             onTap: () => openItem(context, api, {'ratingKey': p['id']}),
-            child: SizedBox(width: 70, child: AspectRatio(aspectRatio: 2 / 3, child: Image.network(api.img(p['thumb']), headers: api.auth, fit: BoxFit.cover, cacheWidth: 160, errorBuilder: (_, _, _) => Container(color: context.hair)))),
+            child: SizedBox(width: 70, child: AspectRatio(aspectRatio: 2 / 3, child: Image.network(api.img(p['thumb'], px: 160), headers: api.auth, fit: BoxFit.cover, cacheWidth: 160, errorBuilder: (_, _, _) => Container(color: context.hair)))),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -481,7 +481,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ListTile(
                     dense: true,
                     contentPadding: EdgeInsets.zero,
-                    leading: SizedBox(width: 34, child: Image.network(api.img(x['thumb']), headers: api.auth, fit: BoxFit.cover, cacheWidth: 80, errorBuilder: (_, _, _) => Container(color: context.hair))),
+                    leading: SizedBox(width: 34, child: Image.network(api.img(x['thumb'], px: 80), headers: api.auth, fit: BoxFit.cover, cacheWidth: 80, errorBuilder: (_, _, _) => Container(color: context.hair))),
                     title: Text('${x['title'] ?? tr('(removed)')}', maxLines: 1, overflow: TextOverflow.ellipsis),
                     subtitle: Text([x['year'], if (x['type'] == 'show') tr('Show')].where((e) => e != null).join(' · ')),
                     trailing: Text('${x['plays']}×'),

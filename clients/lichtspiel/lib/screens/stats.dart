@@ -209,7 +209,7 @@ class _StatsScreenState extends State<StatsScreen> {
     ]);
   }
 
-  Widget poster(Map x) => SizedBox(width: 34, height: 50, child: Image.network(api.img(x['thumb']), headers: api.auth, fit: BoxFit.cover, cacheWidth: 80, errorBuilder: (_, _, _) => Container(color: context.hair)));
+  Widget poster(Map x) => SizedBox(width: 34, height: 50, child: Image.network(api.img(x['thumb'], px: 80), headers: api.auth, fit: BoxFit.cover, cacheWidth: 80, errorBuilder: (_, _, _) => Container(color: context.hair)));
 
   void openPerson(Map p) => Navigator.push(context, MaterialPageRoute(builder: (_) => PersonScreen(api: api, keyId: '${p['key'] ?? 'byname'}', name: '${p['name'] ?? ''}')));
 
@@ -276,7 +276,7 @@ class _StatsScreenState extends State<StatsScreen> {
         ListTile(
           dense: true,
           contentPadding: EdgeInsets.zero,
-          leading: SizedBox(width: 34, child: Image.network(api.img(x['thumb']), headers: api.auth, fit: BoxFit.cover, cacheWidth: 80, errorBuilder: (_, _, _) => Container(color: context.hair))),
+          leading: SizedBox(width: 34, child: Image.network(api.img(x['thumb'], px: 80), headers: api.auth, fit: BoxFit.cover, cacheWidth: 80, errorBuilder: (_, _, _) => Container(color: context.hair))),
           title: Text('${x['title'] ?? tr('(removed)')}', maxLines: 1, overflow: TextOverflow.ellipsis),
           subtitle: x['year'] == null ? null : Text('${x['year']}'),
           trailing: amountText(x),
@@ -432,7 +432,7 @@ class _StatsScreenState extends State<StatsScreen> {
               leading: SizedBox(
                 width: 34,
                 height: 50,
-                child: Image.network(x['thumb'] != null ? api.img('${x['thumb']}') : '${x['photo'] ?? ''}', headers: x['thumb'] != null ? api.auth : null, fit: BoxFit.cover, cacheWidth: 80,
+                child: Image.network(x['thumb'] != null ? api.img('${x['thumb']}', px: 80) : '${x['photo'] ?? ''}', headers: x['thumb'] != null ? api.auth : null, fit: BoxFit.cover, cacheWidth: 80,
                     errorBuilder: (_, _, _) => Container(color: context.hair, alignment: Alignment.center,
                         child: Text('${x['name'] ?? '?'}'.split(' ').where((w) => w.isNotEmpty).map((w) => w[0]).take(2).join(), style: TextStyle(fontSize: 12, color: context.dim)))),
               ),

@@ -187,6 +187,16 @@ pub fn start_background(app: &Arc<App>) {
             detection_round(&a, &mut told_paused, &mut imdb_retry);
         }
     });
+    // The small copies of new posters, made while nothing else goes on, so a page of new titles has them at once.
+    let a = app.clone();
+    std::thread::spawn(move || {
+        let mut done = HashMap::new();
+        loop {
+            std::thread::sleep(Duration::from_secs(60));
+            let idle = a.meta_queue.lock().unwrap().is_empty() && a.meta_busy.lock().unwrap().is_empty() && a.job.lock().unwrap().is_none();
+            if idle { crate::api::handlers::small_posters_ahead(&a, &mut done, Duration::from_secs(60)); }
+        }
+    });
     // Scheduled maintenance: backup, optimize, clean up (inside the maintenance window).
     let a = app.clone();
     std::thread::spawn(move || loop {

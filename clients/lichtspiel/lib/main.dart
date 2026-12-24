@@ -11,6 +11,7 @@ import 'screens/shell.dart';
 import 'screens/login.dart';
 import 'theme.dart';
 import 'theme_music.dart';
+import 'widgets/kept_image.dart';
 import 'widgets/poster.dart';
 import 'widgets/row_arrows.dart';
 import 'widgets/tv_field.dart';
@@ -23,6 +24,7 @@ Future<void> main() async {
   await AppTheme.load();
   await I18n.load();
   await detectTv();
+  await PictureStore.open();
   watchTvReveal();
   ThemeMusic.instance.watchApp();
   runApp(const LichtspielApp());
@@ -82,6 +84,7 @@ class _LichtspielAppState extends State<LichtspielApp> {
 
   /// The next person on this device starts clean: no queue, no admin menus, no download rights.
   void _forgetUser() {
+    PictureStore.clear();
     PlayerScreen.userQueue.clear();
     Poster.admin = false;
     Poster.kids = false;

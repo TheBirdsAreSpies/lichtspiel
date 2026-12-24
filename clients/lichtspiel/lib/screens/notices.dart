@@ -178,7 +178,7 @@ class _NoticesScreenState extends State<NoticesScreen> {
                         leading: thumb != null
                             ? ClipRRect(
                                 borderRadius: BorderRadius.circular(4),
-                                child: Image.network(widget.api.img('$thumb'), headers: widget.api.auth, width: 40, height: 60, fit: BoxFit.cover, cacheWidth: 100, errorBuilder: (_, _, _) => const SizedBox(width: 40, height: 60)),
+                                child: Image.network(widget.api.img('$thumb', px: 100), headers: widget.api.auth, width: 40, height: 60, fit: BoxFit.cover, cacheWidth: 100, errorBuilder: (_, _, _) => const SizedBox(width: 40, height: 60)),
                               )
                             : const SizedBox(width: 40, child: Icon(Icons.notifications_none)),
                         title: Text(head, style: TextStyle(fontWeight: n['read'] == true ? FontWeight.normal : FontWeight.w700)),

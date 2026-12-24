@@ -480,7 +480,7 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
                 height: 90,
                 child: thumb == null
                     ? Container(color: context.hair, child: Icon(Icons.live_tv_outlined, color: context.dim))
-                    : Image.network(api.img('$thumb'), headers: api.auth, fit: BoxFit.cover, cacheWidth: 140, errorBuilder: (_, _, _) => Container(color: context.hair)),
+                    : Image.network(api.img('$thumb', px: 140), headers: api.auth, fit: BoxFit.cover, cacheWidth: 140, errorBuilder: (_, _, _) => Container(color: context.hair)),
               ),
             ),
             const SizedBox(width: 12),

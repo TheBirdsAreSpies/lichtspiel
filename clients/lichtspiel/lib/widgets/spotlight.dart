@@ -12,6 +12,7 @@ import 'pick.dart' show minutesText, playNext;
 import 'tv_field.dart' show onTv;
 import 'versions.dart';
 import '../i18n.dart';
+import 'kept_image.dart';
 
 /// One title of the banner and the row it comes from ("Weiterschauen", "Neu hinzugefügt" …).
 typedef Spot = ({Map<String, dynamic> it, String label});
@@ -101,10 +102,31 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
   bool get calm => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
   bool? wasCalm;
+  bool away = false; // the page is scrolled so far down that the banner is out of sight: nothing moves meanwhile
+  ScrollPosition? _page;
+
+  void _scrolled() {
+    final box = context.findRenderObject() as RenderBox?, p = _page;
+    if (p == null || box == null || !box.hasSize) return;
+    // (It is the first on the page, below the bar at most.)
+    final out = p.pixels > box.size.height + 120;
+    if (out == away) return;
+    setState(() => away = out);
+    if (out) {
+      run.stop();
+    } else if (widget.spots.length > 1 && !calm) {
+      run.forward();
+    }
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final page = Scrollable.maybeOf(context, axis: Axis.vertical)?.position;
+    if (page != _page) {
+      _page?.removeListener(_scrolled);
+      _page = page?..addListener(_scrolled);
+    }
     // At the start, and when the system's wish for less motion changes (not on every resize).
     if (wasCalm != calm) {
       wasCalm = calm;
@@ -129,6 +151,7 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
 
   @override
   void dispose() {
+    _page?.removeListener(_scrolled);
     run.dispose();
     area.dispose();
     super.dispose();
@@ -148,7 +171,7 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
       final l = '${d['clearLogo'] ?? ''}';
       if (l.isEmpty || !mounted) return;
       final url = api.img(l);
-      await precacheImage(NetworkImage(url, headers: api.auth), context, onError: (_, _) {});
+      await precacheImage(keptPicture(url, headers: api.auth), context, onError: (_, _) {});
       // Too late for this showing: it is kept for the next change, so it does not pop in under the name.
       (waited ? later : logos)[id] = url;
     }
@@ -163,7 +186,7 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
     final n = widget.spots.length, at = cur;
     for (final i in {(at + 1) % n, (at + n - 1) % n}) {
       if (i == at || !mounted || at != cur || n != widget.spots.length) return;
-      await precacheImage(ResizeImage(NetworkImage(_art(widget.spots[i].it), headers: api.auth), width: 1600), context, onError: (_, _) {});
+      await precacheImage(ResizeImage(keptPicture(_art(widget.spots[i].it), headers: api.auth), width: 1600), context, onError: (_, _) {});
     }
   }
 
@@ -181,7 +204,7 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
     });
     _ahead();
     run.value = 0;
-    if (widget.spots.length > 1 && !calm) run.forward();
+    if (widget.spots.length > 1 && !calm && !away) run.forward();
   }
 
   void _ran(AnimationStatus s) {
@@ -245,7 +268,7 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
     final n = widget.spots.length;
     final bg = Theme.of(context).scaffoldBackgroundColor;
     if (refocus != null) WidgetsBinding.instance.addPostFrameCallback((_) => _refocus());
-    return SizedBox(
+    return TickerMode(enabled: !away, child: SizedBox(
       height: height,
       child: Listener(
         // A finger on the banner holds it; letting go runs on.
@@ -276,7 +299,7 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
                         curve: Curves.easeOut,
                         builder: (_, s, child) => Transform.scale(scale: s, child: child),
                         // The web app's "center 25%": a little below the top, where faces are seldom cut off.
-                        child: Image.network(_art(widget.spots[i].it), headers: api.auth, fit: BoxFit.cover, alignment: const Alignment(0, -.5), cacheWidth: 1600, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox.shrink()),
+                        child: keptImage(_art(widget.spots[i].it), headers: api.auth, fit: BoxFit.cover, alignment: const Alignment(0, -.5), cacheWidth: 1600, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox.shrink()),
                       ),
                     )),
                   ),
@@ -339,7 +362,7 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
           ),
         ),
       ),
-    );
+    ));
   }
 
   /// As in the web app: a pale dot, the shown one long with the accent colour running through it.
@@ -418,7 +441,7 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
         child: logo.isNotEmpty
             ? ConstrainedBox(
                 constraints: BoxConstraints(maxHeight: narrow ? 90 : low ? 84 : 130, maxWidth: min(440.0, width - 28)),
-                child: Image.network(logo, headers: api.auth, fit: BoxFit.contain, alignment: Alignment.bottomLeft, semanticLabel: title, errorBuilder: (_, _, _) => heading),
+                child: keptImage(logo, headers: api.auth, fit: BoxFit.contain, alignment: Alignment.bottomLeft, semanticLabel: title, errorBuilder: (_, _, _) => heading),
               )
             : heading,
       ),

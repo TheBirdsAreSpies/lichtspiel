@@ -5,6 +5,7 @@ import '../api.dart';
 import '../theme.dart';
 import 'page_tint.dart';
 import 'pick.dart' show minutesText;
+import 'kept_image.dart';
 
 /// The start page on a TV, as Plex's: its top shows the title the remote is on, big, over its backdrop
 /// (on the right, fading into the page) and the page in its colours ([PageTint]): the logo (or the name),
@@ -90,7 +91,7 @@ class _TvHomeState extends State<TvHome> {
     wait = Timer(now ? Duration.zero : const Duration(milliseconds: 180), () async {
       Map<String, dynamic>? d;
       try {
-        final art = precacheImage(ResizeImage(NetworkImage(_art(it), headers: api.auth), width: 1600), context, onError: (_, _) {});
+        final art = precacheImage(ResizeImage(keptPicture(_art(it), headers: api.auth), width: 1600), context, onError: (_, _) {});
         final r = await Future.wait<Object?>([_details(_top(it)), art]).timeout(const Duration(seconds: 2));
         d = r[0] as Map<String, dynamic>;
       } catch (_) {
@@ -114,7 +115,7 @@ class _TvHomeState extends State<TvHome> {
       'contentRating': full['contentRating'],
       'duration': full['duration'],
     };
-    if (logo.isNotEmpty && mounted) await precacheImage(NetworkImage(d['logo'], headers: api.auth), context, onError: (_, _) {});
+    if (logo.isNotEmpty && mounted) await precacheImage(keptPicture(d['logo'], headers: api.auth), context, onError: (_, _) {});
     return known[id] = d;
   }
 
@@ -143,7 +144,7 @@ class _TvHomeState extends State<TvHome> {
                 duration: const Duration(milliseconds: 600),
                 child: _faded(
                   ValueKey(art),
-                  Image.network(art, headers: api.auth, fit: BoxFit.cover, alignment: const Alignment(0, -.5), cacheWidth: 1600, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox.shrink()),
+                  keptImage(art, headers: api.auth, fit: BoxFit.cover, alignment: const Alignment(0, -.5), cacheWidth: 1600, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox.shrink()),
                 ),
               ),
             ),
@@ -227,7 +228,7 @@ class _TvHomeState extends State<TvHome> {
       logo.isNotEmpty
           ? ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: 96, maxWidth: 340),
-              child: Image.network(logo, headers: api.auth, fit: BoxFit.contain, alignment: Alignment.bottomLeft, semanticLabel: name, errorBuilder: (_, _, _) => heading),
+              child: keptImage(logo, headers: api.auth, fit: BoxFit.contain, alignment: Alignment.bottomLeft, semanticLabel: name, errorBuilder: (_, _, _) => heading),
             )
           : heading,
       if (type == 'episode' || type == 'season')

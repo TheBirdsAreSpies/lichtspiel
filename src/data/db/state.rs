@@ -346,10 +346,24 @@ impl Db {
         if item.kind.playable() {
             return vec![id];
         }
-        let mut out = vec![];
-        for c in self.children(id) {
-            out.extend(self.leaves(c.id));
+        // One pass through the library per level (seasons, then their episodes), not one per season.
+        let mut kids: std::collections::HashMap<u64, Vec<&Item>> = std::collections::HashMap::new();
+        let mut level = std::collections::HashSet::from([id]);
+        while !level.is_empty() {
+            for i in self.items.values() {
+                if let Some(p) = i.parent_id.filter(|p| level.contains(p)) { if !self.is_version(i) { kids.entry(p).or_default().push(i); } }
+            }
+            let below = level.iter().filter_map(|p| kids.get(p)).flatten().filter(|i| !i.kind.playable() && !kids.contains_key(&i.id)).map(|i| i.id).collect();
+            level = below;
         }
+        for v in kids.values_mut() { Self::sort_children(v); }
+        fn walk(kids: &std::collections::HashMap<u64, Vec<&Item>>, id: u64, out: &mut Vec<u64>) {
+            for c in kids.get(&id).into_iter().flatten() {
+                if c.kind.playable() { out.push(c.id); } else { walk(kids, c.id, out); }
+            }
+        }
+        let mut out = vec![];
+        walk(&kids, id, &mut out);
         out
     }
 

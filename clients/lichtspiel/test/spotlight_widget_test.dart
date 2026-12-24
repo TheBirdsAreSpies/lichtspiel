@@ -72,6 +72,25 @@ bool _showing(WidgetTester tester, String title) =>
     find.text(title).evaluate().isNotEmpty || find.bySemanticsLabel(title).evaluate().isNotEmpty;
 
 void main() {
+  testWidgets('scrolled out of sight it holds still, and goes on when it is back', (tester) async {
+    final server = _server();
+    await server.run(() async {
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: ListView(children: [Spotlight(api: _api, spots: [_episode, _show]), const SizedBox(height: 5000)]))));
+      await settle(tester, 30);
+      final page = tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+      page.jumpTo(3000);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 20));
+      page.jumpTo(0);
+      await tester.pump();
+      expect(_showing(tester, 'Dark'), isTrue, reason: 'it turned while nobody saw it');
+      await tester.pump(const Duration(seconds: 10));
+      await settle(tester, 30);
+      expect(_showing(tester, 'Andor'), isTrue);
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
   testWidgets('a movie: its logo, label, facts and summary; resume from where it was', (tester) async {
     final server = _server();
     await _banner(tester, server, [_movie, _episode, _show]);

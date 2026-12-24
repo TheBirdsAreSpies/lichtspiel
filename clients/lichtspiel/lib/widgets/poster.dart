@@ -17,6 +17,7 @@ import '../screens/playlists.dart' show addToPlaylistDialog;
 import '../screens/downloads.dart';
 import '../theme.dart';
 import '../i18n.dart';
+import 'kept_image.dart';
 
 /// A season's title as the server has it ("Season 1", "Specials"), in the chosen language; any other title as it is.
 String seasonTitle(Object? title) => '${title ?? ''}'.replaceFirstMapped(RegExp(r'^Season (\d+)$'), (m) => tr('Season {item}', {'item': m[1]}));
@@ -339,7 +340,7 @@ class _PosterState extends State<Poster> {
                       listenable: AppTheme.watchedLook,
                       builder: (context, _) {
                         final look = watched && !missing && !lit;
-                        Widget img = Image.network(widget.api.img(thumb, px: cache), headers: widget.api.auth, fit: BoxFit.cover, cacheWidth: cache, errorBuilder: (_, _, _) => Center(child: Text('$title', textAlign: TextAlign.center)));
+                        Widget img = keptImage(widget.api.img(thumb, px: cache), headers: widget.api.auth, fit: BoxFit.cover, cacheWidth: cache, errorBuilder: (_, _, _) => Center(child: Text('$title', textAlign: TextAlign.center)));
                         if (look && AppTheme.watchedGray.value) img = ColorFiltered(colorFilter: _gray, child: img);
                         return Stack(fit: StackFit.expand, children: [
                           img,

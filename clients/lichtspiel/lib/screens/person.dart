@@ -106,7 +106,7 @@ class _PersonScreenState extends State<PersonScreen> {
                       borderRadius: BorderRadius.circular(4),
                       child: Opacity(
                         opacity: c['item'] != null ? 1 : .55,
-                        child: Image.network(c['item'] != null ? widget.api.img('${c['item']['thumb']}') : '${c['poster'] ?? ''}', headers: c['item'] != null ? widget.api.auth : null, fit: BoxFit.cover, cacheWidth: 400, errorBuilder: (_, _, _) => Container(color: context.hair)),
+                        child: Image.network(c['item'] != null ? widget.api.img('${c['item']['thumb']}', px: 400) : '${c['poster'] ?? ''}', headers: c['item'] != null ? widget.api.auth : null, fit: BoxFit.cover, cacheWidth: 400, errorBuilder: (_, _, _) => Container(color: context.hair)),
                       ),
                     ),
                   ),
