@@ -203,7 +203,7 @@ pub struct Occasion {
 pub const OCCASIONS: &[Occasion] = &[
     Occasion {
         key: "halloween",
-        title: "Halloween",
+        title: "Spooky Evenings for Halloween",
         from: (10, 1),
         to: (11, 2),
         genres: &["horror", "halloween", "grusel"],
@@ -211,7 +211,7 @@ pub const OCCASIONS: &[Occasion] = &[
     },
     Occasion {
         key: "christmas",
-        title: "Christmas",
+        title: "Cosy Christmas Evenings",
         from: (12, 1),
         to: (12, 26),
         genres: &["christmas", "weihnacht"],
@@ -219,7 +219,7 @@ pub const OCCASIONS: &[Occasion] = &[
     },
     Occasion {
         key: "newyear",
-        title: "New Year's Eve",
+        title: "Into the New Year Together",
         from: (12, 27),
         to: (1, 1),
         genres: &[],
@@ -227,7 +227,7 @@ pub const OCCASIONS: &[Occasion] = &[
     },
     Occasion {
         key: "valentine",
-        title: "Valentine's Day",
+        title: "An Evening for Two",
         from: (2, 7),
         to: (2, 14),
         genres: &["romance", "romant", "liebes"],
@@ -913,7 +913,7 @@ mod tests {
         let user: User = serde_json::from_value(json!({"id": 1, "username": "o", "admin": true, "password_hash": "", "salt": "", "created_at": 0})).unwrap();
         let rows = occasion_rows(&db, &user, (10, 31), 20, false);
         assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0].title, "Halloween");
+        assert_eq!(rows[0].title, "Spooky Evenings for Halloween");
         // The film named for the day first, then horror by rating, then the episode named for it; the plain episode not.
         assert_eq!(rows[0].ids, vec![2, 3, 1, 5]);
         // Only the show's best Christmas episode, after the film named for it, before the film whose plot fits.

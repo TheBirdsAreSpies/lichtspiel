@@ -443,8 +443,9 @@ Everything Lichtspiel does, in detail. The short overview is in the [README](../
   down (0 of 10). A movie library's Recommended page also shows **Forgotten gems**: movies rated
   7.5 or more that somebody watched once, but nobody in the last year.
 - **Rows for the time of year** — the home page adds a row of movies while the season lasts:
-  **Halloween** (1 Oct – 2 Nov: horror and anything with Halloween in it), **Christmas**
-  (1–26 Dec), **New Year's Eve** (27 Dec – 1 Jan) and **Valentine's Day** (7–14 Feb). Titles
+  **Spooky Evenings for Halloween** (1 Oct – 2 Nov: horror and anything with Halloween in it),
+  **Cosy Christmas Evenings** (1–26 Dec), **Into the New Year Together** (27 Dec – 1 Jan) and
+  **An Evening for Two** (Valentine's Day, 7–14 Feb). Titles
   that name the day come first, then fitting genres by rating. A library's **Recommended** page
   has the row too, with that library's titles; in a TV library a show's episode joins when its
   own title fits (only the show's best one, after the shows that name the day). `GET /hubs?date=12-24` shows the rows of another day.

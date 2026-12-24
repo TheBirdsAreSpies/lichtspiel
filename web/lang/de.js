@@ -1096,10 +1096,10 @@ I18N.add('de', 'Deutsch', {
     'Recently Watched': 'Kürzlich gesehen',
     'Related Movies': 'Ähnliche Filme',
     'Related Shows': 'Ähnliche Serien',
-    'Halloween': 'Halloween',
-    'Christmas': 'Weihnachten',
-    "New Year's Eve": 'Silvester',
-    "Valentine's Day": 'Valentinstag',
+    'Spooky Evenings for Halloween': 'Schaurig-schöne Halloween-Abende',
+    'Cosy Christmas Evenings': 'Gemütliche Weihnachtsabende',
+    'Into the New Year Together': 'Gemeinsam ins neue Jahr',
+    'An Evening for Two': 'Ein Abend zu zweit',
 
     // smart playlist fields (labels from GET /api/filters)
     'movie, show, season, episode, video, artist, album or track': 'Art (movie, show, season, episode, video, artist, album oder track)',
