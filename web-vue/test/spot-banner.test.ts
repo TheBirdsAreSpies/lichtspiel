@@ -35,6 +35,18 @@ describe('the banner', () => {
     expect(w.findAll('.spot-bg img')).toHaveLength(2);
   });
 
+  it('once its backdrop is there, the one before is asked for too (a swipe back); by hand it fades faster', async () => {
+    const w = open(spots(HEAT, PILOT, LOST, { ...HEAT, id: 12 } as Item));
+    expect(w.findAll('.spot-bg img')).toHaveLength(2);
+    await w.findAll('.spot-bg img')[0].trigger('load');
+    expect(w.findAll('.spot-bg img')).toHaveLength(3);
+    expect(w.findAll('.spot-bg img')[2].attributes('src')).toContain('/library/metadata/12/art');
+    await swipe(w, 80);
+    expect(w.get('.spot').classes()).toContain('quick');
+    await end(w, 3);
+    expect(w.get('.spot').classes()).not.toContain('quick');
+  });
+
   it('an episode under its show with its number; the backdrop is the show\'s', async () => {
     const w = open(spots(HEAT, PILOT, LOST));
     await w.findAll('.spot-dots button')[1].trigger('click');

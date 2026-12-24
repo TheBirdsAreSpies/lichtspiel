@@ -86,6 +86,7 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
   static const stay = Duration(seconds: 9);
   late final AnimationController run = AnimationController(vsync: this, duration: stay)..addStatusListener(_ran);
   int cur = 0;
+  bool quick = false; // the last change was by hand (a swipe, a dot): the picture fades in faster
   int shown = 0; // counts each change, so the picture's zoom and the text's rise start again
   final seen = <int>{0}; // the pictures asked for so far (each only once it is shown)
   final zoomed = <int, int>{}; // picture → the change that showed it last (its zoom runs from there, also while it fades out)
@@ -157,12 +158,13 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
     });
   }
 
-  /// The next title's picture, asked for while this one shows, so it comes up whole.
-  void _ahead() {
-    final n = widget.spots.length;
-    if (n < 2) return;
-    final next = (cur + 1) % n;
-    precacheImage(ResizeImage(NetworkImage(_art(widget.spots[next].it), headers: api.auth), width: 1600), context, onError: (_, _) {});
+  /// The next title's picture, asked for while this one shows, so it comes up whole; then the one before, for a swipe back.
+  Future<void> _ahead() async {
+    final n = widget.spots.length, at = cur;
+    for (final i in {(at + 1) % n, (at + n - 1) % n}) {
+      if (i == at || !mounted || at != cur || n != widget.spots.length) return;
+      await precacheImage(ResizeImage(NetworkImage(_art(widget.spots[i].it), headers: api.auth), width: 1600), context, onError: (_, _) {});
+    }
   }
 
   /// Starts the bar of the shown title again (or keeps it still when nothing should turn).
@@ -186,7 +188,7 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
     if (s == AnimationStatus.completed && mounted) go(cur + 1);
   }
 
-  void go(int i) {
+  void go(int i, {bool byHand = false}) {
     final n = widget.spots.length;
     if (n == 0 || !mounted) return;
     // The remote on a button stays on the same one of the next title (or its last, if it has fewer).
@@ -198,6 +200,7 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
       logos.addAll(later);
       later.clear();
       cur = i % n;
+      quick = byHand;
       shown++;
       seen.add(cur);
       zoomed[cur] = shown;
@@ -253,18 +256,19 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
           // A swipe sideways goes to the next or the one before, as in the web app.
           onHorizontalDragEnd: (d) {
             final v = d.primaryVelocity ?? 0;
-            if (n > 1 && v.abs() > 200) go(cur + (v < 0 ? 1 : n - 1));
+            if (n > 1 && v.abs() > 200) go(cur + (v < 0 ? 1 : n - 1), byHand: true);
           },
           child: ClipRect(
             child: Stack(fit: StackFit.expand, children: [
               ColoredBox(color: context.hair),
               // The pictures lie on each other and the shown one fades in (1.1 s) while it slowly comes closer (14 s).
+              // (Each on a layer of its own: its slow zoom does not draw the text over it anew in every frame.)
               for (var i = 0; i < n; i++)
                 if (seen.contains(i))
                   IgnorePointer(
-                    child: AnimatedOpacity(
+                    child: RepaintBoundary(child: AnimatedOpacity(
                       opacity: i == cur ? 1 : 0,
-                      duration: calm ? Duration.zero : const Duration(milliseconds: 1100),
+                      duration: calm ? Duration.zero : Duration(milliseconds: quick ? 350 : 1100),
                       child: TweenAnimationBuilder<double>(
                         key: ValueKey('zoom$i-${zoomed[i] ?? 0}'),
                         tween: Tween(begin: calm ? 1 : 1.07, end: 1),
@@ -274,7 +278,7 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
                         // The web app's "center 25%": a little below the top, where faces are seldom cut off.
                         child: Image.network(_art(widget.spots[i].it), headers: api.auth, fit: BoxFit.cover, alignment: const Alignment(0, -.5), cacheWidth: 1600, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox.shrink()),
                       ),
-                    ),
+                    )),
                   ),
               // Into the page's own colour towards the text: from the left and from below on a computer, from below on a phone.
               IgnorePointer(
@@ -317,19 +321,19 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
                   left: narrow ? 0 : null,
                   right: narrow ? 0 : 22,
                   bottom: narrow ? 6 : 18,
-                  child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+                  child: RepaintBoundary(child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
                     for (var k = 0; k < n; k++)
                       Tooltip(
                         message: '${widget.spots[k].it['grandparentTitle'] ?? widget.spots[k].it['title']}',
                         child: InkWell(
-                          onTap: () => go(k),
+                          onTap: () => go(k, byHand: true),
                           canRequestFocus: !onTv, // (a remote goes from the buttons to the rows below, not to the dots)
                           customBorder: const StadiumBorder(),
                           // A bigger place to tap than the dot.
                           child: Padding(padding: EdgeInsets.symmetric(horizontal: narrow ? 6 : 4, vertical: narrow ? 14 : 10), child: _dot(k)),
                         ),
                       ),
-                  ]),
+                  ])),
                 ),
             ]),
           ),
@@ -432,10 +436,12 @@ class _SpotlightState extends State<Spotlight> with SingleTickerProviderStateMix
           playButton(off >= 1000 ? tr('Resume from {time}', {'time': fmtClock(off)}) : tr('Play'))
         else if ((type == 'show' || type == 'season') && leaves)
           playButton(tr('Play next episode')),
-        // "More info" on a frosted, half see-through pill, as in the web app.
+        // "More info" on a frosted, half see-through pill, as in the web app. (Not frosted on a phone: the picture has
+        // all but faded there, and the blur is worked out anew in every frame of a scroll.)
         ClipRRect(
           borderRadius: BorderRadius.circular(999),
           child: BackdropFilter(
+            enabled: !narrow,
             filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
             child: OutlinedButton(
               style: OutlinedButton.styleFrom(

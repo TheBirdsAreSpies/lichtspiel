@@ -14,9 +14,11 @@ const props = defineProps<{ spots: Spot[] }>();
 const router = useRouter();
 
 const cur = ref(0);
-// Backdrops already asked for: this one and the next, so a turn shows a loaded picture.
+// Backdrops already asked for: this one and the next, so a turn shows a loaded picture; once this one is there
+// also the one before, for a swipe back.
 const loaded = ref<Set<number>>(new Set());
 const ready = ref<Set<number>>(new Set());
+const quick = ref(false);  // the last turn was by hand (a swipe, a dot): the picture fades in faster
 const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const turning = computed(() => props.spots.length > 1 && !calm);
 // A new list (a scan brought new titles) starts at the first; the same keeps its place.
@@ -46,14 +48,20 @@ function preloadLogo(it: Item) {
   img.src = url;
 }
 
-function go(i: number) {
+function before() {
+  const n = props.spots.length;
+  if (n && ready.value.has(cur.value)) loaded.value = new Set([...loaded.value, (cur.value + n - 1) % n]);
+}
+function drawn(i: number) { ready.value = new Set([...ready.value, i]); before(); }
+function go(i: number, byHand = false) {
   const n = props.spots.length;
   if (!n) return;
   i = (i + n) % n;
-  cur.value = i;
+  cur.value = i; quick.value = byHand;
   loaded.value = new Set([...loaded.value, i, (i + 1) % n]);
   preloadLogo(props.spots[i].it);
   preloadLogo(props.spots[(i + 1) % n].it);
+  before();
 }
 go(0);
 
@@ -86,15 +94,15 @@ function down(e: PointerEvent) { if (e.pointerType === 'touch') x0 = e.clientX; 
 function up(e: PointerEvent) {
   if (x0 === null) return;
   const dx = e.clientX - x0; x0 = null;
-  if (Math.abs(dx) > 50 && props.spots.length > 1) go(cur.value + (dx < 0 ? 1 : -1));
+  if (Math.abs(dx) > 50 && props.spots.length > 1) go(cur.value + (dx < 0 ? 1 : -1), true);
 }
 </script>
 
 <template>
-  <section class="spot" :class="{ turning }" aria-roledescription="carousel" @pointerdown="down" @pointerup="up" @pointercancel="x0 = null">
+  <section class="spot" :class="{ turning, quick }" aria-roledescription="carousel" @pointerdown="down" @pointerup="up" @pointercancel="x0 = null">
     <div class="spot-bg">
       <template v-for="(s, i) in spots" :key="s.it.id">
-        <img v-if="loaded.has(i)" :src="art(i)" alt="" :class="{ on: i === cur, ok: ready.has(i) }" @load="ready = new Set([...ready, i])">
+        <img v-if="loaded.has(i)" :src="art(i)" alt="" :class="{ on: i === cur, ok: ready.has(i) }" @load="drawn(i)">
       </template>
     </div>
     <div :key="cur" class="spot-body">
@@ -111,7 +119,7 @@ function up(e: PointerEvent) {
     <div v-if="spots.length > 1" class="spot-dots">
       <!-- (The button is a bigger, invisible place to tap; the dot is the <i> in it.) -->
       <button v-for="(s, k) in spots" :key="s.it.id" type="button" :class="{ on: k === cur }" :aria-current="k === cur" :title="s.it.grandparentTitle || s.it.title"
-        :aria-label="s.it.grandparentTitle || s.it.title" @click="go(k)"><i @animationend="ran($event, k)"></i></button>
+        :aria-label="s.it.grandparentTitle || s.it.title" @click="go(k, true)"><i @animationend="ran($event, k)"></i></button>
     </div>
   </section>
 </template>

@@ -66,6 +66,8 @@ class _MovingRowState extends State<MovingRow> with SingleTickerProviderStateMix
     final keys = places.keys.toList();
     return ListView.builder(
       scrollDirection: Axis.horizontal,
+      // (The posters a swipe brings in are asked for before they are in view.)
+      scrollCacheExtent: const ScrollCacheExtent.pixels(600),
       padding: widget.padding,
       itemCount: keys.length,
       // (A poster keeps its state, such as the focus, when its place changes.)

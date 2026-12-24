@@ -400,7 +400,13 @@ class Api {
   Future<List<Map<String, dynamic>>> search(String q) async =>
       metadata(await get('/hubs/search?query=${Uri.encodeQueryComponent(q)}'));
 
-  String img(String? path) => path == null || path.isEmpty ? '' : abs(path);
+  /// The address of a picture. With [px] (how wide it is drawn, in real pixels) a poster comes scaled down by the
+  /// server, in one of the web app's sizes (so both share the copies); a wider one comes as it is.
+  String img(String? path, {int? px}) {
+    if (path == null || path.isEmpty) return '';
+    final w = px == null || !path.startsWith('/library/metadata/') || !path.contains('/thumb') ? null : const [240, 360, 600].where((s) => s >= px).firstOrNull;
+    return abs(w == null ? path : '$path${path.contains('?') ? '&' : '?'}w=$w');
+  }
 
   /// The full address of a picture or video. It never holds the sign-in token (it would end up in logs):
   /// pictures and the player send it as a header ([headersFor]), the play decision's addresses carry a ticket.

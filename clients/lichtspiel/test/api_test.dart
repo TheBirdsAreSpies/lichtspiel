@@ -327,6 +327,10 @@ void main() {
     final api = Api('http://nas:8484', 'secret');
     expect(api.abs('/library/parts/1/file?x=1&ticket=t1'), 'http://nas:8484/library/parts/1/file?x=1&ticket=t1');
     expect(api.img('/library/metadata/1/thumb'), 'http://nas:8484/library/metadata/1/thumb');
+    expect(api.img('/library/metadata/1/thumb?v=5', px: 420), 'http://nas:8484/library/metadata/1/thumb?v=5&w=600');
+    expect(api.img('/library/metadata/1/thumb', px: 240), 'http://nas:8484/library/metadata/1/thumb?w=240');
+    expect(api.img('/library/metadata/1/thumb', px: 900), 'http://nas:8484/library/metadata/1/thumb');
+    expect(api.img('https://t/thumb.jpg', px: 100), 'https://t/thumb.jpg');
     expect(api.abs('/library/parts/1/frame?t=5'), isNot(contains('secret')));
   });
 

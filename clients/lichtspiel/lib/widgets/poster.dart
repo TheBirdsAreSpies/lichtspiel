@@ -337,7 +337,7 @@ class _PosterState extends State<Poster> {
                       listenable: AppTheme.watchedLook,
                       builder: (context, _) {
                         final look = watched && !missing && !lit;
-                        Widget img = Image.network(widget.api.img(thumb), headers: widget.api.auth, fit: BoxFit.cover, cacheWidth: cache, errorBuilder: (_, _, _) => Center(child: Text('$title', textAlign: TextAlign.center)));
+                        Widget img = Image.network(widget.api.img(thumb, px: cache), headers: widget.api.auth, fit: BoxFit.cover, cacheWidth: cache, errorBuilder: (_, _, _) => Center(child: Text('$title', textAlign: TextAlign.center)));
                         if (look && AppTheme.watchedGray.value) img = ColorFiltered(colorFilter: _gray, child: img);
                         return Stack(fit: StackFit.expand, children: [
                           img,
