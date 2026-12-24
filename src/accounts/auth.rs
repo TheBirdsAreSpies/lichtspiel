@@ -84,12 +84,12 @@ pub fn stored_token_id(hash: &str) -> &str {
 /// browser history, the download list). `scope` is an item id (its video, subtitles, stills and theme),
 /// "p" (pictures and pre-roll videos) or the path of one file to save; see `ticket_scope`. It holds the
 /// short id of the sign-in it was made with, so signing out ends it too. The end time is rounded
-/// (pictures: 6 to 12 hours, the rest 5 to 6 hours), so addresses stay the same and the browser keeps the
+/// (pictures: 7 to 14 days, the rest 5 to 6 hours), so addresses stay the same and the browser keeps the
 /// pictures it has (a new ticket is a new address, which it fetches again). A picture ticket opens only
 /// pictures, and signing out ends it at once.
 /// → (ticket, end time in unix seconds)
 pub fn ticket(key: &str, user: u64, scope: &str, token: Option<&str>, now: u64) -> (String, u64) {
-    let (step, life) = if scope == "p" { (6 * 3600, 12 * 3600) } else { (3600, 6 * 3600) };
+    let (step, life) = if scope == "p" { (7 * 86400, 14 * 86400) } else { (3600, 6 * 3600) };
     let expires = now / step * step + life;
     let msg = format!("{user}.{expires}.{}.{scope}", token.map(token_id).unwrap_or_default());
     (format!("{msg}.{}", sig(key, &msg)), expires)
@@ -157,6 +157,16 @@ mod tests {
             super::pbkdf2("password", "salt", 1),
             "120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b"
         );
+    }
+
+    #[test]
+    fn a_picture_ticket_stays_the_same_for_days_and_others_for_an_hour() {
+        let at = |scope, now| super::ticket("k", 3, scope, Some("tok"), now);
+        let week = 7 * 86400;
+        assert_eq!(at("p", 10 * week), at("p", 11 * week - 1));
+        assert_ne!(at("p", 10 * week), at("p", 11 * week));
+        assert!(at("p", 11 * week - 1).1 >= 11 * week - 1 + week, "it still opens pictures for a week at least");
+        assert_ne!(at("1", 10 * week), at("1", 10 * week + 3600));
     }
 
     #[test]

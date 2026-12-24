@@ -49,7 +49,7 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, m: &str, segs: &[&str]) -> Optio
             let id = iid.parse::<u64>().unwrap_or(0);
             let Some(host) = crate::api::movie_night::poster_of(code, id) else { return fail(404, "Not found") };
             let Some(user) = app.db.lock().unwrap().user(host).cloned() else { return fail(404, "Not found") };
-            return crate::api::handlers::thumb(app, &user, iid, ctx.num("w").map(|w| w.min(1000) as u32));
+            return crate::api::handlers::thumb(app, &user, iid, ctx.num("w").map(|w| w.min(1000) as u32), 1);
         }
         // A guest link: one title for someone without an account, with the link's code only.
         ("GET", ["api", "share", code]) => return crate::api::share::info(app, ctx, code),

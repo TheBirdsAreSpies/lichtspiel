@@ -373,6 +373,8 @@ fn a_smaller_poster_is_made_in_the_background_and_the_original_given_meanwhile()
     let size = std::fs::metadata(&small).unwrap().len();
     assert!(head.contains("max-age=86400") && head.contains(&format!("content-length: {size}")) && size != std::fs::metadata(&src).unwrap().len(), "{head}");
     assert!(get(&l, &l.kid, "/library/metadata/10/thumb?w=10").1.contains("max-age=86400"));
+    // With its version in the address: a week.
+    assert!(get(&l, &l.kid, "/library/metadata/10/thumb?w=200&v=5").1.contains("max-age=604800"));
 }
 
 #[test]

@@ -89,6 +89,7 @@ export function saveToken(tok: string) {
 
 export function forgetToken() {
   session.token = ''; session.me = null; session.sections = [];
+  dropStart();
   tickets.clear(); pictureTicket.value = '';
   try { localStorage.removeItem('token'); sessionStorage.removeItem('token'); } catch { /* none */ }
 }
@@ -133,6 +134,9 @@ const FRESH = 10_000;
 export function askAhead(it: Item) {
   const paths = ['/library/metadata/' + it.id];
   if (['show', 'season', 'artist', 'album'].includes(it.type)) paths.push(`/library/metadata/${it.id}/children`);
+  askPaths(paths);
+}
+function askPaths(paths: string[]) {
   for (const [p, a] of asked) if (Date.now() - a.at > FRESH) asked.delete(p);
   for (const p of paths) {
     if (asked.has(p)) continue;
@@ -185,6 +189,51 @@ export function picture(p: string | undefined | null, w?: number): string {
 }
 
 // ---------- start
+// What the last visit ended with, kept in this browser next to the sign-in it belongs to (and gone with it): who is
+// signed in, the libraries, the picture ticket and home's rows. So the app opens with them at once, and what
+// the server says now takes their place a moment later.
+interface Start { token: string, me?: Me, status?: Status | null, sections?: Section[], ticket?: { ticket: string, expires: number }, home?: unknown }
+const START = 'start';
+let startKept: Start | null = null;
+function readStart(): Start | null {
+  if (startKept?.token === session.token) return startKept;
+  startKept = null;
+  try {
+    const s = JSON.parse(sessionStorage.getItem(START) || localStorage.getItem(START) || 'null') as Start | null;
+    if (s && session.token && s.token === session.token) startKept = s;
+  } catch { /* storage blocked, or not readable: a start without it */ }
+  return startKept;
+}
+function keepStart(part: Partial<Start>) {
+  if (!session.token) return;
+  startKept = { ...readStart(), token: session.token, ...part };
+  // Where the sign-in is kept, too (only for this tab, or for good). Too big for the browser: not kept.
+  try {
+    const [to, not] = keepSignedIn() ? [localStorage, sessionStorage] : [sessionStorage, localStorage];
+    not.removeItem(START);
+    to.setItem(START, JSON.stringify(startKept));
+  } catch { dropStart(); }
+}
+function dropStart() {
+  startKept = null;
+  try { localStorage.removeItem(START); sessionStorage.removeItem(START); } catch { /* none */ }
+}
+/** Home's rows as they were last shown to this person (HomeView.vue). */
+export const keptHome = <T>() => readStart()?.home as T | undefined;
+export const keepHome = (home: unknown) => keepStart({ home });
+
+/** Opening the app: with what was kept, at once (the server's answers follow); the first time as boot(). */
+export async function start() {
+  const s = readStart();
+  // Home's rows are asked for along with who is signed in, not after it.
+  if (session.token && ['', '#', '#/'].includes(window.location.hash)) askPaths(['/hubs']);
+  const fresh = boot();
+  if (!s?.me || !s.sections || !s.ticket || s.ticket.expires - Date.now() / 1000 < 600) return fresh;
+  fresh.catch(() => {});
+  tickets.set('', s.ticket); pictureTicket.value = s.ticket.ticket;
+  session.status = s.status || null; session.sections = s.sections; session.me = s.me;
+}
+
 /** Asks who is signed in and what they may see. Without a valid sign-in, session.me stays null. */
 export async function boot() {
   const [status, me, secs] = await Promise.all([
@@ -197,6 +246,7 @@ export async function boot() {
     await ticket().catch(() => {});
     session.me = me;
     session.sections = list<Section>(secs, 'Directory');
+    keepStart({ me, status, sections: session.sections, ticket: tickets.get('') });
   }
 }
 

@@ -1167,7 +1167,7 @@
   "auth": "user",
   "params": {
    "w": "Scaled down to this width in pixels (at most 4000)",
-   "v": "Anything (a version, so the browser may keep it)"
+   "v": "Anything (a version, so the browser may keep it for a week)"
   },
   "returns": "image/jpeg",
   "also": [
@@ -1178,6 +1178,9 @@
  },
  "GET /library/metadata/{id}/art": {
   "auth": "user",
+  "params": {
+   "v": "Anything (a version, so the browser may keep it for a week)"
+  },
   "returns": "image/jpeg",
   "also": [
    "GET /library/metadata/{id}/art/{anything}"

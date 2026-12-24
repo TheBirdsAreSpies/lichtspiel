@@ -216,6 +216,9 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 16
 .size .big-mark { font-size: 18px; }
 .grid .card { width: auto; }
 .row { margin: 26px 0; }
+/* A row of posters off the screen is not laid out or painted: home has a few hundred cards, and a phone went through
+   all of them again for every swipe. (The size stands in for a row not seen yet; then the browser remembers it.) */
+.lane { content-visibility: auto; contain-intrinsic-size: auto calc(var(--card) * 1.5 + 92px); }
 .row-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
 .row-arrows { display: flex; gap: 2px; opacity: 0; transition: opacity .15s; }
 .row:hover .row-arrows { opacity: 1; }

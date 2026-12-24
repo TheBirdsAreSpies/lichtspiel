@@ -4,6 +4,7 @@ import { computed, onBeforeUpdate, onUpdated, ref } from 'vue';
 import type { Item } from '../api';
 import { t } from '../i18n';
 import { rowMotion } from '../motion';
+import { loadWhenNear } from '../near';
 import Icon from './Icon.vue';
 import PosterCard from './PosterCard.vue';
 
@@ -15,6 +16,7 @@ const emit = defineEmits<{ changed: [id: number], pick: [id: number, e: MouseEve
 const gone = ref(new Set<number>());
 const shown = computed(() => props.items.filter(i => !gone.value.has(i.id)));
 const strip = ref<HTMLElement | null>(null);
+loadWhenNear(strip);
 // A title that comes in or goes: the others slide to make room.
 const motion = rowMotion();
 onBeforeUpdate(() => { if (strip.value) motion.before(strip.value); });
@@ -23,7 +25,7 @@ const page = (dir: number) => { const el = strip.value; if (el) el.scrollBy({ le
 </script>
 
 <template>
-  <section v-if="shown.length || $slots.default" class="row">
+  <section v-if="shown.length || $slots.default" class="row lane">
     <div class="row-head">
       <h2>{{ title }}<slot name="head" /></h2>
       <span class="row-arrows">

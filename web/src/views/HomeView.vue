@@ -2,8 +2,8 @@
 import type { Hub as HubT } from '../api';
 import type { Coming as ComingT } from '../coming';
 // The rows of the last visit, kept while the app is open: coming back to home shows them at once and
-// puts the fresh ones in their place when they arrive (as Plex does), instead of a blank page meanwhile.
-// Per person: another sign-in starts empty.
+// puts the fresh ones in their place when they arrive, instead of a blank page meanwhile. They are kept in the
+// browser as well (keepHome in api.ts), so the app opens with them. Per person: another sign-in starts empty.
 const last: { user?: number, hubs?: HubT[], coming?: ComingT[] } = {};
 </script>
 
@@ -11,7 +11,7 @@ const last: { user?: number, hubs?: HubT[], coming?: ComingT[] } = {};
 // Home: a banner for what to go on with, then the server's rows (GET /hubs): continue watching, the
 // watchlist, coming soon (from its own address: /hubs is also read by Plex apps), recently added …
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { get, list, pref, savePref, session, type Hub, type Item } from '../api';
+import { get, getAhead, keepHome, keptHome, list, pref, savePref, session, type Hub, type Item } from '../api';
 import Modal from '../components/Modal.vue';
 import ShortDialog from '../components/ShortDialog.vue';
 import { loadComing, type Coming } from '../coming';
@@ -24,6 +24,8 @@ import SpotBanner, { type Spot } from '../components/SpotBanner.vue';
 
 // The rows of the last visit (module scope: kept while the app is open), see the script above.
 if (last.user !== session.me?.id) { last.user = session.me?.id; last.hubs = undefined; last.coming = undefined; }
+if (!last.hubs) { const k = keptHome<{ hubs?: Hub[], coming?: Coming[] }>(); last.hubs = k?.hubs; last.coming ??= k?.coming; }
+const keep = () => { if (last.hubs) keepHome({ hubs: last.hubs, coming: last.coming }); };
 const hubs = ref<Hub[] | null>(last.hubs ?? null);
 const error = ref('');
 const coming = ref<Coming[]>(last.coming ?? []);
@@ -31,14 +33,14 @@ const coming = ref<Coming[]>(last.coming ?? []);
 async function loadHubs() {
   const user = last.user;
   try {
-    const h = list<Hub>(await get('/hubs'), 'Hub');
+    const h = list<Hub>(await getAhead('/hubs'), 'Hub');
     hubs.value = h; error.value = '';
-    if (last.user === user) last.hubs = h;
+    if (last.user === user) { last.hubs = h; keep(); }
   } catch (e) { if (!hubs.value) error.value = (e as Error).message; }
 }
 function load() {
   const user = last.user;
-  if (!session.me?.kids) loadComing(30).then(r => { coming.value = r.entries; if (last.user === user) last.coming = r.entries; }).catch(() => {});
+  if (!session.me?.kids) loadComing(30).then(r => { coming.value = r.entries; if (last.user === user) { last.coming = r.entries; keep(); } }).catch(() => {});
   loadHubs();
 }
 // (With titles selected the rows stay as they are.)
@@ -72,6 +74,13 @@ const allRows = computed<RowOf[]>(() => {
   return all.map((x, i) => [x, i] as const).sort((a, b) => pos(a[0].id) - pos(b[0].id) || a[1] - b[1]).map(x => x[0]);
 });
 const rows = computed(() => allRows.value.filter(x => !layout.value.hidden.includes(x.id)));
+// With rows from the last visit: the first ones at once (the others are below the screen), then two at a time, so
+// a phone does not build a few hundred cards before it shows anything.
+const upTo = ref(hubs.value ? 3 : Infinity);
+let more = 0;
+const moreRows = () => { upTo.value += 2; if (upTo.value < rows.value.length) more = window.setTimeout(moreRows, 40); else upTo.value = Infinity; };
+onMounted(() => { if (upTo.value !== Infinity) more = window.setTimeout(moreRows, 40); });
+onBeforeUnmount(() => clearTimeout(more));
 
 // ---- selecting titles, as in a library (the circle on a poster, Ctrl or Shift with a click): the bar at the
 // bottom acts on them. By id: a title in two rows is selected in both. Shift takes those between in the same row,
@@ -178,7 +187,7 @@ const spots = computed<Spot[]>(() => {
       </div>
       <SpotBanner v-if="spots.length" :spots="spots" />
       <h1 v-if="!spots.length && session.sections.length">{{ t('Home') }}</h1>
-      <template v-for="x in rows" :key="x.id">
+      <template v-for="x in rows.slice(0, upTo)" :key="x.id">
         <ComingRow v-if="!x.hub" :entries="coming" />
         <PosterRow v-else :title="x.title" :items="x.hub.Metadata || []" :cont="x.id === 'continueWatching'" :picked="picked" @pick="(id, e) => pick(x.id, id, e)" @changed="changed">
           <template v-if="x.id === shortOn" #head><button class="small h2btn" @click="short = true">{{ t('⏱ Something short') }}</button></template>

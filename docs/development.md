@@ -59,6 +59,9 @@ the charts are `web/src/components/LineChart.vue` and `BarChart.vue`), the plugi
 - The English string is the key (`t('Sign in')`, `web/src/i18n.ts`), and
   the German text goes into `web/lang/de.js`; Vite reads it at build time
   (`vite.config.ts`). So a change there needs a new build.
+- The app opens with what the last visit ended with (`start()` in `web/src/api.ts`: who is signed in, the libraries, home's
+  rows; kept in the browser as `start` next to the sign-in, gone at signing out), and the server's answers replace it.
+  Rows of posters off the screen are not drawn (`.lane` in `web/src/style.css`).
 - Pictures, video and subtitles carry a ticket (`picture()`, `ticket()` in `web/src/api.ts`).
 
 ## Conventions

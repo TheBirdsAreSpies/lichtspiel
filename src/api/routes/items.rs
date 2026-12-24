@@ -80,13 +80,13 @@ pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, user: &db::User, m: &str, segs: 
             let n = list.len();
             ok(container(list, n, 0, json!({})))
         }),
-        ("GET", ["library", "metadata", iid, "thumb"]) | ("GET", ["library", "metadata", iid, "thumb", _]) => thumb(app, &user, iid, ctx.num("w").map(|w| w.min(4000) as u32)),
+        ("GET", ["library", "metadata", iid, "thumb"]) | ("GET", ["library", "metadata", iid, "thumb", _]) => thumb(app, &user, iid, ctx.num("w").map(|w| w.min(4000) as u32), kept_days(ctx)),
         ("GET", ["library", "metadata", iid, "cast", n]) => cast_photo(app, &user, iid, n),
         ("GET", ["library", "metadata", iid, slot @ ("logo" | "square")]) => custom_image(app, &user, iid, slot),
         ("PUT", ["library", "metadata", iid, "image", slot]) => { if !admin { return need_admin(); } set_image(app, iid, slot, &ctx.body) }
         ("DELETE", ["library", "metadata", iid, "image", slot]) => { if !admin { return need_admin(); } clear_image(app, iid, slot) }
         ("GET", ["library", "metadata", iid, "images", slot]) => { if !admin { return need_admin(); } tmdb_choices(app, iid, slot) }
-        ("GET", ["library", "metadata", iid, "art"]) | ("GET", ["library", "metadata", iid, "art", _]) => art(app, &user, iid),
+        ("GET", ["library", "metadata", iid, "art"]) | ("GET", ["library", "metadata", iid, "art", _]) => art(app, &user, iid, kept_days(ctx)),
         ("GET", ["library", "metadata", iid, "matches"]) => {
             if !admin { return need_admin(); }
             let Some(iid) = id(iid) else { return fail(404, "Not found") };

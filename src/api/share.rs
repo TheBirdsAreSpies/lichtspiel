@@ -208,7 +208,7 @@ pub(super) fn poster_of(app: &Arc<App>, ctx: &Ctx, it: &Item, user: &User) -> Re
         while let Some(p) = top.parent_id.and_then(|p| db.items.get(&p)) { top = p; }
         top.id
     };
-    handlers::thumb(app, user, &id.to_string(), ctx.num("w").map(|w| w.min(1000) as u32))
+    handlers::thumb(app, user, &id.to_string(), ctx.num("w").map(|w| w.min(1000) as u32), 1)
 }
 
 /// GET /api/share/{code}/{key}/stream/{what}: while a viewing runs, how the title plays here ("decision"), the

@@ -2,8 +2,8 @@
 
 use super::*;
 
-/// The wide background picture from the online details (the show's for seasons and episodes).
-pub fn art(app: &Arc<App>, user: &User, iid: &str) -> Resp {
+/// The wide background picture from the online details (the show's for seasons and episodes). `days`: see `kept_days`.
+pub fn art(app: &Arc<App>, user: &User, iid: &str, days: u32) -> Resp {
     let path = {
         let db = app.db.lock().unwrap();
         let Some(it) = iid.parse::<u64>().ok().and_then(|i| db.items.get(&i)) else { return fail(404, "Not found") };
@@ -23,7 +23,7 @@ pub fn art(app: &Arc<App>, user: &User, iid: &str) -> Resp {
     let video = video.filter(|(p, _)| app.may_send(Path::new(p), false));
     // (Only real photos: a drawing saved by an older version is skipped.)
     if let Some((p, mime)) = online.filter(|p| app.may_send(Path::new(p), true)).and_then(|p| crate::library::metadata::file_image_type(Path::new(&p)).map(|m| (p, m))) {
-        return with_cache(serve_file(Path::new(&p), mime, None, false));
+        return with_cache_for(serve_file(Path::new(&p), mime, None, false), days);
     }
     let cache = app.data_dir.join("cache").join("art").join(format!("{top_id}.jpg"));
     if !std::fs::metadata(&cache).is_ok_and(|m| m.len() > 0) {
@@ -34,7 +34,7 @@ pub fn art(app: &Arc<App>, user: &User, iid: &str) -> Resp {
             return fail(404, "No background picture");
         }
     }
-    with_cache(serve_file(&cache, "image/jpeg", None, false))
+    with_cache_for(serve_file(&cache, "image/jpeg", None, false), days)
 }
 
 /// An actor photo saved with the online details (metadata/{id}/cast/{n}.jpg).
@@ -126,7 +126,7 @@ pub fn small_posters_ahead(app: &Arc<App>, done: &mut std::collections::HashMap<
     }
 }
 
-pub fn thumb(app: &Arc<App>, user: &User, iid: &str, width: Option<u32>) -> Resp {
+pub fn thumb(app: &Arc<App>, user: &User, iid: &str, width: Option<u32>, days: u32) -> Resp {
     let (poster, file, duration, title, kind, id) = {
         let db = app.db.lock().unwrap();
         let Some(it) = iid.parse::<u64>().ok().and_then(|i| db.items.get(&i)) else { return fail(404, "Not found") };
@@ -147,7 +147,7 @@ pub fn thumb(app: &Arc<App>, user: &User, iid: &str, width: Option<u32>) -> Resp
     // something that is not a photo at all is skipped.
     if let Some((p, mime)) = poster.filter(|p| app.may_send(Path::new(p), true)).and_then(|p| crate::library::metadata::file_image_type(Path::new(&p)).map(|m| (p, m))) {
         if let Some(small) = width.filter(|w| *w >= 64).and_then(|w| scaled_poster(app, id, Path::new(&p), w)) {
-            return with_cache(serve_file(&small, "image/jpeg", None, false));
+            return with_cache_for(serve_file(&small, "image/jpeg", None, false), days);
         }
         // A small copy was asked for but is still being made: the original now, kept only briefly,
         // so the browser asks again soon and then gets the small one.
@@ -156,11 +156,11 @@ pub fn thumb(app: &Arc<App>, user: &User, iid: &str, width: Option<u32>) -> Resp
             r.add_header(header("Cache-Control", "private, max-age=60"));
             return r;
         }
-        return with_cache(serve_file(Path::new(&p), mime, None, false));
+        return with_cache_for(serve_file(Path::new(&p), mime, None, false), days);
     }
     let cache: PathBuf = app.data_dir.join("cache").join("thumbs").join(format!("{id}.jpg"));
     if std::fs::metadata(&cache).map(|m| m.len() > 0).unwrap_or(false) {
-        return with_cache(serve_file(&cache, "image/jpeg", None, false));
+        return with_cache_for(serve_file(&cache, "image/jpeg", None, false), days);
     }
     // The first episode of a show or season is looked for only now: searching the library for it on every
     // request (also for the many that have a poster) held up every other request.
@@ -179,7 +179,7 @@ pub fn thumb(app: &Arc<App>, user: &User, iid: &str, width: Option<u32>) -> Resp
         let music = matches!(kind, ItemKind::Artist | ItemKind::Album | ItemKind::Track);
         let ran = make_picture(&ffmpeg, &cache, |tmp| if music { transcode::cover_args(&src, tmp) } else { transcode::thumb_args(&src, at, tmp) });
         if ran {
-            return with_cache(serve_file(&cache, "image/jpeg", None, false));
+            return with_cache_for(serve_file(&cache, "image/jpeg", None, false), days);
         }
     }
     bytes(200, "image/svg+xml", placeholder_svg(&title, kind.as_str(), id).into_bytes())
@@ -260,10 +260,16 @@ pub fn frame(app: &Arc<App>, ctx: &Ctx, user: &User, iid: &str) -> Resp {
 
 /// Pictures may be kept for a day: a changed poster or background has a new address (?v= the item's
 /// change time), so a kept copy is never an outdated one.
-pub fn with_cache(mut r: Resp) -> Resp {
-    r.add_header(header("Cache-Control", "private, max-age=86400"));
+pub fn with_cache(r: Resp) -> Resp { with_cache_for(r, 1) }
+
+fn with_cache_for(mut r: Resp, days: u32) -> Resp {
+    r.add_header(header("Cache-Control", &format!("private, max-age={}", days * 86400)));
     r
 }
+
+/// How many days a title's poster or background may be kept: a week when its address says which one it is (?v= the
+/// title's change time), so home's pictures are there at once day after day; else one.
+pub fn kept_days(ctx: &Ctx) -> u32 { if ctx.param("v").is_some() { 7 } else { 1 } }
 
 
 

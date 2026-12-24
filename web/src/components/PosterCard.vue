@@ -74,7 +74,7 @@ async function playNext() {
   <RouterLink :to="'/item/' + it.id" class="card" :class="{ wide, music: isMusic(it), watched: showSeen(it), missing: it.missing || (it.missingLeafCount && !it.leafCount), picked }" @click.capture="click"
     @pointerenter="aim" @pointerdown="aim" @pointerleave="unaim" @pointercancel="unaim">
     <div class="poster">
-      <img v-if="src" :src="src" :srcset="srcset" sizes="(max-width:760px) 34vw, 180px" loading="lazy" alt="" @load="($event.target as HTMLElement).classList.add('in')">
+      <img v-if="src" :src="src" :srcset="srcset" sizes="(max-width:760px) 34vw, 180px" loading="lazy" decoding="async" alt="" @load="($event.target as HTMLElement).classList.add('in')">
       <div v-if="progress > 0" class="bar"><i :style="{ width: progress * 100 + '%' }"></i></div>
       <span v-if="unseen > 0" class="badge">{{ unseen }}</span>
       <span v-if="it.missing" class="gone" :title="t('The file is gone from disk; the item is in the library’s trash')" :aria-label="t('Unavailable')"><Icon name="trash" /></span>
