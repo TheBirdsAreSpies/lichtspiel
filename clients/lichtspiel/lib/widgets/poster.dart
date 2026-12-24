@@ -319,6 +319,8 @@ class _PosterState extends State<Poster> {
             // (Under the mouse the poster gets its frame, as in the web apps.)
             hoverColor: Colors.transparent,
             onTap: tap,
+            // (Not while scrolling; its page is asked for while the finger is still on it.)
+            onTapDown: widget.selecting ? null : (_) => widget.api.askAhead(item),
             onLongPress: longPress,
             borderRadius: BorderRadius.circular(6),
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [

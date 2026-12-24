@@ -15,7 +15,7 @@ document.documentElement.style.setProperty('--cast-size', String(readCastSize())
 // watchlist; a show's seasons with their episodes, a season's episodes, the cast and related rows.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { api, get, list, picture, pref, session, ticket, withTicket, type Chapter, type Hub, type Item, type Person } from '../api';
+import { api, get, getAhead, list, picture, pref, session, ticket, withTicket, type Chapter, type Hub, type Item, type Person } from '../api';
 import { chapterName, fmtDur, fmtTime, isPlayable, isWatched, RELEASES, releaseName, resumeAt, seasonTitle } from '../format';
 import { playAll, smartShuffle } from '../queue';
 import { lang, t } from '../i18n';
@@ -75,15 +75,18 @@ function setCastSize(v: string) {
 
 async function load() {
   error.value = '';
+  const id = props.id;
   try {
-    const item = list<Item>(await get('/library/metadata/' + props.id))[0];
+    const item = list<Item>(await getAhead('/library/metadata/' + id))[0];
+    if (props.id !== id) return; // another page meanwhile
     if (!item) { error.value = t('Not found'); return; }
     const topId = item.grandparentRatingKey || (item.type === 'season' ? item.parentRatingKey : null);
-    const [k, tp] = await Promise.all([
-      ['show', 'season', 'artist', 'album'].includes(item.type) ? get(`/library/metadata/${item.id}/children`).then(j => list<Item>(j)) : Promise.resolve([] as Item[]),
-      topId ? get('/library/metadata/' + topId).then(j => list<Item>(j)[0] || null).catch(() => null) : Promise.resolve(null),
-    ]);
-    it.value = item; kids.value = k; top.value = tp;
+    // (The show an episode or season belongs to, for its cast and scores, fills in when it is here: the page does not wait.)
+    if (String(top.value?.id) !== String(topId)) top.value = null;
+    if (topId) get('/library/metadata/' + topId).then(j => { if (props.id === id) top.value = list<Item>(j)[0] || null; }).catch(() => {});
+    const k = ['show', 'season', 'artist', 'album'].includes(item.type) ? list<Item>(await getAhead(`/library/metadata/${item.id}/children`)) : [];
+    if (props.id !== id) return;
+    it.value = item; kids.value = k;
     startTheme(String(item.id));
     if (item.Media?.length && !item.missing) loadChapters(item.id);
     // A show opens on the season last chosen there, else on the first with something left to watch.
@@ -92,7 +95,7 @@ async function load() {
     if (item.type === 'movie' || item.type === 'show') {
       get(`/library/metadata/${item.id}/related?count=20`).then(j => { related.value = list<Hub>(j, 'Hub'); }).catch(() => {});
     }
-  } catch (e) { error.value = (e as Error).message; }
+  } catch (e) { if (props.id === id) error.value = (e as Error).message; }
 }
 // The chapters, with a still each: part of the video, so the title's own ticket opens them (not the pictures').
 async function loadChapters(id: number) {

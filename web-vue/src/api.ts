@@ -96,6 +96,7 @@ export let onSignedOut = () => {};
 export function setSignedOutHandler(f: () => void) { onSignedOut = f; }
 
 export async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
+  if (method !== 'GET') asked.clear();
   const headers: Record<string, string> = { 'X-Token': session.token, Accept: 'application/json' };
   const opt: RequestInit = { method, headers };
   if (body !== undefined) { headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
@@ -116,6 +117,28 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
   return j as T;
 }
 export const get = <T = unknown>(path: string) => api<T>('GET', path);
+
+// What a title's page asks for, asked for already when a poster is about to be opened; each answer is used once,
+// for ten seconds at most, and not after a change.
+const asked = new Map<string, { at: number, answer: Promise<unknown> }>();
+const FRESH = 10_000;
+export function askAhead(it: Item) {
+  const paths = ['/library/metadata/' + it.id];
+  if (['show', 'season', 'artist', 'album'].includes(it.type)) paths.push(`/library/metadata/${it.id}/children`);
+  for (const [p, a] of asked) if (Date.now() - a.at > FRESH) asked.delete(p);
+  for (const p of paths) {
+    if (asked.has(p)) continue;
+    const answer = get(p);
+    answer.catch(() => {});
+    asked.set(p, { at: Date.now(), answer });
+  }
+}
+/** GET, with the answer asked for ahead when there is one. */
+export function getAhead<T = unknown>(path: string): Promise<T> {
+  const a = asked.get(path);
+  asked.delete(path);
+  return a && Date.now() - a.at <= FRESH ? (a.answer as Promise<T>).catch(() => get<T>(path)) : get<T>(path);
+}
 
 /** The list in a MediaContainer answer (Metadata, Hub, Directory …). */
 export function list<T>(j: unknown, key = 'Metadata'): T[] {

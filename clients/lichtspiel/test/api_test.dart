@@ -24,6 +24,25 @@ void main() {
     expect(Api.normalize('[fd00::5]:80'), 'http://[fd00::5]:80');
   });
 
+  test('a title asked for ahead is asked for once; after a change again', () async {
+    var asked = 0;
+    await http.runWithClient(() async {
+      final api = Api('http://nas:8484', 't');
+      api.askAhead({'ratingKey': '1', 'type': 'movie'});
+      expect((await api.itemAhead('1'))['title'], 'Heat');
+      expect(asked, 1);
+      await api.itemAhead('1');
+      expect(asked, 2);
+      api.askAhead({'ratingKey': '1', 'type': 'movie'});
+      await api.post('/x');
+      await api.itemAhead('1');
+      expect(asked, 4);
+    }, () => MockClient((r) async {
+          if (r.url.path == '/library/metadata/1') asked++;
+          return http.Response(jsonEncode({'MediaContainer': {'Metadata': [{'ratingKey': '1', 'title': 'Heat'}]}}), 200);
+        }));
+  });
+
   test('an IPv6 address without a port gets the default port', () {
     expect(Api.normalize('[fd00::5]'), 'http://[fd00::5]:8484');
     expect(Api.normalize('https://[fd00::5]'), 'https://[fd00::5]');

@@ -18,4 +18,6 @@ boot().finally(() => {
   if (saved && packs[saved]) setLang(saved);
   applyLook();
   createApp(App).use(router).mount('#app');
+  // The title page's code, once the first page is drawn: the first title opens without waiting for it.
+  window.setTimeout(() => { import('./views/ItemView.vue').catch(() => {}); }, 2000);
 });

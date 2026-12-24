@@ -3,7 +3,7 @@
 // merged versions, trailers and extras, chapters, the background, the next episode, picking episodes, music.
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { session } from '../src/api';
+import { api, askAhead, getAhead, session, type Item } from '../src/api';
 import { setLang } from '../src/i18n';
 import { router } from '../src/router';
 import ItemView from '../src/views/ItemView.vue';
@@ -46,6 +46,21 @@ describe("a title's page", () => {
     w.unmount();
     w = await open('11', { 'GET /library/metadata/11': md({ id: 11, ratingKey: '11', type: 'movie', title: 'Heat' }) });
     expect(w.find('.seen-cap').exists()).toBe(false);
+  });
+
+  it('asked for ahead from its poster, the page asks no second time; after a change it does', async () => {
+    const calls = fakeServer({ 'GET /library/metadata/30': md({ id: 30, type: 'show', title: 'Lost' }), 'GET /library/metadata/30/children': md(), 'PUT /x': {} });
+    const show = { id: 30, type: 'show', title: 'Lost' } as Item;
+    const n = () => calls.filter(c => c.path === '/library/metadata/30').length;
+    askAhead(show); askAhead(show);
+    await getAhead('/library/metadata/30');
+    expect(n()).toBe(1);
+    await getAhead('/library/metadata/30');
+    expect(n()).toBe(2);
+    askAhead(show);
+    await api('PUT', '/x');
+    await getAhead('/library/metadata/30');
+    expect(n()).toBe(4);
   });
 
   it('an episode is headed with its number, one without a number with its title alone', async () => {

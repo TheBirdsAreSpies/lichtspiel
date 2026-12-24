@@ -1,9 +1,9 @@
 <script setup lang="ts">
 // A poster in a row or grid: a link to the title, with how far it was watched, how many episodes are
 // left, a tick once watched and a play button (for what plays itself).
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { get, list, picture, session, type Item } from '../api';
+import { askAhead, get, list, picture, session, type Item } from '../api';
 import { captionFor, cardLines, isMusic, isPlayable, resumeAt, showSeen } from '../format';
 import { t } from '../i18n';
 import Icon from './Icon.vue';
@@ -34,6 +34,16 @@ function click(e: MouseEvent) {
   if (!touchPicking && !e.ctrlKey && !e.metaKey && !e.shiftKey) return;
   e.preventDefault(); e.stopPropagation(); emit('pick', e);
 }
+// The mouse rests on it, or a finger is on it and does not scroll: what its page needs is asked for already.
+let soon = 0;
+function aim(e: PointerEvent) {
+  const touch = e.pointerType !== 'mouse';
+  if (touch !== (e.type === 'pointerdown') || props.picking) return;
+  clearTimeout(soon);
+  soon = window.setTimeout(() => askAhead(props.item), touch ? 60 : 150);
+}
+const unaim = () => clearTimeout(soon);
+onBeforeUnmount(unaim);
 const router = useRouter();
 const it = computed(() => fresh.value || props.item);
 const lines = computed(() => cardLines(it.value));
@@ -61,7 +71,8 @@ async function playNext() {
 </script>
 
 <template>
-  <RouterLink :to="'/item/' + it.id" class="card" :class="{ wide, music: isMusic(it), watched: showSeen(it), missing: it.missing || (it.missingLeafCount && !it.leafCount), picked }" @click.capture="click">
+  <RouterLink :to="'/item/' + it.id" class="card" :class="{ wide, music: isMusic(it), watched: showSeen(it), missing: it.missing || (it.missingLeafCount && !it.leafCount), picked }" @click.capture="click"
+    @pointerenter="aim" @pointerdown="aim" @pointerleave="unaim" @pointercancel="unaim">
     <div class="poster">
       <img v-if="src" :src="src" :srcset="srcset" sizes="(max-width:760px) 34vw, 180px" loading="lazy" alt="" @load="($event.target as HTMLElement).classList.add('in')">
       <div v-if="progress > 0" class="bar"><i :style="{ width: progress * 100 + '%' }"></i></div>

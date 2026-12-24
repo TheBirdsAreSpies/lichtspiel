@@ -149,7 +149,7 @@ class _DetailScreenState extends State<DetailScreen> {
 
   Future<void> load() async {
     try {
-      final item = await api.item(widget.id);
+      final item = await api.itemAhead(widget.id);
       final type = item['type'];
       final top = item['grandparentRatingKey'] ?? (type == 'season' ? item['parentRatingKey'] : null);
       if (!mounted) return;
@@ -167,7 +167,7 @@ class _DetailScreenState extends State<DetailScreen> {
             if (mounted && identical(it, item)) setState(() => put(v));
           }).catchError((_) {});
       if (top != null) later(api.item('$top'), (Map<String, dynamic> t) => topExtra = Map<String, dynamic>.from(t['extra'] ?? const {}));
-      if (type == 'show' || type == 'season') later(api.children(widget.id), (List<Map<String, dynamic>> v) => kids = v);
+      if (type == 'show' || type == 'season') later(api.childrenAhead(widget.id), (List<Map<String, dynamic>> v) => kids = v);
       if ((item['Media'] as List?)?.isNotEmpty ?? false) later(api.chapters(widget.id), (List<Map<String, dynamic>> v) => chapters = v);
       if ((type == 'movie' || type == 'show') && item['extra']?['metadata_source'] != null) {
         later(api.related(widget.id), (List<Map<String, dynamic>> v) => related = v);
@@ -579,7 +579,7 @@ class _DetailScreenState extends State<DetailScreen> {
                         borderRadius: BorderRadius.circular(8),
                         child: Stack(fit: StackFit.expand, children: [
                           Container(color: context.hair),
-                          Image.network(api.img(item['thumb']), headers: api.auth, fit: BoxFit.cover, cacheWidth: 400, errorBuilder: (_, _, _) => const SizedBox.shrink()),
+                          Image.network(api.img(item['thumb'], px: 400), headers: api.auth, fit: BoxFit.cover, cacheWidth: 400, errorBuilder: (_, _, _) => const SizedBox.shrink()),
                           BusyOverlay(item: item),
                         ]),
                       ),

@@ -76,7 +76,22 @@ pub fn catch_up(db: &Db, user: &User, it: &Item, now: u64) -> Option<Value> {
 
 
 pub fn item_json(db: &Db, user: &User, it: &Item, detail: bool) -> Value {
-    item_json_ix(db, user, it, detail, None)
+    // (A show looks for the episodes of each season: one pass over the library instead of one per season.)
+    let ix = (!it.kind.playable()).then(|| Index::build(db));
+    item_json_ix(db, user, it, detail, ix.as_ref())
+}
+
+
+/// A person's name as a number, equal for names that differ only in case and spaces (as `name_key`, which is far
+/// too slow to work out for everyone in a library each time a page opens).
+fn name_hash(name: &str) -> u64 {
+    use std::hash::Hasher;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    for word in name.split_whitespace() {
+        for c in word.chars().flat_map(char::to_lowercase) { h.write_u32(c as u32); }
+        h.write_u32(' ' as u32);
+    }
+    h.finish()
 }
 
 
@@ -250,17 +265,18 @@ pub fn item_json_ix(db: &Db, user: &User, it: &Item, detail: bool, ix: Option<&I
         if detail {
             if let Some(Value::Array(cast)) = o["extra"].get_mut("cast") {
                 // People are counted by name.
-                let by_name = |c: &Value| name_key(c["name"].as_str().unwrap_or(""));
-                let keys: Vec<String> = cast.iter().map(by_name).collect();
-                let mut counts: HashMap<&str, u64> = HashMap::new();
+                let by_name = |c: &Value| name_hash(c["name"].as_str().unwrap_or(""));
+                let keys: Vec<u64> = cast.iter().map(by_name).collect();
+                let mut counts: HashMap<u64, u64> = keys.iter().map(|k| (*k, 0)).collect();
+                let mut seen: Vec<u64> = vec![];
                 for other in db.items.values().filter(|i| i.section_id == it.section_id && i.parent_id.is_none()) {
                     if let Some(Value::Array(oc)) = other.extra.get("cast") {
-                        let mut seen: Vec<String> = vec![];
+                        seen.clear();
                         for c in oc {
                             let k = by_name(c);
-                            if let Some(mine) = keys.iter().find(|x| **x == k) {
+                            if let Some(n) = counts.get_mut(&k) {
                                 if !seen.contains(&k) {
-                                    *counts.entry(mine.as_str()).or_default() += 1;
+                                    *n += 1;
                                     seen.push(k);
                                 }
                             }
@@ -268,7 +284,7 @@ pub fn item_json_ix(db: &Db, user: &User, it: &Item, detail: bool, ix: Option<&I
                     }
                 }
                 for (c, k) in cast.iter_mut().zip(keys.iter()) {
-                    c["count"] = json!(counts.get(k.as_str()).copied().unwrap_or(1));
+                    c["count"] = json!(counts.get(k).copied().unwrap_or(1).max(1));
                 }
             }
         }
@@ -601,6 +617,12 @@ pub fn subtitle_file_info(file: &str, video_stem: &str) -> (Option<String>, bool
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_counts_the_same_in_any_case_and_spacing() {
+        assert_eq!(name_hash(" Zoë  KRAVITZ "), name_hash("zoë kravitz"));
+        assert_ne!(name_hash("Ann Actor"), name_hash("Anna Ctor"));
+    }
 
     #[test]
     fn a_subtitle_files_name_tells_its_language() {

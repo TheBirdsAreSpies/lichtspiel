@@ -187,6 +187,7 @@ class Api {
   /// [slow]: a GET that waits for the server's online lookups gets [slowTimeout] like a change.
   /// Network failures become an [ApiError] with status 0 and a German message.
   Future<dynamic> _send(String method, String path, Object? body, {bool slow = false, Duration? wait}) async {
+    if (method != 'GET') _asked.clear();
     final url = Uri.parse('$base$path');
     final stop = Completer<void>();
     final limit = wait ?? (method == 'GET' && !slow ? timeout : slowTimeout);
@@ -326,6 +327,31 @@ class Api {
 
   Future<Map<String, dynamic>> item(String id) async => metadata(await get('/library/metadata/$id')).first;
   Future<List<Map<String, dynamic>>> children(String id) async => metadata(await get('/library/metadata/$id/children'));
+
+  // What a title's page asks for, asked for already when a finger comes down on its poster; each answer is used
+  // once, for ten seconds at most, and not after a change.
+  final _asked = <String, (DateTime, Future<List<Map<String, dynamic>>>)>{};
+  void askAhead(Map<String, dynamic> it) {
+    final path = '/library/metadata/${it['ratingKey'] ?? it['id']}';
+    for (final p in [path, if (const {'show', 'season'}.contains(it['type'])) '$path/children']) {
+      _asked[p] = (DateTime.now(), get(p).then(metadata)..ignore());
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> _ahead(String path) async {
+    final a = _asked.remove(path);
+    if (a != null && DateTime.now().difference(a.$1) < const Duration(seconds: 10)) {
+      try {
+        return await a.$2;
+      } catch (_) {} // (asked again)
+    }
+    return metadata(await get(path));
+  }
+
+  /// [item] and [children], with the answer asked for ahead when there is one.
+  Future<Map<String, dynamic>> itemAhead(String id) async => (await _ahead('/library/metadata/$id')).first;
+  Future<List<Map<String, dynamic>>> childrenAhead(String id) => _ahead('/library/metadata/$id/children');
+
   Future<List<Map<String, dynamic>>> allLeaves(String id) async => metadata(await get('/library/metadata/$id/allLeaves'));
 
   Future<List<Map<String, dynamic>>> chapters(String id) async {
