@@ -1,5 +1,5 @@
 // The posters in view come in one after the other (row by row, left to right) when a page is opened, as in
-// the classic app (stagger() in web/app.js); the rest are simply there. Not when going back, and not for
+// the classic app; the rest are simply there. Not when going back, and not for
 // people who asked their system for less motion.
 // Each card gets its motion the moment it is put into the page (a MutationObserver runs before the page is
 // drawn), so it is never seen first and then made to come in again. A page that draws its posters a moment

@@ -84,11 +84,6 @@ async function out() {
   await signOut();
   router.push({ name: 'login' });
 }
-// The classic web app, kept as the choice in this browser (until "New web app" there); this page goes along.
-function toClassic() {
-  try { localStorage.setItem('webApp', 'classic'); } catch { /* storage blocked: opened once, the plain address stays this one */ }
-  window.location.href = '/classic/' + window.location.hash;
-}
 // Signing out asks first; switching user goes straight to the sign-in (with the home profiles).
 const askOut = ref(false);
 const remoteOpen = ref(false);
@@ -165,7 +160,7 @@ const playingLabel =computed(() => (activity.playing ? t('Dashboard · {n} playi
           <Avatar :name="name" :avatar="session.me?.avatar" :url="session.me?.avatar_url" /><span class="nm">{{ name }}</span>
         </button>
         <div v-if="menuOpen" class="menu" role="menu" @click.stop>
-          <!-- In groups, the same as the classic app's menu (web/app.js): who, the look, settings, devices, the other app, the account. -->
+          <!-- In groups: who, the look, settings, devices, the account. -->
           <div class="menu-head menu-name">{{ name }}</div>
           <hr>
           <template v-if="!kids">
@@ -192,8 +187,6 @@ const playingLabel =computed(() => (activity.playing ? t('Dashboard · {n} playi
           <div class="menu-head">{{ t('Devices') }}</div>
           <RouterLink class="menu-row" to="/settings/devices" @click="menuOpen = false">{{ t('Sign in a device') }}</RouterLink>
           <button class="menu-row" role="menuitem" @click="menuOpen = false; remoteOpen = true">{{ t('Remote control') }}</button>
-          <hr>
-          <a class="menu-row" href="/" @click.prevent="toClassic">{{ t('Classic web app') }}</a>
           <hr>
           </template>
           <button class="menu-row" role="menuitem" @click="menuOpen = false; out()">{{ t('Switch user') }}</button>

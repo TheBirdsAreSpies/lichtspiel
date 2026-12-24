@@ -1,5 +1,5 @@
 // Lichtspiel language pack: Deutsch.
-// Keys are the English texts of the web app (see i18n.js); {name} placeholders
+// Keys are the English texts of the web app (see web-vue/src/i18n.ts); {name} placeholders
 // must stay as they are. Texts the server builds itself are matched by the
 // patterns at the end.
 'use strict';
@@ -2382,8 +2382,6 @@ I18N.add('de', 'Deutsch', {
     'Other': 'Sonstiges',
     'Menu': 'Menü',
     // ---------- the Vue web app (web-vue/, at /)
-    'Classic web app': 'Klassische Web-App',
-    'New web app': 'Neue Web-App',
     'Position': 'Position',
     'This video can’t be played here.': 'Dieses Video kann hier nicht abgespielt werden.',
     '▶ Resume': '▶ Fortsetzen',

@@ -20,54 +20,6 @@ pub fn base_headers() -> Vec<Header> {
 }
 
 
-/// An inline script's hash as the browser works it out: the browser reads the page with every line
-/// break as a plain "\n", so a Windows checkout's "\r\n" (git with core.autocrlf) has to be hashed
-/// the same way, or the browser refuses the scripts and the app never gets past "signed in".
-pub(super) fn inline_script_hash(script: &str) -> String {
-    use sha2::Digest;
-    let text = script.replace("\r\n", "\n").replace('\r', "\n");
-    format!("'sha256-{}'", b64(&sha2::Sha256::digest(text.as_bytes())))
-}
-
-
-/// What the web app's page may load: its own scripts (the one inline script by its hash), pictures
-/// from anywhere, YouTube trailers in a frame; no other website may show the page in a frame.
-pub fn web_csp() -> &'static str {
-    static CSP: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    CSP.get_or_init(|| {
-        let hashes: Vec<String> = WEB_APP.split("<script>").skip(1).filter_map(|s| s.split("</script>").next())
-            .map(inline_script_hash).collect();
-        // gstatic: Google's Cast library, loaded only in Chrome and Edge to send a video to a Chromecast.
-        format!("default-src 'self'; script-src 'self' https://www.gstatic.com {}; style-src 'self' 'unsafe-inline'; img-src * data: blob:; media-src 'self' blob: data:; \
-            frame-src https://www.youtube-nocookie.com; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'", hashes.join(" "))
-    })
-}
-
-
-/// A short fingerprint of the web app's scripts. The page asks for them as /web/app.js?v=<this>, so the
-/// browser may keep them for good: a new version has new scripts, so a new fingerprint and new addresses.
-pub fn web_version() -> &'static str {
-    static V: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    V.get_or_init(|| {
-        use sha2::Digest;
-        let mut h = sha2::Sha256::new();
-        for s in [WEB_JS, WEB_LIBRARY_JS, WEB_PLAYER_JS, WEB_PAGES_JS, WEB_DASHBOARD_JS, WEB_DOWNLOADS_JS, WEB_CAST_JS, WEB_I18N_JS] { h.update(s.as_bytes()); }
-        for (name, s) in WEB_LANGS { h.update(name.as_bytes()); h.update(s.as_bytes()); }
-        h.finalize().iter().take(6).map(|b| format!("{b:02x}")).collect()
-    })
-}
-
-
-/// A script of the web app: kept for good when asked for with the current fingerprint (see `web_version`),
-/// otherwise checked with the server each time.
-pub fn web_script(body: &str, params: &[(String, String)]) -> Resp {
-    let mut r = bytes(200, "text/javascript; charset=utf-8", body.as_bytes().to_vec());
-    let current = params.iter().any(|(k, v)| k == "v" && v == web_version());
-    r.add_header(header("Cache-Control", if current { "public, max-age=31536000, immutable" } else { "no-cache" }));
-    r
-}
-
-
 /// A file of the Vue web app (/, /assets/…, see VUE_FILES). Its page (the plain address) and index.html: checked with
 /// the server each time, as it names the current scripts. Those (assets/, with a fingerprint in the name)
 /// are kept for good. Without a build, the page says how to make one.
@@ -77,8 +29,7 @@ pub fn vue_file(rest: &[&str]) -> Resp {
     let Some((_, body)) = VUE_FILES.iter().find(|f| f.0 == if page { "index.html" } else { path.as_str() }) else {
         if !page { return bytes(404, "text/plain; charset=utf-8", b"Not found".to_vec()); }
         let note = "<!doctype html><meta charset=utf-8><title>Lichtspiel</title><body style=\"font-family:sans-serif;padding:2em\">\
-            <h1>The Vue web app is not built</h1><p>Run <code>npm ci</code> and <code>npm run build</code> in <code>web-vue/</code>, then build the server again. \
-            The classic web app is at <a href=\"/classic/\">/classic/</a>.</p>";
+            <h1>The Vue web app is not built</h1><p>Run <code>npm ci</code> and <code>npm run build</code> in <code>web-vue/</code>, then build the server again.</p>";
         return vue_page(bytes(200, "text/html; charset=utf-8", note.as_bytes().to_vec()));
     };
     let ext = path.rsplit('.').next().unwrap_or("");
@@ -103,7 +54,8 @@ pub fn vue_file(rest: &[&str]) -> Resp {
 
 /// The headers of the Vue web app's page, also on the note shown without a build.
 fn vue_page(mut r: Resp) -> Resp {
-    // Like the usual web app's (web_csp), without inline scripts: the build has none (look.js is a file).
+    // Its own scripts (no inline ones: the build has none, look.js is a file), pictures from anywhere, YouTube
+    // trailers in a frame; no other website may show the page in a frame.
     // gstatic: Google's Cast library, loaded only in Chrome and Edge to send a video to a Chromecast.
     r.add_header(header("Content-Security-Policy", "default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src * data: blob:; \
         media-src 'self' blob: data:; frame-src https://www.youtube-nocookie.com; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"));
@@ -253,15 +205,6 @@ mod tests {
         assert_eq!([b64(b""), b64(b"f"), b64(b"fo"), b64(b"foo"), b64(b"foob")], ["", "Zg==", "Zm8=", "Zm9v", "Zm9vYg=="]);
     }
 
-
-    #[test]
-    fn an_inline_script_checked_out_with_windows_line_breaks_gets_the_hash_the_browser_works_out() {
-        // What a browser hashes for "a\nb" (it reads "\r\n" and a lone "\r" as "\n").
-        let browser = { use sha2::Digest; format!("'sha256-{}'", b64(&sha2::Sha256::digest(b"\na();\nb();\n"))) };
-        assert_eq!(inline_script_hash("\na();\nb();\n"), browser);
-        assert_eq!(inline_script_hash("\r\na();\r\nb();\r\n"), browser);
-        assert_eq!(inline_script_hash("\ra();\rb();\r"), browser);
-    }
 
 }
 

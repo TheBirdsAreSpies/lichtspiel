@@ -37,7 +37,6 @@ RUN mkdir src && echo 'fn main() {}' > src/main.rs \
  && cargo build --release --locked --no-default-features \
  && rm -rf src
 COPY src ./src
-COPY web ./web
 COPY --from=web /src/web-vue/dist ./web-vue/dist
 # The commit the image is built from (shown in the web app; the Gitea workflow passes it).
 ARG GIT_SHA=

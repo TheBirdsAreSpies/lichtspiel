@@ -1607,8 +1607,6 @@ const deFromWeb = <String, String>{
   'The server answered with an error ({n}).': 'Der Server hat mit einem Fehler geantwortet ({n}).',
   'Videos': 'Videos',
   'Menu': 'Menü',
-  'Classic web app': 'Klassische Web-App',
-  'New web app': 'Neue Web-App',
   'Position': 'Position',
   'This video can’t be played here.': 'Dieses Video kann hier nicht abgespielt werden.',
   '▶ Resume': '▶ Fortsetzen',

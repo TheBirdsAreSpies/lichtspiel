@@ -82,7 +82,7 @@ Edit (title, date taken) goes through the existing edit routes.
 - **Chromecast:** the default media receiver shows images (`image/jpeg` with the `screen` URL).
 - Home page: an "On this day" row (photos from this date in earlier years). Optional.
 - Search finds folders by name.
-- German texts in `web/lang/de.js`, `npm run check`.
+- German texts in `web/lang/de.js`, `npm test` in `web-vue/`.
 
 ### 1.6 App (`clients/lichtspiel/`)
 

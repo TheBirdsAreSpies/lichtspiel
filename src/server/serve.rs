@@ -453,13 +453,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_page_asks_for_scripts_that_may_be_kept() {
-        let v = web_version().to_string();
-        let kept = |p: Vec<(String, String)>| body(web_script("x", &p)).0.iter().any(|h| h.contains("immutable"));
-        assert!(kept(vec![("v".into(), v)]));
-        assert!(!kept(vec![]) && !kept(vec![("v".into(), "old".into())]));
-    }
 }
 
 /// Reading requests, naming devices, the redirect to HTTPS and the certificate files.

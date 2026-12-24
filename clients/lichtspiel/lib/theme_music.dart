@@ -4,7 +4,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 
-/// A title's theme music, quietly while its page is open, as the web app (web/pages.js, startTheme) does:
+/// A title's theme music, quietly while its page is open, as the web app (src/theme.ts, startTheme) does:
 /// a movie's or a show's own; a season's or an episode's page goes on with its show's, so it keeps playing
 /// on the way down. It fades out when a video starts, on another kind of page and when the app goes to the
 /// background. A page plays it once: after the player it does not start again; going back to a page from

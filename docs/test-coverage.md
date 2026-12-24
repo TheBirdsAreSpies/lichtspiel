@@ -12,7 +12,6 @@ real hardware can do are in [todo.md](todo.md#checks-on-real-hardware).
 | Vue web app (`web-vue/`) | 611 in 57 files | **94.1 %** (5 962 / 6 335), branches 83.0 % | Vitest, v8 |
 | App (Flutter, `clients/lichtspiel`) | 605 in 80 files | **96.6 %** (9 616 / 9 953) | `flutter test --coverage` |
 | Plugins (Python, `plugins/`) | 247 in 15 plugins | 79–98 % per plugin | stdlib `trace` (see below) |
-| Classic web app (`web/`) | none (lint and type check only) | – | – |
 
 ## Server (Rust)
 
@@ -170,12 +169,6 @@ The `coverage` package is not installed, so this was measured with the standard 
 (lines a test runs against the lines Python can run); it is close to, not the same as, `coverage.py`.
 `trace` does not follow threads: the lines `webhook-notify` misses are the sending threads, which its
 tests run against a local endpoint.
-
-## Classic web app
-
-`web/` (about 7 600 lines in `app.js`, `pages.js`, `player.js`, `dashboard.js`, `library.js`, …) has
-no tests; `npm run check` lints and type-checks it. The Vue app at `/` covers the same pages and is
-tested.
 
 ## What is open, most useful first
 

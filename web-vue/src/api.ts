@@ -63,6 +63,12 @@ export interface Status { name: string, version: string, build?: string, built_a
 export type Container<K extends string, T> = { MediaContainer: { [k in K]?: T[] } & { totalSize?: number, size?: number } };
 
 const keepSignedIn = () => { try { return localStorage.getItem('autoLogin') !== '0'; } catch { return true; } };
+/** The token of a sign-in link (?token=…), which the server's self-test uses to look at the pages: taken only from
+ *  a server on this very computer, so nobody can sign somebody in to another account with a link. */
+export function linkToken(address: string) {
+  const u = new URL(address);
+  return ['127.0.0.1', 'localhost'].includes(u.hostname) ? u.searchParams.get('token') || '' : '';
+}
 function loadToken() { try { return sessionStorage.getItem('token') || localStorage.getItem('token') || ''; } catch { return ''; } }
 
 /** Who is signed in and what they may see; filled by boot(). */
@@ -86,6 +92,8 @@ export function forgetToken() {
   tickets.clear(); pictureTicket.value = '';
   try { localStorage.removeItem('token'); sessionStorage.removeItem('token'); } catch { /* none */ }
 }
+
+{ const tok = linkToken(window.location.href); if (tok) { saveToken(tok); window.history.replaceState(null, '', '/' + window.location.hash); } }
 
 export class ApiError extends Error {
   constructor(message: string, public status: number, public data: Record<string, unknown> | null) { super(message); }

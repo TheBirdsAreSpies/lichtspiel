@@ -767,8 +767,8 @@ brought in from Plex; without that history the plugin's own notes of the last fo
   `data/trakt.json` (the `/config` volume in Docker), so they survive image updates.
 - **English and German** — the web app follows the browser's language; anyone can switch it
   under **Settings → Your account** (kept per browser). Language packs live in `web/lang/`
-  (`de.js`); to add another, copy it, translate the texts, and list it in `src/server/mod.rs`
-  (`WEB_LANGS`) and `web/index.html`. The app follows the device's language and has the same
+  (`de.js`); to add another, copy it, translate the texts, and list it in `web-vue/vite.config.ts`
+  (`LANGS`) and `web-vue/src/i18n.ts`. The app follows the device's language and has the same
   choice under **Settings → Account → Appearance**; the choice is kept with the account, so the web
   app and the app agree. Its packs live in `clients/lichtspiel/lib/lang/` (`de.dart`); a new one is
   listed in `I18n.names` and `_packs` in `lib/i18n.dart`.

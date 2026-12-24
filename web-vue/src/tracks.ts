@@ -1,4 +1,4 @@
-// The sound and subtitles a video starts with, as in the classic app (web/player.js chooseTracks): what was chosen
+// The sound and subtitles a video starts with: what was chosen
 // for its movie or show (the detail page's "Audio" / "Subtitles", or switched in the player; kept on the server
 // as item.trackPick) where the file has that language, else Settings → Playback.
 import { api, pref, type Item, type Stream, type Subtitle } from './api';

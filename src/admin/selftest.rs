@@ -389,29 +389,15 @@ pub fn run(out: &Path) -> bool {
     }
     steps.add("act", act_ok, detail);
 
-    // ---- hud: the web apps and the API list are served (the Vue app at /, the classic one at /classic/)
+    // ---- hud: the web app and the API list are served
     let vue = c.get("/");
     let vue_html = String::from_utf8_lossy(&vue.body).to_string();
     let vue_script = vue_html.split("src=\"").skip(1).filter_map(|x| x.split('"').next()).find(|x| x.starts_with("/assets/")).unwrap_or("").to_string();
     // (A program built without the Vue app says so at /; that is not counted against it here.)
     let vue_unbuilt = vue_html.contains("The Vue web app is not built");
     let vue_ok = vue.status == 200 && (vue_unbuilt || (!vue_script.is_empty() && c.get(&vue_script).status == 200));
-    let web = c.get("/classic/");
-    let html = String::from_utf8_lossy(&web.body).to_string();
     let docs = c.get("/api/docs").json();
     let n_routes = docs["routes"].as_array().map(|a| a.len()).unwrap_or(0);
-    let parts = ["Watchlist", "Downloads", "Users", "Plugins", "Libraries", "/web/i18n.js", "/web/lang/de.js", "/web/downloads.js"];
-    // Users, Plugins and Libraries are links in Settings, which pages.js draws.
-    let pages = String::from_utf8_lossy(&c.get("/web/pages.js").body).to_string();
-    let mut missing: Vec<&str> = parts.iter().copied().filter(|p| !html.contains(p) && !pages.contains(p)).collect();
-    // The texts are translated in the browser: the German pack must be served and know the home rows.
-    let de = c.get("/web/lang/de.js");
-    if de.status != 200 || !String::from_utf8_lossy(&de.body).contains("Weiterschauen") {
-        missing.push("German language pack");
-    }
-    if c.get("/web/i18n.js").status != 200 {
-        missing.push("i18n.js");
-    }
     let status_reply = c.get("/api/status");
     let status = status_reply.json();
     // Replies without their own cache rule say "no-cache", and an
@@ -422,9 +408,9 @@ pub fn run(out: &Path) -> bool {
     c.call("PUT", "/api/settings", Some(json!({"server_name": "Self-test server"})), &[]);
     steps.add(
         "hud",
-        vue_ok && web.status == 200 && missing.is_empty() && n_routes >= 60 && status["name"] == "Self-test server" && no_cache && !fallback.is_empty(),
-        format!("Vue web app served with its script: {}; classic web app served ({} KB, shows {}{}); API lists {n_routes} addresses; server name and version shown ({}); API replies not cached: {no_cache}; without a name the server is called \"{fallback}\"",
-            if vue_unbuilt { "not built into this program".to_string() } else { vue_ok.to_string() }, html.len() / 1024, parts.join(", "), if missing.is_empty() { String::new() } else { format!(", missing {missing:?}") }, status["version"]),
+        vue_ok && n_routes >= 60 && status["name"] == "Self-test server" && no_cache && !fallback.is_empty(),
+        format!("web app served with its script: {}; API lists {n_routes} addresses; server name and version shown ({}); API replies not cached: {no_cache}; without a name the server is called \"{fallback}\"",
+            if vue_unbuilt { "not built into this program".to_string() } else { vue_ok.to_string() }, status["version"]),
     );
 
     // ---- playlists: default, manual, smart, filter and sort
@@ -908,7 +894,7 @@ pub fn run(out: &Path) -> bool {
     let token = c.token.clone().unwrap_or_default();
     let pages = [
         ("home", String::new()),
-        ("movies", format!("section/{mid}")),
+        ("movies", format!("library/{mid}")),
         ("tv-show", format!("item/{show_id}")),
         ("movie", format!("item/{mp4}")),
         ("playlists", "playlists".to_string()),
@@ -936,8 +922,8 @@ pub fn run(out: &Path) -> bool {
                 }
                 let png = shots_dir.join(format!("web-{name}.png"));
                 let _ = std::fs::remove_file(&png);
-                // (The classic web app: a link with ?token= signs it in; the Vue app has no such link.)
-                let url = format!("http://127.0.0.1:{port}/classic/?token={token}#/{route}");
+                // (A link with ?token= signs the browser in; the web app takes it on this computer only.)
+                let url = format!("http://127.0.0.1:{port}/?token={token}#/{route}");
                 failed.retain(|(n, _)| n != name);
                 match browser_screenshot(&browser, &profile, &url, &png, 15) {
                     Ok(()) => made.push(*name),

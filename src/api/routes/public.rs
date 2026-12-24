@@ -5,44 +5,14 @@ use super::*;
 
 pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, m: &str, segs: &[&str]) -> Option<Resp> {
     handled(|hit| match (m, segs) {
-        ("GET", ["web", "app.js"]) => return web_script(WEB_JS, &ctx.params),
-        ("GET", ["web", "library.js"]) => return web_script(WEB_LIBRARY_JS, &ctx.params),
-        ("GET", ["web", "player.js"]) => return web_script(WEB_PLAYER_JS, &ctx.params),
-        ("GET", ["web", "pages.js"]) => return web_script(WEB_PAGES_JS, &ctx.params),
-        ("GET", ["web", "dashboard.js"]) => return web_script(WEB_DASHBOARD_JS, &ctx.params),
-        ("GET", ["web", "downloads.js"]) => return web_script(WEB_DOWNLOADS_JS, &ctx.params),
-        ("GET", ["web", "cast.js"]) => return web_script(WEB_CAST_JS, &ctx.params),
-        ("GET", ["web", "i18n.js"]) => return web_script(WEB_I18N_JS, &ctx.params),
-        ("GET", ["web", "lang", file]) => {
-            return match WEB_LANGS.iter().find(|l| l.0 == *file) {
-                Some(l) => web_script(l.1, &ctx.params),
-                None => fail(404, "Not found"),
-            };
-        }
         // The web app (web-vue/) at the plain address, its scripts under /assets/.
         ("GET", []) | ("GET", ["index.html"]) => return crate::server::vue_file(&[]),
         ("GET", ["assets", ..]) | ("GET", ["look.js"]) => return crate::server::vue_file(segs),
-        // Its old address (/vue/, until 2026-11): on to the plain one; the browser keeps the #address.
-        ("GET", ["vue", ..]) => {
+        // Its old address (/vue/, until 2026-11) and those of the classic web app (/classic/, /web/, until 2026-12;
+        // links in mails and messages sent since have /web/#/item/…): on to the plain one; the browser keeps the #address.
+        ("GET", ["vue" | "classic" | "web", ..]) => {
             let mut r = bytes(302, "text/plain; charset=utf-8", Vec::new());
             r.add_header(crate::server::header("Location", "/"));
-            return r;
-        }
-        // The classic web app (web/) at /classic/.
-        ("GET", ["classic", ..]) | ("GET", ["web", ..]) => {
-            // The server's own name goes in right away, so a reload does not show
-            // "Lichtspiel" first and swap it for the name a moment later.
-            let name = crate::server::display_name(&app.db.lock().unwrap().settings);
-            let esc = name.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;");
-            let tab = if name == crate::server::APP_NAME { esc.clone() } else { format!("{esc} · {}", crate::server::APP_NAME) };
-            let page = WEB_APP
-                .replacen("<title>Lichtspiel</title>", &format!("<title>{tab}</title>"), 1)
-                .replacen("<span id=\"sname\">Lichtspiel</span>", &format!("<span id=\"sname\">{esc}</span>"), 1)
-                // The scripts with the version's fingerprint, so the browser keeps them until the next update.
-                .replace(".js\"></script>", &format!(".js?v={}\"></script>", web_version()));
-            let mut r = bytes(200, "text/html; charset=utf-8", page.into_bytes());
-            r.add_header(crate::server::header("Content-Security-Policy", crate::server::web_csp()));
-            r.add_header(crate::server::header("Cache-Control", "no-cache"));
             return r;
         }
         // The transcode helper reads the video it converts (a key per stream, see playback::helper).

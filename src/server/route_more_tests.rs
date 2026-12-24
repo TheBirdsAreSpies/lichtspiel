@@ -62,36 +62,13 @@ fn video(path: &Path, seconds: u32) -> Option<()> {
 // ---- open to everyone
 
 #[test]
-fn the_classic_web_apps_scripts_are_kept_for_good_only_with_the_current_fingerprint() {
-    let l = library("pub-scripts");
-    for s in ["app", "library", "player", "pages", "dashboard", "downloads", "cast", "i18n"] {
-        let (code, head, _) = anon(&l.app, &format!("/web/{s}.js"));
-        assert!(code == 200 && head.contains("content-type: text/javascript") && head.contains("cache-control: no-cache"), "{s}: {code} {head}");
-    }
-    let (_, head, _) = anon(&l.app, &format!("/web/app.js?v={}", web_version()));
-    assert!(head.contains("immutable"), "{head}");
-    assert!(anon(&l.app, "/web/app.js?v=old").1.contains("no-cache"), "an older fingerprint is checked again");
-    let (code, _, body) = anon(&l.app, "/web/lang/de.js");
-    assert!(code == 200 && !body.is_empty());
-    assert_eq!(anon(&l.app, "/web/lang/xx.js").0, 404);
-}
-
-#[test]
-fn the_classic_page_carries_the_servers_name_and_the_old_vue_address_leads_home() {
+fn the_old_addresses_of_the_web_app_lead_home() {
     let l = library("pub-pages");
-    l.app.db.lock().unwrap().settings.server_name = "Kino <Süd> & \"Co\"".into();
-    let (code, head, page) = anon(&l.app, "/classic/");
-    assert_eq!(code, 200);
-    assert!(page.contains("<title>Kino &lt;Süd&gt; &amp; &quot;Co&quot; · Lichtspiel</title>"), "the tab: {}", page.lines().find(|x| x.contains("<title>")).unwrap_or(""));
-    assert!(page.contains("<span id=\"sname\">Kino &lt;Süd&gt; &amp; &quot;Co&quot;</span>"));
-    assert!(page.contains(&format!(".js?v={}\"></script>", web_version())) && !page.contains(".js\"></script>"), "every script with its fingerprint");
-    assert!(head.contains("content-security-policy:") && head.contains("cache-control: no-cache"), "{head}");
-    // Called just like the program: the tab says it once.
-    l.app.db.lock().unwrap().settings.server_name = APP_NAME.into();
-    assert!(anon(&l.app, "/classic/").2.contains("<title>Lichtspiel</title>"));
-    // /vue/ from before: on to the plain address.
-    let (code, head, _) = anon(&l.app, "/vue/");
-    assert!(code == 302 && head.lines().any(|h| h.trim() == "location: /"), "{code} {head}");
+    // /vue/ from before, and the classic web app's (links in mails sent earlier have /web/#/item/…).
+    for old in ["/vue/", "/classic/", "/web/", "/web/index.html", "/web/app.js?v=old"] {
+        let (code, head, _) = anon(&l.app, old);
+        assert!(code == 302 && head.lines().any(|h| h.trim() == "location: /"), "{old}: {code} {head}");
+    }
     let (code, head, _) = anon(&l.app, "/favicon.ico");
     assert!(code == 200 && head.contains("image/svg+xml"));
 }

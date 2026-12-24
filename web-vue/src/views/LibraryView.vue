@@ -98,8 +98,7 @@ const error = ref('');
 const { items, total, loadPage, reset, renew, generation, vPending } = usePaged({ url, size: PAGE, first: () => loadLetters(), error: m => { error.value = m; } });
 const gridEl = ref<HTMLElement | null>(null);
 
-// A big library (more than ALL titles) draws only the cards within MARGIN px of the screen, as the classic
-// app does (pickGrid in web/app.js): thousands of cards at once would keep the page empty for a long while.
+// A big library (more than ALL titles) draws only the cards within MARGIN px of the screen: thousands of cards at once would keep the page empty for a long while.
 // Two blocks above and below stand for the rows not drawn, so the scroll bar and the letters stay right.
 const ALL = 2000, MARGIN = 1500;
 const lo = ref(0), hi = ref(0);

@@ -1,4 +1,4 @@
-// The pages. Hash addresses (/vue/#/item/12), so the server only has to serve /vue/ itself.
+// The pages. Hash addresses (/#/item/12), so the server only has to serve / itself.
 import { createRouter, createWebHashHistory } from 'vue-router';
 import { pref, session } from './api';
 import { scrollBehavior } from './scroll';
@@ -29,6 +29,9 @@ export const router = createRouter({
     { path: '/libraries', name: 'libraries', component: () => import('./views/LibrariesView.vue'), meta: { admin: true } },
     { path: '/users', name: 'users', component: () => import('./views/UsersView.vue'), meta: { admin: true } },
     { path: '/plugins', name: 'plugins', component: () => import('./views/PluginsView.vue'), meta: { admin: true } },
+    // The classic web app's addresses (until 2026-12), in bookmarks and in messages sent then.
+    { path: '/section/:id', redirect: to => ({ path: '/library/' + to.params.id }) },
+    { path: '/search/:q', redirect: to => ({ path: '/search', query: { q: String(to.params.q) } }) },
     { path: '/api', redirect: '/server/api' },
     { path: '/server/extras', redirect: '/server/metadata' },
     { path: '/stats', name: 'stats', component: () => import('./views/StatsView.vue') },

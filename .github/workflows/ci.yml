@@ -1,4 +1,4 @@
-# Checks on GitHub: the server's tests, the web app's lint and type check, the Vue web app's build, the plugins' tests and the
+# Checks on GitHub: the server's tests, the web app's tests and build, the plugins' tests and the
 # app's analyze and tests. Nothing is deployed from here: the NAS deploys from Gitea
 # (.gitea/workflows/deploy.yml). Gitea does not run this file: it reads .gitea/workflows, which exists.
 name: CI
@@ -57,18 +57,6 @@ jobs:
           name: self-test
           path: selftest/
           if-no-files-found: ignore
-
-  web:
-    name: Web app lint and type check
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 26
-          cache: npm
-      - run: npm ci
-      - run: npm run check
 
   web-vue:
     name: Vue web app tests, type check and build

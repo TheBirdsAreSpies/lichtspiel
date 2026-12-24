@@ -1,5 +1,5 @@
 // The server's settings (owner), as data: each tab's rows, drawn by ServerSettingsView.vue. The texts are
-// English keys for t() (their German in web/lang/de.js, shared with the classic app); an option or a help
+// English keys for t() (their German in web/lang/de.js); an option or a help
 // with numbers in it says them in `params`.
 
 /** GET /api/settings, with what the rows need besides the settings. */

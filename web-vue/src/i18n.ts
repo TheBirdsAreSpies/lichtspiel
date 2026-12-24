@@ -1,6 +1,6 @@
 // Languages. As in the usual web app (web/i18n.js), the English text is the key: t('Sign in') gives the text
 // of the chosen language, or the English text when the pack has none; {name} is filled from vars.
-// The packs are the usual web app's (web/lang/<code>.js, see vite.config.ts): new German text goes there.
+// The packs are web/lang/<code>.js (see vite.config.ts): new German text goes there.
 import { ref } from 'vue';
 import de from 'virtual:lang/de';
 

@@ -1,5 +1,5 @@
 // The frame around every page (src/App.vue): the search in the top bar, the left menu (folded, on a phone over the
-// page, the owner's part), the person's menu (language, look, signing out, the classic app), the player kept by
+// page, the owner's part), the person's menu (language, look, signing out), the player kept by
 // its address, the theme music button and an invitation to watch together.
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -152,16 +152,6 @@ describe("the person's menu", () => {
     await settle();
     expect(calls.some(c => c.path === '/api/logout')).toBe(true);
     expect(router.currentRoute.value.name).toBe('login');
-  });
-
-  it('the classic web app: chosen for this browser, at the same page', async () => {
-    const w = await mountApp();
-    const href = vi.fn();
-    vi.spyOn(window, 'location', 'get').mockReturnValue({ hash: '#/stats', set href(v: string) { href(v); } } as never);
-    const menu = await open(w);
-    await menu.get('a[href="/"]').trigger('click');
-    expect(localStorage.getItem('webApp')).toBe('classic');
-    expect(href).toHaveBeenCalledWith('/classic/#/stats');
   });
 });
 
