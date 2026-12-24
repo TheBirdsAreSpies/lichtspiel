@@ -507,9 +507,9 @@ mod picture_tests {
             i.file = Some(db::MediaFile { path: "/etc/hosts".into(), duration_ms: 1000, ..Default::default() });
             db.items.insert(1, i);
         }
-        assert_eq!(art(&app, &user, "1").status_code().0, 404);
+        assert_eq!(art(&app, &user, "1", 1).status_code().0, 404);
         assert!(!root.join("ran").exists(), "ffmpeg read a file outside the libraries for a background");
-        let _ = thumb(&app, &user, "1", None);
+        let _ = thumb(&app, &user, "1", None, 1);
         assert!(!root.join("ran").exists(), "ffmpeg read a file outside the libraries for a poster");
         let _ = std::fs::remove_dir_all(&root);
     }
