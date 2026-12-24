@@ -43,9 +43,9 @@ jobs:
         with:
           node-version: 26
           cache: npm
-          cache-dependency-path: web-vue/package-lock.json
+          cache-dependency-path: web/package-lock.json
       - run: npm ci && npm run build
-        working-directory: web-vue
+        working-directory: web
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: lichtspiel --self-test
@@ -58,19 +58,19 @@ jobs:
           path: selftest/
           if-no-files-found: ignore
 
-  web-vue:
+  web:
     name: Vue web app tests, type check and build
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: web-vue
+        working-directory: web
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 26
           cache: npm
-          cache-dependency-path: web-vue/package-lock.json
+          cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm test
       # vue-tsc, then Vite (which also reads the language packs of web/lang).

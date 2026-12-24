@@ -5,7 +5,7 @@ use super::*;
 
 pub(super) fn routes(app: &Arc<App>, ctx: &Ctx, m: &str, segs: &[&str]) -> Option<Resp> {
     handled(|hit| match (m, segs) {
-        // The web app (web-vue/) at the plain address, its scripts under /assets/.
+        // The web app (web/) at the plain address, its scripts under /assets/.
         ("GET", []) | ("GET", ["index.html"]) => return crate::server::vue_file(&[]),
         ("GET", ["assets", ..]) | ("GET", ["look.js"]) => return crate::server::vue_file(segs),
         // Its old address (/vue/, until 2026-11) and those of the classic web app (/classic/, /web/, until 2026-12;

@@ -8,8 +8,7 @@ For developers: where things are, how to build and test, and the conventions. Wh
 |---|---|
 | `src/` | The Rust server (one binary, `lichtspiel-server`), including the built-in Trakt sync (`src/connect/trakt.rs`) |
 | `vendor/tiny_http/` | The HTTP library, copied in and patched (header limits and a 30 s header deadline; look for `lichtspiel:` comments) |
-| `web/lang/` | The German texts of the web app (`de.js`), also the source of many of the app's |
-| `web-vue/` | The Vue web app at `/` (Vue 3, TypeScript, Vite); its build (`web-vue/dist`) is compiled into the binary |
+| `web/` | The web app (Vue 3, TypeScript, Vite); its build (`web/dist`) is compiled into the binary. `web/lang/` has its German texts (`de.js`), also the source of many of the app's |
 | `clients/lichtspiel/` | The Flutter app (Windows, Android, macOS, iOS/iPadOS) |
 | `plugins/` | Bundled Python plugins (`nfo-reader`, `webhook-notify`, `subtitles`, `wishlist`, `library-doctor`, `cleanup`, `smart-collections`, `letterboxd-import`, `anime-details`, `smart-home`, `new-digest`, `push-notify`, `scrobble-more`, `letterboxd-sync`, `wrapped`) |
 | `Dockerfile`, `docker-compose.yml`, `.gitea/workflows/deploy.yml` | The image, the Synology setup, and the automatic deploy |
@@ -23,44 +22,44 @@ For developers: where things are, how to build and test, and the conventions. Wh
 | Server tests, before a commit | `cargo test --no-default-features` (a debug build: about 10 s after a change, against about 40 s with `--release`) |
 | Server tests, as CI runs them | `cargo test --release --no-default-features` |
 | Server test coverage | `cargo llvm-cov --no-default-features --summary-only` (once: `rustup component add llvm-tools-preview` and `cargo install cargo-llvm-cov`); `--html` for a page per file in `target/llvm-cov/html`; where every part stands is in [test-coverage.md](test-coverage.md) |
-| Server self-test | `cargo run --release --no-default-features -- --self-test selftest/results.json`: a real server with made-up videos, every feature through the HTTP API, about a minute (needs ffmpeg; build `web-vue` first). GitHub's CI runs it as a job of its own and keeps `selftest/` |
+| Server self-test | `cargo run --release --no-default-features -- --self-test selftest/results.json`: a real server with made-up videos, every feature through the HTTP API, about a minute (needs ffmpeg; build `web` first). GitHub's CI runs it as a job of its own and keeps `selftest/` |
 | Server build (desktop, with the status window) | `cargo build --release` |
 | Client tests | `flutter test` in `clients/lichtspiel` |
 | Client lint | `flutter analyze` in `clients/lichtspiel` |
 | One plugin's tests | `python3 -I -m unittest discover -s plugins/<name>` |
-| Vue web app: build | `npm ci` once, then `npm run build` in `web-vue` (vue-tsc, then Vite into `web-vue/dist`); `npm run check` only type checks |
-| Vue web app: tests | `npm test` in `web-vue` (Vitest in happy-dom, `web-vue/test/*.test.ts`, with the German language pack as in the build) |
-| Vue web app: develop | `npm run dev` in `web-vue`: Vite with live reload, passing the API on to a running server (`LICHTSPIEL_URL`, default `http://localhost:8484`) |
+| Vue web app: build | `npm ci` once, then `npm run build` in `web` (vue-tsc, then Vite into `web/dist`); `npm run check` only type checks |
+| Vue web app: tests | `npm test` in `web` (Vitest in happy-dom, `web/test/*.test.ts`, with the German language pack as in the build) |
+| Vue web app: develop | `npm run dev` in `web`: Vite with live reload, passing the API on to a running server (`LICHTSPIEL_URL`, default `http://localhost:8484`) |
 
 Some server tests need ffmpeg on the PATH and skip themselves without it.
 
 ### The Vue web app
 
-`web-vue/` is the web app, served at `/` (hash addresses: `/#/item/12`; its scripts under `/assets/`).
+`web/` is the web app, served at `/` (hash addresses: `/#/item/12`; its scripts under `/assets/`).
 The old addresses `/vue/`, `/classic/` and `/web/` (the classic web app, removed in 2026-12) lead to `/`; links
 in messages sent earlier have `/web/#/item/…`.
 It talks to the JSON API like every other client.
 It has signing in (password, two-step code, home profiles, first setup, with the phone by a code,
 a forgotten password, invites; and signing in another device, `#/link/CODE`), home, libraries with
-their filters (`?f.genre=…`, `web-vue/src/filters.ts`; advanced rules as `?rules=[…]`), the letters at the side (sorted by title), shows/seasons/episodes, years and file type (`?type=`, `?from=`, `?to=`, `?container=`), the tabs recommended, collections, playlists and categories, selecting titles for the bar at the bottom (`web-vue/src/components/PickBar.vue`), the dice, a library's "⋯" with pinning, the left menu sorted and pinned per person (`web-vue/src/nav.ts`, `components/SideList.vue`), "Customize home", and a poster's pencil and "⋯" (`ItemMenu.vue` with `card`); a title's page (with scores, your stars, the trailer, theme music (`web-vue/src/theme.ts`; light, dark or pure black and the accent colour in `web-vue/src/look.ts`, read before the first paint by `web-vue/public/look.js`), "Add to …"
+their filters (`?f.genre=…`, `web/src/filters.ts`; advanced rules as `?rules=[…]`), the letters at the side (sorted by title), shows/seasons/episodes, years and file type (`?type=`, `?from=`, `?to=`, `?container=`), the tabs recommended, collections, playlists and categories, selecting titles for the bar at the bottom (`web/src/components/PickBar.vue`), the dice, a library's "⋯" with pinning, the left menu sorted and pinned per person (`web/src/nav.ts`, `components/SideList.vue`), "Customize home", and a poster's pencil and "⋯" (`ItemMenu.vue` with `card`); a title's page (with scores, your stars, the trailer, theme music (`web/src/theme.ts`; light, dark or pure black and the accent colour in `web/src/look.ts`, read before the first paint by `web/public/look.js`), "Add to …"
 a playlist or collection, the choice of version, and "Edit details" for the owner), people, search, the player (with quality, speed, night mode, chapters, a still preview on the seek bar, skipping
 intro, recap and credits, the countdown to the next episode, "Are you still watching?", the sleep timer,
-"What happened so far", subtitle timing for the owner and the keyboard shortcuts on `?`), the command palette (Ctrl+K, `web-vue/src/components/CommandPalette.vue`), your own settings (account, playback, devices,
+"What happened so far", subtitle timing for the owner and the keyboard shortcuts on `?`), the command palette (Ctrl+K, `web/src/components/CommandPalette.vue`), your own settings (account, playback, devices,
 Trakt, watchlist feed), the
-watchlist (with a library's filters in its address), downloads (`#/downloads`; the button on an item's page), Chromecast in the player (`web-vue/src/cast.ts`), watching together (`#/together/<code>`, `web-vue/src/together.ts`), the server's settings for the owner
-(`#/server/<tab>`, the rows as data in `web-vue/src/serverSettings.ts`, with Maintenance), the dashboard, the libraries (adding, folders, scans, the import from the old server and the sync with Plex), users and invites and the plugins for the owner (`#/dashboard`, `#/libraries`, `#/users`, `#/plugins`;
-the charts are `web-vue/src/components/LineChart.vue` and `BarChart.vue`), the plugins' own panels
-(Settings → Account, or a page in the left menu: `web-vue/src/components/PluginPanel.vue`), playlists (smart ones with their rules; playing one goes on through it: `web-vue/src/queue.ts`), the statistics
-(`#/stats`, for everyone; the times of day are `web-vue/src/components/HeatChart.vue`), the calendar (`#/calendar`, and the
-"Coming soon" row on home: `web-vue/src/coming.ts`) and the API for the owner (a tab of the server settings, `#/server/api`). The arrow keys go from poster to poster, for a TV's remote control (`web-vue/src/arrows.ts`). The server settings have no "Extras" tab (trailers are under "Movie and show details", pre-roll under "Library settings"). The ☰ folds the left menu to its icons. For the owner, the top bar shows what the server is doing in the background (scans, jobs, details: `web-vue/src/activity.ts`).
+watchlist (with a library's filters in its address), downloads (`#/downloads`; the button on an item's page), Chromecast in the player (`web/src/cast.ts`), watching together (`#/together/<code>`, `web/src/together.ts`), the server's settings for the owner
+(`#/server/<tab>`, the rows as data in `web/src/serverSettings.ts`, with Maintenance), the dashboard, the libraries (adding, folders, scans, the import from the old server and the sync with Plex), users and invites and the plugins for the owner (`#/dashboard`, `#/libraries`, `#/users`, `#/plugins`;
+the charts are `web/src/components/LineChart.vue` and `BarChart.vue`), the plugins' own panels
+(Settings → Account, or a page in the left menu: `web/src/components/PluginPanel.vue`), playlists (smart ones with their rules; playing one goes on through it: `web/src/queue.ts`), the statistics
+(`#/stats`, for everyone; the times of day are `web/src/components/HeatChart.vue`), the calendar (`#/calendar`, and the
+"Coming soon" row on home: `web/src/coming.ts`) and the API for the owner (a tab of the server settings, `#/server/api`). The arrow keys go from poster to poster, for a TV's remote control (`web/src/arrows.ts`). The server settings have no "Extras" tab (trailers are under "Movie and show details", pre-roll under "Library settings"). The ☰ folds the left menu to its icons. For the owner, the top bar shows what the server is doing in the background (scans, jobs, details: `web/src/activity.ts`).
 
-- `build.rs` puts every file of `web-vue/dist` into the program (`VUE_FILES`, served by `vue_file` in
+- `build.rs` puts every file of `web/dist` into the program (`VUE_FILES`, served by `vue_file` in
   `src/server/http.rs`). Build the Vue app first, then the server. Without a build `/` says how
   to make one, so `cargo build` needs no Node. The Docker build has a Node stage that builds it.
-- The English string is the key (`t('Sign in')`, `web-vue/src/i18n.ts`), and
+- The English string is the key (`t('Sign in')`, `web/src/i18n.ts`), and
   the German text goes into `web/lang/de.js`; Vite reads it at build time
   (`vite.config.ts`). So a change there needs a new build.
-- Pictures, video and subtitles carry a ticket (`picture()`, `ticket()` in `web-vue/src/api.ts`).
+- Pictures, video and subtitles carry a ticket (`picture()`, `ticket()` in `web/src/api.ts`).
 
 ## Conventions
 

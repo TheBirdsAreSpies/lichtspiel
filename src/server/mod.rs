@@ -66,7 +66,7 @@ pub const DEFAULT_PORT: u16 = 8484;
 /// (about 0.3 s for 50,000 files), so not more often: a NAS's disks should get some rest.
 pub static WATCH_SECONDS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(60);
 
-// The Vue web app's built files (web-vue/dist), served at / (scripts under /assets/): VUE_FILES, made by build.rs.
+// The Vue web app's built files (web/dist), served at / (scripts under /assets/): VUE_FILES, made by build.rs.
 include!(concat!(env!("OUT_DIR"), "/vue_files.rs"));
 
 pub type Resp = Response<Box<dyn Read + Send>>;

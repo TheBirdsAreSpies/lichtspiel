@@ -4,7 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { useArrows } from '../src/arrows';
 import { linkToken } from '../src/api';
 import { router } from '../src/router';
-import pack from '../../web/lang/de.js?raw';
+import pack from '../lang/de.js?raw';
 
 /** An element of the page at a place on the screen. */
 function put(html: string, left: number, top: number, width = 100, height = 150): HTMLElement {

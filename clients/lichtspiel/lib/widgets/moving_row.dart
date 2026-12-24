@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// A row of posters that scrolls sideways. When its titles change while it is shown (a new one comes in, one is
 /// taken off), those that stay slide to their new place and new ones fade in, as in the Vue web app
-/// (rowMotion() in web-vue/src/motion.ts). At once when the system asks for less motion.
+/// (rowMotion() in web/src/motion.ts). At once when the system asks for less motion.
 class MovingRow extends StatefulWidget {
   final List<String> ids; // one per poster, in order
   final double width; // of each poster

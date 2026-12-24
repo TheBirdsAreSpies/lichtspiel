@@ -76,7 +76,7 @@ class AppTheme {
   static Color accentColor(bool dark) => accents[accent.value]![dark ? 0 : 1];
 
   /// What is written on the accent colour (a badge's number, a button's text): the same as the web apps'
-  /// --accent-text (web-vue/src/style.css), dark on the light accents of the dark theme. A brightness threshold
+  /// --accent-text (web/src/style.css), dark on the light accents of the dark theme. A brightness threshold
   /// put white on violet, blue and red there, which reads badly (2.7:1).
   static Color onAccentColor(bool dark) => switch ((accent.value, dark)) {
         ('amber', _) => const Color(0xFF16120A),

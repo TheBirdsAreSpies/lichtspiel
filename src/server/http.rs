@@ -29,7 +29,7 @@ pub fn vue_file(rest: &[&str]) -> Resp {
     let Some((_, body)) = VUE_FILES.iter().find(|f| f.0 == if page { "index.html" } else { path.as_str() }) else {
         if !page { return bytes(404, "text/plain; charset=utf-8", b"Not found".to_vec()); }
         let note = "<!doctype html><meta charset=utf-8><title>Lichtspiel</title><body style=\"font-family:sans-serif;padding:2em\">\
-            <h1>The Vue web app is not built</h1><p>Run <code>npm ci</code> and <code>npm run build</code> in <code>web-vue/</code>, then build the server again.</p>";
+            <h1>The Vue web app is not built</h1><p>Run <code>npm ci</code> and <code>npm run build</code> in <code>web/</code>, then build the server again.</p>";
         return vue_page(bytes(200, "text/html; charset=utf-8", note.as_bytes().to_vec()));
     };
     let ext = path.rsplit('.').next().unwrap_or("");

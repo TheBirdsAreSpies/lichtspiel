@@ -140,7 +140,7 @@ the status window is in `shots/now.png`.
 | Path | What |
 |---|---|
 | `src/` | the server (Rust) |
-| `web-vue/` | the web app (Vue 3 + TypeScript, built with Vite; the build goes into the server) |
+| `web/` | the web app (Vue 3 + TypeScript, built with Vite; the build goes into the server) |
 | `clients/lichtspiel/` | the app for Windows, Android, macOS and iOS (Flutter) |
 | `plugins/` | the bundled plugins (each copied into the data folder once; one deleted there stays deleted) |
 | `vendor/tiny_http/` | the HTTP library, copied in and patched |
@@ -177,5 +177,5 @@ the same license. The bundled `vendor/tiny_http/` keeps its own MIT / Apache-2.0
 
 The source code is at <https://github.com/TheBirdsAreSpies/lichtspiel>. The web app links to it
 under the version in the menu, the app under Settings → Account. A changed copy that others use
-should point these links at its own source: `SOURCE_URL` in `web-vue/src/App.vue`,
+should point these links at its own source: `SOURCE_URL` in `web/src/App.vue`,
 and the link in `clients/lichtspiel/lib/screens/settings.dart`.

@@ -1,5 +1,5 @@
 {
-  "name": "lichtspiel-web-vue",
+  "name": "lichtspiel-web",
   "private": true,
   "description": "The Vue web app, served by the server at / (the build in dist/ is compiled into the binary).",
   "type": "module",

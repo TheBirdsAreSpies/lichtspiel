@@ -7,5 +7,5 @@ clients
 .evidence
 **/__pycache__
 node_modules
-web-vue/node_modules
-web-vue/dist
+web/node_modules
+web/dist

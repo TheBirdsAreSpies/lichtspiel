@@ -22,7 +22,7 @@ function langPacks(): Plugin {
       if (!id.startsWith('\0' + prefix)) return null;
       const code = id.slice(prefix.length + 1);
       if (!LANGS.includes(code)) throw new Error('No language pack ' + code);
-      const file = fileURLToPath(new URL(`../web/lang/${code}.js`, import.meta.url));
+      const file = fileURLToPath(new URL(`./lang/${code}.js`, import.meta.url));
       this.addWatchFile(file);
       let pack: { name: string, strings: Record<string, string>, patterns: [RegExp, string][] } | null = null;
       const I18N = { add: (_c: string, name: string, p: { strings?: Record<string, string>, patterns?: [RegExp, string][] }) => { pack = { name, strings: p.strings || {}, patterns: p.patterns || [] }; } };
@@ -39,7 +39,7 @@ export default defineConfig({
   base: '/',
   plugins: [vue(), langPacks()],
   // (../src/library: a test reads the server's lists of filter kinds, test/filters.test.ts.)
-  server: { proxy, fs: { allow: ['.', '../src/library', '../web/lang'] } },
+  server: { proxy, fs: { allow: ['.', '../src/library'] } },
   build: { outDir: 'dist', emptyOutDir: true, sourcemap: false },
   // `npm test`: Vitest, in a made-up browser (happy-dom), with the language packs as in the build.
   test: { environment: 'happy-dom', include: ['test/**/*.test.ts'], setupFiles: ['test/setup.ts'] },

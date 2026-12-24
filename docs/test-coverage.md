@@ -9,7 +9,7 @@ real hardware can do are in [todo.md](todo.md#checks-on-real-hardware).
 | Part | Tests | Line coverage | Measured with |
 | --- | --- | --- | --- |
 | Server (Rust, `src/`) | 514 passed, 5 ignored (timings); `--self-test` in CI | **89.8 %** (26 546 / 29 571) | `cargo llvm-cov` |
-| Vue web app (`web-vue/`) | 611 in 57 files | **94.1 %** (5 962 / 6 335), branches 83.0 % | Vitest, v8 |
+| Vue web app (`web/`) | 611 in 57 files | **94.1 %** (5 962 / 6 335), branches 83.0 % | Vitest, v8 |
 | App (Flutter, `clients/lichtspiel`) | 605 in 80 files | **96.6 %** (9 616 / 9 953) | `flutter test --coverage` |
 | Plugins (Python, `plugins/`) | 247 in 15 plugins | 79–98 % per plugin | stdlib `trace` (see below) |
 
@@ -188,6 +188,6 @@ PiP and the media session on the phones, the relay. These are the
 | --- | --- |
 | Server | `cargo llvm-cov --no-default-features --summary-only` (`--html` for a page per file) |
 | Server self-test | `cargo run --release --no-default-features -- --self-test selftest/results.json` |
-| Vue | `npx vitest run --coverage` in `web-vue` (`@vitest/coverage-v8` is installed) |
+| Vue | `npx vitest run --coverage` in `web` (`@vitest/coverage-v8` is installed) |
 | App | `flutter test --coverage` in `clients/lichtspiel`, writes `coverage/lcov.info` (ignored by git) |
 | Plugins | `pip install coverage`, then `python3 -m coverage run -m unittest discover -s plugins/<name>` and `python3 -m coverage report` |
