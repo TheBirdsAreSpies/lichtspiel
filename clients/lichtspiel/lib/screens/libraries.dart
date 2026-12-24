@@ -4,6 +4,7 @@ import '../api.dart';
 import '../theme.dart';
 import '../i18n.dart';
 import 'duplicates.dart';
+import '../widgets/activity.dart';
 
 /// Admin: the libraries with scanning, detection and folders, and adding a new one.
 class LibrariesScreen extends StatefulWidget {
@@ -313,7 +314,13 @@ class _LibrariesScreenState extends State<LibrariesScreen> {
                     actions: [TextButton(onPressed: () => Navigator.pop(d, false), child: Text(tr('Cancel'))), FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(tr('Empty trash')))],
                   ),
                 );
-                if (ok == true) run(() => api.post('/library/sections/$id/emptyTrash'), ok: tr('Trash emptied'));
+                if (ok == true) {
+                  run(() async {
+                    final r = await api.post('/library/sections/$id/emptyTrash');
+                    Activity.finished.value++; // (the start page reads its rows again: the titles are gone from them)
+                    return r;
+                  }, ok: tr('Trash emptied'));
+                }
               },
               child: Text(tr('Empty trash')),
             ),

@@ -6,7 +6,7 @@ import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
 import { navList, setPinned } from '../nav';
 import { useRouter } from 'vue-router';
 import { api, get, list, session, type Section } from '../api';
-import { poke } from '../activity';
+import { activity, poke } from '../activity';
 import { t } from '../i18n';
 import { toast } from '../toast';
 import AccessDialog from './AccessDialog.vue';
@@ -86,6 +86,7 @@ const emptyTrash = () => {
   run(async () => {
     const r = await api<{ removed: number }>('POST', `/library/sections/${s().id}/emptyTrash`);
     toast(t('{n} items taken out', { n: r.removed })); reloadSections();
+    activity.finished++; // (the page beside the menu, home or a library, is read again: the titles are gone from it)
   });
 };
 const cleanUp = () => { close(); router.push({ path: '/duplicates', query: { section: String(s().id) } }); };

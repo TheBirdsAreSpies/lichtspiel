@@ -1,6 +1,7 @@
 // The "⋯" beside a library in the left menu (components/SectionMenu.vue).
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { activity } from '../src/activity';
 import { session, type Section } from '../src/api';
 import { setLang } from '../src/i18n';
 import { navList } from '../src/nav';
@@ -68,12 +69,14 @@ describe("a library's menu", () => {
     let w = await open({ 'GET /library/sections/2': { id: 2, title: 'Serien', trash: 3 }, 'POST /library/sections/2/emptyTrash': { removed: 3 } });
     await row(w, 'Empty trash').trigger('click');
     await flushPromises();
+    const before = activity.finished;
     expect(w.get('.modal').text()).toContain('Take 3 unavailable items out of “Serien” for good?');
     expect(calls.some(c => c.path.includes('emptyTrash'))).toBe(false);
     await w.get('.modal button.danger').trigger('click');
     await flushPromises();
     expect(calls.find(c => c.path.includes('emptyTrash'))?.method).toBe('POST');
     expect(toastState.text).toBe('3 items taken out');
+    expect(activity.finished, 'the open page reads itself again').toBe(before + 1);
     w.unmount();
     w = await open({ 'GET /library/sections/2': { id: 2, title: 'Serien', trash: 0 } });
     await row(w, 'Empty trash').trigger('click');
