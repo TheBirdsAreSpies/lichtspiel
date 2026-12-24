@@ -2116,7 +2116,7 @@ async function bulkEdit(picked, saved) {
     const mixed = lists.some(l => l.length !== common.length);
     const el = h('input', { value: common.join(', '), placeholder: mixed ? t('Mixed') : '', style: 'width:100%' });
     f[k] = { kind: 'tags', el, common, get };
-    return formRow(label, el, mixed ? t('What only some of the titles have stays as it is. Add it here to give it to all.') : null);
+    return formRow(label, el, mixed ? t('Only what all the selected titles have in common is shown here. What else single titles have is kept. What you add goes to all of them.') : null);
   };
   const choice = (k, label, opts, get) => {
     const vals = its.map(it => get(it) || ''), mixed = vals.some(v => v !== vals[0]), init = mixed ? '__mixed' : vals[0];

@@ -35,7 +35,7 @@ describe('editing several titles', () => {
     expect(input(w, 'year').placeholder).toBe('Mixed');
     await tab(w, 'Tags');
     expect(input(w, 'genres').value).toBe('Krimi');
-    expect(w.text()).toContain('What only some of the titles have stays as it is.');
+    expect(w.text()).toContain('What else single titles have is kept.');
   });
 
   it('only what changed is sent; a tag added to and taken from each, the rest of each kept', async () => {

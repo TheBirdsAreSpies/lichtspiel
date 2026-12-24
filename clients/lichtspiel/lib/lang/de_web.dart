@@ -325,7 +325,7 @@ const deFromWeb = <String, String>{
   'Mixed': 'Gemischt',
   'Edit {n} titles': '{n} Titel bearbeiten',
   'Only what you change is saved. A field that differs between the titles says “Mixed”.': 'Gespeichert wird nur, was du änderst. Ein Feld, das sich zwischen den Titeln unterscheidet, zeigt „Gemischt“.',
-  'What only some of the titles have stays as it is. Add it here to give it to all.': 'Was nur manche Titel haben, bleibt wie es ist. Trage es hier ein, damit alle es bekommen.',
+  'Only what all the selected titles have in common is shown here. What else single titles have is kept. What you add goes to all of them.': 'Hier steht nur, was alle ausgewählten Titel gemeinsam haben. Weitere Einträge einzelner Titel bleiben erhalten. Was du hinzufügst, bekommen alle.',
   'Nothing changed': 'Nichts geändert',
   '{n} titles saved': '{n} Titel gespeichert',
   'Signed in as {name}': 'Angemeldet als {name}',

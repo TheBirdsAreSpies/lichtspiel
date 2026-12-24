@@ -114,7 +114,7 @@ async function save() {
               <option v-for="[v, n] in f.opts!()" :key="v" :value="v">{{ n }}</option>
             </select>
             <input v-else :id="'b-' + f.key" v-model="f.value" :type="f.kind === 'date' ? 'date' : 'text'" :inputmode="f.kind === 'num' ? 'decimal' : undefined" :placeholder="f.mixed ? t('Mixed') : ''">
-            <p v-if="f.kind === 'tags' && f.mixed" class="dim hint">{{ t('What only some of the titles have stays as it is. Add it here to give it to all.') }}</p>
+            <p v-if="f.kind === 'tags' && f.mixed" class="dim hint">{{ t('Only what all the selected titles have in common is shown here. What else single titles have is kept. What you add goes to all of them.') }}</p>
           </div>
         </template>
       </div>
